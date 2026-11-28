@@ -27,6 +27,12 @@ and on the Opus-written ones (beef mode, the coach's rewrites), so Picky sounds 
   checkpoint never change); the full rider goes into the beef prompt, raw mode and the coach's review prompt for
   group texts. Never in DMs or the site. PICKY_GROUP_VOICE=0 turns it off.
 
+  GOLD (Charlie, 2026-11-28: "make sure Picky is learning from this stuff so I don't have to prompt text like this"):
+  Picky lines Charlie wrote or praised ride into every distill as the voice to hit on his own. Two sources: every
+  manual post in the send log (group_outbox key "manual-*", Charlie dictated it) and group_voice/gold.jsonl
+  ({"text", "why"}; `group_voice.py gold "<text>" [why]` adds one, e.g. a self-written line he loved). Newest
+  GOLD_MAX go in. New gold since the last distill forces the nightly update even on a quiet day.
+
   CLI:  group_voice.py export | stats | refresh [--force] [--dry] | rider [--local] | status
 """
 
@@ -58,6 +64,9 @@ LOCAL_MIN_CHARS = 200
 REDISTILL_MIN = 25              # new member texts before the nightly asks Opus to update the profile
 DISTILL_TIMEOUT = 900
 DISTILL_NEW_MAX = 1500          # newest messages sent to one distill call
+GOLD = DIR / "gold.jsonl"
+GOLD_MAX = 40                   # newest gold lines sent to one distill call
+SENDS = PRIVATE / "picky_group_sends.jsonl"
 TAPBACK = {2000: "loved", 2001: "liked", 2002: "disliked", 2003: "laughed at", 2004: "emphasized",
            2005: "questioned", 2006: "reacted to"}
 
@@ -337,6 +346,7 @@ Return JSON {{"profile_md", "rider", "rider_local"}}:
 - rider: {min_chars}-{max_chars} characters, plain text, instructions to Picky on HOW TO SOUND in this group
   (style only, no facts, records or scores; no member lines quoted word for word; nicknames are fine). Viewer
   neutral: it rides on every group reply no matter who's asking.
+  Teach Picky to hit the GOLD LINES voice on his own (their moves, not their words).
 - rider_local: the same guidance cut to {local_min}-{local_max} characters (the few points that matter most), for a
   small local model.
 Rules: no phone numbers or emails. Nothing sensitive or non-league (health, money problems, family matters, work
@@ -351,8 +361,49 @@ CURRENT RIDER:
 CURRENT RIDER_LOCAL:
 {rider_local}
 
+GOLD LINES (Picky texts Charlie wrote or singled out as great: short, specific, built on a real stat, record or
+callback from the thread, quick to fire back, swearing back hard only when a member came at him first. The voice
+Picky should reach without being told):
+{gold}
+
 NEW MESSAGES:
 {new}"""
+
+
+def gold_lines() -> list[dict]:
+    """Charlie's manual posts from the send log + gold.jsonl, oldest first, deduped, newest GOLD_MAX."""
+    out = []
+    for path, pick in ((SENDS, lambda e: e.get("event") == "queued" and str(e.get("key", "")).startswith("manual-")),
+                       (GOLD, lambda e: bool(e.get("text")))):
+        try:
+            lines = path.read_text().splitlines()
+        except OSError:
+            continue
+        for ln in lines:
+            try:
+                e = json.loads(ln)
+            except ValueError:
+                continue
+            if not pick(e):
+                continue
+            for t in (e.get("texts") or [e.get("text")]):
+                if t and t.strip():
+                    out.append({"text": scrub(t.strip()), "at": e.get("ts") or e.get("at") or "",
+                                "why": e.get("why") or "Charlie wrote it"})
+    seen, uniq = set(), []
+    for g in out:
+        if g["text"] not in seen:
+            seen.add(g["text"])
+            uniq.append(g)
+    return uniq[-GOLD_MAX:]
+
+
+def add_gold(text: str, why: str = "Charlie loved it") -> None:
+    DIR.mkdir(parents=True, exist_ok=True)
+    with GOLD.open("a") as f:
+        f.write(json.dumps({"text": text.strip(), "why": why, "at": dt.datetime.now().isoformat(timespec="seconds")},
+                           ensure_ascii=False) + "\n")
+    os.chmod(GOLD, 0o600)
 
 
 def render(rows: list[dict]) -> str:
@@ -377,13 +428,14 @@ def _opus(prompt: str) -> dict:
 
 
 def save_profile(profile_md: str, rider_text: str, local_text: str, upto_rowid: int, by: str,
-                 st: dict | None = None) -> None:
+                 st: dict | None = None, gold_count: int | None = None) -> None:
     st = stats() if st is None else st
     cur = _read_json(PROFILE_JSON, {})
     _write_private(PROFILE_MD, profile_md.rstrip() + "\n")
     _write_private(PROFILE_JSON, json.dumps({
         "rider": rider_text.strip(), "rider_local": local_text.strip(), "updated": dt.datetime.now().isoformat(timespec="seconds"), "by": by,
-        "distilled_upto_rowid": int(upto_rowid), "messages_read": st["messages"], "range": [st["first"], st["last"]],
+        "distilled_upto_rowid": int(upto_rowid), "gold_count": cur.get("gold_count", 0) if gold_count is None else gold_count,
+        "messages_read": st["messages"], "range": [st["first"], st["last"]],
         "history": (cur.get("history") or [])[-20:] + [{"at": round(time.time()), "by": by, "upto": int(upto_rowid)}],
     }, indent=1, ensure_ascii=False) + "\n")
 
@@ -402,7 +454,9 @@ def refresh(force: bool = False, dry: bool = False, opus=None) -> dict:
     upto = int(cur.get("distilled_upto_rowid") or 0)
     new = [r for r in rows if int(r.get("rowid") or 0) > upto]
     member_new = sum(1 for r in new if r.get("text") and r.get("who") != "Picky")
-    if not force and member_new < REDISTILL_MIN:
+    gold = gold_lines()
+    gold_new = len({g["text"] for g in gold}) != int(cur.get("gold_count") or 0)
+    if not force and member_new < REDISTILL_MIN and not gold_new:
         res["why"] = res["why"] or f"{member_new} new member texts (< {REDISTILL_MIN}): profile kept"
         return res
     if not new:
@@ -417,6 +471,7 @@ def refresh(force: bool = False, dry: bool = False, opus=None) -> dict:
                             min_chars=RIDER_MIN_CHARS, max_chars=RIDER_MAX_CHARS - 200, profile=profile,
                             local_min=LOCAL_MIN_CHARS, local_max=LOCAL_MAX_CHARS - 100,
                             rider=cur.get("rider") or "(none yet)", rider_local=cur.get("rider_local") or "(none yet)",
+                            gold="\n".join(f"- {g['text']} ({g['why']})" for g in gold) or "(none yet)",
                             new=render(new[-DISTILL_NEW_MAX:]))
     if dry:
         res["why"] = f"dry: would distill {len(new)} new messages ({len(prompt)} prompt chars)"
@@ -430,7 +485,7 @@ def refresh(force: bool = False, dry: bool = False, opus=None) -> dict:
         if bad:
             res["why"] = f"refused: {bad}"
             return res
-        save_profile(md, rd, rl, new[-1]["rowid"], "opus-nightly", st)
+        save_profile(md, rd, rl, new[-1]["rowid"], "opus-nightly", st, gold_count=len(gold))
         res["distilled"], res["why"] = True, f"updated from {len(new)} new messages"
     except Exception as e:  # noqa: BLE001 - gate shut / call failed: the old profile stays
         res["why"] = f"distill skipped: {type(e).__name__}: {str(e)[:200]}"
@@ -447,6 +502,11 @@ def main(argv: list[str]) -> int:
         print(json.dumps(st, indent=1, ensure_ascii=False))
     elif cmd == "refresh":
         print(json.dumps(refresh(force="--force" in argv, dry="--dry" in argv)))
+    elif cmd == "gold":
+        if len(argv) > 1:
+            add_gold(argv[1], argv[2] if len(argv) > 2 else "Charlie loved it")
+        for g in gold_lines():
+            print(f"- {g['text']}  ({g['why']})")
     elif cmd == "rider":
         r = rider(local="--local" in argv)
         print(r or "(no rider)")

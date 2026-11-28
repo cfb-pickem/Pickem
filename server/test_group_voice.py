@@ -37,6 +37,7 @@ def point_at(d: Path) -> None:
     d.mkdir(parents=True, exist_ok=True)
     gv.DIR, gv.RAW, gv.STATE, gv.STATS = d, d / "raw.jsonl", d / "state.json", d / "stats.json"
     gv.PROFILE_JSON, gv.PROFILE_MD = d / "group_voice.json", d / "group_voice.md"
+    gv.GOLD, gv.SENDS = d / "gold.jsonl", d / "sends.jsonl"
     gv._cache.update(mtime=None, rider="", rider_local="")
 
 
@@ -186,6 +187,30 @@ def test_real_profile_clean():
     assert not gv.leaks(REAL_MD.read_text()) and not PHONE.search(REAL_MD.read_text())
     assert oct(REAL_JSON.stat().st_mode & 0o777) == "0o600" and oct(REAL_MD.stat().st_mode & 0o777) == "0o600"
 
+
+
+def test_gold_lines_ride_the_distill_and_force_it():
+    d = TMP / "gold"
+    point_at(d)
+    (d / "sends.jsonl").write_text(json.dumps({"event": "queued", "key": "manual-x", "texts": ["Ackbar, no refunds."]})
+                                   + "\n" + json.dumps({"event": "queued", "key": "rem:1", "texts": ["auto post"]}) + "\n")
+    gv.add_gold("grade me like bama", "Charlie loved it")
+    assert [g["text"] for g in gv.gold_lines()] == ["Ackbar, no refunds.", "grade me like bama"]
+    db = d / "chat.db"
+    fake_chat_db(db, [(1, "one member text", 0)])
+    calls = []
+
+    def opus(prompt):
+        calls.append(prompt)
+        return {"profile_md": "# profile\n" + "line\n" * 400, "rider": FULL, "rider_local": LOCAL}
+
+    import group_outbox
+    with patch.object(gv, "member_names", lambda: {"5555550123": "TG"}), \
+            patch.object(gv, "group_guid", lambda: GUID), patch.object(group_outbox, "PICKY_CHAT_DB", db):
+        r = gv.refresh(opus=opus)
+    assert r["distilled"], r  # 1 member text is under the threshold, but the gold is new
+    assert "grade me like bama" in calls[0] and "Ackbar, no refunds." in calls[0] and "auto post" not in calls[0]
+    assert json.loads((d / "group_voice.json").read_text())["gold_count"] == 2
 
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
