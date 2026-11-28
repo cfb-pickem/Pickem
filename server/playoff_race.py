@@ -22,6 +22,12 @@ math exact:
                finish under the member's win-out total, and the most games
                each of them can win for that to happen.
 
+settle() then sharpens clinched/eliminated with the real visible picks: every
+way the undecided locked games can go is played out (picks overlap, so rivals
+on the same side as this member can't both gain on them; a popped football
+scores either way), and only unpicked games count as points anyone might win.
+Same rules as the site's settledPlayoff (js/playoffOdds.js).
+
 remaining_points(): a week whose picks are locked (regular season: the
 week's first kickoff) only leaves points on undecided pool games the member
 actually picked; an unlocked week leaves every undecided pool game; a week
@@ -87,6 +93,37 @@ def race(points: dict[str, int], remaining: dict[str, int], spots: int = SPOTS) 
                   "magic": 0 if clinched else magic, "win_out": f, "need_fall": need_fall if help_ else 0,
                   "help": help_}
     return out
+
+
+def settle(points: dict[str, int], unknown: dict[str, int], known: list[dict[str, str]],
+           spots: int = SPOTS) -> dict[str, tuple[bool, bool]]:
+    """{team: (clinched, eliminated)} with the visible picks played out. known: per undecided
+    locked game, {team: 'home' | 'away' | 'any'} ('any' = popped football). unknown: per team,
+    the points still on games whose picks aren't visible. Over 16 known games = treated as
+    independent (each one a point whoever picked it might win)."""
+    teams = list(points)
+    exact = len(known) <= 16
+    res = {t: [True, True] for t in teams}
+    for m in range(1 << len(known) if exact else 1):
+        floor, ceil = {}, {}
+        for t in teams:
+            p, free = points[t], unknown.get(t, 0)
+            for k, sides in enumerate(known):
+                sd = sides.get(t)
+                if sd == "any":
+                    p += 1
+                elif not exact:
+                    free += 1 if sd else 0
+                elif sd == ("home" if (m >> k) & 1 else "away"):
+                    p += 1
+            floor[t], ceil[t] = p, p + free
+        for t in teams:
+            others = [u for u in teams if u != t]
+            if sum(1 for u in others if ceil[u] >= floor[t]) >= spots:
+                res[t][0] = False
+            if sum(1 for u in others if floor[u] > ceil[t]) < spots:
+                res[t][1] = False
+    return {t: (c, e) for t, (c, e) in res.items()}
 
 
 def remaining_points(teams: list[str], slates: dict[int, dict], first_week: int,
@@ -296,7 +333,7 @@ def load(db, now: dt.datetime | None = None) -> tuple[dict, dict]:
                                             "&is_exhibition=is.false&active=is.true")]
     tid = {t["team_id"]: t["team_name"] for t in db.get("teams?select=team_id,team_name&is_exhibition=is.false"
                                                         "&active=is.true")}
-    games = db.get_all('all_games?select=GameId,week,winner,Status,tiebreaker,picked,"Start (CT)"'
+    games = db.get_all('all_games?select=GameId,week,winner,Status,tiebreaker,picked,Home,Away,"Start (CT)"'
                        f"&cfb_season=eq.{season}&or=(picked.eq.true,tiebreaker.eq.true)"
                        f"&week=lte.{LAST_REGULAR_WEEK}&order=GameId.asc")
     graded = {g["GameId"]: g for g in games if g.get("winner") and g.get("picked") and not g.get("tiebreaker")}
@@ -312,16 +349,22 @@ def load(db, now: dt.datetime | None = None) -> tuple[dict, dict]:
                          and not g.get("winner") and g.get("week") is not None})
     done_weeks = [g["week"] for g in games if g.get("week") is not None and g.get("picked")]
     first = open_weeks[0] if open_weeks else (max(done_weeks) + 1 if done_weeks else 0)
-    slates = {}
+    slates, known = {}, {}
     for w in open_weeks:
         wg = [g for g in games if g["week"] == w]
         locked = week_locked(wg, now)
         picks = {}
         if locked:  # revealed at lock, same moment the site shows them
             gids = ",".join(str(g["GameId"]) for g in wg)
-            for p in db.get_all(f"picks?select=team_id,game_id&game_id=in.({gids})&order=id.asc"):
+            for p in db.get_all(f"picks?select=team_id,game_id,pick,jackpot&game_id=in.({gids})&order=id.asc"):
                 if tid.get(p["team_id"]):
                     picks.setdefault(tid[p["team_id"]], set()).add(p["game_id"])
+                    g = next((x for x in wg if x["GameId"] == p["game_id"]), None)
+                    if g and g.get("picked") and not g.get("tiebreaker") and not g.get("winner"):
+                        sd = ("any" if p.get("jackpot") else "home" if same(p.get("pick"), g.get("Home"))
+                              else "away" if same(p.get("pick"), g.get("Away")) else None)
+                        if sd:
+                            known.setdefault(p["game_id"], {})[tid[p["team_id"]]] = sd
         slates[w] = {"locked": locked, "picks": picks,
                      "games": [{"id": g["GameId"], "tiebreaker": bool(g.get("tiebreaker")) or not g.get("picked"),
                                 "final": bool(g.get("winner"))} for g in wg]}
@@ -330,4 +373,12 @@ def load(db, now: dt.datetime | None = None) -> tuple[dict, dict]:
     weeks_left = max(0, last - first + 1)
     meta = {"season": season, "first_week": first, "weeks_left": weeks_left, "last_week": last,
             "points_left": max(rem.values()) if rem else 0}
-    return race(pts, rem), meta
+    res = race(pts, rem)
+    unknown = {t: rem[t] - sum(1 for sides in known.values() if t in sides) for t in teams}
+    for t, (clinched, eliminated) in settle(pts, unknown, list(known.values())).items():
+        r = res[t]
+        if clinched and not r["clinched"]:
+            r.update(clinched=True, eliminated=False, status="clinched", magic=0, help=[], need_fall=0)
+        elif eliminated and not r["eliminated"]:
+            r.update(eliminated=True, status="eliminated", magic=None, help=[], need_fall=0)
+    return res, meta

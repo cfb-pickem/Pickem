@@ -531,7 +531,7 @@
     import { renderSeasonHistory, selectAll, isWin } from './js/seasonHistory.js';
     import { makeTablesSortable } from './js/sortableTables.js';
     import { renderSeasonRace } from './js/seasonRace.js';
-    import { simulatePlayoffOdds, measureAgreement } from './js/playoffOdds.js';
+    import { simulatePlayoffOdds, settledPlayoff, measureAgreement } from './js/playoffOdds.js';
     import { isLive, makeCoverOdds } from './js/coverOdds.js';
     import { sameTeam, escapeHtml } from './js/utils.js';
     import { gameScore } from './js/gameScore.js';
@@ -1229,16 +1229,18 @@
         // What is left: games whose picks are in (the week has locked) and
         // games nobody has picked yet, including weeks not on the schedule.
         const sideOf = (p, g) => (sameTeam(p.pick, g.Home) ? 'home' : sameTeam(p.pick, g.Away) ? 'away' : null);
+        // A popped football on an open game scores whichever side covers.
+        const openSideOf = (p, g) => (p.jackpot ? 'any' : sideOf(p, g));
         const picksByGame = new Map();
         for (const p of (picks || [])) {
-          if (!p.pick) continue;
+          if (!p.pick && !p.jackpot) continue;
           if (!picksByGame.has(p.game_id)) picksByGame.set(p.game_id, []);
           picksByGame.get(p.game_id).push(p);
         }
         const open = regular.filter(g => g.winner == null);
         const knownGames = open.filter(g => startedWeeks.has(Number(g.week))).map(g => {
           const sides = new Map();
-          for (const p of (picksByGame.get(g.GameId) || [])) { const sd = sideOf(p, g); if (sd) sides.set(p.team_id, sd); }
+          for (const p of (picksByGame.get(g.GameId) || [])) { const sd = openSideOf(p, g); if (sd) sides.set(p.team_id, sd); }
           return { gameId: g.GameId, picks: sides };
         });
         const scheduledWeeks = new Set(regular.map(g => Number(g.week)));
@@ -1280,18 +1282,21 @@
           // settled by the tiebreakers, not shared.
           // In and Out are facts, not simulation results: 20,000 runs with nobody
           // catching up is not the same as nobody being able to. So they come from
-          // the arithmetic - the most a player can still score, against the points
-          // others already have (points are never taken away).
+          // the arithmetic, played out over the real visible picks (overlap and
+          // jackpots count) - see settledPlayoff in js/playoffOdds.js.
+          const playoffSettled = settledPlayoff({
+            teams: raceTeams.map(t => ({ id: t.team_id })), points, unknownGames, spots: SPOTS,
+            knownGames: knownGames.map(g => ({ picks: g.picks })),
+          });
           const maxLeft = new Map(raceTeams.map(t => [t.team_id,
             unknownGames + knownGames.filter(g => g.picks.has(t.team_id)).length]));
           const ceil = id => points.get(id) + maxLeft.get(id);
           const ptsSorted = [...points.values()].sort((a, b) => b - a);
-          const fourth = ptsSorted[Math.min(SPOTS, ptsSorted.length) - 1];
           const leader = ptsSorted[0];
           const others = id => raceTeams.filter(t => t.team_id !== id).map(t => t.team_id);
           const settled = id => ({
-            playoffIn:  others(id).filter(o => ceil(o) >= points.get(id)).length < SPOTS,
-            playoffOut: ceil(id) < fourth,
+            playoffIn:  playoffSettled.get(id).in,
+            playoffOut: playoffSettled.get(id).out,
             firstIn:    others(id).every(o => ceil(o) < points.get(id)),
             firstOut:   ceil(id) < leader,
           });

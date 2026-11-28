@@ -1,6 +1,6 @@
 // node tools/playoffOdds.test.mjs
 import assert from 'node:assert/strict';
-import { simulatePlayoffOdds, measureAgreement } from '../js/playoffOdds.js';
+import { simulatePlayoffOdds, settledPlayoff, measureAgreement } from '../js/playoffOdds.js';
 
 const teams = ids => ids.map(id => ({ id }));
 const sum = m => [...m.values()].reduce((a, v) => a + v.playoff, 0);
@@ -136,3 +136,32 @@ t('agreement: majority share, with a fallback for thin data', () => {
 });
 
 console.log(`\n${passed} passed`);
+
+t('a jackpot on an open game scores either way', () => {
+  const r = simulatePlayoffOdds({
+    teams: teams(['a', 'b']), points: { a: 0, b: 0 }, unknownGames: 0, agreement: 0.6, sims: 2000, spots: 1,
+    knownGames: [{ picks: { a: 'any', b: 'home' } }],
+  });
+  assert.ok(Math.abs(r.get('a').playoff - 0.75) < 0.03, String(r.get('a').playoff));
+});
+
+t('clinch counts real picks, overlap and a jackpot (Chuck P, 2026 wk13)', () => {
+  // After OSU: leader 35 with a jackpot on Baylor/Houston and USC over UCLA; 4 unpicked games left.
+  const points = { me: 35, ack: 32, df: 31, liam: 31, ret: 30, blink: 30, bh: 29, bub: 28 };
+  const usc = { me: 'away', ack: 'away', df: 'away', liam: 'home', ret: 'home', blink: 'away', bh: 'away', bub: 'away' };
+  const bay = { me: 'any', ack: 'home', df: 'home', liam: 'away', ret: 'away', blink: 'home', bh: 'home', bub: 'home' };
+  const o = { teams: teams(Object.keys(points)), points, unknownGames: 4, spots: 4,
+              knownGames: [{ picks: usc }, { picks: bay }] };
+  assert.equal(settledPlayoff(o).get('me').in, true);
+  // Without the jackpot (a plain Baylor pick) it is not locked.
+  assert.equal(settledPlayoff({ ...o, knownGames: [{ picks: usc }, { picks: { ...bay, me: 'away' } }] }).get('me').in, false);
+  // One more unpicked game and it is not locked either.
+  assert.equal(settledPlayoff({ ...o, unknownGames: 5 }).get('me').in, false);
+});
+
+t('settled: independent ceilings still say out when nobody can catch up', () => {
+  const r = settledPlayoff({ teams: teams(['a', 'b', 'c']), points: { a: 40, b: 20, c: 5 }, unknownGames: 8, spots: 2 });
+  assert.equal(r.get('a').in, true);
+  assert.equal(r.get('c').out, true);
+  assert.equal(r.get('b').in, true);
+});

@@ -161,6 +161,20 @@ def test_last_pool_week_2026_is_14():
     assert "about 8 picks left" in n and "weeks through 14" in n, n
 
 
+
+def test_settle_counts_real_picks_and_jackpot():
+    # Chuck P after OSU, 2026 wk13: jackpot on Baylor/Houston, USC over UCLA, 4 unpicked games left.
+    pts = {"me": 35, "ack": 32, "df": 31, "liam": 31, "ret": 30, "blink": 30, "bh": 29, "bub": 28}
+    usc = {"me": "away", "ack": "away", "df": "away", "liam": "home", "ret": "home", "blink": "away",
+           "bh": "away", "bub": "away"}
+    bay = {"me": "any", "ack": "home", "df": "home", "liam": "away", "ret": "away", "blink": "home",
+           "bh": "home", "bub": "home"}
+    unk = {t: 4 for t in pts}
+    assert pr.settle(pts, unk, [usc, bay])["me"] == (True, False)
+    assert pr.race(pts, {t: 6 for t in pts})["me"]["clinched"] is False  # the independent math alone misses it
+    assert pr.settle(pts, unk, [usc, dict(bay, me="away")])["me"][0] is False  # no jackpot: not locked
+    assert pr.settle(pts, {t: 5 for t in pts}, [usc, bay])["me"][0] is False  # a 5th game: not locked
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0

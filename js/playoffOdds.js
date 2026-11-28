@@ -17,6 +17,8 @@
 //     50/50; once the game is being played it is the live cover probability
 //     from js/coverOdds.js - the same number that shades the leaderboard - so
 //     the odds move with the score.
+//   * A popped football (jackpot) on an undecided game scores whichever side
+//     covers: its pick is 'any'.
 //   * A game nobody has picked yet (later weeks, or this week before the lock)
 //     gets a "popular side" that covers half the time, and each player lands on
 //     it with probability `agreement` - this league's own measured rate of
@@ -61,7 +63,7 @@ function hashSeed(parts) {
  * @param {Array<{id:any}>} o.teams
  * @param {Map|object} o.points          current regular-season points by team id
  * @param {Array<{picks: Map|object, pHome?: number}>} o.knownGames  undecided games with
- *                                       visible picks; picks maps team id -> 'home' | 'away',
+ *                                       visible picks; picks maps team id -> 'home' | 'away' | 'any' (jackpot),
  *                                       pHome is P(home covers), 0.5 if absent
  * @param {number}   o.unknownGames      games still to be picked, played in weeks of gamesPerWeek
  * @param {number}   o.agreement         P(a player sides with the majority), 0.5-1
@@ -84,7 +86,7 @@ export function simulatePlayoffOdds(o) {
 
   const known = (o.knownGames || []).map(g => ids.map(id => {
     const side = get(g.picks, id, null);
-    return side === 'home' ? 1 : side === 'away' ? -1 : 0;
+    return side === 'home' ? 1 : side === 'away' ? -1 : side === 'any' ? 2 : 0;
   }));
   const pHome = (o.knownGames || []).map(g => {
     const p = Number(g.pHome);
@@ -102,7 +104,7 @@ export function simulatePlayoffOdds(o) {
     for (let k = 0; k < known.length; k++) {
       const sides = known[k];
       const home = rand() < pHome[k] ? 1 : -1;
-      for (let i = 0; i < n; i++) if (sides[i] === home) pts[i]++;
+      for (let i = 0; i < n; i++) if (sides[i] === home || sides[i] === 2) pts[i]++;
     }
     const shows = new Uint8Array(n);
     for (let g = 0; g < o.unknownGames; g++) {
@@ -158,6 +160,55 @@ export function simulatePlayoffOdds(o) {
     for (const i of members) out.set(ids[i], r);
   }
   return out;
+}
+
+/**
+ * In / Out as facts, not simulation results, with the real picks: every way the
+ * undecided visible games can go is played out (picks overlap, a jackpot always
+ * scores), and each unpicked game is one any rival might still win.
+ *   in:  in every outcome, with zero more points, fewer than `spots` rivals can
+ *        reach this player's total (a rival who can only tie counts against).
+ *   out: in every outcome, at least `spots` rivals are already above this
+ *        player's best case.
+ * Same inputs as simulatePlayoffOdds. More than 16 visible games falls back to
+ * treating them as independent (each one a point anyone who picked it might win).
+ * @returns {Map<id, {in:boolean, out:boolean}>}
+ */
+export function settledPlayoff(o) {
+  const ids = o.teams.map(t => t.id);
+  const n = ids.length;
+  const get = (m, k, d) => (m instanceof Map ? (m.has(k) ? m.get(k) : d) : (k in (m || {}) ? m[k] : d));
+  const base = ids.map(id => Number(get(o.points, id, 0)) || 0);
+  const spots = Math.min(o.spots ?? 4, n);
+  const unknown = o.unknownGames || 0;
+  const known = (o.knownGames || []).map(g => ids.map(id => get(g.picks, id, null)));
+  const exact = known.length <= 16;
+  const isIn = new Array(n).fill(true), isOut = new Array(n).fill(true);
+  const outcomes = exact ? 1 << known.length : 1;
+  const pts = new Array(n);
+  for (let m = 0; m < outcomes; m++) {
+    for (let i = 0; i < n; i++) {
+      let p = base[i], free = unknown;
+      known.forEach((sides, k) => {
+        const s = sides[i];
+        if (s === 'any') p++;
+        else if (!exact) { if (s) free++; }
+        else if (s === ((m >> k) & 1 ? 'home' : 'away')) p++;
+      });
+      pts[i] = { floor: p, ceil: p + free };
+    }
+    for (let i = 0; i < n; i++) {
+      let reach = 0, above = 0;
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        if (pts[j].ceil >= pts[i].floor) reach++;
+        if (pts[j].floor > pts[i].ceil) above++;
+      }
+      if (reach >= spots) isIn[i] = false;
+      if (above < spots) isOut[i] = false;
+    }
+  }
+  return new Map(ids.map((id, i) => [id, { in: isIn[i], out: isOut[i] }]));
 }
 
 /**
