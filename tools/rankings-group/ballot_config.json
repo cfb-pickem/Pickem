@@ -1,0 +1,31 @@
+{
+  "_about": "Picky's weekly top 25 for the rankings group (rank_ballot.py). Every knob is here. Polls are NOT an input: they are only printed next to the ballot as a sanity check.",
+  "weights": {
+    "sor": 0.35,
+    "record": 0.3,
+    "power": 0.2,
+    "quality_wins": 0.15
+  },
+  "_weights_note": "Scores are FBS z-scores. sor = strength of record: wins minus the wins a benchmark team (the No. benchmark_rank power team) would expect against the same schedule. record = win pct. power = mean z of SP+, FPI, SRS and Elo (how good the team is). quality_wins = wins over top-25 (1.0) and top-50 (0.5) opponents by opponent strength.",
+  "bad_loss_rank": 60,
+  "bad_loss_penalty": 0.3,
+  "_bad_loss_note": "Each loss to a team outside the power top 60 (or to an FCS team) costs this many z.",
+  "hfa_points": 2.5,
+  "win_prob_scale": 7.0,
+  "benchmark_rank": 12,
+  "fcs_opponent_z": -2.0,
+  "max_power_lift": 4,
+  "_max_power_lift_note": "No team ranks more than this many spots above its resume-only rank (sor + quality wins - bad losses). Applies to every conference the same; it stops ratings-driven schedule love (the usual SEC tilt) from carrying a thin resume.",
+  "conference_bonus": {},
+  "_conference_bonus_note": "Deliberately empty: no conference gets a bonus (Charlie 2026-11-30: no SEC bias).",
+  "personality": {
+    "favorite_team": "Notre Dame",
+    "favorite_bump_spots": 2,
+    "_note": "A personality choice, not data (Charlie 2026-11-30: Picky loves ND). ND moves up this many spots from wherever the data puts it, and never lands below its data rank."
+  },
+  "sanity_gap_flag": 8,
+  "opp_record_blend": 0.6,
+  "_opp_record_blend_note": "Opponent strength = (1 - blend) x ratings z + blend x the opponent's win-pct z. Used for SOR, quality wins and bad losses. Half on records keeps rating-driven conference love (SEC) from inflating schedules.",
+  "max_losses": 4,
+  "_max_losses_note": "Teams with more losses than this aren't ranked (the polls almost never rank a 5-loss team)."
+}

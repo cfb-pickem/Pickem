@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.pickem.rankings-group</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/Agent/cfb-pickem/server/.venv/bin/python3</string>
+    <string>-I</string>
+    <string>/Users/Agent/cfb-pickem/tools/rankings-group/rankings_group.py</string>
+    <string>run</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/Agent/cfb-pickem-private/rankings-group/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/Agent/cfb-pickem-private/rankings-group/launchd.err.log</string>
+</dict>
+</plist>
