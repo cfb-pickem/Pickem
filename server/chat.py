@@ -206,7 +206,7 @@ def roast_pick_lines(ctx: dict, team: str, chalk: bool = False) -> str:
     each: line, final score, outcome. The 9B turned 'MISS (Boise State -13.5)'
     into 'Boise lost outright' when Boise won by 5 and didn't cover."""
     live = {x["GameId"]: x for x in ctx.get("live_games") or []}
-    picks = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(team, [])}
+    picks = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(team, []) if p.get("pick")}
     rows = [(g, picks[g["id"]], live.get(g["id"], {}).get("AwayPts"), live.get(g["id"], {}).get("HomePts"),
              g.get("winner"), "this week") for g in ctx.get("games_this_week") or []
             if g["id"] in picks and g.get("winner") and not g.get("tiebreaker")]
@@ -1750,7 +1750,9 @@ def this_week_results(ctx: dict, team: str) -> str:
     if not done:
         return f"{label}: no game is final yet, so {team} has no record this week."
     w, l = ((ctx.get("weekly_records") or {}).get(team) or {}).get(wk) or (0, 0)
-    picks = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(team, [])}
+    # a side-less row (pick=None: a slots auto-win) is skipped, join() can't take None (c5f5ab5 missed this one:
+    # it only bites once the game is final, 11-30 replay: every ask naming Chuck 500'd)
+    picks = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(team, []) if p.get("pick")}
     dec = [(pick_label(None, g, picks[g["id"]]), same_team(picks[g["id"]], g.get("winner")))
            for g in ctx.get("games_this_week") or []
            if not g.get("tiebreaker") and g.get("winner") and picks.get(g["id"])]  # pick=None slots row: skip
@@ -2017,7 +2019,7 @@ def you_block(ctx: dict) -> str:
     row = next((r for r in st if r["team"] == me), None)
     L = [f"THE USER is the team \"{me}\""
          + (f" ({_ordinal(row['rank'])} place, {row['w']}-{row['l']})" if row else "") + "."]
-    mine = {p["game_id"]: p["pick"] for p in revealed.get(me, [])}
+    mine = {p["game_id"]: p["pick"] for p in revealed.get(me, []) if p.get("pick")}
     L.append(f"{me}'s picks this week:")
     for i, g in enumerate(games, 1):
         away, home = g["away"], g["home"]
@@ -2148,13 +2150,13 @@ def focus_block(ctx: dict, question: str, picks: bool = True) -> str:
         if not picks:
             pass  # guardrail pivot: record and place only
         elif n == me:
-            mine = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(me, [])}
+            mine = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(me, []) if p.get("pick")}
             gl = [f"{mine[g['id']]}" for g in ctx.get("games_this_week") or [] if g["id"] in mine]
             out.append(f"  This week's picks: {', '.join(gl) if gl else 'none made yet'}.")
             if vc:
                 out.append(vc)
         else:
-            theirs = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(n, [])}
+            theirs = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(n, []) if p.get("pick")}
             opened = set(ctx.get("revealed_game_ids") or [])
             wk = ctx.get("games_this_week") or []
             notes_all = ctx.get("espn") or {}
@@ -2167,12 +2169,13 @@ def focus_block(ctx: dict, question: str, picks: bool = True) -> str:
                 out.append(f"  This week's picks (revealed): {'; '.join(shown)}.")
                 if vc:
                     out.append(vc)
-                mine = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(me, [])}
+                mine = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(me, []) if p.get("pick")}
                 if me and mine:
                     out.append(f"  (Don't mix {n} up with the user: {me}'s own picks are "
                                + ", ".join(mine[g["id"]] for g in wk if g["id"] in mine)
                                + f". Those are not {n}'s.)")
-            nopick = [f"{g['away']} at {g['home']}" for g in wk if g["id"] in opened and g["id"] not in theirs]
+            rows = {p["game_id"] for p in (ctx.get("revealed_picks_this_week") or {}).get(n, [])}  # a side-less row
+            nopick = [f"{g['away']} at {g['home']}" for g in wk if g["id"] in opened and g["id"] not in rows]  # is a pick
             if nopick:
                 out.append(f"  No pick from {n} in: {'; '.join(nopick)}.")
             hidden = [f"{g['away']} at {g['home']} (unlocks {_unlock(ctx, g)})" for g in wk if g["id"] not in opened]
