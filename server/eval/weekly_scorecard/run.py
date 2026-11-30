@@ -138,9 +138,15 @@ def side_env(arm: str, d: Path) -> dict:
         e["PICKY_NO_ANTHROPIC"] = "1"
     else:  # Opus through the live prompt: member priority (else the switch is ignored), switch in direct mode
         e["PICKY_ROLE"] = "live"
-        private_write(d / "switch.json", json.dumps({"on": True, "model": "opus", "until": None, "mode": "direct",
-                                                     "raw": False, "why": "weekly scorecard opus arm"}))
+        arm_switch(d)
     return e
+
+
+def arm_switch(d: Path) -> None:
+    """The opus arm's private live switch, re-armed before every item: 3 failed Opus calls in a row flip a switch
+    off (picky_claude.LIVE_MAX_FAILS), and the arm must not drift onto gemma for the rest of the run."""
+    private_write(d / "switch.json", json.dumps({"on": True, "model": "opus", "until": None, "mode": "direct",
+                                                 "raw": False, "why": "weekly scorecard opus arm"}))
 
 
 def ask_arm(arm: str, wt: Path, items: list[dict], meta: dict, mode: str, d: Path) -> dict:
@@ -171,6 +177,8 @@ def ask_arm(arm: str, wt: Path, items: list[dict], meta: dict, mode: str, d: Pat
         with httpx.Client(timeout=httpx.Timeout(connect=10, read=600, write=10, pool=10)) as cl:
             for it in items:
                 (d / "hist.json").write_text("{}")  # DM history is per handle: every item starts clean
+                if arm == "opus":
+                    arm_switch(d)
                 dm = it.get("mode") != "group"
                 replies, lane, t0 = [], None, time.time()
                 for turn in it["turns"]:
@@ -206,9 +214,10 @@ def ask_arm(arm: str, wt: Path, items: list[dict], meta: dict, mode: str, d: Pat
     return out
 
 
-def copy_usage(d: Path, arm: str) -> int:
-    """The sidecar's own usage log (live calls) -> the shared usage log as caller scorecard-<arm>-arm."""
-    n = 0
+def copy_usage(d: Path, arm: str) -> tuple[int, int]:
+    """The sidecar's own usage log (live calls) -> the shared usage log as caller scorecard-<arm>-arm.
+    Returns (calls, failed calls: those replies fell back to gemma)."""
+    n = bad = 0
     for f in sorted((d / "usage").glob("*.jsonl")) if (d / "usage").exists() else []:
         for line in f.read_text().splitlines():
             try:
@@ -222,7 +231,8 @@ def copy_usage(d: Path, arm: str) -> int:
             with open(picky_claude.USAGE_DIR / f.name, "a") as g:
                 g.write(json.dumps(r) + "\n")
             n += 1
-    return n
+            bad += r.get("result") != "ok"
+    return n, bad
 
 
 def sidecar_phase(a) -> int:
@@ -239,11 +249,13 @@ def sidecar_phase(a) -> int:
             t0 = time.time()
             ans = ask_arm(arm, wt, items, meta, "record" if a.record else "replay", d)
             misses = (d / "misses.txt").read_text().splitlines() if (d / "misses.txt").exists() else []
-            calls = copy_usage(d, arm)
+            calls, failed = copy_usage(d, arm)
             private_write(run / f"answers-{arm}.json", json.dumps(
                 {"arm": arm, "ref": a.ref, "minutes": round((time.time() - t0) / 60, 1), "net_misses": len(misses),
-                 "miss_sample": sorted(set(misses))[:30], "opus_calls": calls, "answers": ans}, indent=1))
-            print(f"{arm}: {len(ans)} answers, {len(misses)} tape misses, {calls} Opus calls", flush=True)
+                 "miss_sample": sorted(set(misses))[:30], "opus_calls": calls, "opus_failed": failed,
+                 "answers": ans}, indent=1))
+            print(f"{arm}: {len(ans)} answers, {len(misses)} tape misses, {calls} Opus calls ({failed} failed)",
+                  flush=True)
     finally:
         drop_worktree(wt)
     return 0
@@ -553,11 +565,12 @@ def main() -> int:
             return rc
     if "plain" in a.arms and not (run / "answers-plain.json").exists():
         plain_phase(items, meta, run)
-    answers, net, calls = {}, {}, 0
+    answers, net, calls, failed = {}, {}, 0, 0
     for arm in ARMS:
         f = run / f"answers-{arm}.json"
         d = json.loads(f.read_text()) if f.exists() else {"answers": {}}
         answers[arm], net[arm], calls = d["answers"], d.get("net_misses"), calls + int(d.get("opus_calls") or 0)
+        failed += int(d.get("opus_failed") or 0)
     pack_f = ROOT / "heldout" / f"facts-w{meta['week']}.json"
     pack = json.loads(pack_f.read_text()) if pack_f.exists() else {}
     j1 = judge_pass(items, answers, meta, f"{a.tag}:1", pack)
@@ -572,6 +585,7 @@ def main() -> int:
            "ratio_plain": ratio(A["local"]["pass"], A["plain"]["pass"]),
            "arms": {k: {x: v[x] for x in ("pass", "invented", "hard", "judged", "by_group", "dims")} for k, v in A.items()},
            "judge_agreement": sc["judge_agreement"], "opus_calls": calls + 2 * -(-len(items) // BATCH),
+           "opus_arm_failed_calls": failed,
            "minutes": round((time.time() - t0) / 60, 1),
            "valid": not a.only and all(A[k]["judged"] == len(items) for k in ARMS)}
     ready, bar = coach_bar()
