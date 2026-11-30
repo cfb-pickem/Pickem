@@ -1101,6 +1101,10 @@ def main(argv=None) -> int:
     ap.add_argument("--phase-a", action="store_true", help="real Phase A, then stop before any Opus round")
     a = ap.parse_args(argv)
     start = float(os.environ.get("PICKY_NIGHT_START") or time.time())
+    job = os.environ.pop("PICKY_NONBOOSTER_JOB", "")  # in-process only: the suite / Opus's shell must not inherit it
+    if job:
+        import picky_claude
+        picky_claude.nonbooster_job = lambda: job
     date = a.date or fl.today_ct()
     n = night(date, a.dry_run, start, a.phase_a)
     print("\n" + n.d["text"])

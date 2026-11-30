@@ -208,6 +208,15 @@ check(wl == "This week: Picky got 27 of 30 real questions right, 1 slip-up fixed
       f"weekly line: {wl}")
 check(pn.dt.date.fromisoformat("2026-11-30").weekday() == 0, "2026-11-30 is a Monday (the weekly line goes on it)")
 
+# ---- the non-booster switch stays in-process (11-30: it leaked into the suite and broke 3 Claude-gate tests) ----
+import picky_claude  # noqa: E402
+with patch.dict(os.environ, {"PICKY_NONBOOSTER_JOB": "picky-night"}), patch.object(pn, "night", lambda *a, **k: type(
+        "N", (), {"d": {"text": "x"}})()), patch.object(picky_claude, "nonbooster_job", picky_claude.nonbooster_job):
+    pn.main(["run", "--dry-run"])
+    check("PICKY_NONBOOSTER_JOB" not in os.environ and picky_claude.nonbooster_job() == "picky-night",
+          "main() takes PICKY_NONBOOSTER_JOB out of the environment children inherit, keeps it in-process")
+check("PICKY_NONBOOSTER_JOB" in picky_claude._STRIP, "and claude -p never gets it either")
+
 # ---- crash safety: a broken step still writes the report + text -----------------------------------------
 fake = {"sync_main": lambda dry: {"sha": "abc123", "main": "abc123", "live": "abc123", "checkout": "synced"},
         "release_pending": lambda n: {"status": "none"},
