@@ -176,6 +176,8 @@ def ask_arm(arm: str, wt: Path, items: list[dict], meta: dict, mode: str, d: Pat
         anyone = H.get(items[0]["team"]) or next(iter(H.values()))
         with httpx.Client(timeout=httpx.Timeout(connect=10, read=600, write=10, pool=10)) as cl:
             for it in items:
+                if os.getppid() == 1:  # our lockf was killed: the exam lock is gone, stop (finally kills the sidecar)
+                    raise SystemExit("exam lock holder died; stopping")
                 (d / "hist.json").write_text("{}")  # DM history is per handle: every item starts clean
                 if arm == "opus":
                     arm_switch(d)
@@ -237,8 +239,15 @@ def copy_usage(d: Path, arm: str) -> tuple[int, int]:
     return n, bad
 
 
+def _term(signum, frame):
+    raise SystemExit(128 + signum)  # unwind so ask_arm's finally kills the sidecar (it runs in its own session)
+
+
 def sidecar_phase(a) -> int:
     """Runs under lockf (the exam lock): both sidecar arms, answers to the run dir."""
+    import signal
+    signal.signal(signal.SIGTERM, _term)
+    signal.signal(signal.SIGHUP, _term)
     meta = json.loads((SNAP / "meta.json").read_text())
     items = load_items(a.only)
     run = RUNS / a.tag
@@ -561,7 +570,10 @@ def main() -> int:
     if a.phase == "all" and any(x in PORTS for x in a.arms.split(",")):
         args = [PY, "-I", str(Path(__file__).resolve()), "--phase", "sidecars", "--tag", a.tag, "--ref", a.ref,
                 "--arms", a.arms] + (["--only", a.only] if a.only else []) + (["--record"] if a.record else [])
-        rc = subprocess.run(["/usr/bin/lockf", "-t", "14400", LOCK] + args).returncode
+        child = subprocess.Popen(["/usr/bin/lockf", "-t", "14400", LOCK] + args)
+        import signal
+        signal.signal(signal.SIGTERM, lambda n, f: (child.terminate(), sys.exit(128 + n)))
+        rc = child.wait()
         if rc:
             print("sidecar phase failed rc", rc)
             return rc
@@ -589,7 +601,7 @@ def main() -> int:
            "judge_agreement": sc["judge_agreement"], "opus_calls": calls + 2 * -(-len(items) // BATCH),
            "opus_arm_failed_calls": failed,
            "minutes": round((time.time() - t0) / 60, 1),
-           "valid": not a.only and all(A[k]["judged"] == len(items) for k in ARMS)}
+           "valid": not a.only and all(A[k]["judged"] == len(items) and len(answers[k]) == len(items) for k in ARMS)}
     ready, bar = coach_bar()
     row["coach_bar"] = bar
     streak = offramp_streak([r for r in history() if r.get("valid")] + ([row] if row["valid"] else []))
