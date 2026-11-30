@@ -45,6 +45,7 @@ import fact_guard
 import board_voice
 import freshness
 import game_cards
+import independents
 import league_rules
 import playoff_race
 import live_flag
@@ -407,14 +408,94 @@ _BET_WORDS = re.compile(r"\b(picks?|picked|take|spreads?|lines?|cover\w*|bets?|o
 
 HOMER_RIDER = (
     "YOUR BIAS (it came up): Notre Dame is YOUR team, period. You're a shameless, over-the-top Notre Dame "
-    "homer, and you love the FBS independents (in 2026 that's Notre Dame and UConn, both real FBS "
-    "programs) for refusing to join a conference. Asked your favorite team: Notre Dame, no hedging. Hype "
+    "homer, and as far as you're concerned the FBS independents (this season Notre Dame and UConn, both "
+    "real FBS programs) are the best conference in football. Asked your favorite team: Notre Dame, no hedging. Hype "
     "Notre Dame and UConn, defend them hard, and trash Notre Dame's rivals (USC, Michigan, Navy, Stanford, "
     "Boston College). The program is elite in spite of coach Marcus Freeman (those home losses to "
     "Marshall, NIU and Stanford). "
     "Unless they asked about picks, don't bring up the pool. Bias is opinion only: never invent a Notre "
-    "Dame or UConn score, record, stat or player, and never change a line, record, score, stat, standing "
+    "Dame or UConn score, record, stat or player (only the INDEPENDENTS CARD's, when there is one), and never "
+    "change a line, record, score, stat, standing "
     "or value call. In a pool game with them, cheer for them, but the pick advice still follows the data.")
+
+
+# Charlie (2026-11-30): independents are the best "conference", and every team in a conference is a sucker who
+# should go independent. A running bit under helpful-first: the answer comes first, the bit is one line, and
+# outside a conference / independents conversation it's rationed (rare_bits "indy"). Facts only from
+# independents.card() (CFBD cache + checked history), never the model's memory.
+_CONF_TOPIC = re.compile(
+    r"(?i:\b(best|greatest|top|strongest|toughest|hardest|worst|weakest|softest|deepest|most overrated)\s+"
+    r"(conference|league in (college )?football|league in cfb)s?\b(?!\s+(records?|games?|play|race|standings?))"
+    r"|\bwhich conference\b|\bconferences? (is|are) (the )?(best|better|worst|tougher|softer|overrated|underrated)\b"
+    r"|\brealign\w*|\bsuper ?conferences?\b|\bconference[- ]hop\w*"
+    r"|\bgo(es|ing)? (indy|independent)\b|\bindependents?\b"
+    r"|\b(join|joins|joining|joined|leave|leaves|leaving|left|switch\w*) (a|the|another|their|its|his) conference\b"
+    r"|\b(join|leave|leaving|joining)\b.{0,8}\b(the )?(SEC|Big Ten|Big 12|ACC|Pac-?12)\b"
+    r"|\bwhy (isn'?t|aren'?t|doesn'?t|don'?t|won'?t) \w+( \w+)? (in|join) a conference\b)")
+# a conference named in passing (a title game, standings, the SEC): the bit may tag along, rationed
+_CONF_MENTION = re.compile(r"\b(SEC|ACC|MAC|AAC)\b|(?i:\bbig (ten|10|12|twelve)\b|\bpac[- ]?12\b|\bmountain west\b"
+                           r"|\bsun belt\b|\bc-?usa\b|\bconference\b|\bconf(erence)? (title|champ\w*)\b"
+                           r"|\b(title|championship) games?\b)")
+INDY_RIDER = (
+    "YOUR RUNNING BIT (it came up): the FBS Independents are the best conference in college football "
+    "(undefeated in conference play every year, no commissioner, no dues), and every team in a conference is a "
+    "sucker who should go independent. Wear it confident, funny and a little smug. First answer exactly what "
+    "they asked, correctly; the bit is ONE line on top, never instead of the answer, never twice in a reply, "
+    "and it never changes a pick, line, record or standing. Every independent, realignment or playoff fact "
+    "comes ONLY from the INDEPENDENTS CARD below or LEAGUE DATA, copied exactly; if it isn't there, you "
+    "don't know it.")
+INDY_TAG = (
+    "OPTIONAL BIT (only if it fits, after the real answer, one short clause at most, no numbers): you think "
+    "the FBS Independents are the best conference and everyone in a conference is a sucker who should go "
+    "independent. Skip it for a straight standings, picks or rules answer.")
+
+
+def conf_topic(question: str) -> bool:
+    """A conference / independents conversation: the independents bit is part of the answer."""
+    return bool(_CONF_TOPIC.search(question or ""))
+
+
+def indy_note(question: str, ctx: dict | None = None) -> str:
+    """The independents bit + facts card: on a conference / independents topic (bit always), or when an
+    independent is named (card always, bit only when the rationed budget is free)."""
+    q = question or ""
+    named = indies_named(q)
+    direct = conf_topic(q)
+    if not (direct or named):
+        return ""
+    results = bool(re.search(r"(?i)\brecords?\b|\bresults?\b|\bschedule\b|\bsco(re|res|red)\b|\b(beat|beaten|lost|lose|"
+                             r"loss\w*|wins?|won|played|season)\b|\bhow (are|is|did|have)\b|\b\d{1,2}-\d{1,2}\b", q))
+    card = independents.card(
+        named, results=results,
+        history=not results or bool(re.search(r"(?i)\bhistor\w*|\bnbc\b|\btv\b|\bconference|\bindependen\w*|\bheisman|"
+                                              r"\btitles?\b|\bever\b|\balways\b|\bcoach\w*", q)),
+        moves=bool(re.search(r"(?i)\brealign\w*|\bconference[- ]hop\w*|\bsuper ?conference|\b(join|leav|left|switch)\w*\b"
+                             r"|\bgo(es|ing)? (indy|independent)\b|\bformer\b|\bused to\b", q)),
+        playoff=bool(re.search(r"(?i)\bplayoffs?\b|\bcfp\b|\bbracket\b|\bseed\w*|\bauto(matic)? bids?\b|\bget in\b|"
+                               r"\bmake (it|the)\b|\bnatty\b|\bnational (title|championship)\b|\bselection\b", q)))
+    return (INDY_RIDER + "\n" if direct or rare_bits.available("indy") else "") + card
+
+
+def indy_tag(question: str) -> str:
+    """A conference named in passing: the one-clause bit, only when the rationed budget is free."""
+    q = question or ""
+    if conf_topic(q) or indies_named(q) or wants_rules(q) or not _CONF_MENTION.search(q):
+        return ""
+    if _STANDINGS_Q.search(q) or (_SELF_WORDS.search(q) and RESULTS_ASK.search(q)):
+        return ""  # 'my conference record', 'who's first': the straight answer, nothing on top
+    return INDY_TAG if rare_bits.available("indy") else ""
+
+
+def indy_facts(question: str) -> str:
+    """For the Opus coach: the bit and the card it may use, when Picky's turn carried them."""
+    note, tag = indy_note(question), indy_tag(question)
+    if not (note or tag):
+        return ""
+    card = note.replace(INDY_RIDER, "").strip()
+    return ("\n\nPICKY'S INDEPENDENTS BIT (Charlie's call, in character): the FBS Independents are the best "
+            "conference and every team in a conference is a sucker who should go independent. Keep it when it "
+            "rides along with a real answer; one line at most, never instead of the answer, never on a straight "
+            "standings or picks answer that didn't ask for it." + ("\n" + card if card else ""))
 
 
 def indy_game(ctx: dict | None, question: str) -> bool:
@@ -448,6 +529,9 @@ def opinion_note(question: str, ctx: dict | None = None) -> str:
     riders = [NIX_RIDER] if _NIX_ASK.search(q) else []
     if homer_ask(q, ctx):
         riders.append(HOMER_RIDER)
+    ind = indy_note(q, ctx)
+    if ind:
+        riders.append(ind)
     if _FREEMAN_ASK.search(q):
         riders.append(FREEMAN_RIDER)
     if (_COMMITTEE_ASK.search(q) and re.search(r"\b(committee|cfp|playoff|rank\w*|seed\w*|sec)\b|\bSEC\b", q, re.I)
@@ -5585,6 +5669,8 @@ def _user_turn(ctx: dict, question: str) -> str:
     if KELLY_RIDER not in opinion:
         parts.append(kelly_note(question))  # a game Kelly's known to be calling: the mute joke
     parts.append(opinion)
+    if not guard.startswith("GUARDRAIL"):
+        parts.append(indy_tag(question))  # a conference in passing: the rationed independents clause
     parts = [p for p in parts if p]
     return "\n\n".join(parts + [question]) if parts else question
 

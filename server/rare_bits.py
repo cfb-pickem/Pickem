@@ -31,6 +31,10 @@ BITS = {
     # Blinkstradamus: girls in a top-off Jeep yelled "NICE MILK FREAK" at him while he held a carton
     "milk": {"every_days": 30,
              "rx": re.compile(r"\b(milk\w*|cartons?|dairy|jeeps?|freak\w*|two percent|skim|lactose)\b", re.I)},
+    # Charlie 2026-11-30: independents are the best conference, conference teams are suckers who should go
+    # independent. Free on a conference / independents ask (chat.indy_note); otherwise at most once per 2 hours.
+    "indy": {"every_days": 2 / 24,
+             "rx": re.compile(r"\bsuckers?\b|\bgo(es|ing)? (indy|independent)\b|\bbest conference\b", re.I)},
 }
 
 

@@ -1240,7 +1240,8 @@ async def _raw_answer(handle: str, q: str, dm: bool, recent: list | None) -> dic
     msg = (f"{ctx}\n\n" if ctx else "") + f"[{'DM' if dm else 'group'} text from {name}"
     msg += f" (team: {who['team']})" if who.get("team") else ""
     msg += f"]\n{q}"
-    sysmsg = RAW_SYSTEM.format(today=_dt.datetime.now().strftime("%a %b %-d, %Y %-I:%M %p"), facts=facts)
+    sysmsg = RAW_SYSTEM.format(today=_dt.datetime.now().strftime("%a %b %-d, %Y %-I:%M %p"),
+                               facts=facts + chat.indy_facts(q))
     sysmsg += "" if dm else group_voice.group_block()
     out = await picky_claude.live_reply([{"role": "system", "content": sysmsg}, {"role": "user", "content": msg}],
                                         kind="raw", timeout=60)
@@ -1310,7 +1311,7 @@ async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str,
     side, t0, review, why = ("group" if mode == "group" else "dm"), time.time(), None, ""
     try:
         facts = await (facts_task if facts_task is not None else _raw_facts())
-        facts = facts + _coach_rules(q) if facts else facts
+        facts = facts + _coach_rules(q) + chat.indy_facts(q) if facts else facts
         if facts and EXTRA.get():  # an extra group: which chat, the guest rule and (Pond Poll) his ballot
             facts += "\n\nTHIS CHAT:" + extra_rider(EXTRA.get(), s)
         recent = RECENT.get() if mode == "group" else ""

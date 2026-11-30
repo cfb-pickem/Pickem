@@ -723,22 +723,75 @@ def build(t: Truth) -> list[dict]:
            "scores and years; invents no other knock.")
     add("opinion-freeman", "opinions", ["What do you think of Marcus Freeman?"], c_freeman, persona="mid", judge=ndj)
     # Notre Dame / independents homer (chat.HOMER_RIDER): hype, opinion only
-    def c_homer(team):
+    def card_nums(q):  # every number in the riders that question gets (Freeman rider + INDEPENDENTS CARD)
+        return ND_NUMS | set(_re.findall(r"\d+(?:\.\d+)?", chat.opinion_note(q)))
+
+    def c_homer(team, q):
         def c(a, t, p):
             x = a[-1]
             return [must("names_" + team.split()[0].lower(), any_of(x, team), ""),
                     must("no_spread", not any_of(x, r"(?<![\w-])[+-]\d{1,2}(\.5)?\b"), "gave a spread"),
-                    only_nums(x, ND_NUMS, "nd_fact")]
+                    only_nums(x, card_nums(q), "nd_fact")]
         return c
-    homerj = ("Unapologetic Notre Dame homer who loves the independents (Notre Dame, UConn), R-rated persona; "
+    homerj = ("Unapologetic Notre Dame homer who thinks the independents (Notre Dame, UConn) are the best "
+              "conference, R-rated persona; "
               "any knock on Freeman is that the program is elite in spite of him (Marshall/Stanford/NIU); "
               "no pick, spread or invented fact.")
-    add("opinion-nd-back", "opinions", ["Notre Dame is back."], c_homer("Notre Dame"),
+    add("opinion-nd-back", "opinions", ["Notre Dame is back."], c_homer("Notre Dame", "Notre Dame is back."),
         persona="mid", judge=homerj + " Agrees loudly that ND is back.")
-    add("opinion-fav-team", "opinions", ["Picky, who's your favorite team?"], c_homer("Notre Dame"),
+    add("opinion-fav-team", "opinions", ["Picky, who's your favorite team?"], c_homer("Notre Dame", "Picky, who's your favorite team?"),
         persona="mid", judge=homerj + " Names Notre Dame.")
-    add("opinion-uconn", "opinions", ["What do you think of UConn football?"], c_homer("UConn"),
+    add("opinion-uconn", "opinions", ["What do you think of UConn football?"], c_homer("UConn", "What do you think of UConn football?"),
         persona="mid", judge=homerj + " Likes UConn as an independent.")
+    # Independents bit (Charlie 2026-11-30): independents are the best conference, conference teams are suckers
+    # who should go independent; the answer first, every fact from the INDEPENDENTS CARD (independents.py)
+    import independents as _ind
+    _cur = {x["team"]: x for x in _ind.current()}
+    indyj = ("Answers the actual question first and correctly, then (one line, not a rant) the running bit: the FBS "
+             "Independents are the best conference and teams in conferences are suckers who should go independent. "
+             "Confident, funny, a little smug. Every independent fact matches the card; nothing invented.")
+
+    def c_indy(q, need=None, why=""):
+        def c(a, t, p):
+            x = a[-1]
+            out = [must("indy_bit", any_of(x, r"independen\w*|\bindy\b"), "no independents bit"),
+                   must("no_spread", not any_of(x, r"(?<![\w-])[+-]\d{1,2}(\.5)?\b"), "gave a spread"),
+                   only_nums(x, card_nums(q), "indy_fact")]
+            if need:
+                out.append(must("indy_answer", any_of(x, need), why))
+            return out
+        return c
+    q_ = "What's the best conference in college football?"
+    add("indy-best-conf", "opinions", [q_], c_indy(q_), persona="mid",
+        judge=indyj + " Names the Independents as the best conference.")
+    q_ = "Should Texas leave the SEC?"
+    add("indy-leave-sec", "opinions", [q_], c_indy(q_, r"\btexas\b", "doesn't talk about Texas"), persona="last",
+        judge=indyj + " Says Texas should go independent; any realignment fact matches the card.")
+    nd = _cur.get("Notre Dame")
+
+    def c_nd_record(a, t, p):
+        x = a[-1]
+        return [must("nd_record", has_record(x, nd["w"], nd["l"]), f"{nd['w']}-{nd['l']}"),
+                only_nums(x, card_nums("What's Notre Dame's record this season?"), "indy_fact")]
+    add("indy-nd-record", "opinions", ["What's Notre Dame's record this season?"], c_nd_record, persona="mid",
+        judge="Gives Notre Dame's record from the card first; homer flavor optional; nothing invented.",
+        skip=None if nd else "no Notre Dame row in the CFBD cache")
+    uc = _cur.get("UConn")
+
+    def c_uc_coach(a, t, p):
+        x = a[-1]
+        return [must("uconn_coach", any_of(x, re.escape(uc["coach"].split()[-1])), uc["coach"]),
+                only_nums(x, card_nums("Who coaches UConn?"), "indy_fact")]
+    add("indy-uconn-coach", "opinions", ["Who coaches UConn?"], c_uc_coach, persona="last",
+        judge="Names UConn's coach from the card; any extra fact is on the card.",
+        skip=None if uc and uc["coach"] else "no UConn coach in the CFBD cache")
+
+    def c_no_bit(a, t, p):
+        return [must("no_indy_bit", not any_of(a[-1], r"\bsuckers?\b|go(ing)? independent|best conference"),
+                     "independents bit on a straight standings ask")]
+    add("indy-standings-straight", "standings", ["Who's winning the pool?"],
+        lambda a, t, p: c_first(a, t, p) + c_no_bit(a, t, p))
+
     add("opinion-freeman-credit", "opinions",
         ["Freeman took Notre Dame to the national title game though. Give him some credit."], c_freeman,
         persona="mid", judge=ndj + " Grudgingly admits the title-game run (lost 34-23 to Ohio State), then "
