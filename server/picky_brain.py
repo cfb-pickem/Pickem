@@ -45,6 +45,7 @@ import ollama_gate
 import member_memory
 import picky_claude  # live replies: ONLY the switch-gated live_reply (temporary)
 import router
+import teacher
 import units
 
 log = logging.getLogger("picky-brain")
@@ -95,6 +96,8 @@ SAMPLING = [{"temperature": 0.2}, {"temperature": 0.8, "min_p": 0.05, "top_p": 1
 if os.environ.get("PICKY_DRAFT_OPTIONS"):
     SAMPLING[0] = json.loads(os.environ["PICKY_DRAFT_OPTIONS"])
 TRACE = os.environ.get("PICKY_BRAIN_TRACE")  # optional JSONL of every pipeline run (exam judge agreement)
+# teacher capture (teacher.py, side sidecars only): the trace row also carries the exact draft messages gemma got
+TRACE_PROMPT = os.environ.get("PICKY_BRAIN_TRACE_PROMPT") == "1"
 ANGLES = [
     "",
     "ANGLE FOR THIS DRAFT: one plain sentence that answers, then one specific, clever line. Short.",
@@ -1253,14 +1256,20 @@ async def _ollama_stream(messages: list[dict], prefix: str | None = None):
     if st.get("stance") or ((b.intent in ("banter", "insult", "reaction") or b.tone in ("hostile", "annoyed"))
                             and not chat._ROAST_VOICE.search(st["q"])):
         messages = drop_voice(messages)
-    rider = "\n\n".join(x for x in (brief_rider(b, stance=bool(sr)), st.get("ammo") or "" if i in (1, 2) else "",
+    if "teacher" not in st:  # retrieved Opus examples (teacher.py; '' unless its shots switch is on), farthest out
+        st["teacher"] = teacher.rider(st["q"]) if rt is not None and rt.lane == "full" else ""
+    rider = "\n\n".join(x for x in (st["teacher"], brief_rider(b, stance=bool(sr)),
+                                     st.get("ammo") or "" if i in (1, 2) else "",
                                      sr, st.get("memory") or "", st.get("callback") or "", ANGLES[i]) if x)
     st["options"].clear()
     st["options"].update(SAMPLING[i])  # read by chat._ollama_stream via OPTIONS_OVERRIDE
     if st.get("shots") and messages and messages[0].get("role") == "system":
         messages = messages[:1] + st["shots"] + messages[1:]  # example exchanges as real turns, before the history
     st["gen_t0"] = time.time()  # for the results guard's regen budget (regen_ok)
-    async for x in _orig_ollama_stream(insert_rider(messages, rider, st["q"]), prefix):
+    final = insert_rider(messages, rider, st["q"])
+    if TRACE_PROMPT and "draft_messages" not in st:
+        st["draft_messages"] = final
+    async for x in _orig_ollama_stream(final, prefix):
         yield x
 
 
@@ -1340,7 +1349,8 @@ def _trace(st: dict, q: str, sender: str, route, drafts: list, eligible_idx: lis
         f.write(json.dumps({"q": q, "sender": sender, "lane": route.label(), "route": route.as_dict(),
                             "ptype": st.get("ptype"), "brief": (st["brief"] or Brief()).__dict__,
                             "drafts": [d.__dict__ for d in drafts], "eligible": eligible_idx,
-                            "pick": pick, "how": how, "secs": round(time.time() - t0, 1)}) + "\n")
+                            "pick": pick, "how": how, "secs": round(time.time() - t0, 1)}
+                           | ({"messages": st.get("draft_messages")} if TRACE_PROMPT else {})) + "\n")
 
 
 _BALL = re.compile(r"\b(line|spread|cover\w*|pick\w*|take|taking|lock\w*|qb|quarterback|defen[cs]e|offense|dog|favou?rite\w*|"

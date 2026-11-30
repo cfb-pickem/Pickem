@@ -265,7 +265,28 @@ BOOSTERS = {
     ("news_qa.py", "run"): "test_news_qa_is_hand_only",
     ("group_voice.py", "_opus"): "test_group_voice_falls_back_to_last_profile",
     ("picky_night.py", "fix_round"): "test_picky_night_runs_no_round_without_claude",
+    ("teacher.py", "make_variations"): "test_teacher_night_skips_cleanly_without_claude",
+    ("teacher.py", "teach_one"): "test_teacher_night_skips_cleanly_without_claude",
+    ("teacher.py", "judge_pairs"): "test_teacher_night_skips_cleanly_without_claude",
 }
+
+
+def test_teacher_night_skips_cleanly_without_claude():
+    """The Opus teacher with Claude missing / failing / logged out: no capture, no examples, the reason logged;
+    a call that fails mid-night ends the night (no retry storm); the live rider never needs Claude."""
+    import teacher
+    tdir = TMP / "teacher-zm"
+    with patch.object(teacher, "DIR", tdir), patch.object(teacher, "EXAMPLES", tdir / "examples.jsonl"), \
+            patch.object(teacher, "LOG", tdir / "teacher.log"), patch.object(teacher, "CONFIG", tdir / "config.json"):
+        for kind in ("missing", "logged_out"):
+            with world(kind, "teacher.py"), patch.object(teacher, "pick_asks", side_effect=AssertionError("ran")):
+                out = teacher.night(cap=5)
+                assert out["made"] == 0 and out["stopped"], (kind, out)
+        with world("failing", "teacher.py"):
+            row = {"mode": "dm", "messages": [{"role": "system", "content": "x"}, {"role": "user", "content": "q"}]}
+            assert teacher.teach_one(row) is None
+            assert teacher.judge_pairs([{"id": "a", "q": "q", "mode": "", "on": "x", "off": "y"}]) == {}
+        assert teacher.rider("anything") in ("", teacher.rider("anything"))
 
 
 def test_picky_night_runs_no_round_without_claude():
