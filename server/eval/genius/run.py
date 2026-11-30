@@ -82,7 +82,8 @@ def market_now(game_ids: set[int]) -> dict:
     for gid in sorted(game_ids):
         try:
             s = httpx.get(F.ESPN_SUMMARY.format(gid), timeout=20).json()
-            out[str(gid)] = {"espn": F.espn_odds(s)}
+            st = (((s.get("header") or {}).get("competitions") or [{}])[0].get("status") or {}).get("type") or {}
+            out[str(gid)] = {"espn": F.espn_odds(s), "state": st.get("state")}  # pre / in / post (judge's stale tag)
         except Exception as e:  # noqa: BLE001
             out[str(gid)] = {"error": repr(e)[:100]}
     try:  # the league's own line for these games, when the commissioner has posted them

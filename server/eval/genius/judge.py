@@ -209,6 +209,17 @@ def render(run: dict, verdicts: dict) -> str:
     return "\n".join(L)
 
 
+def stale(run: dict) -> str | None:
+    """Why a run measures nothing, or None. The exam is the question week's pre-game asks against the live
+    cache, so once most of its games are final (11-22, 11-24, 11-29, 11-30: 5, 2, 0, 0/75-53) the score is
+    noise. Reads the ESPN state run.py saved with each game's odds; older runs have none and stay untagged."""
+    states = [m.get("state") for m in (run.get("market") or {}).values() if m.get("state")]
+    final = sum(s == "post" for s in states)
+    if states and final * 2 > len(states):
+        return f"{final}/{len(states)} exam games already final when the exam ran"
+    return None
+
+
 def main(paths: list[str]) -> int:
     G.REPORTS.mkdir(exist_ok=True)
     rows = []
@@ -222,7 +233,8 @@ def main(paths: list[str]) -> int:
             G.PRIVATE.mkdir(parents=True, exist_ok=True)
             with (G.PRIVATE / "history.jsonl").open("a") as f:
                 f.write(json.dumps({"tag": run["tag"], "started": run["started"], "week": run["week"],
-                                    "model": (run.get("health") or {}).get("model"), **rows[-1][1]}) + "\n")
+                                    "model": (run.get("health") or {}).get("model"), **rows[-1][1],
+                                    **({"invalid": stale(run)} if stale(run) else {})}) + "\n")
     for tag, s in rows:
         print(f"{tag}: {s['score']}  means {s['means']}  det_fail {s['det_fail']}  invented {s['invented_items']}  "
               f"lat med {s['latency_median']}s  by_cat {s['by_cat']}")
