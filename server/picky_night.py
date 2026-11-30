@@ -685,7 +685,7 @@ def fix_round(n: Night, kind: str, w: dict) -> dict:
         if n.left() < need:
             return res | {"status": "waiting", "why": "out of time before its checks; kept for tomorrow night"}
         # suite (CPU) alongside the replay (exam lock): independent
-        gates = Background()
+        gates = bg  # same pool: the finally below waits for every gate before the worktree/branch go
         gates.add("alltests", lambda: fl.alltests_fails(fix_wt))
         gates.add("replay", lambda: replay_gate(branch, date, n.d["steps"].get("replay") or {}, q))
         base_f = set((n.d["steps"].get("suite") or {}).get("fails") or [])
@@ -707,7 +707,7 @@ def fix_round(n: Night, kind: str, w: dict) -> dict:
             keep = False
             return res | {"why": f"breaks fixtures that pass on main: {', '.join(broke[:8])}"}
         if kind == "fix":
-            if n.left() < EST["text_exam"]:
+            if n.left() < EST["text_exam"] * (1 if "text_base" in bg.threads else 2):
                 return res | {"status": "waiting", "why": "out of time before the text exam; kept for tomorrow night"}
             base_x = bg.get("text_base") if "text_base" in bg.threads else \
                 fl.exam_summary(fl.run_exam_locked(base_wt, fl.BASE_PORT, f"night-base-{tag}"))
