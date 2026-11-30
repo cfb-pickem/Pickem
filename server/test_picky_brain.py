@@ -649,6 +649,18 @@ def test_member_facts_skips_a_pending_pick_with_no_side():
     chat.value_calls(c, "Chuck P")  # same row crashed this one too
 
 
+def test_member_facts_skips_a_final_pick_with_no_side():
+    """2026-11-30 (teacher capture): the same pick=None slots row on a game that's FINAL crashed
+    this_week_results ("sequence item 0: expected str"), so group asks reaching leader_note got a 500."""
+    c = _wk11_ctx()
+    done = next(g for g in c["games_this_week"] if g.get("winner") and not g.get("tiebreaker"))["id"]
+    rows = c["revealed_picks_this_week"]["Chuck P"]
+    rows[:] = [r for r in rows if r["game_id"] != done] + [{"game_id": done, "pick": None,
+                                                            "by_slots": True, "jackpot": False}]
+    out = chat.member_facts(c, "Chuck P")
+    assert "Chuck P's season" in out and "None" not in out, out
+
+
 def test_last_week_guard_off_saturday_and_sunday():
     """Mid-week Saturday (week 11 not final) and the weekend after it, week 10 really is last week."""
     sat_live, bad = _wk11_ctx(final=False), "You let LSU get blown out last week."
