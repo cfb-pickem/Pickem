@@ -108,7 +108,9 @@ blackjack side game called the Pit, and a CFP-style league playoff). Members tex
 Return new asks that sound like these real ones (short, lowercase-ish, typos fine) but are NOT copies or light
 rewordings of them. Cover what a small model gets wrong: plain data asks (records, ATS, standings, lines, cut line),
 multi-part asks, "who should I pick" / "best bet" asks, pushback on a call he made, rules questions, asks the data
-may not cover, roast-plus-question mixes, and opinion asks. It is late season (conference championships, CFP
+may not cover, roast-plus-question mixes, and opinion asks. Most should need judgment or a few facts put
+together (reads on a game, "should I", "why", "is X legit", pushback, playoff and rankings talk, news, a stat ask
+wrapped in trash talk), not one bare lookup like "what's my record": code answers those. It is late season (conference championships, CFP
 rankings, bowls). Don't invent league members' names; "I", "me", "we" and team names are fine."""
 VARIATIONS_SCHEMA = {"type": "object", "properties": {"asks": {"type": "array", "items": {
     "type": "object", "properties": {"q": {"type": "string"}, "mode": {"type": "string", "enum": ["dm", "group"]}},
@@ -475,11 +477,17 @@ def done_asks() -> set[str]:
         return set()
 
 
-def pick_asks(cap: int, date: str, variations_n: int = 60) -> list[dict]:
-    """Tonight's candidate asks: real ones not taught yet first, then variations; nothing blocked."""
+def pick_asks(cap: int, date: str) -> list[dict]:
+    """Tonight's candidate asks: real ones not taught yet first, then made-up ones (tonight's batch, then any left
+    from earlier nights); nothing blocked, full-lane asks only."""
     real = real_asks()
-    variations = make_variations(real, variations_n, date)
+    variations = make_variations(real, max(60, cap * 3), date)
     ensure_heldout(real, variations)
+    for f in sorted((DIR / "asks").glob("*.json"), reverse=True):
+        try:
+            variations += json.loads(f.read_text())
+        except (OSError, ValueError):
+            pass
     blocked, done = blocked_asks(), done_asks()
     team = config().get("variation_team")  # made-up DM asks text as this member; none = ask in the group
     variations = [dict(v, team=team) if team else dict(v, mode="group") for v in variations]
