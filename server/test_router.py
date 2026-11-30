@@ -176,6 +176,9 @@ def test_parse_banter():
     assert router.parse_banter('{"pick": 1, "tie": "up 3 points", "own": ""}', lines)[0] == lines[0]  # no numbers in a tie
 
 
+FULL_LINE = "Not much. Ask me something real and you get a real answer."
+
+
 def _banter_run(q, team="TG", route=None, json_out='{"pick": 1, "tie": "", "own": ""}', cands=None, ctx=None,
                 filt=None):
     """picky_brain.run on the banter lane with chat.py stood in for: draft() streams through the hook."""
@@ -183,7 +186,7 @@ def _banter_run(q, team="TG", route=None, json_out='{"pick": 1, "tie": "", "own"
     from unittest.mock import patch
     import chat
     import picky_brain as pb
-    calls = {"understand": 0, "json": []}
+    calls = {"understand": 0, "json": [], "full": 0}
     cands = cands if cands is not None else [
         {"text": "TG talking is like his road picks: loud and wrong.", "tier": "A", "facts": [], "angle": "a1",
          "id": "x1", "kind": "roast", "src": "opus"},
@@ -198,6 +201,11 @@ def _banter_run(q, team="TG", route=None, json_out='{"pick": 1, "tie": "", "own"
         calls["json"].append({"tail": tail, "user": user, "num_predict": num_predict})
         return json_out
 
+    async def fake_full(messages, prefix=None):  # the full model (a banter line with nothing real re-runs there)
+        calls["full"] += 1
+        yield chat._sse({"content": FULL_LINE})
+        yield "data: [DONE]\n\n"
+
     async def draft():
         st = pb.STATE.get()
         st["ctx"] = ctx or {}
@@ -210,6 +218,7 @@ def _banter_run(q, team="TG", route=None, json_out='{"pick": 1, "tie": "", "own"
         return text, 0 if not filt else 1, None
 
     with patch.object(pb, "understand", fake_understand), patch.object(pb, "_json_call", fake_json), \
+            patch.object(pb, "_orig_ollama_stream", fake_full), \
             patch.object(pb.burn_book, "candidates", lambda *a, **k: list(cands)), \
             patch.object(chat, "member_nicknames", lambda: NICKS), patch.object(chat, "load_lore", lambda: {}):
         out, _ = asyncio.run(pb.run(draft, q=q, team=team, route=route or router.classify(q), chat_id="group:x"))
@@ -745,9 +754,10 @@ def test_false_claims_about_picky_and_mocking_a_good_run_never_go_out():
     assert out == "Fine, 4-0 is 4-0. Your Pit chips are still at zero though.", out
     assert "bot is covering" not in calls["json"][0]["user"] and "Regression" not in calls["json"][0]["user"]
     # gemma's own line makes the false claim: swapped for a book line, else a safe line
-    out, _ = _banter_run("hey what's up", team="TG", ctx=_wk11("TG"), route=router.Route("banter", "insult"),
-                         cands=[], json_out='{"pick": 0, "tie": "", "own": "Same as you, except my picks cover."}')
+    out, calls = _banter_run("hey what's up", team="TG", ctx=_wk11("TG"), route=router.Route("banter", "insult"),
+                             cands=[], json_out='{"pick": 0, "tie": "", "own": "Same as you, except my picks cover."}')
     assert "cover" not in out and out, out
+    assert calls["full"] == 1 and out == FULL_LINE, (calls, out)  # no stock line: the full model answers (11-30)
 
 
 def test_member_material_first_and_off_topic_gets_a_real_answer():
