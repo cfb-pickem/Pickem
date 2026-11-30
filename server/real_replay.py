@@ -25,8 +25,9 @@ run      inside the shared exam lock (/usr/bin/lockf /tmp/picky-exam.lock; re-ex
          PICKY_GROUP_EXAM=1 so it yields to members via live_flag). Each ask goes to POST /group with
          the group secret and X-Picky-Test, in its own fresh "exam-replay-*" chat (DM fixtures: dm=true
          as the fixture's member, DM history wiped per fixture; every turn in order, the last one graded).
-         --original grades the replies logged live instead (no model, no lock). --confirm re-runs the
-         failures once (a fail must repeat); --out writes {status_by_id, summary} (flub_loop's fix gate).
+         --original grades the replies logged live instead (no model, no lock). --runs N asks every fixture N
+         times (fresh sidecar each) and takes the majority verdict; --confirm (single run only) re-runs the
+         failures once; --out writes {status_by_id, summary, flaky, votes} (the fix gates).
 post fixtures  {via: "post", post: {kind, season, week, now, max_chars, prepared, state_games, facts_for}}: a
          scheduled group post (preview:2026:13, 11-26), re-run in code on its recorded inputs from the ref's
          worktree (`real_replay.py post`, fixture JSON on stdin), cut to the post cap like group_outbox.post;
@@ -38,9 +39,11 @@ checks   lane (expected lane set), not_lane (a lane a flubbed dodge took), not_r
          <= group_chat.MAX_CHARS chars, optional max_words), no_error.
 status   PASS / FAIL, or for fixtures labeled expected_fail (a queued flub the nightly loop owns):
          XFAIL (still failing) / XPASS (the fix round flipped it). pass rate = (PASS + XPASS) / n.
-nightly  after flub_loop's fix round: run, then any fixture that passed in the previous report and
-         fails now (re-run once to rule out a dice roll) goes to the flag queue (flag_flub, source
-         "replay") so the NEXT night's harvest picks it up. Summary -> flubs/replay-<date>.json.
+nightly  every fixture RUNS (3) times on main, majority verdict (picky_night, 2026-11-30). A fixture whose runs
+         disagree goes into quarantine (<replay>/quarantine.json, listed in the report): it can't be a repeat or
+         veto a fix until QUARANTINE_CLEAN nights in a row agree. A non-flub fixture that passed in the previous
+         report and fails now goes to the flag queue (flag_flub, source "replay") so the NEXT night's harvest
+         picks it up. Summary -> flubs/replay-<date>.json.
 
 Never texts anyone. Reports: <private>/eval/replay/reports/replay-<stamp>.{json,md} (0600).
 """
@@ -276,14 +279,14 @@ def markdown(rep: dict) -> str:
          ""]
     for r in rep["rows"]:
         bad = [f"{n}: {d}" if d else n for n, ok, d in r["checks"] if not ok]
-        L.append(f"- **{r['status']}** {r['id']} [{r.get('lane') or '-'}"
+        L.append(f"- **{r['status']}**" + (f" ({r['votes']})" if r.get("votes") else "") + f" {r['id']} [{r.get('lane') or '-'}"
                  + (f", {r['secs']}s" if r.get("secs") is not None else "") + f"] \"{_clip(r['q'], 80)}\"")
         L.append(f"  - reply: \"{_clip(r.get('reply'), 160)}\"")
         if bad:
             L.append("  - failed: " + _clip("; ".join(bad), 220))
         if r.get("expected_fail"):
             L.append(f"  - expected-fail: {r['expected_fail']}")
-    for k in ("flipped", "newly_broken", "queued", "fixed", "repeats", "regressed"):
+    for k in ("flipped", "newly_broken", "queued", "fixed", "repeats", "regressed", "flaky"):
         if rep.get(k):
             L.append(f"\n{k.replace('_', ' ')}: " + ", ".join(rep[k]))
     return "\n".join(L) + "\n"
@@ -484,6 +487,84 @@ def settle(rows: list[dict], second: dict[str, str]) -> dict[str, str]:
     return out
 
 
+RUNS = int(os.environ.get("PICKY_REPLAY_RUNS", "3"))  # runs per fixture (Charlie 2026-11-30: 3x, majority)
+QUARANTINE_CLEAN = 3  # nights in a row with a unanimous verdict before a quarantined fixture counts again
+
+
+def vote(statuses: list[str]) -> tuple[str, bool]:
+    """(majority status, flipped) over one fixture's runs. ERROR votes as a fail; flipped = the runs disagreed
+    on pass vs fail (the 12B rolls dice: such a fixture can't veto a fix or be called a repeat tonight)."""
+    good = [s for s in statuses if s in PASSING]
+    bad = [s for s in statuses if s not in PASSING]
+    flipped = bool(good) and bool(bad)
+    if len(good) * 2 > len(statuses):
+        return good[0], flipped
+    real = [s for s in bad if s in FAILING]
+    return (real[0] if real else bad[0] if bad else "ERROR"), flipped
+
+
+def replay_votes(fixtures: list[dict], truth, ref: str, port: int, runs: int) -> tuple[dict, dict[str, list[str]], str]:
+    """Every fixture `runs` times (a fresh side sidecar each run): (first run's report, {id: [status per run]}, sha)."""
+    rep, votes, sha = None, {f["id"]: [] for f in fixtures}, ""
+    for n in range(max(1, runs)):
+        answers, sha = replay(fixtures, ref, port)
+        r = grade_all(fixtures, answers, truth, "replay", sha)
+        for row in r["rows"]:
+            votes[row["id"]].append(row["status"])
+        rep = rep or r
+        print(f"replay run {n + 1}/{runs}: {r['summary']['by_status']}", flush=True)
+    return rep, votes, sha
+
+
+def settle_votes(rep: dict, votes: dict[str, list[str]]) -> tuple[dict[str, str], list[str]]:
+    """({id: majority status}, [ids whose runs disagreed]); the report's rows carry their votes and final status."""
+    status, flaky = {}, []
+    for row in rep["rows"]:
+        st, flip = vote(votes.get(row["id"]) or [row["status"]])
+        status[row["id"]] = st
+        row["votes"] = "".join("P" if v in PASSING else "E" if v == "ERROR" else "F" for v in votes.get(row["id"]) or [])
+        row["status"] = st
+        if flip:
+            flaky.append(row["id"])
+    rep["summary"] = summarize(rep["rows"])
+    return status, flaky
+
+
+def quarantine_file() -> Path:
+    return REPLAY_DIR / "quarantine.json"
+
+
+def load_quarantine() -> dict:
+    try:
+        q = json.loads(quarantine_file().read_text())
+        return q if isinstance(q, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def update_quarantine(date: str, flaky: list[str], votes: dict[str, list[str]]) -> dict:
+    """Fixtures that flipped on unchanged main go into quarantine (listed in the report, never a veto or a repeat);
+    one leaves after QUARANTINE_CLEAN nights in a row with a unanimous verdict. Returns {quarantined, added, released}."""
+    q = load_quarantine()
+    added, released = [], []
+    for fid in flaky:
+        if fid not in q:
+            added.append(fid)
+        q[fid] = {"since": (q.get(fid) or {}).get("since", date), "last_flip": date, "clean": 0,
+                  "votes": "".join("P" if v in PASSING else "F" for v in votes.get(fid) or [])}
+    for fid in list(q):
+        if fid in flaky or fid not in votes:
+            continue
+        if q[fid].get("counted") != date:
+            q[fid]["clean"] = int(q[fid].get("clean") or 0) + 1
+            q[fid]["counted"] = date
+        if q[fid]["clean"] >= QUARANTINE_CLEAN:
+            released.append(fid)
+            q.pop(fid)
+    write_private(quarantine_file(), json.dumps(q, indent=1))
+    return {"quarantined": sorted(q), "added": added, "released": released}
+
+
 def failed_checks(rows: list[dict]) -> dict[str, str]:
     return {r["id"]: _clip("; ".join(f"{n}: {d}" if d else n for n, ok, d in r["checks"] if not ok)
                            + f" | reply: {r.get('reply') or ''}", 300)
@@ -505,9 +586,13 @@ def cmd_run(a, argv: list[str]) -> dict | None:
     else:
         if os.environ.get(LOCK_ENV) != "1":
             raise SystemExit(_relock(argv))
-        answers, sha = replay(fixtures, a.ref, a.port)
-        rep = grade_all(fixtures, answers, truth, "replay", sha)
-        if a.confirm:
+        if a.runs > 1:  # N runs, majority verdict per fixture (flub fix gate, picky_night)
+            rep, votes, sha = replay_votes(fixtures, truth, a.ref, a.port, a.runs)
+            rep["status_by_id"], rep["flaky"] = settle_votes(rep, votes)
+        else:
+            answers, sha = replay(fixtures, a.ref, a.port)
+            rep = grade_all(fixtures, answers, truth, "replay", sha)
+        if a.confirm and a.runs <= 1:
             second = rerun(fixtures, [r["id"] for r in rep["rows"] if r["status"] in FAILING], truth, a.ref, a.port)
             rep["status_by_id"] = settle(rep["rows"], second)
     path = save_report(rep)
@@ -517,6 +602,8 @@ def cmd_run(a, argv: list[str]) -> dict | None:
         write_private(Path(a.out), json.dumps({"status_by_id": rep.get("status_by_id") or
                                                {r["id"]: r["status"] for r in rep["rows"]},
                                                "summary": rep["summary"], "sha": rep.get("sha"),
+                                               "flaky": rep.get("flaky") or [],
+                                               "votes": {r["id"]: r["votes"] for r in rep["rows"] if r.get("votes")},
                                                "failed": failed_checks(rep["rows"])}, indent=1))
     return rep
 
@@ -536,7 +623,7 @@ def lane_deterministic(fx: dict) -> bool:
         return False
 
 
-def mark_flubs(date: str, status: dict[str, str]) -> dict:
+def mark_flubs(date: str, status: dict[str, str], quarantined: set | frozenset = frozenset()) -> dict:
     """Write tonight's settled verdicts back into fixtures-flubs.json: open + passed twice -> fixed (expected_fail
     dropped); fixed + failed twice -> regressed (a repeat); regressed + passed twice -> fixed again."""
     try:
@@ -552,7 +639,7 @@ def mark_flubs(date: str, status: dict[str, str]) -> dict:
             exp["fixed_on"] = date
             exp["lane_det"] = lane_deterministic(fx)
             out["fixed"].append(fx["id"])
-        elif st == "FAIL" and not exp.get("expected_fail"):
+        elif st == "FAIL" and not exp.get("expected_fail") and fx.get("id") not in quarantined:
             if not exp.get("regressed_on"):
                 exp["regressed_on"] = date
                 exp.setdefault("broke", []).append(date)
@@ -604,20 +691,17 @@ def cmd_nightly(a, argv: list[str]) -> int:
             return 0
         prev = previous_report("replay")
         truth = asyncio.run(_truth())
-        answers, sha = replay(fixtures, "HEAD", a.port)
-        rep = grade_all(fixtures, answers, truth, "replay", sha)
+        # every fixture a.runs times on main, majority verdict (2026-11-30: 2-run confirms still let dice rolls
+        # through: 5 items "regressed" on unchanged main 11-22, 3 on 11-23); disagreeing runs = quarantine
+        rep, votes, sha = replay_votes(fixtures, truth, "HEAD", a.port, a.runs)
+        status, flaky = settle_votes(rep, votes)
+        quar = update_quarantine(date, flaky, votes)
+        qset = set(quar["quarantined"])
         by_id = {f["id"]: f for f in fixtures}
-        broke = newly_broken(prev, rep)
-        recheck = {r["id"] for r in broke}
-        for r in rep["rows"]:  # flub fixtures whose state may change tonight: confirm first
-            exp = (by_id[r["id"]].get("expect") or {}) if by_id[r["id"]].get("src") == "flub" else None
-            if exp is not None and (r["status"] in ("XPASS", "FAIL") or (r["status"] == "PASS" and exp.get("regressed_on"))):
-                recheck.add(r["id"])
-        second = rerun(fixtures, recheck, truth, "HEAD", a.port)
-        status = settle(rep["rows"], second)
-        broke = [r for r in broke if status[r["id"]] in FAILING]
-        marks = mark_flubs(date, status)
+        broke = [r for r in newly_broken(prev, rep) if r["id"] not in qset]
+        marks = mark_flubs(date, status, qset)
         rep["status_by_id"] = status
+        rep["flaky"], rep["quarantine"] = flaky, quar
         rep["newly_broken"] = [r["id"] for r in broke]
         rep["flipped"] = [r["id"] for r in flipped(prev, rep) if status[r["id"]] == "XPASS"]
         rep.update({k: marks[k] for k in ("fixed", "repeats", "regressed")})
@@ -628,6 +712,8 @@ def cmd_nightly(a, argv: list[str]) -> int:
         path = save_report(rep)
         summary.update({"report": str(path), "sha": sha, **rep["summary"], "newly_broken": rep["newly_broken"],
                         "flipped": rep["flipped"], "queued": rep["queued"], "status_by_id": status,
+                        "runs": a.runs, "flaky": flaky, "quarantine": quar,
+                        "votes": {r["id"]: r.get("votes") for r in rep["rows"]},
                         "failed": failed_checks(rep["rows"]), **marks})
         print(markdown(rep))
         return 0
@@ -651,8 +737,10 @@ def main(argv=None) -> int:
     ap.add_argument("--ids", default="")
     ap.add_argument("--original", action="store_true")
     ap.add_argument("--confirm", action="store_true", help="re-run failures once (FLAKY if they pass)")
+    ap.add_argument("--runs", type=int, default=0, help="runs per fixture, majority verdict (nightly default RUNS=3)")
     ap.add_argument("--out", default="", help="write {status_by_id, summary} here")
     a = ap.parse_args(argv)
+    a.runs = a.runs or (RUNS if a.cmd == "nightly" else 1)
     if a.cmd == "post":  # one post fixture (JSON on stdin) -> {"reply": ...} on the last stdout line
         print(json.dumps({"reply": post_answer(json.loads(sys.stdin.read()))}))
         return 0

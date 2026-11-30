@@ -182,6 +182,36 @@ check(m["repeats"] == ["f1"] and after["f1"]["regressed_on"] == "2026-11-19" and
 check(m["restored"] == ["r1"] and "regressed_on" not in after["r1"] and after["o2"].get("expected_fail") == "o2",
       "regressed + passing again -> fixed again; flaky changes nothing")
 check(stat.S_IMODE(os.stat(rr.FLUB_FIXTURES).st_mode) == 0o600, "flub fixtures stay 0600")
+# ---- 3 runs, majority, quarantine (picky_night 2026-11-30) ------------------------------------------------
+check(rr.vote(["PASS", "PASS", "FAIL"]) == ("PASS", True), "vote: 2 of 3 pass -> PASS, flipped")
+check(rr.vote(["XFAIL", "XPASS", "XFAIL"]) == ("XFAIL", True), "vote: 2 of 3 fail -> XFAIL, flipped")
+check(rr.vote(["FAIL", "FAIL", "FAIL"]) == ("FAIL", False), "vote: unanimous fail is not flipped")
+check(rr.vote(["ERROR", "PASS", "PASS"]) == ("PASS", True), "vote: an ERROR votes as a fail")
+check(rr.vote(["ERROR", "ERROR", "FAIL"])[0] == "FAIL", "vote: errors + a real fail -> FAIL")
+rep_ = {"rows": [{"id": "a", "status": "PASS", "secs": 1}, {"id": "b", "status": "FAIL", "secs": 1},
+                 {"id": "c", "status": "XFAIL", "secs": 1}]}
+st3, flaky3 = rr.settle_votes(rep_, {"a": ["PASS", "FAIL", "FAIL"], "b": ["FAIL", "FAIL", "FAIL"], "c": ["XFAIL", "XPASS", "XPASS"]})
+check(st3 == {"a": "FAIL", "b": "FAIL", "c": "XPASS"} and flaky3 == ["a", "c"],
+      f"settle_votes: majority status, disagreeing runs listed ({st3}, {flaky3})")
+check(rep_["rows"][0]["votes"] == "PFF" and rep_["summary"]["by_status"] == {"FAIL": 2, "XPASS": 1}, "rows carry votes + final status")
+q1 = rr.update_quarantine("2026-11-30", ["a"], {"a": ["PASS", "FAIL", "FAIL"], "b": ["FAIL"] * 3})
+check(q1["added"] == ["a"] and q1["quarantined"] == ["a"], f"a fixture that flips on main is quarantined {q1}")
+check(stat.S_IMODE(os.stat(rr.quarantine_file()).st_mode) == 0o600, "quarantine file is 0600")
+for d in ("2026-12-01", "2026-12-01", "2026-12-02"):  # the same night twice counts once
+    q2 = rr.update_quarantine(d, [], {"a": ["PASS"] * 3})
+check(q2["quarantined"] == ["a"] and q2["released"] == [], "two clean nights: still quarantined")
+q3 = rr.update_quarantine("2026-12-03", [], {"a": ["PASS"] * 3})
+check(q3["released"] == ["a"] and q3["quarantined"] == [], f"third clean night in a row: released {q3}")
+rr.update_quarantine("2026-12-04", ["a"], {"a": ["PASS", "FAIL", "PASS"]})
+rr.update_quarantine("2026-12-05", [], {"a": ["PASS"] * 3})
+q4 = rr.update_quarantine("2026-12-06", ["a"], {"a": ["FAIL", "PASS", "PASS"]})
+check(rr.load_quarantine()["a"]["clean"] == 0 and q4["quarantined"] == ["a"], "a new flip resets the clean streak")
+rr.write_private(rr.FLUB_FIXTURES, json.dumps([{"id": "fq", "src": "flub", "q": "q9", "expect": {"fixed_on": "2026-11-18"}}]))
+mq = rr.mark_flubs("2026-11-30", {"fq": "FAIL"}, {"fq"})
+check(mq["repeats"] == [] and "regressed_on" not in json.loads(rr.FLUB_FIXTURES.read_text())[0]["expect"],
+      "a quarantined fixed fixture failing is not a repeat")
+rr.write_private(rr.FLUB_FIXTURES, json.dumps(flubs_fx))
+
 fl_all = rr.load_fixtures()
 check({f["id"] for f in fl_all} >= {"o1", "f1"}, "load_fixtures picks up the flub fixtures with the day fixtures")
 sys.path.insert(0, str(HERE / "eval"))
