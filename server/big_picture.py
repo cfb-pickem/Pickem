@@ -348,13 +348,18 @@ def cfp_bracket_text(ctx: dict, q: str) -> str | None:
     return factstore.answer(b["text"], b.get("facts") or [])
 
 
+def cfp_nick(q: str) -> str:
+    """'bama' -> 'Alabama' for the CFP lane: teams_named doesn't know the nickname (flub rg-20261128-2)."""
+    return re.sub(r"\bbama\b", "Alabama", q or "", flags=re.I)
+
+
 def cfp_now_text(ctx: dict, q: str) -> str | None:
     f = cfp_field()
     if not f:
         return None
     r, sd = f["rank"], f["seed_of"]
     out = []
-    asked = [t for t in factstore.teams_named(q) if t in r or t in sd][:1]
+    asked = [t for t in factstore.teams_named(cfp_nick(q)) if t in r or t in sd][:1]
     for t in asked:
         if t in sd:
             role = ("with a first-round bye" if t in f["byes"] else
