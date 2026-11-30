@@ -50,6 +50,11 @@ com.pickem.chat needs no restart) with these group-chat changes:
   (group_outbox.py: kill switch, dry run, detected league group) and takes the
   watcher's list of group chats for detection; POST /outbox/ack closes it.
 
+  EXTRA GROUPS (Charlie 2026-11-30). Besides the league group, the group chats in the private
+  picky_extra_groups.json (Pond Poll, a weekly top-25 ranking group) get the same replies, with their own
+  rider, named non-league guests who never get league data, no league automation, nothing shared with the
+  league chat (callbacks, member memory) and their own daily reply cap. See "extra groups" below.
+
 The handle map is private: /Users/Agent/cfb-pickem-private/picky_group_members.json
 (never in this public repo). Unknown senders are a generic league member.
 """
@@ -255,6 +260,161 @@ def load_members() -> dict[str, dict]:
 
 
 # -----------------------------------------------------------------------------
+# extra groups (Charlie 2026-11-30): group chats besides the league where Picky answers the same way (same
+# brain, voice and @Picky triggers). First one: Pond Poll, a weekly CFB top-25 ranking group with one non-league
+# guest. Private config, re-read live: {"groups": [{"guid", "tag", "name", "kind", "about", "daily_replies",
+# "guests": [{"name", "handles"}]}]}. Different from the league chat:
+#   - guests aren't league members: named, never a team / record / picks; a guest's league ask gets a code line
+#   - no league automation: outbox posts, beef, nudges only ever target group_outbox's league group_guid
+#   - nothing crosses between groups: history / no-repeat / callbacks are per chat; this chat's exchanges never
+#     feed callbacks or member memory, and member-memory lines / callbacks never ride its replies
+#   - its own daily reply cap (daily_replies per CT day, EXTRA_CAPS_FILE); exchange-log rows carry "group": tag
+# -----------------------------------------------------------------------------
+
+EXTRA_GROUPS_FILE = Path(os.environ.get(
+    "PICKY_EXTRA_GROUPS", "/Users/Agent/cfb-pickem-private/picky_extra_groups.json"))
+EXTRA_CAPS_FILE = Path(os.environ.get(
+    "PICKY_EXTRA_GROUP_CAPS", "/Users/Agent/cfb-pickem-private/picky_extra_group_caps.json"))
+RANKINGS_DIR = Path(os.environ.get("PICKY_RANKINGS_DIR", "/Users/Agent/cfb-pickem-private/rankings-group"))
+EXTRA_DAILY_DEFAULT = 40
+# the extra group this /group request is in (its config), None in the league group and DMs
+EXTRA: contextvars.ContextVar[dict | None] = contextvars.ContextVar("picky_group_extra", default=None)
+_extra_cache: tuple[float, dict] = (0.0, {})
+
+
+def _gkey(guid: str) -> str:
+    """'any;+;abc' and 'iMessage;+;abc' are the same chat."""
+    return str(guid or "").split(";", 1)[-1]
+
+
+def extra_group(chat_id: str) -> dict | None:
+    """The extra group's config for this chat guid, else None (the league group is never one)."""
+    global _extra_cache
+    if not chat_id or _gkey(chat_id) == _gkey(group_outbox.config().get("group_guid") or ""):
+        return None
+    try:
+        mtime = EXTRA_GROUPS_FILE.stat().st_mtime
+    except OSError:
+        return None
+    if mtime != _extra_cache[0]:
+        try:
+            data = json.loads(EXTRA_GROUPS_FILE.read_text())
+            _extra_cache = (mtime, {_gkey(g["guid"]): g for g in data.get("groups") or []
+                                    if g.get("guid") and g.get("enabled", True)})
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            log.warning("extra groups file unreadable: %s", e)
+    return _extra_cache[1].get(_gkey(chat_id))
+
+
+def group_guest(g: dict | None, handle: str) -> str | None:
+    """A named guest of this extra group (not a league member), else None."""
+    h = norm_handle(handle)
+    for x in (g or {}).get("guests") or []:
+        if h and any(norm_handle(y) == h for y in x.get("handles") or []):
+            return str(x.get("name") or "a guest")
+    return None
+
+
+def _ct_day() -> str:
+    import datetime as _dt
+    from zoneinfo import ZoneInfo
+    return _dt.datetime.now(ZoneInfo("America/Chicago")).date().isoformat()
+
+
+def extra_cap_left(g: dict) -> int:
+    try:
+        d = json.loads(EXTRA_CAPS_FILE.read_text()).get(g["tag"]) or {}
+    except (OSError, ValueError):
+        d = {}
+    used = int(d.get("n") or 0) if d.get("day") == _ct_day() else 0
+    return int(g.get("daily_replies") or EXTRA_DAILY_DEFAULT) - used
+
+
+def extra_cap_spend(g: dict) -> None:
+    try:
+        data = json.loads(EXTRA_CAPS_FILE.read_text())
+    except (OSError, ValueError):
+        data = {}
+    d = data.get(g["tag"]) or {}
+    day = _ct_day()
+    data[g["tag"]] = {"day": day, "n": (int(d.get("n") or 0) if d.get("day") == day else 0) + 1}
+    try:
+        EXTRA_CAPS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = EXTRA_CAPS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data))
+        os.replace(tmp, EXTRA_CAPS_FILE)
+    except OSError as e:
+        log.warning("extra group cap file: %s", e)
+
+
+def ballot_block() -> str:
+    """Picky's latest verified top-25 ballot from the rankings group (state.json, plus the records in
+    ballot-weekN.json), or ''."""
+    try:
+        weeks = json.loads((RANKINGS_DIR / "state.json").read_text()).get("weeks") or {}
+        wk = max((int(k) for k, v in weeks.items() if v.get("verified") and v.get("ballot")), default=None)
+    except (OSError, ValueError, AttributeError):
+        return ""
+    if wk is None:
+        return ""
+    teams = weeks[str(wk)]["ballot"]
+    try:
+        rec = {b["rank"]: b.get("record") for b in json.loads(
+            (RANKINGS_DIR / f"ballot-week{wk}.json").read_text()).get("ballot") or []}
+    except (OSError, ValueError, KeyError, TypeError):
+        rec = {}
+    rows = [f"{i}. {t}" + (f" ({rec[i]})" if rec.get(i) else "") for i, t in enumerate(teams, 1)]
+    return (f"\nYOUR BALLOT (week {wk}, your own top 25, already in the group's sheet; talk about it and defend it "
+            "when asked, these ranks are the only ones you claim): " + "; ".join(rows) + ".")
+
+
+def extra_rider(g: dict, s: "Sender") -> str:
+    """The group-text rider for an extra group (in place of GROUP_RIDER)."""
+    guest = group_guest(g, s.handle)
+    if guest:
+        who = (f" This text is from {guest}, a guest in this chat who is NOT in the pick'em league: no team, record, "
+               f"picks, standing or league stats. Call him {guest}; never give him league numbers or make any up.")
+    elif s.team:
+        who = f" Call them \"{s.team}\" (their league team name), never a real first name."
+    else:
+        who = " This person isn't matched to anyone: don't guess who, and don't treat them as a league member."
+    ballot = ballot_block() if g.get("kind") == "rankings" else ""
+    return (f"\n\nGROUP TEXT: you're answering in \"{g.get('name') or 'a group chat'}\", an iMessage group that is NOT "
+            f"the pick'em league chat. {g.get('about') or ''} Everyone in it reads it, including people who aren't in "
+            "the league. Reply like a group text: 1 to 3 short sentences, no lists, no headers. Answer what they "
+            "actually asked first, then the personality. Pick'em league business mostly stays in the league chat: "
+            "never reveal anyone's picks for games that haven't kicked off, or anyone's phone number or email, and "
+            "don't bring the league up unless a league member asks." + who + ballot)
+
+
+# a guest's ask about the pick'em league (or a member's league numbers): a code line, never league data
+GUEST_LEAGUE_ASK = re.compile(r"\b(pick ?'?em|pool|league|standings?|leader ?board|jackpot|blackjack|casino|"
+                              r"the pit|buy-?in|payouts?|picks? (are|is) (in|due)|made (their|his|her) picks)\b", re.I)
+GUEST_MEMBER_STAT = re.compile(r"\b(record|standings?|place|ats|against the spread|covers?|picked|pick (in|for|on)|"
+                               r"winning|losing|playoff (spot|chances)|eliminated)\b", re.I)
+GUEST_SELF = re.compile(r"\b(my|am i|i'?m|me)\b.{0,40}\b(record|standings?|place|picks|playoff (spot|chances)|"
+                        r"winnings?)\b|\b(record|standings?|place|picks)\b.{0,20}\b(am i|i'?m|me|my)\b", re.I)
+GUEST_KINDS = {"lw_pick", "my_picks", "others", "payout", "pit_send", "jackpot_hit", "leader_vs", "chase",
+               "standings", "results", "weeks_left", "worst", "rules", "strategy", "blackjack", "recall",
+               "playoff", "scenario"}
+GUEST_LINES = ["That's pick'em league stuff, {name}, and you're not in the league. Ask me about rankings though.",
+               "League business stays in the league, {name}. Happy to argue the top 25 with you.",
+               "You're not in the pick'em, {name}, so no league numbers for you. Rankings or games, I'm in."]
+
+
+def guest_league_ask(q: str, route) -> bool:
+    if GUEST_LEAGUE_ASK.search(q) or GUEST_SELF.search(q):
+        return True
+    if getattr(route, "lane", "") == "fact" and getattr(route, "kind", "") in GUEST_KINDS:
+        return True
+    try:  # a member named (team or first name; short ones like "TG" case-sensitive): race_target's matcher
+        named = race_target(q, Sender(handle=""))[0]
+    except Exception:  # noqa: BLE001  unknown = not a member ask
+        named = None
+    return bool(named) and bool(GUEST_MEMBER_STAT.search(q))
+
+
+# -----------------------------------------------------------------------------
 # Supabase: Picky the player's session (no visible league team) for reads
 # -----------------------------------------------------------------------------
 
@@ -353,9 +513,10 @@ RECENT_MAX = 8
 RECENT_MAX_AGE = 2 * 3600
 
 
-def recent_block(recent: list | None, now: float | None = None) -> str:
+def recent_block(recent: list | None, now: float | None = None, guests: dict | None = None) -> str:
     """A read-only block of recent group messages: sender names from the private
-    map, no numbers (digits become '#'), no emails or phone numbers."""
+    map, no numbers (digits become '#'), no emails or phone numbers. `guests`: an extra
+    group's config, so its named guests show as '<name> (guest)'."""
     if not isinstance(recent, list):
         return ""
     now = time.time() if now is None else now
@@ -375,7 +536,8 @@ def recent_block(recent: list | None, now: float | None = None) -> str:
             who = "Picky (you)"
         else:
             mm = members.get(norm_handle(str(m.get("handle") or ""))) or {}
-            who = mm.get("name") or mm.get("team") or "a member"
+            gname = None if mm else group_guest(guests, str(m.get("handle") or ""))
+            who = mm.get("name") or mm.get("team") or (f"{gname} (guest)" if gname else "a member")
         lines.append(f"- {who}: {text}")
     if not lines:
         return ""
@@ -454,6 +616,9 @@ def _system_tail(ctx: dict) -> str:
             " This person isn't matched to a team: treat them as a league member and don't guess who.")
     who = ""
     s = SENDER.get()
+    g = EXTRA.get()
+    if g and s:  # an extra group (Pond Poll): its own rider in place of the league's GROUP_RIDER
+        return _orig_system_tail(ctx) + extra_rider(g, s) + group_voice.group_block(local=True) + RECENT.get()
     if s and s.team:  # team names only: the handle map's real names never reach the model (full exam 2026-11-16)
         who = f" Call them \"{s.team}\" (their league team name), never a real first name."
     if not (s and s.team):
@@ -780,6 +945,12 @@ def log_exchange(key: str, question: str, reply: str, sender: str | None, now: f
         row = {"ts": round(now), "mode": key.split(":", 1)[0], "team": team, "q": question, "a": reply}
         if lane:  # which router exit answered (scorecard: fact / banter / full / jailbreak)
             row["lane"] = lane
+        g = EXTRA.get()
+        if g and key.startswith("group:"):  # an extra group (Pond Poll): tagged, so harvests can tell it apart
+            row["group"] = g.get("tag") or "extra"
+            guest = group_guest(g, handle) if handle else None
+            if guest:
+                row["guest"] = guest
         # for the nightly flub loop: a handle-free chat id, the reply time, and side/exam traffic marked
         row["chat"] = flag_flub.chat_hash(key)
         if REQ_T0.get():
@@ -1140,6 +1311,8 @@ async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str,
     try:
         facts = await (facts_task if facts_task is not None else _raw_facts())
         facts = facts + _coach_rules(q) if facts else facts
+        if facts and EXTRA.get():  # an extra group: which chat, the guest rule and (Pond Poll) his ballot
+            facts += "\n\nTHIS CHAT:" + extra_rider(EXTRA.get(), s)
         recent = RECENT.get() if mode == "group" else ""
         if not facts:
             why = "no facts bundle"
@@ -1191,7 +1364,9 @@ async def answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
     every filter and guard included, and the checked reply is translated
     (picky_zh; numbers verified in code). English texts are untouched."""
     allowlisted = allowlisted or (dm and is_guest(handle))
-    if picky_claude_raw() and not (web or chat.wants_image(strip_trigger(text, dm))):
+    # raw Opus mode has no guest / extra-group handling: an extra group always takes the normal pipeline
+    if picky_claude_raw() and not (web or chat.wants_image(strip_trigger(text, dm))) \
+            and not (not dm and extra_group(chat_id)):
         if not (dm and not allowlisted and not load_members().get(norm_handle(handle))):
             out = await _raw_answer(handle, strip_trigger(text, dm), dm, recent)
             if out:
@@ -1317,8 +1492,13 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             return None
         else:
             mode, jwt = "group", VIEWER.jwt
-    token, mtok = SENDER.set(s), MODE.set(mode)
-    rtok = RECENT.set(recent_block(recent) if mode == "group" else "")
+    g = extra_group(chat_id) if mode == "group" else None
+    guest = group_guest(g, handle) if g and not s.team else None
+    if guest:  # a named guest (not a league member): no team, ever
+        s = Sender(handle=s.handle, name=guest)
+    token, mtok, etok = SENDER.set(s), MODE.set(mode), EXTRA.set(g)
+    nmtok = picky_brain.NO_MEMORY.set(bool(g))  # member-memory lines are league-chat material: never in an extra group
+    rtok = RECENT.set(recent_block(recent, guests=g) if mode == "group" else "")
     wtok = WEB.set(bool(web))
     stok = chat.SKIP_RATE.set(True)  # in-process: one shared session, the watcher rate-limits (chat.SKIP_RATE)
     ctok = CTX_BOX.set({})
@@ -1378,6 +1558,10 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             reply = nemesis.tail(reply, q, s.team, key or chat_id, group=mode == "group")
             await save_turn(key, q_hist, reply, who, lane=route.label())
             return {"reply": reply, "image": None, "mode": mode, "lane": route.label()}
+        if guest and guest_league_ask(q, route):  # an extra group's guest asking for league data: never any
+            reply = canned("guest", None, key or chat_id, [x.format(name=guest) for x in GUEST_LINES], book=False)
+            await save_turn(key, q_hist, reply, who, lane="guest_league")
+            return {"reply": reply, "image": None, "mode": mode, "lane": "guest_league"}
         if answer_first.tone_ask(q) and route.lane != "fact":  # 'are you coded to be nicer to me' (Brian 11-18)
             try:
                 tone = member_memory.stance_hint(s.team, dm=mode != "group", caller=s.team)["stance"] if s.team else ""
@@ -1402,7 +1586,7 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                 await save_turn(key, q_hist, exact, who, lane=route.label())
                 return {"reply": exact, "image": None, "mode": mode, "lane": route.label()}
         if route.lane == "fact" and route.kind == "recall":  # his own logged call (W6), code-written
-            line = callbacks.callback_for(chat_id, s.team, dm, text=q) if s.team else None
+            line = callbacks.callback_for(chat_id, s.team, dm, text=q) if s.team and not g else None  # league material
             if line:
                 reply = line[:1].upper() + line[1:]
                 reply = await sides_guard(reply, q, mode, route, key or chat_id)
@@ -1481,6 +1665,8 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         RECENT.reset(rtok)
         MODE.reset(mtok)
         SENDER.reset(token)
+        EXTRA.reset(etok)
+        picky_brain.NO_MEMORY.reset(nmtok)
 
 
 # -----------------------------------------------------------------------------
@@ -1560,9 +1746,13 @@ async def group(req: Request):
         return {"reply": None}
     if not dm and not TRIGGER.search(text):  # groups need @Picky; DMs always get a reply
         return {"reply": None}
-    if not dm and chat_id != (group_outbox.config().get("group_guid") or "") and not (
+    extra = None if dm else extra_group(chat_id)  # Pond Poll etc. (Charlie 2026-11-30), else league group only
+    if not dm and chat_id != (group_outbox.config().get("group_guid") or "") and not extra and not (
             EXAM_CHATS and chat_id.startswith("exam-")):
-        log.info("group skipped: not the league group")  # Charlie 2026-11-16: league group only
+        log.info("group skipped: not the league group or an extra group")  # Charlie 2026-11-16 / 11-30
+        return {"reply": None}
+    if extra and not chat.is_test_request(req) and extra_cap_left(extra) <= 0:
+        log.info("group skipped: %s daily reply cap hit", extra.get("tag"))
         return {"reply": None}
     test = chat.is_test_request(req)
     if test:
@@ -1582,7 +1772,8 @@ async def group(req: Request):
     t0 = time.time()
     REQ_T0.set(t0)
     recent = body.get("recent") if isinstance(body.get("recent"), list) else None
-    callbacks.CHAT.set((chat_id, VIEWER.sender(handle).team, dm))  # for the exam rider (PICKY_CALLBACK_RIDER=1)
+    # an extra group: no team here, so banter callbacks (league-group material) never ride its replies
+    callbacks.CHAT.set((chat_id, None if extra else VIEWER.sender(handle).team, dm))  # + the exam rider (PICKY_CALLBACK_RIDER=1)
     texts = [str(x) for x in body.get("texts") or [] if str(x or "").strip()] if dm else []
     prio = test_priority(req) if test else None  # a real text is live wherever live_flag marks it (never waits on its own flag)
     held = live_flag.held() if prio != "low" else contextlib.nullcontext()  # a member (or a live probe) raises the flag
@@ -1609,7 +1800,9 @@ async def group(req: Request):
         out["reply"] = gameday.shorten(out["reply"], text)
     if dm:  # a flagged member's DM gets a meme after the answer (dm_memes.py); the group and /web never get here
         out = dm_memes.attach(out, VIEWER.sender(handle).team_id, dm, test=test)
-    if out.get("reply") and not test:
+    if out.get("reply") and not test and extra:
+        extra_cap_spend(extra)
+    if out.get("reply") and not test and not extra:  # an extra group's exchanges never become callbacks
         callbacks.hook(chat_id, VIEWER.sender(handle).team, strip_trigger(text, dm), out.get("reply_en") or out["reply"],
                        is_dm=dm)
     log.info("%s reply sender=%s mapped=%s %.1fs chars=%d image=%s lane=%s", out["mode"], handle[-4:] or "?",

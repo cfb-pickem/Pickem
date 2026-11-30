@@ -290,8 +290,9 @@ def real_rows(start: float, end: float) -> list[dict]:
                 raw.append(r)
     except OSError:
         return []
+    # an extra group's rows ("group": tag, e.g. Pond Poll) stay out: memory surfaces in the league chat
     rows = [dict(r) for r in raw if r.get("team") and not r.get("side") and (r.get("q") or "").strip()
-            and r.get("mode") in ("group", "dm", "web")]
+            and r.get("mode") in ("group", "dm", "web") and not r.get("group")]
     if any(not r.get("chat") for r in rows):
         # rows from before the chat/side fields existed are real only if the LIVE sidecar logged a
         # reply for them (flub_loop's rule); without the log, keep only rows that carry a chat id

@@ -394,7 +394,7 @@ def harvest(date: str, dry: bool = False, since: float | None = None, until: flo
             skip(r, "side")
         elif r.get("test"):
             skip(r, "test_web")
-        elif not r.get("team") and r.get("mode") != "web":
+        elif not r.get("team") and r.get("mode") != "web" and not r.get("guest"):  # an extra group's named guest counts
             skip(r, "test_handle")
         else:  # web rows logged before 11-19 carry no team: the widget's reply line says mapped/test
             rows.append(dict(r))

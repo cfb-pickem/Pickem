@@ -117,7 +117,7 @@ def build_fixtures(date: str, since: str = "00:00", rows: list[dict] | None = No
     keep = {f["q"]: f for f in old or []}
     out, n = [], 0
     for r in sorted(rows, key=lambda r: r.get("ts") or 0):
-        if r.get("mode") != "group" or not r.get("team") or r.get("side"):
+        if r.get("mode") != "group" or not r.get("team") or r.get("side") or r.get("group"):  # league chat only
             continue
         if not start <= float(r.get("ts") or 0) < end or not str(r.get("q") or "").strip():
             continue

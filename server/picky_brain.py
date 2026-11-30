@@ -278,6 +278,8 @@ class PrimeSlow(ValueError):
 # Test traffic only (group_chat: /health?deep=1, the 15-min canary): every model call fails fast as PrimeSlow,
 # so lanes with a code fallback answer in code and nothing touches Ollama.
 CODE_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("picky_brain_code_only", default=False)
+# True in an extra group chat (group_chat.EXTRA, e.g. Pond Poll): member-memory lines (league-chat material) stay out
+NO_MEMORY: contextvars.ContextVar[bool] = contextvars.ContextVar("picky_brain_no_memory", default=False)
 
 
 async def _json_call(prefix: str, tail: str, user: str, schema: dict, temperature: float,
@@ -704,7 +706,7 @@ def tone_stance(st: dict) -> dict | None:
 def memory_rider(st: dict) -> str:
     """At most one dated, true member-memory line for this text (user turn only, never the prefix)."""
     team = st.get("team")
-    if not team:
+    if not team or NO_MEMORY.get():
         return ""
     ctx = st.get("ctx") or {}
     q = st.get("q") or ""
