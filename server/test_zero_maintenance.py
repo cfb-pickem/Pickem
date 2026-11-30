@@ -189,6 +189,18 @@ def test_exam_tooling_and_hand_runs_are_not_capped():
             assert not picky_claude.available()  # the kill switch still wins
 
 
+def test_nonbooster_job_skips_the_cap_but_not_auth_or_the_kill_switch():
+    """picky-night (PICKY_NONBOOSTER_JOB): over the daily booster cap it may still run, logged booster false."""
+    with world("capped", "picky_night.py"):
+        assert not picky_claude.available()
+        with patch.dict(os.environ, {"PICKY_NONBOOSTER_JOB": "picky-night"}):
+            assert picky_claude.available() and not picky_claude.capped()
+        with patch.dict(os.environ, {"PICKY_NONBOOSTER_JOB": "picky-night", "PICKY_NO_ANTHROPIC": "1"}):
+            assert not picky_claude.available()
+    with world("logged_out", "picky_night.py"), patch.dict(os.environ, {"PICKY_NONBOOSTER_JOB": "picky-night"}):
+        assert not picky_claude.available()   # subscription auth still required
+
+
 def test_subscription_only():
     with world("up", "dossier.py", "env > \"$0.env\"\n" + so({"ok": 1})) as fake, \
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_AUTH_TOKEN": "t"}):

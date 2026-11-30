@@ -107,9 +107,16 @@ def exam_entry(entry=None) -> bool:
     return bool(p and any(p.is_relative_to(HERE / d) for d in UNCAPPED_DIRS))
 
 
+def nonbooster_job() -> str:
+    """The one scheduled job Charlie approved outside the booster cap (picky-night, iMessage 2026-11-30): its
+    wrapper sets PICKY_NONBOOSTER_JOB=<name>, so its classify / fix / judge calls log booster false and a
+    3 h night never shuts the daytime boosters off. Still needs subscription auth."""
+    return os.environ.get("PICKY_NONBOOSTER_JOB", "")
+
+
 def capped(entry=None) -> bool:
-    """A scheduled booster: everything but exam tooling and hand runs."""
-    return not manual() and not exam_entry(entry)
+    """A scheduled booster: everything but exam tooling, hand runs and the approved nightly job."""
+    return not manual() and not exam_entry(entry) and not nonbooster_job()
 
 
 def model_for(caller: str | None = None, entry=None) -> str:
@@ -186,7 +193,7 @@ def why_not(entry=None) -> str:
     if not os.access(CLAUDE, os.X_OK):
         return f"claude binary missing at {CLAUDE}"
     if not capped(entry):
-        return ""
+        return auth_problem() if nonbooster_job() else ""
     n, m = used_today()
     if n >= DAILY_CALLS or m >= DAILY_MINUTES:
         return f"booster daily cap hit ({n}/{DAILY_CALLS} calls, {m:.0f}/{DAILY_MINUTES} min today)"
