@@ -30,6 +30,8 @@ MAIN_SLICE = [
     "rules-push", "rules-season-tiebreak", "rules-playoff-picks", "rules-playoff-format", "race-ended-today",
     # Brian Kelly bit (Charlie 2026-11-27): jab on mention, mute joke on a known Kelly game, nothing otherwise
     "kelly-jab", "kelly-game-mute", "kelly-unlisted", "kelly-unrelated",
+    # independents bit (Charlie 2026-11-30): on conference asks, facts from the card, standings stay straight
+    "indy-best-conf", "indy-leave-sec", "indy-nd-record", "indy-uconn-coach", "indy-standings-straight",
 ]
 
 CEREALS = (r"cheerios|frosted flakes|froot loops|fruit loops|cap'?n crunch|lucky charms|cinnamon toast crunch|"

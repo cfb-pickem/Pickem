@@ -1,0 +1,231 @@
+"""
+Deterministic tests for Picky's independents bit (Charlie, 2026-11-30): independents are the best "conference",
+every team in a conference is a sucker who should go independent; helpful first, the bit rationed, facts only
+from independents.card() (CFBD cache + checked history).
+
+Run:  ./.venv/bin/python3 -I test_independents.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+_TMP = Path(tempfile.mkdtemp(prefix="indy-test-"))
+os.environ["PICKY_BITS_STATE"] = str(_TMP / "bits.json")  # never spend the live budget
+sys.path.insert(0, ".")
+import chat  # noqa: E402
+import independents  # noqa: E402
+import rare_bits  # noqa: E402
+
+LIVE_DB = independents.DB
+CTX = {"season": 2026, "current_week": 14, "mode": "leaderboard", "jackpot": {},
+       "you": {"team_name": "Clam", "team_id": 9}, "leader": {"team_name": "Chuck P", "team_id": 6},
+       "standings_ytd": [{"rank": 1, "team": "Chuck P", "w": 27, "l": 18},
+                         {"rank": 2, "team": "DaddyFreeman", "w": 26, "l": 19},
+                         {"rank": 3, "team": "Clam", "w": 23, "l": 22}],
+       "games_this_week": [{"id": 1, "away": "Wake Forest", "home": "SMU", "line": 1.5,
+                            "status": "scheduled", "winner": None}]}
+
+DIRECT = ["What's the best conference in college football?", "Should Texas leave the SEC?",
+          "Picky, which conference is the best?", "Realignment is ruining the sport.",
+          "Are the independents any good?", "Should Oregon go independent?",
+          "Why isn't Notre Dame in a conference?", "Is the SEC the toughest conference?"]
+PLAIN = ["Who's in first place?", "What's my record?", "Who should I take this week?", "How'd I do last week?",
+         "standings?", "Who covered Wake Forest SMU?", "What's the jackpot at?",
+         "What's the tiebreaker after conference championship wins?", "Who's the best in the league?",
+         "What's my conference record?"]
+MENTION = ["Who wins the Big Ten title game?", "SEC is so overrated lol", "Who should I take in the ACC championship game?"]
+
+
+def _reset_budget():
+    rare_bits.STATE.unlink(missing_ok=True)
+
+
+def _fake_db(path: Path, records, games, coaches):
+    con = sqlite3.connect(path)
+    con.execute("create table datasets (name TEXT PRIMARY KEY, year INTEGER, fetched_at REAL, json TEXT)")
+    for n, v in (("records", records), ("games", games), ("coaches", coaches)):
+        con.execute("insert into datasets values (?, 2026, 0, ?)", (n, json.dumps(v)))
+    con.commit()
+    con.close()
+
+
+def _rec(team, conf, w, l, cls="fbs"):
+    return {"year": 2026, "team": team, "classification": cls, "conference": conf,
+            "total": {"games": w + l, "wins": w, "losses": l, "ties": 0}}
+
+
+def _game(date, away, ap, home, hp, neutral=False):
+    return {"startDate": date, "completed": True, "neutralSite": neutral, "awayTeam": away, "awayPoints": ap,
+            "homeTeam": home, "homePoints": hp}
+
+
+def test_card_from_fixture_data_only():
+    """The list, records, results, best wins and coach all come from the data; nothing else appears."""
+    db = _TMP / "cfbd.sqlite"
+    _fake_db(db,
+             [_rec("Alpha Tech", "FBS Independents", 2, 1), _rec("Beta State", "Big Ten", 9, 3),
+              _rec("Gamma U", "SEC", 4, 8), _rec("Delta A&M", "FBS Independents", 0, 3),
+              _rec("Omega FCS", "FBS Independents", 5, 0, cls="fcs")],
+             [_game("2026-09-05", "Beta State", 10, "Alpha Tech", 31),
+              _game("2026-09-12", "Alpha Tech", 14, "Gamma U", 20),
+              _game("2026-09-19", "Gamma U", 3, "Alpha Tech", 17, neutral=True)],
+             [{"firstName": "Pat", "lastName": "Coachman",
+               "seasons": [{"school": "Alpha Tech", "year": 2026}, {"school": "Gamma U", "year": 2024}]}])
+    old_db, old_polls = independents.DB, independents.POLLS
+    independents.DB, independents.POLLS = db, _TMP / "no-polls.json"
+    independents._memo.update(key=None, data=None)
+    try:
+        cur = independents.current()
+        assert [t["team"] for t in cur] == ["Alpha Tech", "Delta A&M"], cur  # FBS + conference label only
+        a = cur[0]
+        assert (a["w"], a["l"]) == (2, 1) and a["coach"] == "Pat Coachman" and a["rank"] == ""
+        assert a["results"] == ["W 31-10 vs Beta State", "L 14-20 at Gamma U", "W 17-3 vs Gamma U"], a["results"]
+        assert a["best_wins"] == ["Beta State (9-3) 31-10"], a["best_wins"]  # a losing opponent isn't a best win
+        c = independents.card(["Alpha Tech"], results=True)
+        assert "This season's FBS independents: Alpha Tech, Delta A&M." in c
+        assert "Alpha Tech results: W 31-10 vs Beta State, L 14-20 at Gamma U, W 17-3 vs Gamma U." in c
+        assert "Omega FCS" not in c and "Notre Dame" not in c and "UConn" not in c, c
+        assert "results:" not in independents.card(["Alpha Tech"])  # results only when asked
+        independents.DB = _TMP / "missing.sqlite"
+        independents._memo.update(key=None, data=None)
+        assert "not in my data right now" in independents.card()
+    finally:
+        independents.DB, independents.POLLS = old_db, old_polls
+        independents._memo.update(key=None, data=None)
+
+
+def test_live_list_matches_cfbd():
+    """The hard-coded INDEPENDENTS tuple (regexes, homer rider) must match this season's CFBD data."""
+    if not LIVE_DB.exists():
+        print("    (no CFBD cache here: skipped)")
+        return
+    cur = independents.current()
+    assert {t["team"] for t in cur} == set(chat.INDEPENDENTS), cur
+    con = sqlite3.connect(LIVE_DB)
+    recs = {r["team"]: r for r in json.loads(con.execute("select json from datasets where name='records'").fetchone()[0])}
+    for t in cur:
+        tot = recs[t["team"]]["total"]
+        assert (t["w"], t["l"]) == (tot["wins"], tot["losses"]), t
+        assert len(t["results"]) == tot["wins"] + tot["losses"], t  # every decided game, no extras
+        assert sum(r.startswith("W ") for r in t["results"]) == t["w"]
+
+
+def test_history_facts_are_the_checked_ones():
+    """History is static and was checked on 2026-11-30: any new number has to be checked and added here."""
+    nums = sorted({n for lines in independents.HISTORY.values() for ln in lines for n in re.findall(r"\d+", ln)})
+    assert nums == sorted({"1887", "2012", "2020", "34", "10", "1991", "2023", "2029", "11", "7", "2024", "23",
+                           "2025", "2004", "2013", "2019", "2021", "2010", "81", "44", "12"}), nums
+    for want in ("NBC has carried every Notre Dame home game since 1991", "through the 2029 season",
+                 "lost the ACC title game 34-10 to Clemson", "lost 34-23 to Ohio State",
+                 "the first FBS team to cancel its 2020 season", "Jason Candle"):
+        assert any(want in ln for lines in independents.HISTORY.values() for ln in lines), want
+
+
+def test_playoff_path_from_rules():
+    pp = independents.playoff_path()
+    assert "Notre Dame gets a bid if it finishes in the top 12" in pp, pp
+    assert "no automatic bid" in pp and "at-large" in pp
+
+
+def test_direct_asks_get_bit_and_card():
+    _reset_budget()
+    for q in DIRECT:
+        n = chat.opinion_note(q, CTX)
+        assert chat.INDY_RIDER in n and "INDEPENDENTS CARD" in n, q
+    rare_bits.spend("indy")  # a conference conversation is the answer: the budget doesn't gate it
+    for q in DIRECT:
+        assert chat.INDY_RIDER in chat.opinion_note(q, CTX), q
+    _reset_budget()
+
+
+def test_plain_asks_stay_straight():
+    """Standings, picks, records and rules asks carry no bit, no card, no tag."""
+    _reset_budget()
+    for q in PLAIN:
+        assert chat.indy_note(q, CTX) == "" and chat.indy_tag(q) == "", q
+        assert chat.INDY_RIDER not in chat.opinion_note(q, CTX) and "INDEPENDENTS CARD" not in chat.opinion_note(q, CTX), q
+        assert chat.INDY_TAG not in chat._user_turn(CTX, q), q
+        assert chat.indy_facts(q) == "", q
+
+
+def test_conference_mention_is_rationed():
+    _reset_budget()
+    for q in MENTION:
+        assert chat.indy_tag(q) == chat.INDY_TAG and chat.indy_note(q, CTX) == "", q
+        assert chat.INDY_TAG in chat._user_turn(CTX, q), q
+    used = rare_bits.note_sent("Georgia by a field goal. Every SEC team is a sucker who should go independent.")
+    assert "indy" in used and not rare_bits.available("indy")
+    for q in MENTION:
+        assert chat.indy_tag(q) == "", q  # spent: no bit for 2 hours
+    assert rare_bits.available("indy", now=rare_bits.last_used("indy") + 2 * 3600 + 1)
+    _reset_budget()
+
+
+def test_named_independent_card_bit_rationed():
+    _reset_budget()
+    n = chat.opinion_note("What do you think of UConn?", CTX)
+    assert chat.HOMER_RIDER in n and chat.INDY_RIDER in n and "INDEPENDENTS CARD" in n
+    rare_bits.spend("indy")
+    n = chat.opinion_note("What do you think of UConn?", CTX)
+    assert chat.INDY_RIDER not in n and "INDEPENDENTS CARD" in n  # facts still ride, the bit waits
+    _reset_budget()
+
+
+def test_card_sized_to_question():
+    _reset_budget()
+    best = chat.indy_note("What's the best conference in college football?", CTX)
+    assert "Recent conference-hoppers" not in best and "Playoff path" not in best
+    assert len(best) < 1600, len(best)
+    moves = chat.indy_note("Should Texas leave the SEC?", CTX)
+    assert "Recent conference-hoppers" in moves and "Former independents" in moves and len(moves) < 2200
+    if LIVE_DB.exists():
+        rec = chat.indy_note("What's Notre Dame's record this season?", CTX)
+        assert "Notre Dame results:" in rec and "NBC" not in rec, rec
+        po = chat.indy_note("Does Notre Dame make the playoff?", CTX)
+        assert "Playoff path" in po
+
+
+def test_record_check_allows_card_only():
+    """On an opinion-only ask a team W-L must come from the riders (the card); an invented one is dropped."""
+    if not LIVE_DB.exists():
+        return
+    _reset_budget()
+    nd = next(t for t in independents.current() if t["team"] == "Notre Dame")
+    q = "What's the best conference in college football?"
+    ok = chat.record_check(CTX, q)
+    assert ok(f"Notre Dame is {nd['w']}-{nd['l']} and doesn't pay a commissioner a dime.")
+    assert not ok(f"Notre Dame is {nd['w'] + 1}-{nd['l']} and doesn't pay a commissioner a dime.")
+
+
+def test_coach_sees_the_card():
+    _reset_budget()
+    f = chat.indy_facts("What's the best conference in college football?")
+    assert "PICKY'S INDEPENDENTS BIT" in f and "INDEPENDENTS CARD" in f and chat.INDY_RIDER not in f
+    t = chat.indy_facts("Who wins the Big Ten title game?")
+    assert "PICKY'S INDEPENDENTS BIT" in t and "INDEPENDENTS CARD" not in t
+
+
+def test_autopicks_unbiased():
+    src = Path("picky_picks.py").read_text()
+    assert "indy_" not in src and "independents" not in src, "auto-picks must stay unbiased"
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in dict(globals()).items() if k.startswith("test_")]
+    failed = 0
+    for t in tests:
+        try:
+            t()
+            print(f"  ok  {t.__name__}")
+        except AssertionError as e:
+            print(f"FAIL  {t.__name__}: {e}")
+            failed += 1
+    print(f"{len(tests) - failed}/{len(tests)} passed")
+    sys.exit(1 if failed else 0)
