@@ -227,8 +227,10 @@ def copy_usage(d: Path, arm: str) -> tuple[int, int]:
             r["caller"] = f"scorecard-{arm}-arm:{r.get('caller')}"
             r.pop("live", None)
             r.pop("booster", None)
+            now = dt.datetime.now(CT)  # the sidecar logged on the frozen clock: file it under today, real time
+            r["frozen_ts"], r["ts"] = r.get("ts"), now.isoformat(timespec="seconds")
             picky_claude.USAGE_DIR.mkdir(parents=True, exist_ok=True)
-            with open(picky_claude.USAGE_DIR / f.name, "a") as g:
+            with open(picky_claude.USAGE_DIR / f"{now.date().isoformat()}.jsonl", "a") as g:
                 g.write(json.dumps(r) + "\n")
             n += 1
             bad += r.get("result") != "ok"
