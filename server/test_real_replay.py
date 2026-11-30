@@ -210,6 +210,12 @@ rr.write_private(rr.FLUB_FIXTURES, json.dumps([{"id": "fq", "src": "flub", "q": 
 mq = rr.mark_flubs("2026-11-30", {"fq": "FAIL"}, {"fq"})
 check(mq["repeats"] == [] and "regressed_on" not in json.loads(rr.FLUB_FIXTURES.read_text())[0]["expect"],
       "a quarantined fixed fixture failing is not a repeat")
+rr.write_private(rr.FLUB_FIXTURES, json.dumps([{"id": "fe", "src": "flub", "q": "q8", "expect": {"fixed_on": "2026-11-18"}}]))
+me = rr.mark_flubs("2026-11-30", {"fe": "ERROR", **{f"ok{k}": "PASS" for k in range(9)}})
+check(me["repeats"] == ["fe"], "a fixed fixture that crashes Picky (ERROR every run) is a repeat")
+rr.write_private(rr.FLUB_FIXTURES, json.dumps([{"id": "fe", "src": "flub", "q": "q8", "expect": {"fixed_on": "2026-11-18"}}]))
+me = rr.mark_flubs("2026-11-30", {"fe": "ERROR", "x": "ERROR", "y": "PASS"})
+check(me["repeats"] == [], "but not when most fixtures error (the side sidecar was down)")
 rr.write_private(rr.FLUB_FIXTURES, json.dumps(flubs_fx))
 
 fl_all = rr.load_fixtures()

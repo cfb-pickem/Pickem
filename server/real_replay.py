@@ -624,6 +624,15 @@ def lane_deterministic(fx: dict) -> bool:
         return False
 
 
+ERROR_SHARE_MAX = 0.3  # more errors than this in one night = the side sidecar was in trouble, not Picky's code
+
+
+def crashes_count(status: dict[str, str]) -> bool:
+    """A fixture that errors on every run (the sidecar answered 500: Picky's code crashed on a real member's question)
+    counts as failing, unless so many error that the side sidecar itself was down."""
+    return bool(status) and sum(s == "ERROR" for s in status.values()) <= ERROR_SHARE_MAX * len(status)
+
+
 def mark_flubs(date: str, status: dict[str, str], quarantined: set | frozenset = frozenset()) -> dict:
     """Write tonight's settled verdicts back into fixtures-flubs.json: open + passed twice -> fixed (expected_fail
     dropped); fixed + failed twice -> regressed (a repeat); regressed + passed twice -> fixed again."""
@@ -632,6 +641,7 @@ def mark_flubs(date: str, status: dict[str, str], quarantined: set | frozenset =
     except (OSError, ValueError):
         return {"fixed": [], "repeats": [], "regressed": [], "restored": []}
     out = {"fixed": [], "repeats": [], "regressed": [], "restored": []}
+    failing = ("FAIL", "ERROR") if crashes_count(status) else ("FAIL",)
     for fx in rows:
         exp = fx.setdefault("expect", {})
         st = status.get(fx.get("id"))
@@ -640,7 +650,7 @@ def mark_flubs(date: str, status: dict[str, str], quarantined: set | frozenset =
             exp["fixed_on"] = date
             exp["lane_det"] = lane_deterministic(fx)
             out["fixed"].append(fx["id"])
-        elif st == "FAIL" and not exp.get("expected_fail") and fx.get("id") not in quarantined:
+        elif st in failing and not exp.get("expected_fail") and fx.get("id") not in quarantined:
             if not exp.get("regressed_on"):
                 exp["regressed_on"] = date
                 exp.setdefault("broke", []).append(date)

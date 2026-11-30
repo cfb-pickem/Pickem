@@ -475,7 +475,7 @@ def replay_breaks(base: dict, fix: dict, quarantined: set) -> list[str]:
     """Fixtures passing on main tonight (majority) that fail on the fix (majority), minus quarantined/flaky ones."""
     b, flaky = base.get("status_by_id") or {}, set(fix.get("flaky") or []) | quarantined
     return sorted(i for i, s in (fix.get("status_by_id") or {}).items()
-                  if s in ("FAIL", "XFAIL") and b.get(i) in ("PASS", "XPASS") and i not in flaky)
+                  if s in ("FAIL", "XFAIL", "ERROR") and b.get(i) in ("PASS", "XPASS") and i not in flaky)
 
 
 # ---- genius quiz runs ------------------------------------------------------------------------------------
@@ -853,11 +853,13 @@ def weekly_line(date: str) -> str:
     d = dt.date.fromisoformat(date)
     days = [(d - dt.timedelta(days=k)).isoformat() for k in range(7)]
     seen = flubs = 0
-    for day in days:
-        nj = read_json(OUT / "nights" / f"night-{day}.json", {}) or {}
-        h, rv = (nj.get("steps") or {}).get("harvest") or {}, (nj.get("steps") or {}).get("review") or {}
+    for day in days:  # the flub loop's own files (written by this job and, before 11-30, by flub-nightly)
+        h = read_json(fl.FLUB_DIR / f"harvest-{day}.json", {}) or {}
+        if h.get("dry"):
+            continue
+        cl = read_json(fl.FLUB_DIR / f"classify-{day}.json", {}) or {}
         seen += int(h.get("seen") or 0)
-        flubs += int(rv.get("real_flubs") or 0)
+        flubs += sum(bool(v.get("flub")) and v.get("category") != "slow" for v in cl.get("verdicts") or [])
     regs = fl.load_regressions()
     fixed = sum(str((r.get("expect") or {}).get("fixed_on") or "") >= days[-1] for r in regs)
     open_n = sum(bool((r.get("expect") or {}).get("expected_fail")) for r in regs)

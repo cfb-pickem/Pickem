@@ -82,6 +82,8 @@ check(pn.exam_gate(base, {**base, "invented": 2}) != [], "more invented than mai
 b = {"status_by_id": {"a": "PASS", "b": "PASS", "c": "XPASS", "d": "XFAIL"}}
 f = {"status_by_id": {"a": "FAIL", "b": "FAIL", "c": "XFAIL", "d": "XPASS"}, "flaky": ["b"]}
 check(pn.replay_breaks(b, f, {"c"}) == ["a"], "replay breaks skip quarantined + flaky fixtures")
+check(pn.replay_breaks({"status_by_id": {"z": "PASS"}}, {"status_by_id": {"z": "ERROR"}}, set()) == ["z"],
+      "a fix that makes Picky crash on a passing question is a break")
 calls = []
 
 
@@ -183,9 +185,12 @@ check("Problem: replay hit an error (RuntimeError: side sidecar never came up)."
 
 # Monday totals: last 7 nights, fixtures fixed this week, releases
 (TMP / "night" / "nights").mkdir(parents=True, exist_ok=True)
+(TMP / "flubs").mkdir(exist_ok=True)
 for day, seen, fl_n in (("2026-11-30", 10, 1), ("2026-11-27", 20, 2), ("2026-11-23", 99, 9)):  # 11-23 is 8 days back
-    (TMP / "night" / "nights" / f"night-{day}.json").write_text(json.dumps(
-        {"steps": {"harvest": {"seen": seen}, "review": {"real_flubs": fl_n}}}))
+    (TMP / "flubs" / f"harvest-{day}.json").write_text(json.dumps({"seen": seen}))
+    (TMP / "flubs" / f"classify-{day}.json").write_text(json.dumps(
+        {"verdicts": [{"flub": True, "category": "wrong fact"}] * fl_n + [{"flub": True, "category": "slow"}]}))
+(TMP / "flubs" / "harvest-2026-11-29.json").write_text(json.dumps({"seen": 500, "dry": True}))  # dry runs don't count
 (TMP / "replay").mkdir(exist_ok=True)
 (TMP / "replay" / "fixtures-flubs.json").write_text(json.dumps([
     {"id": "a", "expect": {"fixed_on": "2026-11-28"}}, {"id": "b", "expect": {"fixed_on": "2026-11-20"}},
