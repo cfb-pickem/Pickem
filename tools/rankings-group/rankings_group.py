@@ -14,6 +14,7 @@ Picky says nothing else in that group: the sidecar only answers the league group
 
 Private config + state + logs: /Users/Agent/cfb-pickem-private/rankings-group/ (config.json, state.json,
 runs.log). Off switch: touch that dir's PAUSE (or "enabled": false in config.json).
+Writes as Picky (pickempicky@gmail.com): token from picky_google_auth.py, kept outside git.
 
   rankings_group.py run [--force] [--dry-run]   # one poll (the LaunchAgent)
   rankings_group.py post <week>                 # queue the post for a week already filled+verified
@@ -55,7 +56,7 @@ RENOTIFY_S = 3 * 86400
 DELIVERY_WAIT_S = 240
 
 DEFAULTS = {"enabled": True, "sheet_id": None, "tab": "2027", "chat_guid": None, "post_text": "my picks are up",
-            "token_file": "/Users/Agent/.config/google/dunecreek_token.json", "header": "Picky"}
+            "token_file": "/Users/Agent/.config/google/pickempicky_sheets_token.json", "header": "Picky"}
 
 
 # ---------------------------------------------------------------- files
@@ -332,7 +333,7 @@ def run(force: bool = False, dry: bool = False) -> int:
         log(f"poll failed: {e}")
         no_access = "403" in str(e) or str(e).startswith("auth")
         notify(st, f"read-{e}", "Picky can't open the CFB Rankings sheet for his weekly ballot "
-               f"({e}). Share it (Editor) with charlie@dunecreekcapital.com so he can fill it himself."
+               f"({e}). Share it (Editor) with pickempicky@gmail.com so he can fill it himself."
                if no_access else f"Picky's rankings poller can't read the sheet ({e}).")
         save_state(st)
         return 1
