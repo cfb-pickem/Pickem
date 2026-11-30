@@ -192,6 +192,17 @@ def no_model() -> int:
     return 0 if not missing else 1
 
 
+def validity() -> int:
+    """JSON on stdout: which items score tonight (validity.py: pre-game only, data Picky has). Exit 0 if enough."""
+    import validity as V
+    q, items = load_items()
+    rep = V.report(items, market_now({g for i in items for g in i.get("games") or []}), V.knowledge_words(load_facts(q["week"])),
+                   q["week"])
+    rep["questions_file"] = str(questions_file())
+    print(json.dumps(rep, indent=1))
+    return 0 if rep["ok"] else 4
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--side", default="http://127.0.0.1:8791/group")
@@ -200,7 +211,10 @@ def main() -> int:
     ap.add_argument("--only", default="", help="item ids or categories, comma-separated")
     ap.add_argument("--public-only", action="store_true")
     ap.add_argument("--no-model", action="store_true")
+    ap.add_argument("--validity", action="store_true", help="print which items are valid tonight (no sidecar)")
     a = ap.parse_args()
+    if a.validity:
+        return validity()
     if a.no_model:
         return no_model()
     return asyncio.run(run(a))

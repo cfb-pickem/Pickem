@@ -79,6 +79,7 @@ Mix: ~10 lines/value (line moves and their causes, key numbers, totals and impli
 Rules for keys:
 - Every number (spread, total, record, ATS record, stat, rank) must come from the FACT PACK below. Convert CFBD spreads correctly: spread is the HOME team's number (negative = home favored); ESPN "details" names the favorite.
 - News (injuries, QB status, coaching, rankings, title scenarios) must come from your web search this run, with the source URLs in key.sources, and the as-of date in the text. If you can't confirm something, make the key say "not confirmed" rather than guessing.
+- Picky only knows the FACT PACK plus his own news feed and sourced notes. When an item's key needs a name or fact that only your web search found, the nightly scoring drops it (eval/genius/validity.py), so build most items on the fact pack and keep web-only news out of must_include.
 - lean: the data-supported ATS lean, or "none"/"conditional"/"any" when the data doesn't support one. Don't force a side.
 - No league member names anywhere (this file is public).
 
