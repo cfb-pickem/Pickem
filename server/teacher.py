@@ -2,6 +2,11 @@
 Opus nightly teacher (Charlie, iMessage 2026-11-30): Opus writes the reply Picky SHOULD send for real and made-up
 asks, through Picky's exact live draft prompt, so the local model can learn from it without a fine-tune.
 
+STATUS 2026-11-30: BLOCKED. On the first run Anthropic's safeguard flagged every teacher call ("reasoning_extraction":
+Opus output requested as training examples for another model). The request is not reworded to get past it; the night
+stops on that flag and writes <private>/teacher/BLOCKED, which keeps every later night from calling Opus. Not merged
+to main, not scheduled. The retrieval rider is built and off; with no examples it adds nothing.
+
   - NO fine-tune (Charlie said no rented GPU; ledger M12/M13: the 11-15 LoRA trained on stand-in prompts and lost).
     Every example keeps the exact messages gemma saw (system prefix + riders + brief) next to Opus's reply and
     gemma's own draft, so the data is ready for any future training on the REAL prompt.
@@ -570,6 +575,8 @@ def teach_one(row: dict) -> dict | None:
     p = picky_claude.run(prompt, timeout=300, caller="teacher", schema=SCHEMA, cwd=_neutral_cwd(),
                extra=["--system-prompt", system + TEACHER_NOTE, "--setting-sources", "", "--no-session-persistence",
                       "--effort", "medium"])
+    if "safeguards flagged" in (p.stdout or "") + (p.stderr or ""):
+        raise Blocked("Anthropic safeguard flagged the teacher request (reasoning_extraction)")
     res = _structured(p.stdout) if p.returncode == 0 else None
     if res is None:
         return None
@@ -583,11 +590,24 @@ def teach_one(row: dict) -> dict | None:
             "category": res.get("category"), "scope": res.get("scope"), "ok": not why, "why": why}
 
 
+class Blocked(RuntimeError):
+    """Anthropic's safeguard refused the request. Never reworded to get past it: the night stops and BLOCKED stays
+    until Charlie decides (2026-11-30: every teacher call was flagged 'reasoning_extraction')."""
+
+
+BLOCKED = DIR / "BLOCKED"
+MAX_FAILS = 3  # failed calls in a row that end the night
+
+
 def night(cap: int | None = None, ref: str = "main", dry: bool = False) -> dict:
     """The nightly run. Returns a summary dict (also logged). The CLI sets PICKY_NONBOOSTER_JOB (main)."""
     date = dt.datetime.now(CT).date().isoformat()
     cap = nightly_cap() if cap is None else cap
     summary = {"date": date, "cap": cap, "made": 0, "ok": 0, "stopped": ""}
+    if BLOCKED.exists():
+        summary["stopped"] = f"blocked: {BLOCKED.read_text().strip()[:200]}"
+        log(f"night: {summary['stopped']}")
+        return summary
     if cap <= 0:
         summary["stopped"] = "nightly cap is 0"
         log(f"night: {summary}")
@@ -618,7 +638,7 @@ def night(cap: int | None = None, ref: str = "main", dry: bool = False) -> dict:
     season, week = _season_week()
     rows = [r for r in rows if r.get("messages") and str(r.get("lane") or "").startswith("full")]
     log(f"night: {len(rows)} full-lane captures with the draft prompt")
-    made = []
+    made, fails = [], 0
     for i, row in enumerate(rows[:cap]):
         if i % BATCH == 0:
             why = budget_stop()
@@ -628,13 +648,24 @@ def night(cap: int | None = None, ref: str = "main", dry: bool = False) -> dict:
                 break
         try:
             ex = teach_one(row)
+        except Blocked as e:
+            write_private(BLOCKED, f"{date}: {e}\n")
+            summary["stopped"] = str(e)
+            log(f"night: stopping: {e}; wrote {BLOCKED}")
+            break
         except Exception as e:  # noqa: BLE001  (AnthropicDisabled, timeout, OSError): stop, the gate decides tomorrow
             summary["stopped"] = f"{type(e).__name__}: {str(e)[:160]}"
             log(f"night: stopping at example {i + 1}: {summary['stopped']}")
             break
         if ex is None:
+            fails += 1
             log(f"night: no example for {row['id']} (call failed)")
+            if fails >= MAX_FAILS:
+                summary["stopped"] = f"{fails} failed calls in a row"
+                log(f"night: stopping: {summary['stopped']}")
+                break
             continue
+        fails = 0
         eid = hashlib.sha1(f"{date}|{row['q']}".encode()).hexdigest()[:12]
         made.append({"id": eid, "date": date, "season": season, "week": week, "source": row.get("source"),
                      "mode": row["mode"], "q": row["q"], "lane": row.get("lane"), **ex,
@@ -644,11 +675,12 @@ def night(cap: int | None = None, ref: str = "main", dry: bool = False) -> dict:
     summary.update(made=len(made), ok=sum(1 for m in made if m["ok"]),
                    timeless=sum(1 for m in made if m["ok"] and m["scope"] == "timeless"))
     log(f"night: {summary}")
-    try:
-        cap_file.unlink()
-        cap_file.with_suffix(".in.json").unlink()
-    except OSError:
-        pass
+    if made:  # a night that taught nothing keeps its capture for a rerun
+        try:
+            cap_file.unlink()
+            cap_file.with_suffix(".in.json").unlink()
+        except OSError:
+            pass
     return summary
 
 

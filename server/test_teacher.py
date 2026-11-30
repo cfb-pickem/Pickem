@@ -142,6 +142,25 @@ def test_teach_one_rejects_numbers_not_in_the_prompt():
         assert teacher.teach_one(row) is None
 
 
+def test_safeguard_flag_blocks_and_is_never_retried():
+    import subprocess
+    import picky_claude as pc
+    row = {"mode": "dm", "messages": [{"role": "system", "content": "x"}, {"role": "user", "content": "q"}]}
+    out = json.dumps({"is_error": True, "result": "API Error: Opus 5.5's safeguards flagged this message"})
+    with patch.object(pc, "run", lambda *a, **k: subprocess.CompletedProcess([], 1, out, "")):
+        try:
+            teacher.teach_one(row)
+            raise AssertionError("not blocked")
+        except teacher.Blocked:
+            pass
+    teacher.BLOCKED.parent.mkdir(parents=True, exist_ok=True)
+    teacher.BLOCKED.write_text("2026-11-30: flagged\n")
+    try:
+        assert teacher.night(cap=5)["stopped"].startswith("blocked")
+    finally:
+        teacher.BLOCKED.unlink()
+
+
 def test_live_path_never_calls_claude():
     """The rider only reads local files: with every Claude path trapped it still works."""
     import picky_claude as pc
