@@ -266,6 +266,29 @@ def log_tail(path: Path, n: int = 30) -> str:
         return "(no log)"
 
 
+def rerun_test(wt: Path, test: str) -> bool:
+    """One model-free test again, the way alltests.sh runs it: True if it passes now."""
+    srv = wt / "server"
+    if test == "eval-no-model":
+        cmd = [str(srv / ".venv/bin/python3"), "-I", "eval/run.py", "--no-model"]
+    elif (srv / test).exists():
+        cmd = [str(srv / ".venv/bin/python3"), "-I", test]
+    else:  # the watcher's own tests
+        cmd = ["/usr/bin/python3", "-I", str(wt / "tools" / "picky-imessage" / test)]
+    try:
+        return subprocess.run(cmd, cwd=srv, capture_output=True, timeout=1800,
+                              env={**os.environ, "PICKY_NO_ANTHROPIC": "1"}).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def confirm_fails(wt: Path, fails: set[str]) -> tuple[set[str], list[str]]:
+    """(still failing, flaky): each failure re-run once, after the replay has let go of the model (timing tests
+    like test_live_flag fail under load: 2 of 3 runs on 11-30 while exams ran)."""
+    flaky = sorted(t for t in fails if rerun_test(wt, t))
+    return set(fails) - set(flaky), flaky
+
+
 def suite(n: Night, sha: str) -> dict:
     """main's model-free suite on a fresh worktree of origin/main (kept for the round's base exams)."""
     wt = WT / "picky-night-main"
@@ -689,9 +712,13 @@ def fix_round(n: Night, kind: str, w: dict) -> dict:
         gates.add("alltests", lambda: fl.alltests_fails(fix_wt))
         gates.add("replay", lambda: replay_gate(branch, date, n.d["steps"].get("replay") or {}, q))
         base_f = set((n.d["steps"].get("suite") or {}).get("fails") or [])
-        fix_f = gates.get("alltests")
-        res["alltests"] = {"main": sorted(base_f), "fix": sorted(fix_f), "fixed": sorted(base_f - fix_f)}
+        fix_f = set(gates.get("alltests"))
         rp = gates.get("replay")
+        if fix_f - base_f:  # re-run the new ones once, model idle now
+            still, flaky_t = confirm_fails(fix_wt, fix_f - base_f)
+            fix_f = (fix_f & base_f) | still
+            res["flaky_tests"] = flaky_t
+        res["alltests"] = {"main": sorted(base_f), "fix": sorted(fix_f), "fixed": sorted(base_f - fix_f)}
         broke = replay_breaks(n.d["steps"].get("replay") or {}, rp, q)
         base_st = (n.d["steps"].get("replay") or {}).get("status_by_id") or {}
         res["replay"] = {"broke": broke, "flaky": rp.get("flaky") or [], "summary": rp.get("summary"),
@@ -956,7 +983,8 @@ def report(n: Night, text: str) -> str:
          f"- Quarantine (flipped on unchanged main; never a veto or a repeat): {q.get('quarantined') or 'none'}"
          + (f"; new tonight {q['added']}" if q.get("added") else "") + (f"; released {q['released']}" if q.get("released") else ""),
          "- Main's suite: " + (f"RED for {su.get('red_hours')}h: {su.get('fails')}" if su.get("fails") else
-                                ("green" if "fails" in su else f"not run ({su.get('error')})")),
+                                ("green" if "fails" in su else f"not run ({su.get('error')})"))
+         + (f"; flaky (failed, then passed on a rerun): {su['flaky']}" if su.get("flaky") else ""),
          "- Football quiz: " + ("valid, " + plural(len(g.get("valid") or []), "item") + f" of {g.get('n')} (week {g.get('week')})"
                                  if g.get("ok") else f"not valid tonight: {g.get('why')}"),
          "", "## Phase B worklist",
@@ -1009,6 +1037,13 @@ def night(date: str, dry: bool, start: float, phase_a: bool = False) -> Night:
         n.step("replay", replay, n)
         if "suite" in par.threads:
             par.get("suite")
+            su = n.d["steps"].get("suite") or {}
+            if su.get("fails"):  # the replay is done: re-run each failure once with the model idle
+                still, flaky = confirm_fails(Path(su["wt"]), set(su["fails"]))
+                su.update(fails=sorted(still), flaky=flaky, tails={t: v for t, v in su["tails"].items() if t in still})
+                if not still and not dry:
+                    n.state.pop("red_since", None)
+                    n.state["red_tests"] = []
         n.step("genius", genius_validity)
         w = n.d["work"] = worklist(n)
         kind, why = decide(n, w)

@@ -101,6 +101,11 @@ check(g["status_by_id"]["a"] == "PASS" and "a" in g["flaky"] and g["status_by_id
       and pn.replay_breaks({"status_by_id": {"a": "PASS", "e": "PASS"}}, g, set()) == ["e"],
       "a suspect that passes 2 of 3 is not a break (flaky); one failing 3 of 3 is")
 
+with patch.object(pn, "rerun_test", lambda wt, t: t == "test_live_flag.py"):
+    still, flaky_t = pn.confirm_fails(TMP, {"test_live_flag.py", "test_lane_table.py"})
+check(still == {"test_lane_table.py"} and flaky_t == ["test_live_flag.py"],
+      "a failure that passes on its rerun is flaky, not red / not a new failure")
+
 # ---- weakened tests ---------------------------------------------------------------------------------------
 repo = TMP / "repo"
 (repo / "server").mkdir(parents=True)
