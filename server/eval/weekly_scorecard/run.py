@@ -545,7 +545,7 @@ def main() -> int:
     ap.add_argument("--arms", default="local,opus,plain")
     ap.add_argument("--ref", default="")
     ap.add_argument("--no-notify", action="store_true")
-    ap.add_argument("--phase", default="all", choices=("all", "sidecars", "finish"))
+    ap.add_argument("--phase", default="all", choices=("all", "sidecars", "plain"))
     a = ap.parse_args()
     a.tag = a.tag or "w-" + dt.datetime.now(CT).strftime("%Y%m%d-%H%M")
     a.ref = a.ref or subprocess.run(["git", "-C", str(LIVE_WT), "rev-parse", "HEAD"], capture_output=True,
@@ -579,6 +579,8 @@ def main() -> int:
             return rc
     if "plain" in a.arms and not (run / "answers-plain.json").exists():
         plain_phase(items, meta, run)
+    if a.phase == "plain":  # Opus-only: no sidecar, no judge (e.g. while local-model runs are on hold)
+        return 0
     answers, net, calls, failed = {}, {}, 0, 0
     for arm in ARMS:
         f = run / f"answers-{arm}.json"
