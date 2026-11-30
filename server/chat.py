@@ -1753,7 +1753,7 @@ def this_week_results(ctx: dict, team: str) -> str:
     picks = {p["game_id"]: p["pick"] for p in (ctx.get("revealed_picks_this_week") or {}).get(team, [])}
     dec = [(pick_label(None, g, picks[g["id"]]), same_team(picks[g["id"]], g.get("winner")))
            for g in ctx.get("games_this_week") or []
-           if not g.get("tiebreaker") and g.get("winner") and g["id"] in picks]
+           if not g.get("tiebreaker") and g.get("winner") and picks.get(g["id"])]  # pick=None slots row: skip
     hits = [lab for lab, ok in dec if ok]
     miss = [lab for lab, ok in dec if not ok]
     # spelled out: the 9B turned "1-2 (A MISS; B MISS; C HIT)" into "blew three of his four"
