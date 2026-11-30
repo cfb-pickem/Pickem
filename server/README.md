@@ -109,6 +109,18 @@ plus one voice line; "if it ended today" asks keep `cfp_now` (the committee's
 ranking). Cached in `cache/bcs/<season>-w<week>.json`, refreshed by the factstore
 tick. `bcs.py show --rank` prints it. Tests: `test_bcs.py`.
 
+Data desk (`data_feed.py` + `data_lane.py`, 2026-11-30): LaunchAgent `com.pickem.data-feed` (every 5 min;
+fetches ESPN's keyless scoreboard every 5 min around live games, 15 on a game day, hourly otherwise) writes
+`cache/data_feed.json`: every FBS game this week, next week and the whole postseason (title games, Army-Navy,
+bowls, CFP rounds) with kickoff, venue, TV, ESPN/DraftKings line and total, score and status, plus national
+stat leaders computed from the CFBD cache (no extra CFBD calls). Router lanes, code-written with an as-of:
+`sched` (when/where/TV/line for a title game, bowl, CFP round, Army-Navy, a team's next game or bowl; bowl and
+CFP dates), `leaders` (who leads the country in X), `team_season` (any FBS team's record, last result and
+polls, so "what's Ohio State's record" is no longer the asker's record) and `injury_slate` ("any injury news
+this weekend": reported statuses from the personnel store, said as reports, since there is no official college
+injury feed). A failed fetch keeps the last good copy; past 6 h the answer says the feed may be out of date;
+no cache = the full brain as before. `data_feed.py show` prints it. Tests: `test_data_feed.py`.
+
 ## Anthropic (optional, capped booster)
 
 Claude helps the scheduled advanced analysis when it's there; Picky never needs it, and live replies never

@@ -1,0 +1,1126 @@
+{
+ "_note": "ESPN scoreboard events trimmed to the fields data_feed.parse_event reads (fetched 2026-11-30); 900000001 is a hand-made final.",
+ "current": {
+  "season": {
+   "type": 2,
+   "year": 2026
+  },
+  "week": {
+   "number": 14
+  },
+  "events": [
+   {
+    "id": "401869545",
+    "date": "2026-12-05T21:00Z",
+    "name": "Texas Longhorns at Georgia Bulldogs",
+    "season": {
+     "year": 2026,
+     "type": 2,
+     "slug": "regular-season"
+    },
+    "week": {
+     "number": 14
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, December 5th at 4:00 PM EST",
+      "shortDetail": "12/5 - 4:00 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 1
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "11-1"
+         }
+        ],
+        "team": {
+         "id": "61",
+         "location": "Georgia",
+         "abbreviation": "UGA",
+         "displayName": "Georgia Bulldogs",
+         "shortDisplayName": "Georgia"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 3
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "10-2"
+         }
+        ],
+        "team": {
+         "id": "251",
+         "location": "Texas",
+         "abbreviation": "TEX",
+         "displayName": "Texas Longhorns",
+         "shortDisplayName": "Texas"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "SEC Championship"
+       }
+      ],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "Mercedes-Benz Stadium",
+       "address": {
+        "city": "Atlanta",
+        "state": "GA"
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "ABC"
+        ]
+       }
+      ],
+      "timeValid": true,
+      "odds": [
+       {
+        "details": "UGA -9.5",
+        "overUnder": 44.5,
+        "provider": {
+         "name": "DraftKings"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "401869534",
+    "date": "2026-12-06T01:00Z",
+    "name": "Indiana Hoosiers at UCLA Bruins",
+    "season": {
+     "year": 2026,
+     "type": 2,
+     "slug": "regular-season"
+    },
+    "week": {
+     "number": 14
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, December 5th at 8:00 PM EST",
+      "shortDetail": "12/5 - 8:00 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 9
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "10-2"
+         }
+        ],
+        "team": {
+         "id": "26",
+         "location": "UCLA",
+         "abbreviation": "UCLA",
+         "displayName": "UCLA Bruins",
+         "shortDisplayName": "UCLA"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 14
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "10-2"
+         }
+        ],
+        "team": {
+         "id": "84",
+         "location": "Indiana",
+         "abbreviation": "IU",
+         "displayName": "Indiana Hoosiers",
+         "shortDisplayName": "Indiana"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "Big Ten Championship"
+       }
+      ],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "Lucas Oil Stadium",
+       "address": {
+        "city": "Indianapolis",
+        "state": "IN"
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "Fox"
+        ]
+       }
+      ],
+      "timeValid": true,
+      "odds": [
+       {
+        "details": "IU -13.5",
+        "overUnder": 38.5,
+        "provider": {
+         "name": "DraftKings"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "900000001",
+    "date": "2026-12-05T17:00Z",
+    "name": "Toledo Rockets at Buffalo Bulls",
+    "season": {
+     "year": 2026,
+     "type": 2,
+     "slug": "regular-season"
+    },
+    "week": {
+     "number": 14
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "post",
+      "completed": true,
+      "detail": "Final",
+      "shortDetail": "Final"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "31",
+        "winner": true,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "9-3"
+         }
+        ],
+        "team": {
+         "id": "2084",
+         "location": "Buffalo",
+         "abbreviation": "BUFF",
+         "displayName": "Buffalo Bulls",
+         "shortDisplayName": "Buffalo"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "17",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "10-2"
+         }
+        ],
+        "team": {
+         "id": "2649",
+         "location": "Toledo",
+         "abbreviation": "TOL",
+         "displayName": "Toledo Rockets",
+         "shortDisplayName": "Toledo"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "headline": "Hand-made final"
+       }
+      ],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "Ford Field",
+       "address": {
+        "city": "Detroit",
+        "state": "MI"
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "ESPN"
+        ]
+       }
+      ],
+      "timeValid": true,
+      "odds": [
+       {
+        "details": "TOL -7.5",
+        "overUnder": 49.5,
+        "provider": {
+         "name": "DraftKings"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "next": {
+  "season": {
+   "type": 2,
+   "year": 2026
+  },
+  "week": {
+   "number": 15
+  },
+  "events": [
+   {
+    "id": "401862844",
+    "date": "2026-12-12T20:00Z",
+    "name": "Navy Midshipmen at Army Black Knights",
+    "season": {
+     "year": 2026,
+     "type": 2,
+     "slug": "regular-season"
+    },
+    "week": {
+     "number": 15
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, December 12th at 3:00 PM EST",
+      "shortDetail": "12/12 - 3:00 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "6-5"
+         }
+        ],
+        "team": {
+         "id": "349",
+         "location": "Army",
+         "abbreviation": "ARMY",
+         "displayName": "Army Black Knights",
+         "shortDisplayName": "Army"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [
+         {
+          "name": "overall",
+          "abbreviation": "overall",
+          "type": "total",
+          "summary": "5-6"
+         }
+        ],
+        "team": {
+         "id": "2426",
+         "location": "Navy",
+         "abbreviation": "NAVY",
+         "displayName": "Navy Midshipmen",
+         "shortDisplayName": "Navy"
+        }
+       }
+      ],
+      "notes": [],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "MetLife Stadium",
+       "address": {
+        "city": "East Rutherford",
+        "state": "NJ"
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "CBS"
+        ]
+       }
+      ],
+      "timeValid": true,
+      "odds": [
+       {
+        "details": "ARMY -1.5",
+        "overUnder": 40.5,
+        "provider": {
+         "name": "DraftKings"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "post": {
+  "season": {
+   "type": 3,
+   "year": 2026
+  },
+  "week": {
+   "number": 1
+  },
+  "events": [
+   {
+    "id": "401874421",
+    "date": "2026-12-12T17:00Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, December 12th at 12:00 PM EST",
+      "shortDetail": "12/12 - 12:00 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "Cricket Celebration Bowl"
+       }
+      ],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "Mercedes-Benz Stadium",
+       "address": {
+        "city": "Atlanta",
+        "state": "GA"
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "ABC"
+        ]
+       }
+      ],
+      "timeValid": true
+     }
+    ]
+   },
+   {
+    "id": "401874295",
+    "date": "2026-12-19T01:00Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Fri, December 18th at 8:00 PM EST",
+      "shortDetail": "12/18 - 8:00 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "College Football Playoff First Round Game"
+       }
+      ],
+      "neutralSite": false,
+      "venue": {
+       "fullName": null,
+       "address": {
+        "city": null,
+        "state": null
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "ESPN"
+        ]
+       }
+      ],
+      "timeValid": true
+     }
+    ]
+   },
+   {
+    "id": "401874296",
+    "date": "2026-12-19T17:00Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, December 19th at 12:00 PM EST",
+      "shortDetail": "12/19 - 12:00 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "College Football Playoff First Round Game"
+       }
+      ],
+      "neutralSite": false,
+      "venue": {
+       "fullName": null,
+       "address": {
+        "city": null,
+        "state": null
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "ABC",
+         "ESPN"
+        ]
+       }
+      ],
+      "timeValid": true
+     }
+    ]
+   },
+   {
+    "id": "401874297",
+    "date": "2026-12-19T20:30Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, December 19th at 3:30 PM EST",
+      "shortDetail": "12/19 - 3:30 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "College Football Playoff First Round Game"
+       }
+      ],
+      "neutralSite": false,
+      "venue": {
+       "fullName": null,
+       "address": {
+        "city": null,
+        "state": null
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "TNT",
+         "truTV"
+        ]
+       }
+      ],
+      "timeValid": true
+     }
+    ]
+   },
+   {
+    "id": "401874298",
+    "date": "2026-12-20T00:30Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, December 19th at 7:30 PM EST",
+      "shortDetail": "12/19 - 7:30 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "College Football Playoff First Round Game"
+       }
+      ],
+      "neutralSite": false,
+      "venue": {
+       "fullName": null,
+       "address": {
+        "city": null,
+        "state": null
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "TNT",
+         "truTV"
+        ]
+       }
+      ],
+      "timeValid": true
+     }
+    ]
+   },
+   {
+    "id": "401874321",
+    "date": "2027-01-01T05:00Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "1/1 - TBD",
+      "shortDetail": "TBD"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "College Football Playoff Quarterfinal at the Rose Bowl Presented by Prudential"
+       }
+      ],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "Rose Bowl",
+       "address": {
+        "city": "Pasadena",
+        "state": "CA"
+       }
+      },
+      "broadcasts": [],
+      "timeValid": false
+     }
+    ]
+   },
+   {
+    "id": "401874432",
+    "date": "2027-01-02T17:00Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Sat, January 2nd at 12:00 PM EST",
+      "shortDetail": "1/2 - 12:00 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "Citrus Bowl"
+       }
+      ],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "Camping World Stadium",
+       "address": {
+        "city": "Orlando",
+        "state": "FL"
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "ABC"
+        ]
+       }
+      ],
+      "timeValid": true
+     }
+    ]
+   },
+   {
+    "id": "401874322",
+    "date": "2027-01-26T00:30Z",
+    "name": "TBD at TBD",
+    "season": {
+     "year": 2026,
+     "type": 3,
+     "slug": "post-season"
+    },
+    "week": {
+     "number": 1
+    },
+    "status": {
+     "type": {
+      "name": "STATUS_SCHEDULED",
+      "state": "pre",
+      "completed": false,
+      "detail": "Mon, January 25th at 7:30 PM EST",
+      "shortDetail": "1/25 - 7:30 PM EST"
+     }
+    },
+    "timeValid": null,
+    "competitions": [
+     {
+      "competitors": [
+       {
+        "homeAway": "home",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-1",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       },
+       {
+        "homeAway": "away",
+        "score": "0",
+        "winner": false,
+        "curatedRank": {
+         "current": 99
+        },
+        "records": [],
+        "team": {
+         "id": "-2",
+         "location": "TBD",
+         "abbreviation": "TBD",
+         "displayName": "TBD",
+         "shortDisplayName": "TBD"
+        }
+       }
+      ],
+      "notes": [
+       {
+        "type": "event",
+        "headline": "College Football Playoff National Championship Presented by AT&T"
+       }
+      ],
+      "neutralSite": true,
+      "venue": {
+       "fullName": "Allegiant Stadium",
+       "address": {
+        "city": "Las Vegas",
+        "state": "NV"
+       }
+      },
+      "broadcasts": [
+       {
+        "market": "national",
+        "names": [
+         "ABC"
+        ]
+       }
+      ],
+      "timeValid": true
+     }
+    ]
+   }
+  ]
+ }
+}

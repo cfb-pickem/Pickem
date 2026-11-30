@@ -52,6 +52,7 @@ import unit_lane  # 'can X run on Y': unit matchups in code (plan 2026-11-18 pha
 import channel  # the channel lane (drill 11/17)
 import big_picture  # coach + CFP-picture lanes from the fact store (plan 2026-11-18 phase 5)
 import market_open  # DraftKings early-opener check (nightly 11-26)
+import data_lane  # data desk lanes: data_feed.json (ESPN schedule/bowls/CFP/lines) + CFBD leaders + store
 import factstore  # the fact store: every football lane in STORE_LANES reads only this + ctx
 
 try:  # the rules lane's single source of truth (branch picky-rules-expert), once it's merged
@@ -2642,6 +2643,8 @@ def fact_intent(q: str) -> tuple[str, str] | None:
     if CFP_TEAM_MAKE.search(t) and factstore.teams_named(big_picture.cfp_nick(t)) and not NOT_CFP_NOW.search(t) \
             and not re.search(r"\b(cover\w*|spread|line|title game|championship|bowl)\b", t, re.I):
         return "cfp_now", "CFP_TEAM_MAKE"
+    if (dk := data_lane.intent(t)):
+        return dk, "data_lane"  # schedule/bowls/CFP dates, national leaders, a team's record/result/rank, slate injuries
     if INJURY_IMPACT_ASK.search(t) and not re.search(r"\b(qb|quarterback)s?\b", t, re.I):
         return "injury_impact", "INJURY_IMPACT_ASK"  # 'any injuries that matter for X vs Y', 'Indiana lost a lineman?'
     if (m_back := QB_BACK_PREMISE.search(t)) and factstore.has_personnel() and not factstore.teams_in(m_back.group(1)) \
@@ -4352,7 +4355,11 @@ def _fact_answer(kind: str, ctx: dict | None, q: str) -> str | None:
               "ghost_school": ghost_school_text, "unit_matchup": unit_lane.answer,
               "coach": big_picture.coach_text, "cfp_now": big_picture.cfp_now_text,
               "cfp_bracket": big_picture.cfp_bracket_text,
-              "other_side": other_side_text, "change_mind": change_mind_text}.get(kind)
+              "other_side": other_side_text, "change_mind": change_mind_text,
+              "sched": data_lane.sched_answer,
+              "leaders": data_lane.leaders_answer,
+              "team_season": data_lane.team_season_answer,
+              "injury_slate": data_lane.injury_slate_answer}.get(kind)
         if fn:
             out = fn(ctx, q)
             if out is None and kind == "results":

@@ -484,5 +484,61 @@
   ],
   "src": "synthetic",
   "why": "personnel lanes 2026-11-18 (plan phase 4)"
+ },
+ {
+  "q": "who leads the country in rushing yards?",
+  "src": "synthetic",
+  "ok": [
+   "fact:leaders"
+  ],
+  "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
+ },
+ {
+  "q": "who has the most passing touchdowns in the nation?",
+  "src": "synthetic",
+  "ok": [
+   "fact:leaders"
+  ],
+  "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
+ },
+ {
+  "q": "when is the SEC championship game and what channel?",
+  "src": "synthetic",
+  "ok": [
+   "fact:sched"
+  ],
+  "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
+ },
+ {
+  "q": "what's the line on the Big Ten title game?",
+  "src": "synthetic",
+  "ok": [
+   "fact:sched"
+  ],
+  "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
+ },
+ {
+  "q": "when does the college football playoff start?",
+  "src": "synthetic",
+  "ok": [
+   "fact:sched"
+  ],
+  "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
+ },
+ {
+  "q": "when do the bowl games start?",
+  "src": "synthetic",
+  "ok": [
+   "fact:sched"
+  ],
+  "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
+ },
+ {
+  "q": "any injury news for this weekend's games?",
+  "src": "synthetic",
+  "ok": [
+   "fact:injury_slate"
+  ],
+  "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
  }
 ]

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Data desk feed for Picky (data_feed.py, plain code: no key, no Opus, no
+  Ollama). ESPN's free scoreboard JSON for this week, next week and the whole
+  postseason (title games, Army-Navy, bowls, CFP), plus national stat leaders
+  computed from the CFBD cache. Writes server/cache/data_feed.json. Fires every
+  5 min; data_feed.py fetches every 5 min around live games, 15 on a game day,
+  hourly otherwise (3 calls a fetch). data_lane.py reads the cache.
+  Disable: launchctl bootout gui/$UID/com.pickem.data-feed (Picky falls back to
+  his old answers once the cache is gone or stale).
+  Install: cp to ~/Library/LaunchAgents, then launchctl bootstrap gui/$UID it.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pickem.data-feed</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/Agent/cfb-pickem/server/.venv/bin/python3</string>
+        <string>-I</string>
+        <string>/Users/Agent/picky-live/server/data_feed.py</string>
+        <string>refresh</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/Agent/picky-live/server</string>
+    <key>StartInterval</key>
+    <integer>300</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/data_feed.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/data_feed.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    </dict>
+</dict>
+</plist>
