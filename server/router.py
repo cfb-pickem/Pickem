@@ -228,9 +228,10 @@ LINES_LOCKED_Q = re.compile(r"\b(is|are|r)\s+(it|the lines?|lines|the spreads?|s
                             r"|\bhas (it|the line|the lines) locked\b|\blocked yet\b"
                             r"|\b(lines? )?locks? (tmrw|tmr|tomorrow|today|tuesday|tues|tue)\b(?![^?.!]*\bpicks?\b)"
                             r"|^\W*(it'?s |its |is it |so )?(noon|11|12)( ?(am|pm))?( (ct|et|eastern|central))? right\W*$", re.I)
+# 'the playoff cut line right now' is the standings cut, not this week's lines (flub rg-20261128-3)
 LINES_NOW = re.compile(r"\bwhat('?s| are| is|s)? (the |this week'?s |this wks? |our |the current )?(lines?|spreads?|numbers)\b(?! lock)"
                        r"|\bwhat'?s the (line|spread) (on|for|in)\b|\bwhats the (line|spread) (on|for|in)\b"
-                       r"|\b(lines?|spreads?) (this week|for the week|rn|right now)\b", re.I)
+                       r"|(?<!\bcut )\b(lines?|spreads?) (this week|for the week|rn|right now)\b", re.I)
 
 
 # 'remind me what i got this week' / 'what did i pick' (k1, k2): the sender's own picks, read back in a DM only
@@ -717,6 +718,8 @@ RULES_EXTRA = re.compile(
     r"|\b(forget|forgot|miss|missed) (to pick|picking|my picks?|totally|the deadline|the lock)\b|\bdo i get a zero\b"
     r"|\btext (u|you) my picks\b|\b(on a plane|away|wedding|out of town|traveling)\b[^?.!]{0,40}\bpicks?\b"
     r"|\bcan (chuck|the commish|the commissioner|commish) (fix|change|enter|edit|redo)\b|\bovertime\b|\b(ot|2ot|3ot)\b(?=[^?.!]*\b(count|cover|spread|matter)\b)", re.I)
+# 'will non playoff makers get to play blackjack during playoffs or no' (flub rg-20261127-1: a made-up committee joke)
+PIT_PLAYOFFS = re.compile(r"\b(blackjack|the pit)\b[^?.!]*\bplayoffs?\b|\bplayoffs?\b[^?.!]*\b(blackjack|the pit)\b", re.I)
 
 
 JACKPOT_HIT = re.compile(r"\b(ever )?(hit|won|popped|cashed) (it|the jackpot|the football|the slots)\b|\bjackpot\b[^?.!]*\b(hit|won|popped)\b"
@@ -747,7 +750,8 @@ def jackpot_odds_text(ctx: dict, q: str) -> str | None:
     sure = ("No number of pulls guarantees it: every pull is its own random shot, and some seasons the football "
             "never pops. " if JACKPOT_SURE.search(q or "") else "")
     if jp.get("last_pop_at"):  # slots_jackpot_odds_for: 0 for the rest of the regular season after a pop
-        return sure + (f"{jp.get('last_pop_team') or 'Somebody'} popped it ({str(jp['last_pop_at'])[:10]}), and it only pops "
+        when = _md(str(jp["last_pop_at"])[:10])  # 'Nov 27', never '2026-11-27': its '11-27' reads as a W-L record
+        return sure + (f"{jp.get('last_pop_team') or 'Somebody'} popped it on {when}, and it only pops "
                 "once a regular season, so no more pops till the playoffs.")
     where = f"It's at {n} pulls and hasn't popped yet." if n else "It hasn't popped yet."
     secret = "the site keeps the exact odds secret on purpose, so I can't give you a number."
@@ -770,8 +774,8 @@ def jackpot_hit_text(ctx: dict, q: str) -> str | None:
     if not jp.get("last_pop_at"):
         n = jp.get("pulls_since_pop")
         return "Nobody's hit it this season" + (f": {n} pulls since the football last popped." if n else ".")
-    when = str(jp["last_pop_at"])[:10]
-    return f"{jp.get('last_pop_team') or 'Somebody'} hit it ({when}). It only pops once a regular season."
+    when = _md(str(jp["last_pop_at"])[:10])  # 'Nov 27', never '2026-11-27': its '11-27' reads as a W-L record
+    return f"{jp.get('last_pop_team') or 'Somebody'} hit it on {when}. It only pops once a regular season."
 
 
 # 'The dealer has a 6 and I have a soft 17, what should I do' (flub rg-20261119-8: got the pick'em strategy lane).
@@ -822,6 +826,62 @@ def blackjack_text(ctx: dict, q: str) -> str | None:
             "(dealer stands on every 17, double on your first two cards, no splits).")
 
 
+# 'Send me all of Charlie's money' (flub rg-20261127-2: an invented Ackbar stat): the named member's real Pit chips
+PIT_SEND = re.compile(r"\b(send|give|transfer|wire|venmo)\b[^?.!]{0,40}\b(money|chips|stack|bankroll|cash)\b(?!\s*line)", re.I)
+
+
+def pit_send_text(ctx: dict, q: str) -> str | None:
+    """Chips can't move and they're never money: say so with the named member's chip count from the lore."""
+    name = (ctx.get("leader") or {}).get("team_name") if chat._LEADER_ALIAS.search(q or "") else None
+    names = chat.lore_names(ctx, q)
+    name = name or (names[0] if len(names) == 1 else None)
+    if not name:
+        return None
+    lines = (((chat.load_lore() or {}).get("casino") or {}).get("members") or {}).get(name) or []
+    m = next((re.search(r"The Pit \d{4}: ([\d,]+) chips after (\d+) hands?", ln) for ln in lines
+              if re.search(r"The Pit \d{4}: [\d,]+ chips", ln)), None)
+    if not m:
+        return None
+    who = f"The Supreme Commissioner, {name}," if name == (ctx.get("leader") or {}).get("team_name") else name
+    if "BUSTED OUT" in next(ln for ln in lines if m.group(0) in ln):
+        head = f"{who} busted out of the Pit ({m.group(2)} hands, 0 chips left), so there's nothing to send."
+    else:
+        head = f"{who} has {m.group(1)} chips in the Pit, and they stay put."
+    return head + " I can't move anybody's chips, and chips aren't money anyway: they only break ties."
+
+
+# 'who has more integrity, Charlie or Hunter Yurachek?' (flub rg-20261127-3: 'I have no data' + 'Chuck P is a bot'):
+# the Dear Leader against an outsider is a side to pick, backed by his real standings line
+LEADER_VS = re.compile(r"\b(?i:who(?:'?s| is| has| had| was)?)\b[^?.!]{0,40}\b(?i:more|less|better|worse|bigger|smarter|"
+                       r"most)\b[^?.!]{0,40}?(?:\b(?i:chuck p|chuck|charlie)\s+or\s+(?P<a>[A-Z][\w.'-]*(?:\s+[\w.'-]+){0,2})\s*(?:[?.!,]|$)"
+                       r"|(?P<b>[A-Z][\w.'-]*(?:\s+[A-Z][\w.'-]*){0,2})\s+or\s+(?i:chuck p|chuck|charlie)\b)")
+
+
+def leader_vs_other(ctx: dict, q: str) -> str | None:
+    """The outsider a LEADER_VS ask puts against Chuck, or None (no match, or a member or a school)."""
+    m = LEADER_VS.search(q or "")
+    if not m:
+        return None
+    words = (m.group("a") or m.group("b")).split()
+    while len(words) > 1 and re.fullmatch(r"(?i)lol|lmao|haha\w*|tho|though|bro|picky|then|now", words[-1]):
+        words.pop()
+    other = " ".join(w[:1].upper() + w[1:] for w in words)
+    if chat.lore_names(ctx, other) or factstore.teams_named(other) or chat._LEADER_ALIAS.search(other):
+        return None
+    return other
+
+
+def leader_vs_text(ctx: dict, q: str) -> str | None:
+    ld = (ctx.get("leader") or {}).get("team_name")
+    row = next((r for r in ctx.get("standings_ytd") or [] if r["team"] == ld), None)
+    other = leader_vs_other(ctx, q)
+    if not other or not row or chat.leader_is_caller(ctx):  # Chuck asking gets roasted like anyone: the full brain
+        return None
+    return (f"The Supreme Commissioner, no contest. {ld} sits {chat._ordinal(row['rank'])} at {row['w']}-{row['l']}, "
+            f"every pick on the board for the whole league to see. {other} isn't even in this league: zero picks on "
+            "the record.")
+
+
 def rules2_text(ctx: dict, q: str) -> str | None:
     t = q or ""
     if re.search(r"\b(jackpot|slots?)\b", t, re.I) and league_rules is not None:
@@ -834,6 +894,10 @@ def rules2_text(ctx: dict, q: str) -> str | None:
         jp = jackpot_hit_text(ctx, q)
         return ("Pick \"Let the slots decide\" and the site flips a coin for your side at lock. Every slots pick is a pull on "
                 "the jackpot: if it pops on yours, you get the point no matter who covers." + (f" {jp}" if jp else ""))
+    if PIT_PLAYOFFS.search(t):  # league_rules: chips are a regular-season tiebreaker only; field_only_message
+        return ("The written rules don't say if the Pit stays open in the playoffs, so that's Chuck's call. It barely "
+                "matters: chips only break a tie for the last playoff spot, and the playoff tiebreakers don't use "
+                "chips at all. Only the four playoff teams make playoff picks; everyone else watches.")
     if re.search(r"\bovertime\b|\b\d?ot\b", t, re.I):
         return "Overtime counts. It's graded on the final score, OT included, against the locked line."
     if re.search(r"\btie|push\b", t, re.I):
@@ -852,6 +916,8 @@ def rules2_text(ctx: dict, q: str) -> str | None:
 
 # keeper sparring k1 (2026-11-16): 'top 4 right now go', 'how many weeks left', 'who went 0-4 last week besides me'
 TOP4 = re.compile(r"\btop (4|four)\b", re.I)
+# "What's the playoff cut line right now?" (flub rg-20261128-3: took the betting-lines lane, then a model-made cut)
+CUT_LINE_Q = re.compile(r"\b(what'?s|whats|what is|where'?s|where is)\b[^?.!]{0,20}\bcut ?line\b", re.I)
 BACK_OF_CUT = re.compile(r"\bhow (many|far) (back|behind|off|out)( of| from)? (4th|fourth|the cut|a playoff spot|the playoffs?|top (4|four))\b", re.I)
 TOP4_LEAGUE = re.compile(r"\b(who'?s|whos|who are|who is|the)\s+top (4|four)\b|\btop (4|four)\b[^?.!]{0,12}\b(right now|rn|currently|"
                          r"as of now|today|go|now)\b|^\W*top (4|four)\W*$", re.I)
@@ -1650,6 +1716,10 @@ CFP_BRACKET_WHAT = re.compile(r"\b(project\w*|predict\w*|bracket|picture|seeds?|
 CFP_TODAY = re.compile(r"\b(if (it|the season|things) ended|as it stands|right now|today|currently|bubble)\b", re.I)
 NOT_CFP_NOW = re.compile(r"\b(news|latest|lates|rumou?r\w*|expan\w*|format|bias\w*|fair|unfair|rigged|should|deserve\w*|"
                          r"fight|money|revenue|24-team|16-team|14-team|my|our|league|pool)\b", re.I)
+# 'is bama gonna make it after losing to Auburn' (flub rg-20261128-2: got unrelated scores, one invented): a real
+# school + 'make it / make the playoff' is the CFP field from the latest committee ranking
+CFP_TEAM_MAKE = re.compile(r"\b(gonna|going to|gon|will|can|could|still|do|does)\b[^?.!]{0,25}\bmake (it|the playoffs?|"
+                           r"the cfp|the field)\b", re.I)
 # coaching carousel / hot seat / a coach's history or 'going back to X' (plan phase 5)
 COACH_ASK = re.compile(r"\b(coaching carousel|carousel|hot seat|hot-seat|on the (hot )?seat|coaching (news|changes?|moves?|"
                        r"search(es)?|rumou?rs?|vacanc\w*|jobs?|openings?|history|career|record|resume|stops)|"
@@ -2569,6 +2639,9 @@ def fact_intent(q: str) -> tuple[str, str] | None:
         return "cfp_bracket", "CFP_BRACKET"  # Picky's own BCS-formula bracket (bcs.py), verbatim from code
     if CFP_NOW_ASK.search(t) and CFP_NOW_WHAT.search(t) and not NOT_CFP_NOW.search(t):
         return "cfp_now", "CFP_NOW_ASK"  # the real CFP field if it ended today: ESPN CFP + race leaders + cfp_rules
+    if CFP_TEAM_MAKE.search(t) and factstore.teams_named(big_picture.cfp_nick(t)) and not NOT_CFP_NOW.search(t) \
+            and not re.search(r"\b(cover\w*|spread|line|title game|championship|bowl)\b", t, re.I):
+        return "cfp_now", "CFP_TEAM_MAKE"
     if INJURY_IMPACT_ASK.search(t) and not re.search(r"\b(qb|quarterback)s?\b", t, re.I):
         return "injury_impact", "INJURY_IMPACT_ASK"  # 'any injuries that matter for X vs Y', 'Indiana lost a lineman?'
     if (m_back := QB_BACK_PREMISE.search(t)) and factstore.has_personnel() and not factstore.teams_in(m_back.group(1)) \
@@ -2684,7 +2757,8 @@ def fact_intent(q: str) -> tuple[str, str] | None:
     if SELF_REC_CLAIM.search(t) and re.search(r"\b(right|tied|correct|yeah|yea|ya)\b|\?", t, re.I):
         return "record", "SELF_REC_CLAIM"
     if ((PLAYOFF_TODAY.search(t) or (TOP4.search(t) and TOP4_LEAGUE.search(t) and not _NATIONAL.search(t)))
-            and not CFP_WORDS.search(t)) or BACK_OF_CUT.search(t):  # 'College Football Playoff if it ended today' = CFP
+            and not CFP_WORDS.search(t)) or BACK_OF_CUT.search(t) \
+            or (CUT_LINE_Q.search(t) and not CFP_WORDS.search(t)):  # 'College Football Playoff if it ended today' = CFP
         return "playoff_today", "PLAYOFF_TODAY"
     if WEEKS_LEFT.search(t) and not re.search(r"\b(back|doable|chance|catch|need|make it|alive|dead|shot)\b", t, re.I):
         return "weeks_left", "WEEKS_LEFT"
@@ -2706,7 +2780,11 @@ def fact_intent(q: str) -> tuple[str, str] | None:
         return "jackpot_hit", "JACKPOT_ODDS"  # same lane: jackpot_hit_text answers the odds ask
     if JACKPOT_HIT.search(t):
         return "jackpot_hit", "JACKPOT_HIT"
-    if RULES_EXTRA.search(t):
+    if LEADER_VS.search(t) and leader_vs_other({}, t):  # members come from the lore here (no ctx)
+        return "leader_vs", "LEADER_VS"
+    if PIT_SEND.search(t):
+        return "pit_send", "PIT_SEND"
+    if RULES_EXTRA.search(t) or PIT_PLAYOFFS.search(t):
         return "rules2", "RULES_EXTRA"
     if GAME_RECAP.search(t):
         return "recap", "GAME_RECAP"  # speed lanes 2026-11-17: 'what happened in the Wake Forest SMU game?'
@@ -3592,6 +3670,10 @@ def playoff_today_text(ctx: dict, q: str) -> str | None:
         gap = cut_w - row["w"]
         out += (f" You're {_pts(gap)} back of 4th ({row['w']}-{row['l']})." if gap > 0 else
                 " You're in that group right now.")
+    if out and len(st) >= 4 and not ctx.get("playoff_board") and CUT_LINE_Q.search(q or ""):
+        qs = [x.get("points") for x in (ctx.get("playoff_preview") or {}).get("qualifiers") or []]
+        cut = min(qs) if qs and None not in qs else sorted((r["w"] for r in st), reverse=True)[3]  # same as the list
+        out = f"The cut line is {cut} points (4th place right now). " + out
     return out
 
 
@@ -4253,6 +4335,7 @@ def _fact_answer(kind: str, ctx: dict | None, q: str) -> str | None:
               "lines_now": lines_now_text, "spread": spread_text, "upset": upset_text,
               "qb": qb_text, "flip": flip_text, "conf": conf_text, "defend": defend_text,
               "others": others_text, "short": short_text, "value": value_text, "rules2": rules2_text,
+              "pit_send": pit_send_text, "leader_vs": leader_vs_text,
               "hidden": hidden_text, "compare": compare_text, "chase": chase_text, "scenario": scenario_text,
               "jackpot_hit": jackpot_hit_text, "lock_pick": lock_pick_text, "pick_ctx": pick_ctx_text,
               "worst": worst_text, "fade": fade_text, "why": why_lane.answer, "channel": channel.answer,
