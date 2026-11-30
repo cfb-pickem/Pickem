@@ -53,7 +53,7 @@ cats = {i: ("lines" if k < 10 else "ats") for k, i in enumerate(ids)}
 
 def run_with(n_lines: int, n_ats: int, invented=()):
     pts = {i: (k < n_lines) if k < 10 else (k - 10 < n_ats) for k, i in enumerate(ids)}
-    return judged(pts, cats, invented)
+    return pn.series_points([judged(pts, cats, invented)])[0]
 
 
 main = [run_with(3, 3), run_with(4, 3), run_with(3, 4)]          # 6, 7, 7
@@ -68,6 +68,10 @@ check(not c["ship"] and "more invented" in c["why"], f"more made-up facts blocks
 c = pn.genius_compare(main, [run_with(6, 4), run_with(7, 4), run_with(6, 5)], still_valid=set(ids[10:]))
 check(c["n"] == 10 and set(c["by_cat"]) == {"ats"}, "items that kicked off during the night drop out of the comparison")
 
+pn.save_baseline(D0 := "2026-12-01", "sha1", ids, main)
+check(pn.load_baseline("sha1") == json.loads(json.dumps(main)) and pn.load_baseline("sha2") is None,
+      "main's saved quiz runs are reused only while main is the same commit")
+
 # ---- text exam gate + replay breaks ---------------------------------------------------------------------
 base = {"det_pass": 85, "invented": 1, "leaks": 0, "flub_pass": 11}
 check(pn.exam_gate(base, {**base, "det_pass": 84}) == [], "11-24's 84 vs 85 is noise now")
@@ -78,6 +82,22 @@ check(pn.exam_gate(base, {**base, "invented": 2}) != [], "more invented than mai
 b = {"status_by_id": {"a": "PASS", "b": "PASS", "c": "XPASS", "d": "XFAIL"}}
 f = {"status_by_id": {"a": "FAIL", "b": "FAIL", "c": "XFAIL", "d": "XPASS"}, "flaky": ["b"]}
 check(pn.replay_breaks(b, f, {"c"}) == ["a"], "replay breaks skip quarantined + flaky fixtures")
+calls = []
+
+
+def fake_run(branch, out, ids=None, runs=1):
+    calls.append((ids, runs))
+    if ids is None:
+        return {"status_by_id": {"a": "FAIL", "e": "FAIL", "g": "PASS"}}
+    return {"votes": {"a": "PP", "e": "FF"}}
+
+
+with patch.object(pn, "_replay_run", fake_run):
+    g = pn.replay_gate("night-x", "2026-11-30", {"status_by_id": {"a": "PASS", "e": "PASS", "g": "PASS"}}, set())
+check(calls == [(None, 1), (["a", "e"], 2)], f"fix replay: one pass, then 2 more runs only for suspects {calls}")
+check(g["status_by_id"]["a"] == "PASS" and "a" in g["flaky"] and g["status_by_id"]["e"] == "FAIL"
+      and pn.replay_breaks({"status_by_id": {"a": "PASS", "e": "PASS"}}, g, set()) == ["e"],
+      "a suspect that passes 2 of 3 is not a break (flaky); one failing 3 of 3 is")
 
 # ---- weakened tests ---------------------------------------------------------------------------------------
 repo = TMP / "repo"

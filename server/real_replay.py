@@ -414,7 +414,8 @@ def replay(fixtures: list[dict], ref: str = "HEAD", port: int = 8807) -> tuple[d
     wt = make_worktree(ref)
     sha = subprocess.run(["git", "-C", str(wt), "rev-parse", "--short", "HEAD"], capture_output=True,
                          text=True).stdout.strip()
-    run_dir = Path(f"/private/tmp/picky-replay-run/{os.getpid()}")
+    # a fresh state dir per run: repeated runs must not share the sidecar's no-repeat / history state (3x votes)
+    run_dir = Path(f"/private/tmp/picky-replay-run/{os.getpid()}-{time.time_ns()}")
     run_dir.mkdir(parents=True, exist_ok=True)
     side = subprocess.Popen(["/bin/zsh", str(wt / "server/eval/genius/side.sh"), str(wt), str(port), str(run_dir)],
                             stdout=open(run_dir / "side.log", "w"), stderr=subprocess.STDOUT,
@@ -431,7 +432,7 @@ def replay(fixtures: list[dict], ref: str = "HEAD", port: int = 8807) -> tuple[d
             time.sleep(2)
         else:
             raise RuntimeError("side sidecar never came up")
-        answers = ask_all([f for f in fixtures if f.get("via") != "post"], port, str(os.getpid()),
+        answers = ask_all([f for f in fixtures if f.get("via") != "post"], port, run_dir.name,
                           run_dir / "hist.json")
         answers.update(post_answers([f for f in fixtures if f.get("via") == "post"], wt))
         return answers, sha

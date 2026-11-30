@@ -22,10 +22,13 @@ PHASE B, Opus, ONLY when there is real work, in this order:
   (a) main's suite red (fix it, never by weakening an assertion)  (b) repeat/regressed real-member flubs
   (c) tonight's new flubs  (d) the open backlog (an item tried twice without luck rests a week)
   (e) genius categories, only when the quiz is valid and nothing above is open
-  One `claude -p` Opus round edits a throwaway worktree; then gates: model-free suite (no new failures), the replay
-  3x (nothing that passes on main may break), the text exam vs main (fix rounds; base runs while Opus works), the
-  genius quiz 3x vs main 3x on the same valid items (genius rounds: ship only if the gain beats the measured noise and
-  no category drops beyond its own noise). Ship through tools/release/release.sh (game-day freeze: parked as
+  One `claude -p` Opus round edits a throwaway worktree; then gates: model-free suite (no new failures, no test with
+  fewer checks), the replay (one pass; anything that passes on main but fails here gets 2 more runs, majority of 3;
+  nothing that passes on main may break), the text exam vs main (fix rounds; base runs while Opus works), the genius
+  quiz 3x vs main 3x on the same valid items (genius rounds: ship only if the gain beats the measured noise and no
+  category drops beyond its own noise). 3+3 quiz runs (~2 h of model time) don't fit one 3 h night next to Phase A,
+  so main's 3 runs happen while Opus works and are saved (genius-baseline.json, valid while main is the same commit);
+  the fix's 3 runs follow that night if time allows, else on a check-only night. Ship through tools/release/release.sh (game-day freeze: parked as
   flub/<date>; out of time: pushed and released at the start of the next night). A fix the gates couldn't finish
   waits as night-ungated/<date>: the next night continues from it (a genius one gets a check-only night).
 No speed work. Nights with nothing to do run no Opus.
@@ -66,7 +69,8 @@ GENIUS_HISTORY = PRIVATE / "genius" / "history.jsonl"
 RELEASES = PRIVATE / "releases.jsonl"
 CAP = float(os.environ.get("PICKY_NIGHT_CAP", "10800"))  # the wrapper kills the job at 3 h
 MARGIN = 600
-EST = {"alltests": 900, "replay": 900, "text_exam": 2400, "genius_run": 1200, "release": 1800}  # measured 11-2x
+# measured 11-30: one replay pass over ~40 fixtures ~15 min (Phase A does 3), a text exam ~40, a quiz run ~20 + judge
+EST = {"alltests": 900, "replay": 1200, "text_exam": 2400, "genius_run": 1200, "release": 1800}
 OPUS_MIN, OPUS_MAX, OPUS_MAX_GENIUS = 900, 5400, 2700  # a quiz round leaves room for 3+3 quiz runs the same night
 GENIUS_RUNS = 3
 GENIUS_PORT_MAIN, GENIUS_PORT_FIX = 8792, 8793
@@ -435,14 +439,35 @@ def exam_gate(base: dict, fix: dict) -> list[str]:
     return bad
 
 
-def replay_gate(branch: str, date: str) -> dict:
-    out = OUT / f"replay-fix-{date}.json"
+def _replay_run(branch: str, out: Path, ids: list[str] | None = None, runs: int = 1) -> dict:
     out.unlink(missing_ok=True)
     p = sh([PY, "-I", str(HERE / "real_replay.py"), "run", "--ref", branch, "--port", str(fl.FIX_REPLAY_PORT),
-            "--runs", "3", "--out", str(out)], timeout=4 * 3600)
+            "--runs", str(runs), "--out", str(out)] + (["--ids", ",".join(ids)] if ids else []), timeout=4 * 3600)
     js = read_json(out)
     if p.returncode or not js:
         raise RuntimeError(f"replay on the fix failed (rc {p.returncode}): {(p.stderr or p.stdout)[-300:]}")
+    return js
+
+
+def replay_gate(branch: str, date: str, base: dict, quarantined: set) -> dict:
+    """Every fixture once on the fix; any that passes on main but fails here is asked 2 more times and goes by the
+    majority of its 3 runs (the same 3x rule as main's replay, without 3 full passes: ~15 min each)."""
+    js = _replay_run(branch, OUT / f"replay-fix-{date}.json")
+    st = js.get("status_by_id") or {}
+    sus = replay_breaks(base, js, quarantined)
+    js["votes"] = {i: ("P" if s in ("PASS", "XPASS") else "F") for i, s in st.items()}
+    if sus:
+        again = _replay_run(branch, OUT / f"replay-fix-{date}-again.json", sus, runs=2)
+        sys.path.insert(0, str(HERE))
+        import real_replay as rr
+        for i in sus:
+            v2 = (again.get("votes") or {}).get(i, "")
+            votes = [st[i]] + [("PASS" if c == "P" else "FAIL") for c in v2]
+            st[i], flip = rr.vote(votes)
+            js["votes"][i] += v2
+            if flip:
+                js.setdefault("flaky", []).append(i)
+        js["status_by_id"] = st
     return js
 
 
@@ -506,11 +531,26 @@ def item_points(run: dict) -> dict[str, tuple[str, bool, bool]]:
             for r in run["results"]["results"]}
 
 
+def series_points(runs: list[dict]) -> list[dict]:
+    """Judged runs -> [{id: [cat, point, invented]}] (JSON-safe, saved between nights)."""
+    return [{i: list(v) for i, v in item_points(r).items()} for r in runs]
+
+
+def save_baseline(date: str, sha: str, ids: list[str], pts: list[dict]) -> None:
+    write(OUT / "genius-baseline.json", json.dumps({"date": date, "sha": sha, "ids": ids, "points": pts}))
+
+
+def load_baseline(sha: str) -> list[dict] | None:
+    """main's 3 quiz runs from an earlier night, usable only while main is still the same commit."""
+    b = read_json(OUT / "genius-baseline.json", {}) or {}
+    return b.get("points") if b.get("sha") == sha and b.get("points") else None
+
+
 def genius_compare(main: list[dict], fix: list[dict], still_valid: set[str] | None = None) -> dict:
     """Mean points fix vs main on the items every run answered (and still pre-game); the noise is the widest
     run-to-run spread on either side. Ship = gain > noise (and > 0), no category down by more than its own spread,
     invented claims not up by more than their spread."""
-    m, f = [item_points(r) for r in main], [item_points(r) for r in fix]
+    m, f = main, fix  # series_points() output: [{id: [cat, point, invented]}] per run
     common = set.intersection(*(set(x) for x in m + f))
     if still_valid is not None:
         common &= still_valid
@@ -602,7 +642,7 @@ def fix_round(n: Night, kind: str, w: dict) -> dict:
         ids = list((n.d["steps"].get("genius") or {}).get("valid") or [])
         budget = 0.0
         if kind != "genius-check":
-            after = EST["alltests"] + (EST["text_exam"] if kind == "fix" else GENIUS_RUNS * EST["genius_run"])
+            after = max(EST["alltests"], EST["replay"]) + (EST["text_exam"] if kind == "fix" else 0)
             budget = min(OPUS_MAX if kind == "fix" else OPUS_MAX_GENIUS, n.left() - after)
             if budget < OPUS_MIN:
                 return res | {"status": "skipped", "why": "not enough time left tonight for a fix and its checks"}
@@ -640,15 +680,14 @@ def fix_round(n: Night, kind: str, w: dict) -> dict:
         weak = lost_checks(fix_wt, changed)
         if weak:
             return res | {"why": f"a test lost checks: {', '.join(weak)}"}
-        need = max(EST["alltests"], EST["replay"])
-        need += EST["text_exam"] if kind == "fix" else GENIUS_RUNS * EST["genius_run"] * (2 if kind == "genius-check" else 1)
+        need = max(EST["alltests"], EST["replay"]) + (EST["text_exam"] if kind == "fix" else 0)
         keep = True  # from here a gate that can't run (time, lock, error) keeps the fix for the next night
         if n.left() < need:
             return res | {"status": "waiting", "why": "out of time before its checks; kept for tomorrow night"}
         # suite (CPU) alongside the replay (exam lock): independent
         gates = Background()
         gates.add("alltests", lambda: fl.alltests_fails(fix_wt))
-        gates.add("replay", lambda: replay_gate(branch, date))
+        gates.add("replay", lambda: replay_gate(branch, date, n.d["steps"].get("replay") or {}, q))
         base_f = set((n.d["steps"].get("suite") or {}).get("fails") or [])
         fix_f = gates.get("alltests")
         res["alltests"] = {"main": sorted(base_f), "fix": sorted(fix_f), "fixed": sorted(base_f - fix_f)}
@@ -679,17 +718,26 @@ def fix_round(n: Night, kind: str, w: dict) -> dict:
             if bad:
                 return res | {"why": "; ".join(bad)}
         else:
-            main_runs = bg.get("genius_base") if kind == "genius" else None
-            if kind == "genius-check":
-                ids = list((n.d["steps"].get("genius") or {}).get("valid") or [])
-                if n.left() < 2 * GENIUS_RUNS * EST["genius_run"]:
-                    return res | {"status": "waiting", "why": "out of time before the quiz; kept for tomorrow night"}
-                main_runs = genius_series(base_wt, "main", ids, GENIUS_PORT_MAIN)
+            # main's 3 runs: tonight's (run while Opus worked) or a saved set from an earlier night on the same main
+            # commit. 3+3 runs (~2 h of model time) plus Phase A don't fit one 3 h night, so a quiz fix usually gets
+            # main's runs the night it's built and its own runs the next night.
+            sha = (n.d["steps"].get("sync") or {}).get("sha") or ""
+            main_pts = None
+            if kind == "genius":
+                main_pts = series_points(bg.get("genius_base"))
+                save_baseline(date, sha, ids, main_pts)
+            else:
+                main_pts = load_baseline(sha)
+                if main_pts is None:
+                    if n.left() < GENIUS_RUNS * EST["genius_run"]:
+                        return res | {"status": "waiting", "why": "out of time before the quiz; kept for tomorrow night"}
+                    main_pts = series_points(genius_series(base_wt, "main", ids, GENIUS_PORT_MAIN))
+                    save_baseline(date, sha, ids, main_pts)
             if n.left() < GENIUS_RUNS * EST["genius_run"]:
-                return res | {"status": "waiting", "why": "out of time before the quiz on the fix; kept for tomorrow night"}
-            fix_runs = genius_series(fix_wt, "fix", ids, GENIUS_PORT_FIX)
+                return res | {"status": "waiting", "why": "main's quiz runs are done; the fix's runs happen tomorrow night"}
+            fix_runs = series_points(genius_series(fix_wt, "fix", ids, GENIUS_PORT_FIX))
             now_valid = genius_validity()
-            cmp_ = genius_compare(main_runs, fix_runs, set(now_valid.get("valid") or []) or None)
+            cmp_ = genius_compare(main_pts, fix_runs, set(now_valid.get("valid") or []) or None)
             res["genius"] = cmp_
             keep = False
             if not cmp_["ship"]:
