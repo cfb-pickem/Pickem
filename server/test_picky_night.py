@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp())
-os.environ.update({"PICKY_NIGHT_DIR": str(TMP / "night"), "PICKY_PRIVATE_DIR": str(TMP),
+os.environ.update({"PICKY_NIGHT_DIR": str(TMP / "night"), "PICKY_PRIVATE_DIR": str(TMP), "PICKY_NIGHT_WT_ROOT": str(TMP / "wt"),
                    "PICKY_FLUB_DIR": str(TMP / "flubs"), "PICKY_REPLAY_DIR": str(TMP / "replay"),
                    "PICKY_FLUB_QUEUE": str(TMP / "flubs" / "queue.jsonl"), "PICKY_CLAUDE_USAGE_DIR": str(TMP / "usage"),
                    "PICKY_FLUB_KILL_FILE": str(TMP / "FLUB_AUTOFIX_OFF")})
@@ -195,6 +195,7 @@ txt = (TMP / "night" / "texts" / f"text-{D}.txt").read_text()
 check("harvest: ValueError" in rep and "## Text to Charlie" in rep, "the crash is in the report")
 check("Problem: harvest hit an error (ValueError" in txt and txt.startswith("Picky night:"), f"and in the text:\n{txt}")
 check(oct(os.stat(TMP / "night" / "reports" / f"report-{D}.md").st_mode & 0o777) == "0o600", "report is private (0600)")
+check(pn.WT == TMP / "wt", "the test's worktree root is a temp dir (the suite runs inside real nights)")
 check(json.loads((TMP / "night" / "nights" / f"night-{D}.json").read_text())["round"]["status"] == "none",
       "nothing to fix -> no round, no Opus")
 
