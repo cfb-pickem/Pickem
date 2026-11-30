@@ -264,7 +264,22 @@ BOOSTERS = {
     ("feed_monitor.py", "call_claude"): "test_feed_monitor_never_repairs_on_the_schedule",
     ("news_qa.py", "run"): "test_news_qa_is_hand_only",
     ("group_voice.py", "_opus"): "test_group_voice_falls_back_to_last_profile",
+    ("picky_night.py", "fix_round"): "test_picky_night_runs_no_round_without_claude",
 }
+
+
+def test_picky_night_runs_no_round_without_claude():
+    """picky-night with Claude missing / logged out / killed: Phase A still runs (code), no Opus round, the text says why."""
+    import time as _t
+    import picky_night as pn
+    w = {"suite": [], "regressions": [], "new": [{"id": "n1"}], "backlog": [], "resting": [], "quarantined_skipped": []}
+    for kind in ("missing", "logged_out"):
+        with world(kind, "picky_night.py"), patch.dict(os.environ, {"PICKY_NONBOOSTER_JOB": "picky-night"}):
+            n = pn.Night("2026-12-01", False, _t.time())
+            n.state = {}
+            n.d["steps"].update({"suite": {"fails": []}, "replay": {"status": "ok"}, "genius": {"ok": False}})
+            k, why = pn.decide(n, w)
+            assert k == "none" and "Claude unavailable" in why, (kind, k, why)
 
 
 def test_every_claude_call_site_has_a_fallback_test():

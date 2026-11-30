@@ -1,5 +1,13 @@
 # Flub loop (nightly) + "bad picky"
 
+**Retired as its own job 2026-11-30.** `com.pickem.flub-nightly`, `com.pickem.improve-nightly` and
+`com.pickem.genius-nightly` were replaced by ONE nightly job, `server/picky_night.py` (LaunchAgent
+`com.pickem.picky-night`, 23:30 CT every night; wrapper, plist and outputs in `cfb-pickem-private/picky-night/`).
+It reuses this file's harvest / classify / items / promote steps, replays every fixture 3x with a majority verdict
+(fixtures that flip on unchanged main are quarantined, never a veto), runs Opus only when there's real work
+(main's suite red > repeats > new flubs > backlog > the football quiz) and texts Charlie after every run.
+The text below describes the old 23:00 job; `flub_loop.py nightly` still works by hand.
+
 `server/flub_loop.py` runs every night at 23:00 CT (machine clock is CT) from LaunchAgent
 `com.pickem.flub-nightly`. Each run covers every conversation since the previous run (cursor
 `flubs/cursor.json`): group, DMs and the site's web widget; test/side traffic is skipped and counted by reason.

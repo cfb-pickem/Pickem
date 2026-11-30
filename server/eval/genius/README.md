@@ -14,7 +14,8 @@ Each item has a verified answer key: must_include, must_not_claim, the expected 
 - `run.py`: asks every item by DM (as a mid-table member; game-theory items as the member they're about) through a side sidecar; resets the sidecar's DM history per item; re-pulls the market at run time.
 - `side.sh` / `exam.sh`: side sidecar from any worktree with all state in a temp dir (port 8791).
 - `refresh.py` / `refresh.sh`: weekly refresh (Tue + Fri 12:30 CT): pool games first, then notable games; fact pack + Opus-written keys into `cfb-pickem-private/genius/questions-w<N>.json` (run.py prefers the newest week there; nothing is auto-committed).
-- `nightly.sh`: nightly 3:30 run on latest main (inside the exam lock), judged, one line appended to `cfb-pickem-private/genius/history.jsonl`. Never texts anyone.
+- `nightly.sh`: the old nightly 3:30 run (LaunchAgent retired 2026-11-30; `server/picky_night.py` runs the quiz now, only on nights it's valid and only as a fix's gate).
+- `validity.py` (`run.py --validity`): which items score tonight. Only items whose games are all before kickoff, and not items whose key names facts only Opus's web search had (absent from Picky's fact pack, news, fact store, rosters, slate_intel). Under 10 valid items = no quiz work that night.
 
 ## Commands
 ```

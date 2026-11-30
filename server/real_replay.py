@@ -693,7 +693,7 @@ def cmd_nightly(a, argv: list[str]) -> int:
         truth = asyncio.run(_truth())
         # every fixture a.runs times on main, majority verdict (2026-11-30: 2-run confirms still let dice rolls
         # through: 5 items "regressed" on unchanged main 11-22, 3 on 11-23); disagreeing runs = quarantine
-        rep, votes, sha = replay_votes(fixtures, truth, "HEAD", a.port, a.runs)
+        rep, votes, sha = replay_votes(fixtures, truth, a.ref, a.port, a.runs)  # picky_night passes origin/main
         status, flaky = settle_votes(rep, votes)
         quar = update_quarantine(date, flaky, votes)
         qset = set(quar["quarantined"])

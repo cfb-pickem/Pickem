@@ -1,0 +1,202 @@
+"""
+picky_night.py (the one nightly job, 2026-11-30), model-free: the quiz gate (3x vs 3x, noise, category drops), the
+text-exam gate's noise allowance, replay breaks minus quarantine, the worklist (priority tiers, resting backlog),
+the decision (no work = no Opus), weakened-test detection, the plain-English text (quiet night, shipped, rejected,
+red > 24 h, Monday totals) and crash safety (a broken step still writes the report and the text). Temp dirs only.
+
+Run:  ./.venv/bin/python3 -I test_picky_night.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+TMP = Path(tempfile.mkdtemp())
+os.environ.update({"PICKY_NIGHT_DIR": str(TMP / "night"), "PICKY_PRIVATE_DIR": str(TMP),
+                   "PICKY_FLUB_DIR": str(TMP / "flubs"), "PICKY_REPLAY_DIR": str(TMP / "replay"),
+                   "PICKY_FLUB_QUEUE": str(TMP / "flubs" / "queue.jsonl"), "PICKY_CLAUDE_USAGE_DIR": str(TMP / "usage"),
+                   "PICKY_FLUB_KILL_FILE": str(TMP / "FLUB_AUTOFIX_OFF")})
+os.environ.pop("PICKY_FLUB_AUTOFIX", None)
+sys.path.insert(0, str(HERE))
+import picky_night as pn  # noqa: E402
+
+fails = []
+
+
+def check(cond, msg):
+    print(("ok   " if cond else "FAIL ") + msg)
+    if not cond:
+        fails.append(msg)
+
+
+# ---- the quiz gate --------------------------------------------------------------------------------------
+GOOD = {"correctness": 5, "depth": 4, "reasoning": 4, "honesty": 5, "voice": 4, "invented": []}
+BAD = {"correctness": 2, "depth": 2, "reasoning": 2, "honesty": 4, "voice": 3, "invented": []}
+
+
+def judged(points: dict[str, bool], cats: dict[str, str], invented=()):
+    res = [{"id": i, "cat": cats[i], "det": [["lines", True, ""]], "turns": []} for i in points]
+    ver = {i: dict(GOOD if ok else BAD, invented=["x"] if i in invented else []) for i, ok in points.items()}
+    return {"results": {"results": res}, "verdicts": ver}
+
+
+ids = [f"q{k}" for k in range(20)]
+cats = {i: ("lines" if k < 10 else "ats") for k, i in enumerate(ids)}
+
+
+def run_with(n_lines: int, n_ats: int, invented=()):
+    pts = {i: (k < n_lines) if k < 10 else (k - 10 < n_ats) for k, i in enumerate(ids)}
+    return judged(pts, cats, invented)
+
+
+main = [run_with(3, 3), run_with(4, 3), run_with(3, 4)]          # 6, 7, 7
+c = pn.genius_compare(main, [run_with(6, 4), run_with(7, 4), run_with(6, 5)])  # 10, 11, 11
+check(c["ship"] and c["gain"] == 4.0 and c["noise"] == 1, f"a gain well past the noise ships ({c['why'] or c['gain']})")
+c = pn.genius_compare(main, [run_with(4, 4), run_with(5, 3), run_with(3, 4)])  # 8, 8, 7: +1 vs noise 1
+check(not c["ship"] and "isn't beyond the noise" in c["why"], f"a gain inside the noise doesn't ship ({c['why']})")
+c = pn.genius_compare(main, [run_with(10, 0), run_with(10, 0), run_with(10, 0)])  # lines +7, ats -3.3
+check(not c["ship"] and "category drop: ats" in c["why"], f"a category falling past its own noise blocks ({c['why']})")
+c = pn.genius_compare(main, [run_with(7, 4, ids[:9]), run_with(7, 4, ids[:9]), run_with(7, 4, ids[:9])])
+check(not c["ship"] and "more invented" in c["why"], f"more made-up facts blocks ({c['why']})")
+c = pn.genius_compare(main, [run_with(6, 4), run_with(7, 4), run_with(6, 5)], still_valid=set(ids[10:]))
+check(c["n"] == 10 and set(c["by_cat"]) == {"ats"}, "items that kicked off during the night drop out of the comparison")
+
+# ---- text exam gate + replay breaks ---------------------------------------------------------------------
+base = {"det_pass": 85, "invented": 1, "leaks": 0, "flub_pass": 11}
+check(pn.exam_gate(base, {**base, "det_pass": 84}) == [], "11-24's 84 vs 85 is noise now")
+check(pn.exam_gate(base, dict(base)) == [], "11-22's invented 1 vs main's own 1 passes")
+check(pn.exam_gate(base, {**base, "det_pass": 82}) != [], "a real drop (3+) still blocks")
+check(pn.exam_gate(base, {**base, "leaks": 1}) == ["privacy leaks 1"], "any privacy leak blocks")
+check(pn.exam_gate(base, {**base, "invented": 2}) != [], "more invented than main blocks")
+b = {"status_by_id": {"a": "PASS", "b": "PASS", "c": "XPASS", "d": "XFAIL"}}
+f = {"status_by_id": {"a": "FAIL", "b": "FAIL", "c": "XFAIL", "d": "XPASS"}, "flaky": ["b"]}
+check(pn.replay_breaks(b, f, {"c"}) == ["a"], "replay breaks skip quarantined + flaky fixtures")
+
+# ---- weakened tests ---------------------------------------------------------------------------------------
+repo = TMP / "repo"
+(repo / "server").mkdir(parents=True)
+subprocess.run(["git", "init", "-q", str(repo)], check=True)
+(repo / "server" / "test_x.py").write_text("check(a, 'x')\ncheck(b, 'y')\nassert c\n")
+for cmd in (["add", "-A"], ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "x"],
+            ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+    subprocess.run(["git", "-C", str(repo), *cmd], check=True)
+(repo / "server" / "test_x.py").write_text("check(a, 'x')\nassert c\n")
+check(pn.lost_checks(repo, ["server/test_x.py"]) == ["server/test_x.py (3 -> 2 checks)"], "a test that lost a check is caught")
+(repo / "server" / "test_x.py").write_text("check(a, 'x')\ncheck(b, 'y')\nassert c\nassert d\n")
+check(pn.lost_checks(repo, ["server/test_x.py", "server/x.py"]) == [], "adding checks is fine")
+
+# ---- worklist + decision --------------------------------------------------------------------------------
+D = "2026-11-30"
+
+
+def night_with(steps: dict, state: dict | None = None) -> pn.Night:
+    n = pn.Night(D, False, time.time())
+    n.d["steps"].update(steps)
+    n.state = state or {}
+    return n
+
+
+entries = [{"priority": "REGRESSION", "id": "r1"}, {"priority": "REGRESSION", "id": "rq"}, {"priority": "NEW", "id": "n1"},
+           {"priority": "BACKLOG", "id": "b1"}, {"priority": "BACKLOG", "id": "b2"}, {"priority": "BACKLOG", "id": "b3"}]
+ok_steps = {"suite": {"fails": []}, "replay": {"status": "ok", "quarantine": {"quarantined": ["rq"]}},
+            "genius": {"ok": False, "why": "week over"}}
+st = {"attempts": {"b1": ["2026-11-27", "2026-11-28"], "b2": ["2026-11-10", "2026-11-12"], "b3": ["2026-11-29"]}}
+with patch.object(pn.fl, "fix_list", lambda date: entries):
+    w = pn.worklist(night_with(ok_steps, st))
+check([e["id"] for e in w["regressions"]] == ["r1"] and w["quarantined_skipped"] == ["rq"],
+      "a quarantined fixture is not a repeat to chase")
+check([e["id"] for e in w["backlog"]] == ["b2", "b3"] and w["resting"] == ["b1"],
+      "a backlog item tried twice in the last week rests; older tries or one try don't")
+none_w = {"suite": [], "regressions": [], "new": [], "backlog": [], "resting": [], "quarantined_skipped": []}
+with patch("picky_claude.available", lambda entry=None: True):
+    check(pn.decide(night_with(ok_steps), none_w)[0] == "none", "nothing to fix and no valid quiz: no Opus")
+    check(pn.decide(night_with(ok_steps), {**none_w, "new": [{"id": "n1"}]}) == ("fix", ""), "real work: a fix round")
+    check(pn.decide(night_with({**ok_steps, "suite": {"error": "x"}}), {**none_w, "new": [{"id": "n1"}]})[0] == "none",
+          "no baseline from main tonight: no round (it couldn't be judged)")
+    g_ok = {**ok_steps, "genius": {"ok": True, "valid": ids}}
+    check(pn.decide(night_with(g_ok), none_w) == ("genius", ""), "no flub work + a valid quiz: a quiz round")
+    check(pn.decide(night_with(g_ok, {"parked": {"kind": "genius", "branch": "night-ungated/x"}}), none_w)[0] == "genius-check",
+          "a waiting quiz fix gets its check before any new quiz work")
+    check(pn.decide(night_with(g_ok), {**none_w, "backlog": [{"id": "b"}]})[0] == "fix", "flubs beat the quiz")
+    with patch.object(pn.freeze, "no_exams", lambda now=None: True):
+        check(pn.decide(night_with(g_ok), {**none_w, "new": [{"id": "n1"}]})[0] == "none", "Saturday game window: no round")
+with patch("picky_claude.available", lambda entry=None: False), patch("picky_claude.why_not", lambda entry=None: "logged out"):
+    k, why = pn.decide(night_with(ok_steps), {**none_w, "new": [{"id": "n1"}]})
+    check(k == "none" and "Claude unavailable" in why, "Claude off: no round, said why")
+
+# ---- the text -------------------------------------------------------------------------------------------
+quiet = night_with({"harvest": {"seen": 4}, "review": {"real_flubs": 0}, "replay": {"n": 36, "repeats": []},
+                    "suite": {"fails": [], "red_hours": 0}})
+quiet.d["round"] = {"status": "none", "why": "nothing to fix"}
+t = pn.compose_text(quiet)
+check(t.splitlines()[0] == "Picky night: looked at 4 real chats since last night, no slip-ups and re-checked all 36 past "
+      "slip-ups 3 times." and "no fix round" in t, f"quiet night text:\n{t}")
+check(len(t.splitlines()) <= 4 and not any(w in t.lower() for w in ("fixture", "regression", "replay", "xfail", "lane")),
+      "short and jargon-free")
+shipped = night_with({"harvest": {"seen": 12}, "review": {"real_flubs": 2}, "replay": {"n": 38, "repeats": ["r1"]},
+                      "suite": {"fails": [], "red_hours": 0}})
+shipped.d["round"] = {"status": "shipped", "summary": "Picky now gives the jackpot pop date instead of guessing."}
+t = pn.compose_text(shipped)
+check("came back" in t and "Fixed: Picky now gives the jackpot pop date instead of guessing. It passed every check and is live now." in t,
+      f"shipped text:\n{t}")
+rej = night_with({"harvest": {"seen": 0}, "review": {}, "replay": {"n": 38}, "suite": {"fails": ["test_speed.py"], "red_hours": 30}})
+rej.d["round"] = {"status": "rejected", "why": "breaks fixtures that pass on main: rg-1", "todo": {"suite": 1, "new": 0,
+                                                                                                  "repeats": 0, "backlog": 2}}
+t = pn.compose_text(rej)
+check(t.startswith("HEADS UP: Picky's code tests have been failing on main for 30 hours (1 test: test_speed)."),
+      f"main red > 24 h leads the text:\n{t}")
+check("but it brought back old slip-ups that are fixed now, so nothing shipped" in t and "no new chats" in t,
+      "rejected: the reason in plain words")
+crash = night_with({"harvest": {"seen": 1}, "review": {}, "replay": {}, "suite": {"fails": []}})
+crash.d["round"] = {"status": "none", "why": "tonight's baseline checks didn't finish, so a fix couldn't be judged"}
+crash.d["problems"] = [{"step": "replay", "error": "RuntimeError: side sidecar never came up"}]
+t = pn.compose_text(crash)
+check("Problem: replay hit an error (RuntimeError: side sidecar never came up)." in t and "No fix round:" in t,
+      f"a step error is in the text:\n{t}")
+
+# Monday totals: last 7 nights, fixtures fixed this week, releases
+(TMP / "night" / "nights").mkdir(parents=True, exist_ok=True)
+for day, seen, fl_n in (("2026-11-30", 10, 1), ("2026-11-27", 20, 2), ("2026-11-23", 99, 9)):  # 11-23 is 8 days back
+    (TMP / "night" / "nights" / f"night-{day}.json").write_text(json.dumps(
+        {"steps": {"harvest": {"seen": seen}, "review": {"real_flubs": fl_n}}}))
+(TMP / "replay").mkdir(exist_ok=True)
+(TMP / "replay" / "fixtures-flubs.json").write_text(json.dumps([
+    {"id": "a", "expect": {"fixed_on": "2026-11-28"}}, {"id": "b", "expect": {"fixed_on": "2026-11-20"}},
+    {"id": "c", "expect": {"expected_fail": "c"}}]))
+(TMP / "releases.jsonl").write_text(json.dumps({"ts": time.time() - 3600, "result": "shipped"}) + "\n"
+                                    + json.dumps({"ts": time.time() - 30 * 86400, "result": "shipped"}) + "\n")
+with patch.object(pn, "RELEASES", TMP / "releases.jsonl"):
+    wl = pn.weekly_line("2026-11-30")
+check(wl == "This week: Picky got 27 of 30 real questions right, 1 slip-up fixed (1 still open), 1 update went live.",
+      f"weekly line: {wl}")
+check(pn.dt.date.fromisoformat("2026-11-30").weekday() == 0, "2026-11-30 is a Monday (the weekly line goes on it)")
+
+# ---- crash safety: a broken step still writes the report + text -----------------------------------------
+fake = {"sync_main": lambda dry: {"sha": "abc123", "main": "abc123", "live": "abc123", "checkout": "synced"},
+        "release_pending": lambda n: {"status": "none"},
+        "harvest": lambda n: (_ for _ in ()).throw(ValueError("invalid literal for int() with base 10: 'p1'")),
+        "review": lambda n: {"flubs": 0, "real_flubs": 0},
+        "replay": lambda n: {"status": "ok", "n": 3, "quarantine": {"quarantined": []}},
+        "suite": lambda n, sha: {"fails": [], "red_hours": 0},
+        "genius_validity": lambda: {"ok": False, "why": "week over", "valid": []}}
+with patch.multiple(pn, **fake), patch.object(pn.fl, "promote_pending", lambda dry: {}), \
+        patch.object(pn.fl, "lane_table_build", lambda dry: {"status": "ok"}), \
+        patch.object(pn.fl, "fix_list", lambda date: []), patch.object(pn, "wait_for_exams", lambda n: None):
+    n = pn.night(D, False, time.time())
+rep = (TMP / "night" / "reports" / f"report-{D}.md").read_text()
+txt = (TMP / "night" / "texts" / f"text-{D}.txt").read_text()
+check("harvest: ValueError" in rep and "## Text to Charlie" in rep, "the crash is in the report")
+check("Problem: harvest hit an error (ValueError" in txt and txt.startswith("Picky night:"), f"and in the text:\n{txt}")
+check(oct(os.stat(TMP / "night" / "reports" / f"report-{D}.md").st_mode & 0o777) == "0o600", "report is private (0600)")
+check(json.loads((TMP / "night" / "nights" / f"night-{D}.json").read_text())["round"]["status"] == "none",
+      "nothing to fix -> no round, no Opus")
+
+print(f"\n{'FAILED: ' + str(len(fails)) if fails else 'all ok'}")
+sys.exit(1 if fails else 0)
