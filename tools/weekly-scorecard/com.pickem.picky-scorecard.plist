@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.pickem.picky-scorecard</string>
+<key>ProgramArguments</key><array><string>/bin/zsh</string><string>/Users/Agent/cfb-pickem/tools/weekly-scorecard/weekly_scorecard.sh</string></array>
+<key>StartCalendarInterval</key><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>15</integer></dict>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+<key>StandardOutPath</key><string>/Users/Agent/cfb-pickem-private/scorecard/launchd.log</string>
+<key>StandardErrorPath</key><string>/Users/Agent/cfb-pickem-private/scorecard/launchd.log</string>
+<key>LowPriorityIO</key><true/><key>Nice</key><integer>10</integer>
+</dict></plist>

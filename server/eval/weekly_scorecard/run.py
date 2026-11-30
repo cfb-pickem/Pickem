@@ -456,6 +456,14 @@ def history() -> list[dict]:
     return [json.loads(x) for x in HISTORY.read_text().splitlines() if x.strip()]
 
 
+def offramp_streak(valid_rows: list[dict]) -> list[float]:
+    """The last READY_WEEKS ratios when every one is >= READY_RATIO (local at least 90% of Opus two weeks running),
+    else []."""
+    streak = [r.get("ratio") for r in valid_rows[-READY_WEEKS:]]
+    ok = len(streak) == READY_WEEKS and all(x is not None and x >= READY_RATIO for x in streak)
+    return streak if ok else []
+
+
 def coach_bar() -> tuple[bool, str]:
     """picky_coach's own graduation bar (100 reviews in 7 days, 95% pass, 0 fact fixes, average >= 8)."""
     try:
@@ -568,10 +576,8 @@ def main() -> int:
            "valid": not a.only and all(A[k]["judged"] == len(items) for k in ARMS)}
     ready, bar = coach_bar()
     row["coach_bar"] = bar
-    hist = [r for r in history() if r.get("valid")] + ([row] if row["valid"] else [])
-    streak = [r.get("ratio") for r in hist[-READY_WEEKS:]]
-    row["offramp"] = bool(len(streak) == READY_WEEKS and all(x is not None and x >= READY_RATIO for x in streak)
-                          and ready)
+    streak = offramp_streak([r for r in history() if r.get("valid")] + ([row] if row["valid"] else []))
+    row["offramp"] = bool(streak) and ready
     private_write(run / "report.md", report_md(row, sc, items, answers))
     if not a.only:
         with open(HISTORY, "a") as f:
@@ -582,7 +588,7 @@ def main() -> int:
     print(json.dumps({k: row[k] for k in ("ratio", "ratio_plain", "judge_agreement", "net_misses", "valid")}))
     if not a.no_notify and row["valid"]:
         subprocess.run(NOTIFY + [msg])
-        if row["offramp"]:
+        if row["offramp"] and not (prev and prev.get("offramp")):  # once, when it first qualifies
             subprocess.run(NOTIFY + [
                 f"Picky looks ready to drop Opus: local scored {round(100 * streak[-2])}% and "
                 f"{round(100 * streak[-1])}% of Opus the last two weeks, and the coach bar is met. Your call; "
