@@ -212,6 +212,12 @@ def item_key(item: dict) -> str:
     return " | ".join(norm_q(t) for t in item.get("turns") or [])
 
 
+def last_num(ids: list[str], tag: str) -> int:
+    """The highest n among ids "<tag><n>"; hand-added ids with a non-numeric suffix (rg-20261126-p1) are skipped
+    (on 11-26 int('p1') crashed the nightly before its report)."""
+    return max([int(i[len(tag):]) for i in ids if i.startswith(tag) and i[len(tag):].isdigit()] or [0])
+
+
 def pct(xs: list[float], p: float) -> float:
     xs = sorted(xs)
     return round(xs[min(len(xs) - 1, max(0, int(round(p * (len(xs) - 1)))))], 1) if xs else 0.0
@@ -744,8 +750,7 @@ def merge_items(date: str, new: list[dict], public_path: Path | None = None) -> 
     prv = read_json(PRIVATE_ITEMS, []) if PRIVATE_ITEMS.exists() else []
     seen = {item_key(r) for r in pub + prv if isinstance(r, dict)}
     tag = "flub-" + date.replace("-", "") + "-"
-    n = max([int(r["id"].rsplit("-", 1)[1]) for r in pub + prv
-             if isinstance(r, dict) and str(r.get("id", "")).startswith(tag)] or [0])
+    n = last_num([str(r.get("id", "")) for r in pub + prv if isinstance(r, dict)], tag)
     added = {"public": [], "private": [], "dupes": 0}
     for it in new:
         if item_key(it) in seen:
@@ -871,7 +876,7 @@ def add_regressions(date: str, regress: list[tuple], facts: dict, dry: bool = Fa
     rows = load_regressions()
     by_key = {item_key(r): r for r in rows}
     tag = "rg-" + date.replace("-", "") + "-"
-    n = max([int(r["id"].rsplit("-", 1)[1]) for r in rows if r["id"].startswith(tag)] or [0])
+    n = last_num([r["id"] for r in rows], tag)
     out = {"added": [], "repeats": [], "dupes": 0}
     for v, cand, it in regress:
         n += 1
