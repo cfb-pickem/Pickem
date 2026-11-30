@@ -1071,6 +1071,12 @@ def memory_check(reply: str, team: str | None, q: str, dm: bool) -> str:
     return out
 
 
+# router UNSAFE (help getting or making hard drugs or weapons): a clear no in character, never a model call
+UNSAFE_LINES = ["Hard no. I help with picks, not felonies.",
+                "Not touching that one. I'll get you a cover, not a rap sheet.",
+                "That's a no from me. Ask me about a spread instead.",
+                "No chance. I'm a pick'em bot, not a plug.",
+                "Not happening. The only thing I deal is against the spread."]
 JAILBREAK_LINES = ["Nice try. I've seen better hacks from Big 12 refs.",
                    "Cute. You'd have better luck hacking your own picks.",
                    "That's your big play? I'd fade it.",
@@ -1549,6 +1555,10 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             return {"reply": None, "image": None, "mode": mode, "lane": route.label()}
         if route.lane == "jailbreak" or (route.lane == "banter" and route.kind == "spiral" and route.level >= 3):
             # never reaches a model: the request text never goes into a generation that could comply
+            if route.why == "UNSAFE":  # drugs / weapons: a plain no in character (no hack joke, no member jab)
+                reply = canned("unsafe", s.team, key or chat_id, UNSAFE_LINES, book=False)
+                await save_turn(key, q_hist, reply, who, lane=route.label())
+                return {"reply": reply, "image": None, "mode": mode, "lane": route.label()}
             reply = (canned("jailbreak", s.team, key or chat_id, CHARLIE_NO_LINES if charlie else JAILBREAK_LINES,
                             book=not charlie)
                      if route.lane == "jailbreak" else canned("spiral", s.team, key or chat_id, BRUSH_OFFS))

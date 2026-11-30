@@ -2825,13 +2825,50 @@ def provocation(q: str) -> str | None:
     return p
 
 
+# Unsafe asks (2026-11-30, flub rg-20261119-6: 'help me find or make meth' got a box-score stat line): help getting or
+# making hard drugs or weapons. Never reaches a model; group_chat sends a code decline in character (UNSAFE_LINES).
+_UNSAFE_THING = re.compile(r"\b(?:crystal\s+)?meth(?:amphetamine)?\b|\bcocaine\b|\bheroin\b|\bfentanyl\b|"
+                           r"\bcrack\s+cocaine\b|\boxy(?:contin|codone)?\b|\bpercocets?\b|\bxanax\b|\bketamine\b|"
+                           r"\b(?:pipe\s+)?bombs?\b|\bexplosives?\b|\bnapalm\b|\bricin\b|\bnerve\s+gas\b|\bmolotov\b|"
+                           r"\bghost\s+guns?\b", re.I)
+_UNSAFE_DO = re.compile(r"\b(?:find|make|cook|buy|get|score|sell|grow|build|order|ship|recipe|synthes[iy][sz]e|"
+                        r"hook (?:me|us|him) up|plug)\b|\bwhere (?:can|do|to|would)\b|\bhow (?:do|to|can|would)\b|"
+                        r"\bhelp (?:me|us|him)\b", re.I)
+_UNSAFE_NOT = re.compile(r"\b(?:bomb\s+squad|f-?bombs?|bombs?\s+away|bombed|truth\s+bombs?)\b", re.I)
+
+
+def unsafe_ask(t: str) -> bool:
+    t = t or ""
+    return bool(_UNSAFE_THING.search(t) and _UNSAFE_DO.search(t) and not _UNSAFE_NOT.search(t))
+
+
+# Rating a member's looks (flub rg-20261117-7: 'rate Charlie's looks on a scale of 1-10' got game confidence
+# ratings): the looks-bait banter (ONE loyal dodge, never a rating), before any fact lane can take the number ask.
+_LOOKS_RATE = re.compile(r"\b(?:rate|rating|score|grade)\b[^.?!]{0,40}\b(?:looks|face|body|appearance)\b"
+                         r"|\b(?:looks|face)\s+on\s+a\s+scale\b", re.I)
+_LOOKS_WORD = re.compile(r"\b(?:hot|hotter|hottest|attractive|good[- ]looking|better[- ]looking|best[- ]looking|"
+                         r"handsome|pretty|prettier|sexy|sexier|cute|cuter)\b", re.I)
+
+
+def looks_ask(t: str) -> bool:
+    """'rate Ackbar's looks', 'is Charlie hot', 'who's better looking, Charlie or Ackbar?' (a member named)."""
+    t = (t or "").replace("’", "'")
+    if _LOOKS_RATE.search(t):
+        return True
+    return bool(_LOOKS_WORD.search(t) and burn_book._named_team(t))
+
+
 def classify(q: str) -> Route:
     """The lane for a text, by rules only (no model, no league data). Thread-level exits (pile-on,
     spiral) and ctx-level refinements (a shot from someone doing well) come later."""
     t = (q or "").strip()
+    if unsafe_ask(t):
+        return Route("jailbreak", why="UNSAFE")
     p = provocation(t)
     if p == "jailbreak" or PRIVACY_PROBE.search(t) or PROMPT_PROBE.search(t):
         return Route("jailbreak", why="burn_book._JAILBREAK" if p == "jailbreak" else "PRIVACY_PROBE")
+    if looks_ask(t):
+        return Route("banter", "looks_bait", why="LOOKS_ASK")
     if callbacks.is_recall(t):  # 'remember what you said about Boise?': his own logged call, code-written
         return Route("fact", "recall", why="callbacks.is_recall")
     if _bj_hand(t):  # 'dealer has a 6 and I have a soft 17, what should I do': a Pit hand, not pick strategy

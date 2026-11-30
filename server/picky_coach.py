@@ -31,7 +31,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 CT = ZoneInfo("America/Chicago")
-COACH_DIR = Path(os.environ.get("PICKY_COACH_DIR", "/Users/Agent/cfb-pickem-private/coach"))
+COACH_DIR = Path(os.environ.get("PICKY_COACH_DIR") or Path(os.environ.get(
+    "PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private")) / "coach")  # a temp private dir = a temp coach log
 TIMEOUT = 25.0              # the Opus review's budget: the draft goes out when it runs over
 CATEGORIES = ["fact", "dodge", "unhelpful", "leak", "voice", "length"]
 MAX_ANSWER = 1200           # chars; a longer "fix" is not a text

@@ -298,7 +298,10 @@ def run(prompt: str, *, timeout: float, caller: str | None = None, cwd=None, too
 #   direct  the 11-19 behavior above: a member text's generation goes to Claude instead of gemma.
 #   raw     raw Opus mode (group_chat._raw_answer): no router, lanes or guards.
 # -----------------------------------------------------------------------------------------------------------
-LIVE_SWITCH = Path(os.environ.get("PICKY_LIVE_CLAUDE", "/Users/Agent/cfb-pickem-private/picky_live_claude.json"))
+# under the private dir (PICKY_PRIVATE_DIR): a test or job on a temp private dir never reads the real switch
+# (11-26 and 11-29: tests sent their placeholder posts to the live Opus coach and logged them as lessons)
+LIVE_SWITCH = Path(os.environ.get("PICKY_LIVE_CLAUDE") or Path(os.environ.get(
+    "PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private")) / "picky_live_claude.json")
 LIVE_TIMEOUT = 45.0
 LIVE_DAILY_CALLS = 600      # live calls per CT day (a full-lane reply is ~2: brief + draft); over it = gemma
 LIVE_MAX_FAILS = 3          # failures in a row that flip the switch off

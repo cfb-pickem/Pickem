@@ -866,7 +866,8 @@ def lane() -> str | None:
     return rt.lane if rt is not None else None
 
 
-SAFE_LINES = {"good_week_shot": "Fair. You're cooking right now, I'll give you that.", "": "Noted. Moving on.",
+# no generic "" entry: a cut line with nothing to fall back on goes to the full model (stock lines retired 11-30)
+SAFE_LINES = {"good_week_shot": "Fair. You're cooking right now, I'll give you that.",
               "charlie": "Ha. Love you too."}
 
 
@@ -1195,7 +1196,10 @@ async def _ollama_stream(messages: list[dict], prefix: str | None = None):
         rt = st.get("route")
         if rt is not None:  # the router's fallback: no rule matched, the brief decides (plan 2d)
             nr = router.from_brief(rt, st["brief"].intent, st["brief"].asking, st["q"])
-            if nr is not rt and nr.lane == "banter" and football_thread(st):
+            if nr is not rt and nr.lane == "banter" and st.get("escalated"):
+                log.info("route (from brief): kept full, the banter line came back empty (%r)", st["q"][:60])
+                nr = rt
+            elif nr is not rt and nr.lane == "banter" and football_thread(st):
                 log.info("route (from brief): kept full, a football follow-up (%r)", st["q"][:60])
                 nr = rt
             elif nr is not rt and nr.lane == "banter" and answer_first.keep_full(st["q"]):
@@ -1256,7 +1260,8 @@ async def _ollama_stream(messages: list[dict], prefix: str | None = None):
                             and not chat._ROAST_VOICE.search(st["q"])):
         messages = drop_voice(messages)
     rider = "\n\n".join(x for x in (brief_rider(b, stance=bool(sr)), st.get("ammo") or "" if i in (1, 2) else "",
-                                     sr, st.get("memory") or "", st.get("callback") or "", ANGLES[i]) if x)
+                                     sr, st.get("memory") or "", st.get("callback") or "", ANGLES[i],
+                                     st.get("repair") or "") if x)  # the repair block nearest the question
     st["options"].clear()
     st["options"].update(SAMPLING[i])  # read by chat._ollama_stream via OPTIONS_OVERRIDE
     if st.get("shots") and messages and messages[0].get("role") == "system":
@@ -1422,8 +1427,88 @@ def reroll_ok(elapsed: float, draft_secs: float, texts: list[str], cut_facts: bo
     return False, f"projected {proj:.0f}s > {cap if bad else SOFT_BUDGET:.0f}s" + (" (unusable)" if bad else "")
 
 
-REACTIONS = ["Fair.", "Can't argue with that.", "Yep.", "Ha. Fair enough.", "Tough to argue.", "That's about right."]
+# RETIRED 2026-11-30 (Charlie: helpful first): these stock reactions went out whenever the banter line came back
+# empty or a bare dodge ('Hello' -> 'Yep.', a running bit -> 'Tough to argue.'). Never sent now: that text goes to
+# the full model instead (run()). Kept as a list so tests can check none of them goes out.
+REACTIONS = ("Fair.", "Can't argue with that.", "Yep.", "Ha. Fair enough.", "Tough to argue.", "That's about right.",
+             "Noted. Moving on.")
 _DODGE = re.compile(r"^\s*(i do picks, not paperwork\.\s*)?next question\.?\s*$", re.I)
+
+
+# ---- verifier-guided repair (research doc s.2, CRITIC; 2026-11-30) ------------------------------------------
+# When the per-sentence fact checks cut sentences from a full-lane draft, ONE rewrite at draft 1's cold sampling is
+# told what was cut, which check cut it and why, plus the lines of its own prompt that bear on it (nothing new: the
+# data lines come only from what the model was already shown, so privacy is unchanged). The rewrite goes through
+# the same filters; clean = it goes out, still cut = today's path (the reroll if the budget allows, fewest cuts
+# wins). PICKY_REPAIR=0 = today's behaviour.
+REPAIR_WHY = {
+    "record": "a W-L record that isn't the true one", "member": "a member's record, place or points gap that isn't true",
+    "you_claim": "a record or pick for the person texting that isn't true",
+    "picky_claim": "a record or pick of yours (Picky's) that isn't true",
+    "sender_result": "a result for the person texting that isn't true",
+    "premise_echo": "it repeated a false claim from their text as if it were true",
+    "grounded": "a number or fact that isn't in your data", "news": "a news claim that isn't in your data",
+    "team_fact": "a team record, score or stat that isn't in your data", "stat_rank": "a stat or rank that isn't in your data",
+    "ats_split": "an against-the-spread record that isn't in your data",
+    "history": "a past result or streak that isn't in your data",
+    "attribution": "a quote or credit that isn't in your data", "coach_move": "a coaching move that isn't in your data",
+    "line_num": "a line number that isn't the pool line or the market line", "line_set": "a line that isn't the pool line",
+    "value": "a value call that doesn't match the pool line vs the market", "fav_claim": "the wrong favorite",
+    "card_side": "a side that doesn't match the game card", "move_claim": "a line move that didn't happen",
+    "pick_claim": "a pick claimed for someone that isn't theirs", "pick_side": "a pick claimed for someone that isn't theirs",
+    "live": "a live score or game state that isn't on the live board", "result": "a result that doesn't match the finals",
+    "unplayed": "a result for a game that hasn't been played", "casino": "a blackjack or chips claim that isn't in your data",
+    "game_pair": "a matchup that isn't on the schedule", "site": "the wrong stadium or site",
+    "trait": "a jab about someone's personal traits (not allowed)", "advice_jab": "a jab that doesn't fit their real picks",
+}
+REPAIR_LINES = 8          # data lines shown at most
+REPAIR_LINE_CHARS = 300
+_REPAIR_SKIP = {"The", "A", "An", "I", "I'm", "He", "She", "They", "We", "You", "You're", "Your", "My", "And", "But",
+                "So", "If", "That", "This", "It", "It's", "Its", "What", "When", "Picky", "Yeah", "Honestly", "Look",
+                "Well", "No", "Yes", "On", "In", "At", "For", "With", "Just", "Also", "Still", "Then", "Now", "Their",
+                "His", "Her", "Our", "Week", "Saturday", "Sunday", "Friday", "Last", "Next", "Both", "Even"}
+
+
+def repair_on() -> bool:
+    return os.environ.get("PICKY_REPAIR", "1") != "0"
+
+
+def _names(sent: str) -> set[str]:
+    return {w for w in re.findall(r"[A-Z][A-Za-z&'.]{2,}", sent or "") if w.strip("'.") not in _REPAIR_SKIP}
+
+
+def repair_rider(kept: str, cuts: list[tuple[str, str]], corpus: str) -> str:
+    """The repair block for one rewrite, or '' when no fact check cut anything. `cuts` = [(check, sentence)] from
+    chat.GUARD_BOX; only checks in REPAIR_WHY count (style cuts like a tic or a copied joke are the reroll's).
+    Data lines: lines of `corpus` (what the model was shown) sharing a name with a cut sentence, best first."""
+    cuts = [(n, x) for n, x in cuts if n in REPAIR_WHY and str(x).strip()]
+    if not cuts:
+        return ""
+    lines = [ln.strip() for ln in (corpus or "").splitlines() if ln.strip()]
+    data: list[str] = []
+    for _n, x in cuts:
+        names = _names(x)
+        if not names:
+            continue
+        scored = sorted(((sum(1 for w in names if re.search(rf"(?<![\w]){re.escape(w)}(?![\w])", ln)), -i, ln)
+                         for i, ln in enumerate(lines)), reverse=True)
+        for sc, _i, ln in scored[:3]:
+            ln = ln[:REPAIR_LINE_CHARS]
+            if sc and ln not in data:
+                data.append(ln)
+    seen, cut_lines = set(), []
+    for n, x in cuts:
+        if x not in seen:
+            seen.add(x)
+            cut_lines.append(f'- "{x.strip()}": {REPAIR_WHY[n]}')
+    L = ["REPAIR THIS REPLY: your last try at it had sentences cut by the fact checker.",
+         f'What it kept: "{kept.strip()}"' if (kept or "").strip() else "What it kept: nothing.",
+         "What it cut, and why:", *cut_lines]
+    if data:
+        L += ["Lines from your data that bear on the cut part:", *[f"  > {ln}" for ln in data[:REPAIR_LINES]]]
+    L.append("Write the reply again: keep what it kept, fix the cut claims using only those lines (or leave them out "
+             "if the lines don't back them), and still answer what they asked. Never mention a checker or a draft.")
+    return "\n".join(L)
 
 
 def undodge(st: dict, text: str, last_reply: str = "", prior_q: str = "") -> str:
@@ -1450,18 +1535,52 @@ def undodge(st: dict, text: str, last_reply: str = "", prior_q: str = "") -> str
 async def run(draft, *, q: str, sender: str = "", team: str | None = None, recent: str = "", last_reply: str = "",
               recent_picky: list[str] | None = None, t0: float | None = None,
               route: "router.Route | None" = None, chat_id: str | None = None,
-              prior_q: str = "", dm: bool = False, charlie: bool = False) -> tuple[str, str | None]:
+              prior_q: str = "", dm: bool = False, charlie: bool = False,
+              _escalated: bool = False) -> tuple[str, str | None]:
     """(reply, image). `draft()` runs chat.py's pipeline once and returns
     (shaped reply, sentences the filters dropped, image or None). `route` (router.classify) picks the
-    lane; the run may refine it in place (the brief's fallback), so the caller can log the final lane."""
+    lane; the run may refine it in place (the brief's fallback), so the caller can log the final lane.
+    `_escalated`: a banter text whose line came back empty, re-run on the full lane (never back to banter)."""
     t0 = t0 or time.time()
     route = route if route is not None else router.Route("full", why="no router")
     st = {"q": q, "sender": sender, "team": team, "recent": recent, "last_reply": last_reply, "brief": None, "ammo": None,
           "prefix": None, "idx": 0, "options": dict(SAMPLING[0]), "route": route, "chat_id": chat_id,
-          "recent_picky": list(recent_picky or []), "dm": dm, "charlie": charlie}
+          "recent_picky": list(recent_picky or []), "dm": dm, "charlie": charlie, "escalated": _escalated,
+          "repair": None}
     def regen_ok() -> bool:  # chat's results guard: a regen costs about one generation
         now = time.time()
         return (now - t0) + (now - st.get("gen_t0", now)) + REROLL_MARGIN <= SOFT_BUDGET
+
+    async def guarded_draft():  # one draft() with chat.GUARD_BOX recording the fact checks' cuts + the corpus
+        box = {"cuts": [], "corpus": ""}
+        gtok = chat.GUARD_BOX.set(box)
+        try:
+            return await draft()
+        finally:
+            chat.GUARD_BOX.reset(gtok)
+            st["guard_cuts"], st["guard_corpus"] = box["cuts"], box["corpus"]
+
+    def full_draft(text: str, drops: int, i: int) -> Draft:  # the full lane's code screen on one draft
+        stale = stale_records(text, st.get("ctx"), st.get("team"))
+        if stale:
+            log.warning("draft %d: stale record %r", i + 1, stale[0][:160])
+        off = stance_violations(text, st.get("stance"))
+        if off:  # 'look in the mirror' from 0-3 Picky at a 4-0 week: cut it, and count it so a reroll runs
+            log.warning("draft %d: off-stance %r", i + 1, off[0][:160])
+            kept = " ".join(x for x in re.split(r"(?<=[.!?])\s+", text) if x not in off).strip()
+            text = kept or text
+        needle = stale_needles(text, st.get("stance"), q)
+        if needle:  # a lone old miss when fresher material rode: count it so a reroll runs and wins
+            log.warning("draft %d: stale needle %r", i + 1, needle[0][:160])
+        return Draft(text, drops + len(stale) + len(off) + len(needle), i)
+
+    def tidy(text: str) -> str:
+        text = chat.fix_last_week(text, st.get("ctx"))  # 'LSU last week' about week 10, the Monday after 11
+        try:  # raw yards per game -> the ranked EPA / success-rate line (Charlie 11-18: advanced stats first)
+            return units.swap_raw_yards(text, q)
+        except Exception as e:  # noqa: BLE001 - a check, never fatal
+            log.warning("raw yards swap failed: %r", e)
+            return text
 
     tok, otok = STATE.set(st), chat.OPTIONS_OVERRIDE.set(st["options"])
     rtok = chat.REGEN_OK.set(regen_ok)
@@ -1470,6 +1589,7 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
     try:
         drafts: list[Draft] = []
         dsecs = 0.0
+        repaired = False
         for i in range(N_DRAFTS + 1):
             if i == N_DRAFTS and (not drafts or any(d.drops == 0 and d.text.strip() for d in drafts)):
                 break  # the extra draft only when every draft so far was cut by the filters
@@ -1478,6 +1598,30 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
             if i == N_DRAFTS and full and fast_lane():
                 log.info("reroll skipped: fast lane (%d other full-lane texts in flight)", _FULL_INFLIGHT[0] - 1)
                 break
+            if i == N_DRAFTS and full and not repaired and repair_on() and drafts:
+                cuts = list(st.get("guard_cuts") or [])
+                rider = repair_rider(drafts[-1].text, cuts, st.get("guard_corpus") or "")
+                if rider and time.time() - t0 + dsecs + REROLL_MARGIN <= DRAFT_BUDGET:
+                    repaired = True  # cap: one repair pass per text
+                    log.info("repair: %d fact cut(s), one cold rewrite: %s", len(cuts),
+                             "; ".join(f"{n} {x[:70]!r}" for n, x in cuts)[:400])
+                    st["repair"], st["idx"] = rider, 0
+                    td = time.time()
+                    try:
+                        rtext, rdrops, _img = await guarded_draft()
+                    except Exception:  # noqa: BLE001 - a failed repair is today's path
+                        log.warning("repair draft failed", exc_info=True)
+                        rtext = None
+                    finally:
+                        st["repair"] = None
+                    if rtext is not None:
+                        dsecs = time.time() - td
+                        d = full_draft(tidy(rtext), rdrops, len(drafts))
+                        drafts.append(d)
+                        log.info("repair (%.0fs): drops=%d %r", time.time() - t0, d.drops, d.text[:160])
+                        if d.drops == 0 and d.text.strip():
+                            break  # the checked rewrite is clean: no reroll
+                        log.info("repair still cut (%d): today's path (reroll)", d.drops)
             if i == N_DRAFTS:  # a dodge undodge() turns into the card call isn't unusable: the code answer exists
                 go, why = reroll_ok(time.time() - t0, dsecs, [undodge(st, d.text, last_reply, prior_q) for d in drafts],
                                     cut_facts=fact_cut(st.get("drop_texts")))
@@ -1487,7 +1631,7 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
             st["idx"] = i
             td = time.time()
             try:
-                text, drops, image = await draft()
+                text, drops, image = await guarded_draft()
             except Exception:
                 if not drafts:
                     raise
@@ -1496,11 +1640,7 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
             dsecs = time.time() - td - st.pop("brief_secs", 0.0)
             if image:
                 return text, image
-            text = chat.fix_last_week(text, st.get("ctx"))  # 'LSU last week' about week 10, the Monday after 11
-            try:  # raw yards per game -> the ranked EPA / success-rate line (Charlie 11-18: advanced stats first)
-                text = units.swap_raw_yards(text, q)
-            except Exception as e:  # noqa: BLE001 - a check, never fatal
-                log.warning("raw yards swap failed: %r", e)
+            text = tidy(text)
             if route.lane == "fact":  # code answer + one voice line; facts must come through whole
                 ans = st.get("fact_answer") or ""
                 if ans and (drops or ans not in text):
@@ -1516,7 +1656,7 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
                     log.info("banter line cut (%d drops, false claim %s, mocks run %s): %r", drops, bad_claim, bad_run,
                              text[:120])
                     text = banter_fallback(st, st.get("banter_text") or "") or (
-                        SAFE_LINES.get(st.get("ptype"), SAFE_LINES[""]) if bad_claim or bad_run else text)
+                        SAFE_LINES.get(st.get("ptype"), "") if bad_claim or bad_run else text)
                 text = router.shape_banter(text, q, chat.member_nicknames(),
                                            max_words=10 if st.get("ptype") == "spiral2" else 25)
                 if route.why.startswith("brief") or "brief" in route.why:
@@ -1524,9 +1664,18 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
                 tw = re.findall(r"[a-z']+", (text or "").lower())
                 if tw and len(tw) <= 3 and (text or "").strip().endswith("?") and set(tw) <= set(re.findall(r"[a-z']+", q.lower())):
                     text = banter_fallback(st, text) or text  # 'Goat?', 'Just one game?': an echo, not a comeback (k1d)
-                if _DODGE.match(text or ""):  # 'Next question.' reads as a brush-off (keeper k1d): a book line, else react
-                    claim = "?" in q or re.search(r"\b(right|correct|true|isn'?t it|isnt it|yeah)\b", q, re.I)
-                    text = banter_fallback(st, text) or (text if claim else REACTIONS[sum(map(ord, q)) % len(REACTIONS)])
+                if _DODGE.match(text or ""):  # 'Next question.' reads as a brush-off (keeper k1d): a book line, else
+                    text = banter_fallback(st, text) or ""  # the full model below (no stock reaction, 11-30)
+                if not text.strip() and not st.get("escalated"):
+                    # nothing real to send ('Hello' -> 'Yep.', a running bit -> 'Tough to argue.'): the full model
+                    # reads the actual text and answers it (Charlie 11-30: helpful first)
+                    log.info("banter: no real line (%s): the full model answers instead", route.label())
+                    route.lane, route.kind, route.why = "full", "", f"banter: no line ({route.why})"
+                    _FULL_INFLIGHT[0] -= full
+                    full = False  # the full run counts itself
+                    return await run(draft, q=q, sender=sender, team=team, recent=recent, last_reply=last_reply,
+                                     recent_picky=recent_picky, t0=t0, route=route, chat_id=chat_id, prior_q=prior_q,
+                                     dm=dm, charlie=charlie, _escalated=True)
                 text = fresh_jab(st, text, recent_picky or [])
                 import no_repeat
                 if no_repeat.banned_tic(text):  # one-line banter keeps its tic past debot ('...go to your head')
@@ -1534,19 +1683,8 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
                 log.info("banter reply (%.0fs, %s): %r", time.time() - t0, route.label(), text[:160])
                 _trace(st, q, sender, route, [Draft(text, drops, 0)], [0], 0, st.get("banter_how") or "banter", t0)
                 return text, None
-            stale = stale_records(text, st.get("ctx"), st.get("team"))
-            if stale:
-                log.warning("draft %d: stale record %r", i + 1, stale[0][:160])
-            off = stance_violations(text, st.get("stance"))
-            if off:  # 'look in the mirror' from 0-3 Picky at a 4-0 week: cut it, and count it so a reroll runs
-                log.warning("draft %d: off-stance %r", i + 1, off[0][:160])
-                kept = " ".join(x for x in re.split(r"(?<=[.!?])\s+", text) if x not in off).strip()
-                text = kept or text
-            needle = stale_needles(text, st.get("stance"), q)
-            if needle:  # a lone old miss when fresher material rode: count it so a reroll runs and wins
-                log.warning("draft %d: stale needle %r", i + 1, needle[0][:160])
-            drafts.append(Draft(text, drops + len(stale) + len(off) + len(needle), i))
-            log.info("draft %d (%.0fs): drops=%d %r", i + 1, time.time() - t0, drops, text[:160])
+            drafts.append(full_draft(text, drops, i))
+            log.info("draft %d (%.0fs): drops=%d %r", i + 1, time.time() - t0, drops, drafts[-1].text[:160])
         pool = eligible(drafts, recent_picky or [])
         if not pool:
             return undodge(st, drafts[0].text if drafts else "", last_reply, prior_q), None

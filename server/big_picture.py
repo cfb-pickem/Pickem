@@ -368,6 +368,16 @@ def cfp_now_text(ctx: dict, q: str) -> str | None:
                                                          f" and in as the No. {sd[t]} seed") + ".")
         else:
             out.append(f"{t} is No. {r[t]} in the CFP and on the outside if it ended today.")
+    if asked:  # one team's ask: its spot, how fresh the ranking is, when the next one lands; the whole bracket ran
+        # 671 chars, past a group text (flub rg-20261128-2, replay 11-30)
+        t = asked[0]
+        if t in f["last_in"] or t in f["first_out"]:
+            out.append(f"{t} is {'one of the last in' if t in f['last_in'] else 'one of the first out'}, so it needs "
+                       "wins and help.")
+        nxt = (f"next ranking {_wd(f['next_release'])}, {_md(f['next_release'])}" if f["next_release"] else
+               f"Selection Day is {_wd(f['selection_day'])}, {_md(f['selection_day'])}")
+        out.append(f"That's off the {_md(f['date'])} CFP rankings, so anything since isn't in it yet; {nxt}.")
+        return factstore.answer(" ".join(out), f["facts"])
     out.append(f"If it ended today, off the {_md(f['date'])} CFP rankings: "
                + ", ".join(t for t in f["byes"][:-1]) + f" and {f['byes'][-1]} get the byes. First round: "
                + ", ".join(f"{sd[b]} {b} at {sd[a]} {a}" for a, b in f["first_round"] if a and b) + ".")
