@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp())
-os.environ.update({"PICKY_NIGHT_DIR": str(TMP / "night"), "PICKY_PRIVATE_DIR": str(TMP), "PICKY_NIGHT_WT_ROOT": str(TMP / "wt"),
+os.environ.update({"PICKY_NIGHT_DIR": str(TMP / "night"), "PICKY_PRIVATE_DIR": str(TMP), "PICKY_NIGHT_WT_ROOT": str(TMP / "wt"), "PICKY_NIGHT_NO_PKILL": "1",
                    "PICKY_FLUB_DIR": str(TMP / "flubs"), "PICKY_REPLAY_DIR": str(TMP / "replay"),
                    "PICKY_FLUB_QUEUE": str(TMP / "flubs" / "queue.jsonl"), "PICKY_CLAUDE_USAGE_DIR": str(TMP / "usage"),
                    "PICKY_FLUB_KILL_FILE": str(TMP / "FLUB_AUTOFIX_OFF")})
@@ -237,6 +237,28 @@ check(oct(os.stat(TMP / "night" / "reports" / f"report-{D}.md").st_mode & 0o777)
 check(pn.WT == TMP / "wt", "the test's worktree root is a temp dir (the suite runs inside real nights)")
 check(json.loads((TMP / "night" / "nights" / f"night-{D}.json").read_text())["round"]["status"] == "none",
       "nothing to fix -> no round, no Opus")
+
+# ---- killed from outside: the job still writes its report + text --------------------------------------
+script = TMP / "term_job.py"
+script.write_text(f"""
+import sys, time
+sys.argv = ["picky_night.py"]
+sys.path.insert(0, {str(HERE)!r})
+import picky_night as pn
+from unittest.mock import patch
+slow = lambda *a, **k: time.sleep(60)
+with patch.multiple(pn, sync_main=lambda dry: {{"sha": ""}}, release_pending=lambda n: {{}}, harvest=slow), \\
+        patch.object(pn.fl, "promote_pending", lambda dry: {{}}):
+    pn.main(["run", "--date", "2026-12-02"])
+""")
+pj = subprocess.Popen([sys.executable, "-I", str(script)], env=dict(os.environ), start_new_session=True,
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(4)
+pj.terminate()
+rc = pj.wait(30)
+tt = TMP / "night" / "texts" / "text-2026-12-02.txt"
+check(rc == 143 and tt.exists() and "stopped from outside" in tt.read_text(),
+      f"SIGTERM: the job unwinds, writes its text with the reason (rc {rc})")
 
 print(f"\n{'FAILED: ' + str(len(fails)) if fails else 'all ok'}")
 sys.exit(1 if fails else 0)

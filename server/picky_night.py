@@ -44,6 +44,7 @@ import datetime as dt
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -1072,6 +1073,9 @@ def night(date: str, dry: bool, start: float, phase_a: bool = False) -> Night:
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         n.d["problems"].append({"step": "night", "error": f"{type(e).__name__}: {e}"[:300]})
+    except SystemExit:  # SIGTERM from outside (on_term): still write the report and the text
+        n.d["problems"].append({"step": "night", "error": "stopped from outside (SIGTERM) before it finished"})
+        raise
     finally:
         wt = WT / "picky-night-main"
         if wt.exists():
@@ -1093,6 +1097,20 @@ def night(date: str, dry: bool, start: float, phase_a: bool = False) -> Night:
     return n
 
 
+def on_term(signum, frame) -> None:
+    """Killed from outside (11-30: a teammate stopped a test run to free the model for live Picky): stop this job's
+    children (suite, exams) and any side sidecar on a throwaway worktree, then unwind so night() writes its report."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        if os.getpgid(0) == os.getpid():  # the wrapper starts the job as its own process group
+            os.killpg(os.getpid(), signal.SIGTERM)
+        if os.environ.get("PICKY_NIGHT_NO_PKILL") != "1":  # tests: never touch a real night's sidecars
+            subprocess.run(["pkill", "-f", r"/private/tmp/picky-[^ ]*/server/group_chat\.py"], timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    raise SystemExit(143)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="picky_night.py")
     ap.add_argument("cmd", choices=["run"])
@@ -1106,6 +1124,7 @@ def main(argv=None) -> int:
         import picky_claude
         picky_claude.nonbooster_job = lambda: job
     date = a.date or fl.today_ct()
+    signal.signal(signal.SIGTERM, on_term)
     n = night(date, a.dry_run, start, a.phase_a)
     print("\n" + n.d["text"])
     return 0
