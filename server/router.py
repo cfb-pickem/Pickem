@@ -2643,7 +2643,7 @@ def fact_intent(q: str) -> tuple[str, str] | None:
     if CFP_TEAM_MAKE.search(t) and factstore.teams_named(big_picture.cfp_nick(t)) and not NOT_CFP_NOW.search(t) \
             and not re.search(r"\b(cover\w*|spread|line|title game|championship|bowl)\b", t, re.I):
         return "cfp_now", "CFP_TEAM_MAKE"
-    if (dk := data_lane.intent(t)):
+    if "data_desk" not in lanes_off() and (dk := data_lane.intent(t)):
         return dk, "data_lane"  # schedule/bowls/CFP dates, national leaders, a team's record/result/rank, slate injuries
     if INJURY_IMPACT_ASK.search(t) and not re.search(r"\b(qb|quarterback)s?\b", t, re.I):
         return "injury_impact", "INJURY_IMPACT_ASK"  # 'any injuries that matter for X vs Y', 'Indiana lost a lineman?'
