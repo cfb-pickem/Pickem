@@ -212,6 +212,18 @@ def test_realignment_ask_skips_committee_rider():
     assert "no rumors, job talk or predictions" in independents.card()
 
 
+def test_understand_pass_gets_stance_and_card():
+    """picky_brain writes the core answer before the drafts see the riders: it gets the stance and card lines."""
+    import picky_brain
+    n = picky_brain.brief_notes("Should Texas leave the SEC?")
+    assert "YOUR STANCE" in n and "should go independent" in n
+    u = chat.indy_brief("Who coaches UConn?")
+    assert "YOUR STANCE" not in u and "no rumors, job talk or predictions" in u
+    if LIVE_DB.exists():
+        assert "coach Jason Candle" in u
+    assert chat.indy_brief("Who's in first place?") == "" and chat.indy_brief("What's my record?") == ""
+
+
 def test_coach_sees_the_card():
     _reset_budget()
     f = chat.indy_facts("What's the best conference in college football?")

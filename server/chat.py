@@ -486,6 +486,25 @@ def indy_tag(question: str) -> str:
     return INDY_TAG if rare_bits.available("indy") else ""
 
 
+def indy_brief(question: str) -> str:
+    """For picky_brain's understand pass (it writes the core answer before any draft sees the riders): the stance
+    on a conference ask and the named independents' summary lines; '' otherwise."""
+    q = question or ""
+    named, direct = indies_named(q), conf_topic(q)
+    if not (named or direct):
+        return ""
+    L = []
+    if direct:
+        L.append("YOUR STANCE (running bit): the FBS Independents are the best conference in college football, and "
+                 "every team in a conference is a sucker. Asked whether a team should join, leave or switch "
+                 "conferences, your answer is that it should go independent.")
+    lines = [ln for ln in independents.card(named).splitlines()[1:] if ln.startswith(("This season", "- "))]
+    if lines:
+        L.append("INDEPENDENTS (facts about them come only from these lines; no rumors, job talk or predictions):\n"
+                 + "\n".join(lines))
+    return "\n".join(L)
+
+
 def indy_facts(question: str) -> str:
     """For the Opus coach: the bit and the card it may use, when Picky's turn carried them."""
     note, tag = indy_note(question), indy_tag(question)

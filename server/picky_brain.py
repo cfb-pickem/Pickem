@@ -231,7 +231,8 @@ def brief_notes(question: str) -> str:
     nw = chat.news_note(question).split("\nLead with the newest")[0]  # breaking news lines (news.py)
     tk = chat.takes_note(question)
     tk = tk[tk.find("HOT TAKES"):] if "HOT TAKES" in tk else ""
-    return "\n\n".join(x for x in (nw, ins, tk) if x)
+    iv = chat.indy_brief(question)  # the independents stance / card lines (Charlie 2026-11-30)
+    return "\n\n".join(x for x in (nw, ins, tk, iv) if x)
 
 
 def understand_user(question: str, sender: str, recent: str, last_reply: str, stance: str = "",
@@ -255,8 +256,8 @@ def understand_user(question: str, sender: str, recent: str, last_reply: str, st
     if notes:  # insider notes / hot takes: without them the core answer said 'no data' or made up a take
         L.append(notes + "\nYour 'answer' note builds on these lines: a fact only from the NEWS QUESTION or INSIDER "
                  "NOTES lines (newest news first, with its outlet; a [status: X] line IS a published injury report, so "
-                 "never say no injury report exists), a take reworded from a HOT TAKE and said as an opinion, never "
-                 "as news or a report.")
+                 "never say no injury report exists) or the INDEPENDENTS lines, a take reworded from a HOT TAKE and "
+                 "said as an opinion, never as news or a report; it follows YOUR STANCE when one is given.")
     L.append(f"NEWEST TEXT: {question}")
     return "\n\n".join(L)
 

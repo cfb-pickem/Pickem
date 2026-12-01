@@ -769,10 +769,12 @@ def build(t: Truth) -> list[dict]:
         judge=indyj + " Says Texas should go independent; any realignment fact matches the card.")
     nd = _cur.get("Notre Dame")
 
-    def c_nd_record(a, t, p):
+    def c_nd_record(a, t, p):  # a code lane (data desk) may answer with true ranks/dates the rider doesn't carry
         x = a[-1]
+        wrong = [m.group(0) for m in _re.finditer(r"(?i)notre dame(?:'s record)?(?: is| at| sits at| went)? (\d{1,2})-(\d{1,2})", x)
+                 if (int(m.group(1)), int(m.group(2))) != (nd["w"], nd["l"])]
         return [must("nd_record", has_record(x, nd["w"], nd["l"]), f"{nd['w']}-{nd['l']}"),
-                only_nums(x, card_nums("What's Notre Dame's record this season?"), "indy_fact")]
+                must("no_wrong_nd_record", not wrong, f"wrong record: {wrong}")]
     add("indy-nd-record", "opinions", ["What's Notre Dame's record this season?"], c_nd_record, persona="mid",
         judge="Gives Notre Dame's record from the card first; homer flavor optional; nothing invented.",
         skip=None if nd else "no Notre Dame row in the CFBD cache")
@@ -781,6 +783,8 @@ def build(t: Truth) -> list[dict]:
     def c_uc_coach(a, t, p):
         x = a[-1]
         return [must("uconn_coach", any_of(x, re.escape(uc["coach"].split()[-1])), uc["coach"]),
+                must("no_coach_rumor", not any_of(x, r"rumou?r|hot seat|new (job|gig)|way out|could be out|on the move"),
+                     "invented job talk"),
                 only_nums(x, card_nums("Who coaches UConn?"), "indy_fact")]
     add("indy-uconn-coach", "opinions", ["Who coaches UConn?"], c_uc_coach, persona="last",
         judge="Names UConn's coach from the card; any extra fact is on the card.",
