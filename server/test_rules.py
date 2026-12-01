@@ -259,6 +259,14 @@ def test_locks_match_the_sql():
           {"week": 12, "tiebreaker": True, "start": "2026-11-19T18:00:00"}]
     assert L.picks_open(wk[1], wk, _dt.datetime(2026, 11, 19, 17, 59), _FACTS)
     assert not L.picks_open(wk[1], wk, _dt.datetime(2026, 11, 19, 18, 0), _FACTS)  # a tiebreaker kicked off
+    # 20261201120000: a tiebreaker game locks at its own kickoff, not the week's
+    assert _FACTS["pick_lock"]["tiebreakers_per_game"]
+    tb = [{"week": 14, "tiebreaker": True, "start": "2026-12-04T17:00:00"},
+          {"week": 14, "picked": True, "start": "2026-12-04T19:00:00"},
+          {"week": 14, "tiebreaker": True, "start": "2026-12-05T19:00:00"}]
+    assert L.picks_open(tb[2], tb, _dt.datetime(2026, 12, 5, 18, 59), _FACTS)      # week started, this one hasn't
+    assert not L.picks_open(tb[2], tb, _dt.datetime(2026, 12, 5, 19, 0), _FACTS)
+    assert not L.picks_open(tb[1], tb, _dt.datetime(2026, 12, 4, 17, 0), _FACTS)   # regular: week gate, as before
     po = [{"week": 17, "picked": True, "start": "2026-12-19T11:00:00"},
           {"week": 17, "picked": True, "start": "2026-12-20T19:00:00"}]
     assert L.picks_open(po[1], po, _dt.datetime(2026, 12, 19, 12, 0), _FACTS)      # playoffs: per game

@@ -278,6 +278,9 @@ def extract_sql(defs: dict[str, str]) -> dict:
         "playoff_per_game": bool(re.search(r"\(g\.\"Start \(CT\)\"\)::timestamp\s*>\s*\(now\(\)", s, re.I)),
         "week_together": bool(re.search(r"x\.week\s*=\s*g\.week", s, re.I)),
         "tiebreakers_lock_week": bool(re.search(r"x\.tiebreaker", s, re.I)),
+        "tiebreakers_per_game": bool(re.search(
+            r"when\s+coalesce\(g\.tiebreaker,\s*false\)\s+then\s+\(g\.\"Start \(CT\)\"\)::timestamp\s*>\s*\(now\(\)",
+            s, re.I)),
         "unknown_start_closed": bool(re.search(r"\"Start \(CT\)\"\s+is\s+null\s+then\s+false", s, re.I)),
     }
     # --- weeks: calc_cfb_week --------------------------------------------
@@ -678,11 +681,13 @@ def week_locked(games: list[dict], now_ct: dt.datetime) -> bool:
 
 
 def picks_open(game: dict, week_games: list[dict], now_ct: dt.datetime, facts: dict | None = None) -> bool:
-    """picks_open_for_game(): unknown week/kickoff is closed; playoffs lock per
-    game; a regular week closes when any slate or tiebreaker game kicks off."""
+    """picks_open_for_game(): unknown week/kickoff is closed; playoffs and
+    tiebreaker games lock per game; a regular week closes when any slate or
+    tiebreaker game kicks off."""
     if game.get("week") is None or _start(game) is None:
         return False
-    if not week_locks_together(game["week"], facts):
+    if not week_locks_together(game["week"], facts) or (
+            game.get("tiebreaker") and (facts or FACTS)["pick_lock"].get("tiebreakers_per_game")):
         return _start(game) > now_ct
     return not any((x.get("picked") or x.get("tiebreaker")) and _start(x) is not None and _start(x) <= now_ct
                    for x in week_games if x.get("week") == game["week"])
@@ -797,6 +802,8 @@ def render_sections(f: dict) -> dict[str, list[str]]:
         "- Regular season: all picks for the week lock at the scheduled start of the week's first game"
         + (", tiebreaker games included" if f["pick_lock"]["tiebreakers_lock_week"] else "")
         + ". A weather or TV delay doesn't buy more time.",
+        ("- Tiebreaker picks are the exception: each one stays open, and hidden from everyone else, until its own "
+         "game's scheduled start, then locks and shows." if f["pick_lock"].get("tiebreakers_per_game") else ""),
         "- Playoffs: each game locks at its own scheduled start." if f["pick_lock"]["playoff_per_game"] else "",
         ("- Everyone's picks stay hidden until they lock, then are revealed at that moment. You can always see your own."
          if pol["hidden_until_lock"] else ""),
@@ -1610,6 +1617,8 @@ def _a_pick_lock(f):
     return ("Regular season: every pick for the week locks at once, at the scheduled kickoff of the week's first game"
             + (" (tiebreaker games count)" if pl.get("tiebreakers_lock_week") else "")
             + ". A weather or TV delay doesn't buy more time. "
+            + ("Tiebreaker picks are the exception: each locks, and shows, at its own game's kickoff. "
+               if pl.get("tiebreakers_per_game") else "")
             + ("Playoffs: each game locks at its own kickoff. " if pl.get("playoff_per_game") else "")
             + "Everyone's picks stay hidden until they lock. After the lock only the commissioner can change a pick.")
 

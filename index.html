@@ -895,7 +895,22 @@
     }
 
     function getPointsMapForCurrentView(){
+      if (isTiebreakerView) return tiebreakerPointsNow();
       return isPlayoffView ? winsByTeamPlayoff : winsByTeamRegular;
+    }
+    // Tiebreaker boards score correct tiebreaker calls only (loadTiebreakerWeek's
+    // tbPoints), recounted from the current picks and winners so the ticker's
+    // per-game re-renders keep that column instead of season points.
+    function tiebreakerPointsNow(){
+      const want = new Set(gameIds.map(Number));
+      const pts = Object.create(null);
+      for (const p of (seasonCache.tbPicks || [])){
+        if (!want.has(Number(p.game_id))) continue;
+        const w = winnerMap[p.game_id];
+        if (w == null) continue;
+        if (sameTeam(p.pick, w)) pts[p.team_id] = (pts[p.team_id] || 0) + 1;
+      }
+      return pts;
     }
     function getPoints(pointsMap, teamId){
       return (pointsMap && pointsMap[teamId]) || 0;
@@ -2983,7 +2998,12 @@
 
     async function reloadPicksAfterReveal(){
       if (!gameIds.length) return;
-      const key = gameIds.join(',');
+      // Tiebreakers reveal one game at a time (each at its own kickoff), so
+      // that board re-arms every time another of its games kicks off.
+      const started = isTiebreakerView
+        ? '|' + gameIds.filter(id => Date.now() >= (gameStartTs[id] ?? Infinity)).length
+        : '';
+      const key = gameIds.join(',') + started;
       if (pickReloadFor === key) return;
 
       const { data, error } = await selectPicks(cols =>
@@ -3014,7 +3034,7 @@
       lastSlotsMap = buildSlotsMap(data);
       lastJackpotMap = buildJackpotMap(data);
       repaintOrDefer(() => {
-        renderTable(lastTeams, lastPickMap, winnerMap, showPicks, getPointsMapForCurrentView(), isPlayoffView);
+        renderTable(lastTeams, lastPickMap, winnerMap, showPicks, getPointsMapForCurrentView(), isPlayoffView || isTiebreakerView);
         renderWeeklySubmissions(lastTeams, lastPickMap);
       });
     }
@@ -3227,8 +3247,8 @@
       // first render but the fetch still raced the policy opening.
       if (showPicks) reloadPicksAfterReveal().catch(e => console.warn('pick re-read failed:', e));
 
-      // Playoff: per-game gating
-      if (isPlayoffView) {
+      // Playoff and tiebreaker boards: per-game gating
+      if (isPlayoffView || isTiebreakerView) {
         needRerender = true;
       }
 
@@ -3262,7 +3282,7 @@
         });
 
         repaintOrDefer(() => {
-          renderTable(lastTeams, lastPickMap, winnerMap, showPicks, pointsMap, isPlayoffView);
+          renderTable(lastTeams, lastPickMap, winnerMap, showPicks, pointsMap, isPlayoffView || isTiebreakerView);
           playRevealAnimation();
           renderWeeklySubmissions(lastTeams, lastPickMap);
         });

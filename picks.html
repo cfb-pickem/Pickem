@@ -761,7 +761,7 @@
       <section id="tiebreaker-section" class="mt-8 hidden">
         <h2 class="font-['Oswald',_sans-serif] text-xl md:text-2xl text-[var(--cfp-ivory)] mb-2">Tiebreakers</h2>
         <p class="text-xs text-gray-300 mb-3">
-          These picks are only used as tiebreakers. Like every other pick, they lock at the scheduled start of the week’s first game.
+          These picks are only used as tiebreakers. Each one stays open, and hidden from everyone else, until its own game’s scheduled start.
         </p>
         <div id="tiebreaker-games" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </section>
@@ -973,10 +973,20 @@
       isLocked = isWeekLocked(allWeekGames());
     }
 
-    // Per-game lock. Only used in playoff mode, where each game locks at its own
-    // kickoff; in the regular season everything follows the week gate above.
+    // Per-game lock. Playoff games and regular-season tiebreakers each lock at
+    // their own kickoff (picks_open_for_game); regular picks follow the week gate.
     function isGameLocked(g){
       return gameLocked(g);
+    }
+
+    // Regular season: is any tiebreaker still before its own kickoff?
+    function anyTiebreakerOpen(){
+      return tiebreakerGames.some(g => !isGameLocked(g));
+    }
+
+    // Regular season: can Save / Clear still do anything?
+    function canActRegular(){
+      return !isLocked || anyTiebreakerOpen();
     }
 
     // ------- UI helpers -------
@@ -1020,27 +1030,30 @@
       // Save / clear buttons:
       // - If week not locked -> enabled.
       // - If week locked -> still enabled if any tiebreaker is open.
-      const canAct = !isLocked;
+      const canAct = canActRegular();
       saveBtn.disabled = !canAct;
       clearBtn.disabled = !canAct;
 
       if (isLocked) {
-        setStatus('Picks are locked — this week’s first game has reached its scheduled start.');
+        setStatus(anyTiebreakerOpen()
+          ? 'Week picks are locked. Tiebreaker picks stay open until each game’s scheduled start.'
+          : 'Picks are locked — this week’s first game has reached its scheduled start.');
       }
     }
 
     // Per-game lock helper for tiebreakers in regular season
     function applyTiebreakerLocksRegular(){
       if (isPlayoffMode) return; // in playoff mode we use applyPerGameLocks
-      // Regular season: tiebreakers follow the same week gate as everything
-      // else. Letting them stay open past the first kickoff would mean editing
-      // a pick after the leaderboard had already revealed everyone else's.
+      // Regular season: each tiebreaker locks at its own kickoff, like a playoff
+      // game, and the database hides everyone else's pick on it until then
+      // (20261201120000_tiebreakers_lock_at_their_own_kickoff).
       tiebreakerGames.forEach(g => {
         const card = document.querySelector(`[data-game-id="${g.game_id}"]`);
         if (!card) return;
-        card.classList.toggle('locked', isLocked);
+        const locked = isGameLocked(g);
+        card.classList.toggle('locked', locked);
         const radios = card.querySelectorAll('input[type="radio"]');
-        radios.forEach(r => { r.disabled = isLocked; });
+        radios.forEach(r => { r.disabled = locked; });
       });
     }
 
@@ -1265,6 +1278,8 @@
         const g = getAllGames().find(x => String(x.game_id) === String(gameId));
         return !!g && !isGameLocked(g);
       }
+      const tb = tiebreakerGames.find(x => String(x.game_id) === String(gameId));
+      if (tb) return !isGameLocked(tb);
       return !isWeekLocked(allWeekGames());
     }
 
@@ -2322,7 +2337,7 @@
       saveBtn.classList.add('btn-success');
       const canAct = isPlayoffMode
         ? userInPlayoffs
-        : !isLocked;
+        : canActRegular();
       saveBtn.disabled = !canAct;
       saveBtn.innerHTML = `
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2333,7 +2348,7 @@
       setTimeout(() => {
         const canAct2 = isPlayoffMode
           ? userInPlayoffs
-          : !isLocked;
+          : canActRegular();
         if (canAct2) renderSaveDefault();
       }, 1400);
     }
@@ -2341,7 +2356,7 @@
       saveBtn.classList.remove('btn-saving','btn-success');
       const canAct = isPlayoffMode
         ? userInPlayoffs
-        : !isLocked;
+        : canActRegular();
       saveBtn.disabled = !canAct;
       saveBtn.innerHTML = `<span id="saveLabel">Save Picks</span>`;
     }
@@ -2411,8 +2426,11 @@
         if (isPlayoffMode) {
           // Playoffs: each game locks at its own kickoff.
           if (isGameLocked(game)) continue;
+        } else if (game.isTiebreaker) {
+          // Regular-season tiebreaker: its own kickoff, like a playoff game.
+          if (isGameLocked(game)) continue;
         } else {
-          // Regular season: one week gate for every pick, tiebreakers included.
+          // Regular season: one week gate for every regular pick.
           // Recomputed here rather than reading the cached isLocked flag, which
           // is only refreshed once a minute and could be up to 60s stale on a
           // page that has been sitting open across kickoff.
@@ -2555,7 +2573,7 @@
       }
 
       // In regular season: block clearing if week locked and all tiebreakers locked
-      if (!isPlayoffMode && isLocked) {
+      if (!isPlayoffMode && !canActRegular()) {
         setStatus('Picks are locked — cannot clear.', true);
         return;
       }
