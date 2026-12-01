@@ -87,6 +87,16 @@ def busy(now: float | None = None) -> bool:
     return False
 
 
+def idle_for(now: float | None = None) -> float:
+    """Seconds since a live reply last began or ended: DIR's mtime, which begin()'s create and end()'s unlink
+    both bump (no extra file, nothing for the live path to do). No DIR = never (inf)."""
+    now = time.time() if now is None else now
+    try:
+        return max(0.0, now - DIR.stat().st_mtime)
+    except OSError:
+        return float("inf")
+
+
 async def wait_clear(force: bool = False, max_wait: float | None = None, poll: float = 0.5) -> float:
     """On a side process (or with force), wait until no live reply is in flight.
     Returns the seconds waited; gives up after max_wait (default MAX_WAIT)."""

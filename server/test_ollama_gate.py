@@ -28,6 +28,7 @@ TMP = Path(tempfile.mkdtemp(prefix="picky-gate-test-"))
 live_flag.DIR = TMP / "live"
 g.LOCK = TMP / "low.lock"
 g.POLL = 0.02
+g.QUIET = 0.0  # the quiet period has its own check below
 FAILS: list[str] = []
 
 
@@ -139,7 +140,7 @@ async def main():
           str(log))
     g._live_process = False
 
-    # streams: preempted before the first chunk, never after it
+    # streams: preempted at any point; a low stream is handed over only when complete
     async def chunks(n, first_delay, log):
         log.append("start")
         await asyncio.sleep(first_delay)
@@ -157,8 +158,44 @@ async def main():
     loop.call_later(0.15, lambda: flag.append(live_on()))
     loop.call_later(0.5, lambda: flag[-1].unlink())
     got = [x async for x in g.stream(lambda: chunks(4, 0.05, log))]
-    check("low stream that already has tokens finishes (no lost text)", got == [0, 1, 2, 3] and log == ["start"],
-          f"{got} {log}")
+    check("low stream preempted mid-generation restarts; only the complete run comes out", got == [0, 1, 2, 3]
+          and log == ["start", "start"], f"{got} {log}")
+
+    # a low stream yields nothing until it's complete (a consumer never sees a half generation)
+    seen: list[float] = []
+    t0 = time.monotonic()
+    async for _ in g.stream(lambda: chunks(3, 0.0, [])):
+        seen.append(time.monotonic() - t0)
+    check("low stream is buffered until complete", len(seen) == 3 and min(seen) >= 0.25, str(seen))
+
+    # a live stream flows chunk by chunk
+    seen = []
+    t0 = time.monotonic()
+    with g.priority("live"):
+        async for _ in g.stream(lambda: chunks(3, 0.0, [])):
+            seen.append(time.monotonic() - t0)
+    check("live stream is not buffered", len(seen) == 3 and seen[0] < 0.05, str(seen))
+
+    # quiet period: after a live text ends, low work waits QUIET s before it starts
+    g.QUIET = 0.5
+    f = live_on()
+    f.unlink()  # a live text just ended (bumps the flag dir's mtime)
+    out, dt = await timed(g.call(lambda: fake("low")))
+    check("low call waits out the quiet period after a live text", out == "low" and dt >= 0.4, f"{dt:.2f}s")
+    os.utime(live_flag.DIR, (time.time() - 5, time.time() - 5))
+    out, dt = await timed(g.call(lambda: fake("low")))
+    check("low call runs at once when live has been quiet", dt < 0.2, f"{dt:.2f}s")
+    g.QUIET = 0.0
+
+    # no starvation escape: a low call keeps yielding as long as live texts keep coming
+    log = []
+    flags: list[Path] = []
+    for k in range(25):
+        loop.call_later(0.05 + 0.03 * k, lambda: flags.append(live_on()))
+        loop.call_later(0.06 + 0.03 * k, lambda: flags[-1].unlink())
+    out, dt = await timed(g.call(lambda: fake("low", 0.02, log)))
+    check("low call never runs over a live text (no forced final try)", out == "low" and log[-1] == "end",
+          f"{log[-3:]} {dt:.2f}s")
 
     # PICKY_GATE=0: the old rule (a non-side low process doesn't wait; no preemption)
     g.ENABLED = False
