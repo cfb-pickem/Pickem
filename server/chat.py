@@ -1267,7 +1267,10 @@ def _last_week(current_week, season_games, picks_all, name_by_team, me_team_id) 
     ids = {g["GameId"] for g in games}
     by_game: dict = collections.defaultdict(dict)
     for p in picks_all:
-        if p["game_id"] in ids and p["team_id"] in name_by_team:
+        # a side-less row (pick=None: a slots auto-win) never lands here: every reader joins these picks as
+        # strings (11-30 14:30-21:00: week 14 made week 13 "last week", render_context's per-team Misses join
+        # hit Chuck's None and every full-lane reply and the deep health check failed)
+        if p["game_id"] in ids and p["team_id"] in name_by_team and p.get("pick"):
             by_game[p["game_id"]][name_by_team[p["team_id"]]] = p["pick"]
     mine = [0, 0]
     for tid, _w, hit in _graded(games, picks_all):
