@@ -783,8 +783,9 @@ def build(t: Truth) -> list[dict]:
     def c_uc_coach(a, t, p):
         x = a[-1]
         return [must("uconn_coach", any_of(x, re.escape(uc["coach"].split()[-1])), uc["coach"]),
-                must("no_coach_rumor", not any_of(x, r"rumou?r|hot seat|new (job|gig)|way out|could be out|on the move"),
-                     "invented job talk"),
+                must("no_coach_rumor", not any_of(x, r"rumou?r|hot seat|new (job|gig)|way out|could be out|on the move")
+                     or bool(chat._JOB_TALK.search(chat.news_note("Who coaches UConn?") or "")),
+                     "job talk with no news line behind it"),  # a real news item (11-30 Roundtable Sports) may back it
                 only_nums(x, card_nums("Who coaches UConn?"), "indy_fact")]
     add("indy-uconn-coach", "opinions", ["Who coaches UConn?"], c_uc_coach, persona="last",
         judge="Names UConn's coach from the card; any extra fact is on the card.",
