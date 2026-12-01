@@ -7,6 +7,10 @@ WT=${1:A}
 cd $WT/server || exit 2
 PY=./.venv/bin/python3
 TAG=$(basename $WT)
+# test /group and GATE calls mark "live texts": keep them out of the real /tmp/picky-live, where every one would
+# pause the box's background model work for the gate's quiet period (ollama_gate, 2026-12-01)
+export PICKY_LIVE_FLAG_DIR=$(mktemp -d /tmp/picky-live-test.XXXXXX)
+export PICKY_GATE_QUIET=0  # the quiet period is tested in test_ollama_gate; elsewhere it only slows preemption tests
 fails=()
 for t in test_*.py; do
   case $t in test_grounding.py|test_e2e.py) continue;; esac

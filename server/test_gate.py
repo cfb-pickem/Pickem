@@ -22,6 +22,7 @@ import sys
 import time
 
 os.environ["PICKY_TEST_TOKEN"] = "unit-test-token"
+os.environ["PICKY_GATE_QUIET"] = "0"  # 300 preemptions back to back: the quiet period has its own test (test_ollama_gate)
 sys.path.insert(0, ".")
 import chat  # noqa: E402
 

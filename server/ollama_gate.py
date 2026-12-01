@@ -174,8 +174,9 @@ async def _preemptible(run):
             if task in done:
                 return task.result()
             task.cancel()  # closes the HTTP request: Ollama drops the generation
-            with contextlib.suppress(BaseException):
-                await task
+            await asyncio.wait({task})  # not `await task` under suppress: a cancel of US must still get out
+            if not task.cancelled():
+                task.exception()  # retrieved: no "never retrieved" warning
             STATS["preempted"] += 1
             log.info("gate: low call preempted by a live text, output dropped (try %d)", attempt)
 
