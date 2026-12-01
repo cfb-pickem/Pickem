@@ -1763,7 +1763,22 @@
       }
       lastChipsMap = chipsMap;
 
+      // Regular-season board: rows go by regular season points first (the same
+      // total the weekly leaderboard shows), then the old order breaks ties.
+      // The playoff tiebreaker board keeps its old order.
+      let regPts = null;
+      if (!isPlayoffTb) {
+        await computeSeasonWinsThroughWeek(15);
+        if(mySeq !== loadSeq) return;
+        regPts = winsByTeamRegular;
+      }
+
       const teamsSorted = [...teamsForSeason(teamRows)].sort((a,b)=>{
+        if (regPts) {
+          const ra = getPoints(regPts, a.team_id);
+          const rb = getPoints(regPts, b.team_id);
+          if(rb !== ra) return rb - ra;
+        }
         const pa = getPoints(tbPoints, a.team_id);
         const pb = getPoints(tbPoints, b.team_id);
         if(pb !== pa) return pb - pa;
@@ -3232,7 +3247,10 @@
         // the live ticker, which fires immediately on load - so dropping the seed
         // tiebreak here meant the seed-1 team was pushed below a tied seed-2 team
         // before the user ever saw the correct order.
-        lastTeams.sort((a,b)=>{
+        // The regular-season tiebreaker board is skipped: it is ordered by
+        // regular season points, which a tiebreaker result cannot move, and
+        // pointsMap here is not that board's map.
+        if (!(isTiebreakerView && !isPlayoffTbView)) lastTeams.sort((a,b)=>{
           const pa = getPoints(pointsMap, a.team_id);
           const pb = getPoints(pointsMap, b.team_id);
           if (pb !== pa) return pb - pa;
