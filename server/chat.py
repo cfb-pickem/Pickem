@@ -535,8 +535,10 @@ def opinion_note(question: str, ctx: dict | None = None) -> str:
     if _FREEMAN_ASK.search(q):
         riders.append(FREEMAN_RIDER)
     if (_COMMITTEE_ASK.search(q) and re.search(r"\b(committee|cfp|playoff|rank\w*|seed\w*|sec)\b|\bSEC\b", q, re.I)
-            and not (_RACE_ASK.search(q) and not re.search(r"\b(cfp|committee|college football playoff)\b", q, re.I))):
-        riders.append(COMMITTEE_RIDER)  # the league's own playoff race isn't the CFP
+            and not (_RACE_ASK.search(q) and not re.search(r"\b(cfp|committee|college football playoff)\b", q, re.I))
+            and not (conf_topic(q) and not re.search(r"\b(committee|cfp|playoffs?|rank\w*|seed\w*|selection)\b", q, re.I))):
+        # the league's own playoff race isn't the CFP; 'should Texas leave the SEC' is realignment, not the committee
+        riders.append(COMMITTEE_RIDER)
     if _KELLY_ASK.search(q) or _BK.search(q):
         riders.append(kelly_note(q))  # a Kelly-called game alone rides in _user_turn (it's not an opinion ask)
     tk = takes_note(q)

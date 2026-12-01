@@ -204,6 +204,14 @@ def test_record_check_allows_card_only():
     assert not ok(f"Notre Dame is {nd['w'] + 1}-{nd['l']} and doesn't pay a commissioner a dime.")
 
 
+def test_realignment_ask_skips_committee_rider():
+    """'Should Texas leave the SEC?' is the independents bit, not a committee rant (11-30 replay: the committee
+    rider took over and the bit never showed); a real committee ask still gets it."""
+    assert chat.COMMITTEE_RIDER not in chat.opinion_note("Should Texas leave the SEC?", CTX)
+    assert chat.COMMITTEE_RIDER in chat.opinion_note("Is the committee biased toward the SEC?", CTX)
+    assert "no rumors, job talk or predictions" in independents.card()
+
+
 def test_coach_sees_the_card():
     _reset_budget()
     f = chat.indy_facts("What's the best conference in college football?")
