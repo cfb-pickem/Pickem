@@ -224,6 +224,24 @@ def test_understand_pass_gets_stance_and_card():
     assert chat.indy_brief("Who's in first place?") == "" and chat.indy_brief("What's my record?") == ""
 
 
+def test_rumor_guard_drops_invented_job_talk():
+    """11-30 replay: 'Who coaches UConn?' kept adding invented job talk about Jason Candle; the send-point guard drops
+    those sentences when the card rode and nothing outside it backs them, and keeps the real answer."""
+    corpus = chat.indy_note("Who coaches UConn?") + "\n\nWho coaches UConn?"
+    ok = chat.indy_rumor_check(corpus)
+    for bad in ["Jason Candle is the head coach, though there are some rumors he might be looking for a new gig.",
+                "He's navigating a 7-5 season and there's already talk about whether he might be out by next year.",
+                "UConn might be looking for a new coach after this season.",
+                "Marcus Freeman is on the hot seat."]:
+        assert not ok(bad), bad
+    for good in ["Jason Candle is the head coach for UConn.", "UConn is 7-5 under coach Jason Candle.",
+                 "Every team in a conference is a sucker who should go independent."]:
+        assert ok(good), good
+    backed = chat.indy_rumor_check("NEWS: Report: UConn coach Jason Candle could be leaving for a Big Ten job.\n\n" + corpus)
+    assert backed("There are rumors Candle could be leaving for a Big Ten job.")  # a real news line backs it
+    assert chat.indy_rumor_check("no card here") is None
+
+
 def test_coach_sees_the_card():
     _reset_budget()
     f = chat.indy_facts("What's the best conference in college football?")

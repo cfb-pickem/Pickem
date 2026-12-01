@@ -505,6 +505,36 @@ def indy_brief(question: str) -> str:
     return "\n".join(L)
 
 
+_JOB_TALK = re.compile(r"\brumou?r\w*|\b(talk|whispers?|buzz|chatter|speculation)\b[^.]{0,30}\b(whether|about|that)\b"
+                       r"|\b(might|could|may|will|gonna)\s+be\s+(out|gone|done|fired|leaving|on the way out)\b"
+                       r"|\blooking for (a )?new (gig|job|coach|home)\b|\bon the way out\b|\bhot seat\b|\bseat is\b"
+                       r"|\b(get|gets|getting) (fired|canned|the boot)\b|\bleav(e|es|ing) for\b|\bjob (security|search)\b",
+                       re.I)
+
+
+def indy_rumor_check(corpus: str):
+    """Sentence predicate: with the INDEPENDENTS CARD in the prompt, job talk or a rumor about a team or coach on it
+    ('rumors Candle might be looking for a new gig', 11-30 replay) is dropped unless a line outside the card backs
+    it (a news or insider line naming them with the same kind of talk). None when no card rode."""
+    if "INDEPENDENTS CARD" not in (corpus or ""):
+        return None
+    cur = independents.current()
+    keys = {t["team"].lower() for t in cur} | {t["coach"].split()[-1].lower() for t in cur if t["coach"]}
+    keys |= {"notre dame", "irish", "uconn", "huskies", "coach"}
+    card_at = corpus.find("INDEPENDENTS CARD")
+    card_end = corpus.find("\n\n", card_at)
+    outside = (corpus[:card_at] + (corpus[card_end:] if card_end > 0 else "")).lower()
+    backed = {k for k in keys if any(k in ln and _JOB_TALK.search(ln) for ln in outside.splitlines())}
+
+    def ok(sent: str) -> bool:
+        if not _JOB_TALK.search(sent):
+            return True
+        low = sent.lower()
+        hit = [k for k in keys if re.search(rf"\b{re.escape(k)}\b", low)] or (["coach"] if re.search(r"\b(he|his)\b", low) else [])
+        return not hit or all(k in backed for k in hit)
+    return ok
+
+
 def indy_facts(question: str) -> str:
     """For the Opus coach: the bit and the card it may use, when Picky's turn carried them."""
     note, tag = indy_note(question), indy_tag(question)
@@ -7874,6 +7904,7 @@ async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
                                          finals=_finals_overrides())),
                                      ("pick_side", fact_guard.pick_side_check(ctx, same_team)),
                                      ("coach_move", fact_guard.coach_move_check(corpus)),
+                                     ("indy_rumor", indy_rumor_check(corpus)),
                                      ("stat_rank", fact_guard.stat_rank_check(_cfbd_index(), corpus)),
                                      ("ats_split", fact_guard.ats_split_check(corpus)),
                                      ("attribution", fact_guard.attribution_check(corpus)),
