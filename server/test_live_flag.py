@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 os.environ["PICKY_TEST_TOKEN"] = "unit-test-token"
+os.environ["PICKY_GATE_QUIET"] = "0"  # the side stream check below times the live-flag wait, not the quiet period
 os.environ.pop("PICKY_SIDE", None)
 os.environ.pop("PICKY_GROUP_PORT", None)
 sys.path.insert(0, ".")
