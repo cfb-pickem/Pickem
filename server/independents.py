@@ -185,7 +185,7 @@ def card(teams: list[str] | None = None, *, moves: bool = False, results: bool =
     cur = current()
     names = [t["team"] for t in cur]
     head = ("INDEPENDENTS CARD (the only independent, realignment and playoff-path facts you have; copy names, "
-            "years and scores exactly, never add one):")
+            "years and scores exactly, never add one, and no rumors, job talk or predictions about anyone on it):")
     lines = [head, f"This season's FBS independents: {', '.join(names) if names else 'not in my data right now'}."]
     named = [t for t in cur if t["team"] in (teams or [])]
     for t in named:
