@@ -2097,6 +2097,10 @@ KEEP_WARM_CTX_EVERY = float(os.environ.get("PICKY_KEEP_WARM_CTX_EVERY", "300")) 
 KEEP_WARM_MIN_REBUILD = 55.0  # data changed (live_games.json, lore, cards, CFBD): rebuild at most ~once a tick
 KEEP_WARM_MIN_FREE = 10  # % free memory (kern.memorystatus_level); under it, no extra model work
 EXAM_LOCK = os.environ.get("PICKY_EXAM_LOCK", "/tmp/picky-exam.lock")  # "" = don't check
+# Under the exam lock (background model work, now allowed by day through ollama_gate) keep-warm still runs,
+# on a slower clock: each prime then costs the exam a prefix restore, but without it the live prefix goes
+# cold for as long as the background runs (2026-12-01). PICKY_GATE=0: the old full skip.
+KEEP_WARM_EXAM_EVERY = float(os.environ.get("PICKY_KEEP_WARM_EXAM_EVERY", "300"))
 WARM = {"inflight": 0, "last": 0.0, "hash": None, "at": 0.0, "built": 0.0, "task": None, "sig": None}
 
 
@@ -2163,14 +2167,15 @@ def mem_free_pct() -> int | None:
 
 def warm_skip(now: float, state: dict, lock_held: bool, live_busy: bool, free: int | None,
               game_day: bool = False) -> str | None:
-    """Why this tick doesn't prime, or None to prime. On Saturdays the exam lock doesn't stop it (R3)."""
+    """Why this tick doesn't prime, or None to prime. On Saturdays the exam lock doesn't slow it (R3); with the
+    live-first gate on it primes every KEEP_WARM_EXAM_EVERY s under the exam lock, else not at all."""
     if state["inflight"]:
         return "text in flight"
     if now - state["last"] < KEEP_WARM_IDLE:
         return "a text just ran"
     if live_busy:
         return "a live text is in flight in another process"
-    if lock_held and not game_day:
+    if lock_held and not game_day and (not ollama_gate.ENABLED or now - state.get("at", 0.0) < KEEP_WARM_EXAM_EVERY):
         return "exam lock held"
     if free is not None and free < KEEP_WARM_MIN_FREE:
         return f"memory {free}% free"

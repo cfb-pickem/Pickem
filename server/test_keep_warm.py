@@ -299,7 +299,13 @@ def test_warm_skip():
     check("in flight: skip", gc.warm_skip(now, {**base, "inflight": 1}, False, False, 30) is not None)
     check("a text 5 s ago: skip", gc.warm_skip(now, {**base, "last": now - 5}, False, False, 30) is not None)
     check("live text elsewhere: skip", gc.warm_skip(now, base, False, True, 30) is not None)
-    check("exam lock held: skip", "exam lock" in (gc.warm_skip(now, base, True, False, 30) or ""))
+    check("exam lock held: skip right after a prime", "exam lock" in (gc.warm_skip(now, {**base, "at": now - 60}, True,
+                                                                                False, 30) or ""))
+    check("exam lock held: primes on the slow clock (live-first gate on)",
+          gc.warm_skip(now, {**base, "at": now - gc.KEEP_WARM_EXAM_EVERY - 1}, True, False, 30) is None)
+    with patch.object(gc.ollama_gate, "ENABLED", False):
+        check("exam lock held, PICKY_GATE=0: always skip", "exam lock" in (gc.warm_skip(
+            now, {**base, "at": now - 9999}, True, False, 30) or ""))
     check("memory pressure: skip", "memory" in (gc.warm_skip(now, base, False, False, 5) or ""))
     check("memory unknown: primes", gc.warm_skip(now, base, False, False, None) is None)
     check("Saturday: the exam lock doesn't stop keep-warm (R3)", gc.warm_skip(now, base, True, False, 30, True) is None)
@@ -367,7 +373,7 @@ async def test_warm_once():
         check("text arrives mid-build: it primes for itself", not primes and "arrived" in out, out)
     with patch.object(gc, "exam_lock_held", lambda *a: True), patch.object(gc, "mem_free_pct", lambda: 40), \
             patch.object(gc.live_flag, "busy", lambda *a: False), patch.object(gc.freeze, "saturday", lambda *a: False):
-        reset()
+        reset(at=now - 60)
         out = await gc.warm_once(now, build=build, prime=prime, latest=lambda: "PREFIX-LAST")
         check("exam lock held: no prime, no build", not primes and not builds, out)
     with patch.object(gc, "exam_lock_held", lambda *a: True), patch.object(gc, "mem_free_pct", lambda: 40), \
