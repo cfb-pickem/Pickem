@@ -49,3 +49,6 @@ ignore_imports =
     member_memory -> flub_loop
     ; coach review of scheduled posts gets raw mode's bundle (picky_coach ~l.210, flub_loop.build_facts)
     picky_coach -> flub_loop
+    ; the fact pack's bundle (fact_pack.build_bundle, flub_loop.build_facts): runs only in its own child process
+    ; (`fact_pack.py bundle`), never inside a live request (router-slim, merged 2026-12-02)
+    fact_pack -> flub_loop
