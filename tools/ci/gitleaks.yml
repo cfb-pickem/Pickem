@@ -1,0 +1,50 @@
+name: gitleaks
+
+# NOT ACTIVE YET. This belongs in .github/workflows/, but the Mac's GitHub token (cfb-pickem) has no `workflow`
+# scope, so GitHub refuses any push that adds a workflow. To turn it on, once, on the Mac:
+#   gh auth refresh -h github.com -s workflow
+#   git mv tools/ci/gitleaks.yml .github/workflows/gitleaks.yml && git commit -m "gitleaks CI on" && git push
+
+# Scans the commits in every push / PR for secrets and member phone numbers (rules: .gitleaks.toml).
+# Only the new commits: history before this check landed has one known finding, written up privately.
+# Uses the release binary (pinned + checksum-checked); gitleaks-action needs a paid license for orgs.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks 8.30.1
+        run: |
+          V=8.30.1
+          F=gitleaks_${V}_linux_x64.tar.gz
+          curl -sSfL -o "$F" "https://github.com/gitleaks/gitleaks/releases/download/v$V/$F"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $F" | sha256sum -c -
+          tar -xzf "$F" gitleaks
+
+      - name: Scan the new commits
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            RANGE="$PR_BASE..$PR_HEAD"
+          elif [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -qE '^0+$' && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            RANGE="$BEFORE..$GITHUB_SHA"
+          else
+            RANGE="$GITHUB_SHA --not origin/main"   # new branch (or force push): commits not on main
+          fi
+          echo "scanning: $RANGE"
+          ./gitleaks git --redact --no-banner -v --log-opts="$RANGE" .
