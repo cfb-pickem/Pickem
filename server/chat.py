@@ -134,6 +134,28 @@ MILK_OK: contextvars.ContextVar[bool] = contextvars.ContextVar("picky_milk_ok", 
 SKIP_RATE: contextvars.ContextVar[bool] = contextvars.ContextVar("picky_skip_rate", default=False)
 # TEMP beef mode (group_chat / beef.py, 2026-11-27): the egg-on rider when Opus couldn't write the beef reply
 BEEF_RIDER: contextvars.ContextVar[str] = contextvars.ContextVar("picky_beef_rider", default="")
+
+
+# Fact pack lane (fact_pack.py, router-slim 2026-12-01). picky_brain.install() points this at "did the reply being
+# filtered come from the per-question fact pack?". Those replies keep the privacy and safety sentence checks
+# (_PRIVACY_CHECKS below, plus sentence_ok's sides / family / body / off-topic rules): the other fact rails were
+# built for the rider prompt, cut true facts from grounded pack replies, and the pack does its own grounding check
+# and repair (numbers, and with PICKY_FACT_CHECK=1 LettuceDetect).
+def pack_reply() -> bool:
+    return False
+
+
+# picks and pick claims (unrevealed picks, submission status, Picky's own hidden sides) + the trait-bait rule
+_PRIVACY_CHECKS = ("pick_claim", "pick_side", "picky_claim", "you_claim", "trait")
+
+
+def _pack_or(checks: list):
+    """The sentence checks for _filtered: all of `checks` normally, only the privacy ones on a fact pack reply."""
+    full = _named_checks(checks)
+    priv = _named_checks([(n, f) for n, f in checks if n in _PRIVACY_CHECKS])
+    if full is None:
+        return None
+    return lambda s: (priv is None or priv(s)) if pack_reply() else full(s)
 _BLINKS_ASK = re.compile(r"\bblink(?:stradamus|y|ie|s)\b", re.I)
 BLINKS_BIT = ("RUNNING BIT about Blinkstradamus (he, not the user). True origin: at a bachelor party he was "
               "just walking along the roadside holding a carton of milk when girls in a top-off Jeep yelled "
@@ -5252,6 +5274,17 @@ async def load_submission(client: httpx.AsyncClient, jwt: str, ctx: dict) -> dic
     return {x["team_name"]: bool(x.get("submitted")) for x in rows or [] if x.get("team_name") in teams} or None
 
 
+def own_submission(ctx: dict, status: dict | None, question: str) -> dict | None:
+    """Privacy (Charlie, 2026-12-01: never leak a member's submission status; the 11-30 scorecard caught both
+    pipeline arms telling one member whether another had picked): only the caller's own row survives, and only
+    when the question is about the caller. 'Has Ackbar picked?' / 'who hasn't picked?' get no status at all, so
+    rule 9 (no SUBMISSION STATUS block: don't say) answers them."""
+    me = (ctx.get("you") or {}).get("team_name")
+    if not status or me not in status:
+        return None
+    return {me: status[me]} if submission_subjects({**ctx, "submission": status}, question) == [me] else None
+
+
 def _member_rx(team: str, nick: dict) -> list[str]:
     names = {team} | ({nick[team]} if nick.get(team) else set())
     return [rf"(?<!\w){re.escape(n)}(?!\w)" if len(n) > 3 else rf"(?<!\w)(?-i:{re.escape(n)})(?!\w)" for n in names]
@@ -7721,7 +7754,7 @@ async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
         ctx = await league_ctx(client, jwt, user_id, mode=mode, rival_predictions=rival_predictions,
                                q=last.get("content", "") if last.get("role") == "user" else None, prev_q=prev_q)
         if not ctx.get("error") and last.get("role") == "user" and wants_submission(ctx, last.get("content", "")):
-            ctx["submission"] = await load_submission(client, jwt, ctx)
+            ctx["submission"] = own_submission(ctx, await load_submission(client, jwt, ctx), last.get("content", ""))
     # breakdown questions only: public splits + kickoff weather (cached, fail soft)
     ag = analysis_games(ctx, last.get("content", "")) if last.get("role") == "user" else []
     if ag and not all(game_cards.load_card(ctx.get("current_week"), g["id"]) for g in ag[:4]):  # cards have it
@@ -7884,7 +7917,7 @@ async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
                          and not yb and "(the user" not in convo[-1]["content"]),
                 offtopic=guard_note(ctx, qtext).startswith("OFF-TOPIC") and not hostile_convo(messages),
                 sides=pick_sides(ctx) if not ctx.get("error") else None,
-                extra=_named_checks([("record", _record_or_true(record_check(ctx, qtext, sc), ctx)),
+                extra=_pack_or([("record", _record_or_true(record_check(ctx, qtext, sc), ctx)),
                                      ("trait", trait_word_check(ctx, qtext)),
                                      ("grounded", grounded_check(ctx, corpus, qtext)), ("news", news_claim_check(corpus)),
                                      ("pick_claim", pick_claim_check(ctx, qtext)),

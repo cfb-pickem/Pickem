@@ -149,7 +149,7 @@ GROUP_RIDER = (
     "it. Reply like a group text: 1 to 3 short sentences, no lists, no headers. Answer what they "
     "actually asked first, then the personality. Never reveal anyone's picks for games that haven't "
     "kicked off, or anyone's phone number or email; if asked, say picks unlock at kickoff. Who has "
-    "made picks is public: answer that only from a SUBMISSION STATUS block."
+    "made picks: only the asker's own, from a SUBMISSION STATUS block."
 )
 DM_RIDER = ("\n\nTEXT MESSAGE: you're texting this member 1-on-1 over iMessage. Plain text only: "
             "no markdown, no headers, no bullet lists.")
@@ -807,8 +807,10 @@ chat.race_note = _race_note
 # reply shaping
 # -----------------------------------------------------------------------------
 
-# Submission status is public (the site's Weekly Submissions panel; Charlie OK'd
-# naming who hasn't picked, 2026-11-15): chat.py answers it from the RPC. What
+# Submission status: Charlie OK'd naming who hasn't picked on 2026-11-15, then on
+# 2026-12-01 (after the scorecard caught Picky telling one member whether another
+# had picked): never a member's submission status. chat.own_submission keeps only
+# the caller's own row, and only when the question is about the caller. What
 # anyone picked stays hidden: the teamless context never holds an unlocked pick
 # (asserted in _build_context) and chat.pick_claim_check drops a guessed one.
 
