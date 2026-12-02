@@ -13,6 +13,12 @@
 	<dict>
 		<key>PATH</key>
 		<string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+		<key>PICKY_FACT_BM25</key>
+		<string>1</string>
+		<key>PICKY_FACT_EMBED</key>
+		<string>1</string>
+		<key>PICKY_FACT_PACK</key>
+		<string>1</string>
 		<key>PICKY_GROUP_PORT</key>
 		<string>8768</string>
 	</dict>

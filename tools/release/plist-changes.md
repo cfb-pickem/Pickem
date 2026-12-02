@@ -33,3 +33,11 @@ every other change is code that release.sh ships and reloads.
      of feed_monitor's next pass;
    - the booster gate: `server/.venv/bin/python3 -I server/picky_claude.py usage --days 1` ends with
      `booster gate now: open` (or the reason it's shut).
+
+## hybrid fact pack ON in live (2026-12-02, Charlie: brains over speed)
+
+APPLIED on the live box (not waiting): `PICKY_FACT_PACK=1`, `PICKY_FACT_EMBED=1`, `PICKY_FACT_BM25=1` added to
+EnvironmentVariables in `~/Library/LaunchAgents/com.pickem.picky-group.plist` and `com.pickem.chat.plist` (the
+repo copy of picky-group carries them too). This is the scorecard's arm H (12.3% vs 8.9%, p95 +35%).
+`PICKY_FACT_CHECK` (LettuceDetect) and `PICKY_FACT_RERANK` (FlashRank) stay off. To turn it off: delete the three
+keys from both plists and reload both services (bootout + bootstrap), or re-run release.sh.
