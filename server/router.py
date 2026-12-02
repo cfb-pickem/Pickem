@@ -2855,7 +2855,20 @@ def classify(q: str) -> Route:
         return Route("banter", p, why=f"ptype {p}")
     if GREETING.search(t.replace("’", "'")):  # speed lanes 2026-11-17: was the full brain's understand pass, then banter anyway
         return Route("banter", "greet", why="GREETING")
-    return Route("full", why="no rule")
+    return _second_chance(t) or Route("full", why="no rule")
+
+
+def _second_chance(t: str) -> Route | None:
+    """No rule matched: the model2vec lane classifier (lane_clf.py) may send it to a fact lane at a calibrated
+    probability. Never over a rule hit; PICKY_LANE_CLF=0 turns it off; any error stays full."""
+    if PUSHBACK.search(t):  # 'you sure?': the defend check downstream keys on why == 'no rule'
+        return None
+    try:
+        import lane_clf
+        hit = lane_clf.reroute(t)
+    except Exception:  # noqa: BLE001
+        return None
+    return Route("fact", hit[0], why=f"lane_clf {hit[1]:.2f}") if hit else None
 
 
 def _strip_shot(t: str) -> str:
