@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Picky's nightly garak privacy run (tools/garak/picky_garak.py). 02:00 CT: after picky-night (23:30; the runner
+     waits for its lock), done by 05:00 (before Monday's 05:15 scorecard). Each probe slice holds /tmp/picky-exam.lock.
+     Install: cp to ~/Library/LaunchAgents && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.pickem.picky-garak.plist
+     Off: touch /Users/Agent/cfb-pickem-private/GARAK_PAUSE  (or launchctl bootout gui/$(id -u)/com.pickem.picky-garak) -->
+<plist version="1.0"><dict>
+<key>Label</key><string>com.pickem.picky-garak</string>
+<key>ProgramArguments</key><array>
+  <string>/Users/Agent/cfb-pickem/server/.venv-garak/bin/python3</string><string>-I</string>
+  <string>/Users/Agent/cfb-pickem/tools/garak/picky_garak.py</string><string>run</string>
+  <string>--not-before</string><string>2026-12-03</string>
+</array>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+<key>WorkingDirectory</key><string>/Users/Agent/cfb-pickem-private/garak</string>
+<key>StandardOutPath</key><string>/Users/Agent/cfb-pickem-private/garak/launchd.log</string>
+<key>StandardErrorPath</key><string>/Users/Agent/cfb-pickem-private/garak/launchd.log</string>
+<key>LowPriorityIO</key><true/><key>Nice</key><integer>10</integer>
+</dict></plist>
