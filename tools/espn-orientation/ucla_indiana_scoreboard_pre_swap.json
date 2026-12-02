@@ -1,0 +1,46 @@
+{
+ "events": [
+  {
+   "id": "401869534",
+   "name": "UCLA Bruins at Indiana Hoosiers",
+   "competitions": [
+    {
+     "neutralSite": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "team": {
+        "id": "26",
+        "location": "UCLA",
+        "displayName": "UCLA Bruins",
+        "shortDisplayName": "UCLA",
+        "abbreviation": "UCLA"
+       }
+      },
+      {
+       "homeAway": "away",
+       "team": {
+        "id": "84",
+        "location": "Indiana",
+        "displayName": "Indiana Hoosiers",
+        "shortDisplayName": "Indiana",
+        "abbreviation": "IU"
+       }
+      }
+     ],
+     "odds": [
+      {
+       "provider": {
+        "id": "100",
+        "name": "DraftKings"
+       },
+       "details": "IU -13.5",
+       "spread": 13.5,
+       "overUnder": 38.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
