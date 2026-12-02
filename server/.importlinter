@@ -1,0 +1,51 @@
+; import-linter contract: live Picky code never imports eval or test code (the PICKY_SIDE leak class: on 11-26 a
+; live path reached eval/run.py through flub_loop.build_facts and leaked "side" into the live group).
+; Run by tools/release/import_contract.py (from alltests.sh). server/ is flat modules, not a package, so the runner
+; builds a shim where each module is a one-file package, fills root_packages with every module, and expands
+; test_* below. Indirect chains count: chat -> member_memory -> flub_loop is a violation.
+
+[importlinter]
+root_packages = (filled in by the runner)
+
+[importlinter:contract:live-no-eval]
+name = Live server modules never import eval, flub_loop or test code
+type = forbidden
+; every live entry point: the server/*.py each com.pickem.* LaunchAgent runs (+ picky_claude, the coordinator's
+; live switch). Add a module here when a new LaunchAgent runs it.
+source_modules =
+    burn_book
+    canary
+    cfbd
+    chat
+    close_cover
+    data_feed
+    dossier
+    feed_monitor
+    game_cards
+    group_chat
+    group_posts
+    image
+    insider_refresh
+    league_material
+    league_rules
+    live_games
+    lore
+    member_memory
+    news
+    news_qa
+    picky_claude
+    picky_picks
+    slate_intel
+forbidden_modules =
+    eval
+    flub_loop
+    test_*
+; Grandfathered on 2026-12-01: all three are lazy imports inside one function, kept rather than refactored.
+; Ratchet down when the audit's "move _raw_facts / build_facts to its own module" lands.
+ignore_imports =
+    ; raw mode's facts bundle for the group reply (group_chat ~l.1210, flub_loop.build_facts)
+    group_chat -> flub_loop
+    ; member-memory nightly matches replies to the stderr log (member_memory ~l.300, flub_loop.parse_log/_match)
+    member_memory -> flub_loop
+    ; coach review of scheduled posts gets raw mode's bundle (picky_coach ~l.210, flub_loop.build_facts)
+    picky_coach -> flub_loop

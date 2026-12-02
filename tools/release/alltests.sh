@@ -20,5 +20,9 @@ for t in ../tools/picky-imessage/test_*.py; do
   /usr/bin/python3 -I $t > /tmp/kt-$TAG-$(basename $t).log 2>&1 || fails+=$(basename $t)
 done
 $PY -I eval/run.py --no-model > /tmp/kt-$TAG-nomodel.log 2>&1 || fails+=eval-no-model
+# import-linter contract (server/.importlinter): live modules never import eval / flub_loop / test code. Runs from
+# its own venv next to the shared one (pip install -r server/requirements-lint.txt), never the live venv.
+LINTPY=${$(git -C $WT rev-parse --path-format=absolute --git-common-dir):h}/server/.venv-lint/bin/python3
+$LINTPY -I $WT/tools/release/import_contract.py $WT > /tmp/kt-$TAG-imports.log 2>&1 || fails+=import-contract
 echo "FAILS: ${fails[*]:-none}"
 [ ${#fails} -eq 0 ]
