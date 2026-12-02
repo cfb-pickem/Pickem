@@ -101,11 +101,11 @@ install_deps() {  # install_deps <from> <to>: a changed server/requirements.txt 
   changed "$1" "$2" server/requirements.txt || return 0
   if [ $DRY = 1 ]; then say "[dry-run] pip install -r server/requirements.txt @ ${2:0:10} + model prefetch"; return 0; fi
   local req=/tmp/picky-release-req-$$.txt
-  git -C $REPO show $2:server/requirements.txt > $req || return 1
+  git -C $REPO show ${2}:server/requirements.txt > $req || return 1
   say "requirements changed: pip install into $REPO/server/.venv"
   $PY -m pip install -q -r $req || { rm -f $req; return 1; }
   rm -f $req
-  git -C $REPO show $2:server/pack_models.py > /tmp/picky-release-pack-models-$$.py 2>/dev/null && {
+  git -C $REPO show ${2}:server/pack_models.py > /tmp/picky-release-pack-models-$$.py 2>/dev/null && {
     $PY -I /tmp/picky-release-pack-models-$$.py prefetch < /dev/null || say "WARNING: model prefetch failed (fetched on first use)"
     rm -f /tmp/picky-release-pack-models-$$.py; }
   return 0
