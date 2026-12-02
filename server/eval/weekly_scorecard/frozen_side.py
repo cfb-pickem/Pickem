@@ -12,6 +12,7 @@ load, then runs group_chat.py as __main__. Nothing in the live server changes. R
 from __future__ import annotations
 
 import argparse
+import time as _time_mod
 import os
 import runpy
 import sys
@@ -49,6 +50,14 @@ def main() -> None:
     server = Path(a.server).resolve()
     os.chdir(server)
     sys.path.insert(0, str(server))
+    try:  # the live-first gate compares live flag files' mtimes (real time) with "now": give it the REAL clock, or a
+        # shifted "now" makes every flag look fresh / the quiet period never pass, and low calls wait forever
+        import types
+        import live_flag
+        live_flag.time = types.SimpleNamespace(time=frozen._REAL["time"], monotonic=_time_mod.monotonic,
+                                               sleep=_time_mod.sleep)
+    except ImportError:
+        pass
     sys.argv = [str(server / "group_chat.py")]
     runpy.run_path(str(server / "group_chat.py"), run_name="__main__")
 

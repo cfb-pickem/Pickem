@@ -131,12 +131,14 @@ def side_env(arm: str, d: Path) -> dict:
              PICKY_NO_REPEAT_STATE=str(d / "no_repeat.json"), PICKY_CALLBACKS_STATE=str(d / "callbacks.json"),
              PICKY_CALLBACKS_FILE=str(d / "callbacks.json"), PICKY_LEDGER=str(d / "ledger.json"),
              PICKY_LIVE_CACHE=str(d / "live_games.json"), PICKY_GROUP_EXAM="1", PICKY_FRESHNESS_KICK="0",
-             PICKY_LIVE_FLAG_DIR=str(d / "flags"), PICKY_CLAUDE_USAGE_DIR=str(d / "usage"),
+             PICKY_CLAUDE_USAGE_DIR=str(d / "usage"),
              PICKY_FLUB_QUEUE=str(d / "flub_queue.jsonl"), PICKY_LIVE_CLAUDE=str(d / "switch.json"),
              PICKY_DM_MEMES=str(d / "dm_memes-off.json"))
-    if arm == "local":
+    if arm == "local":  # the box's real live flags: a member text preempts this arm's generations (ollama_gate)
         e["PICKY_NO_ANTHROPIC"] = "1"
-    else:  # Opus through the live prompt: member priority (else the switch is ignored), switch in direct mode
+    else:  # Opus through the live prompt: member priority (else the switch is ignored), switch in direct mode.
+        # PICKY_ROLE=live sets live flags: keep them private so the opus arm never pauses the box's other work
+        e["PICKY_LIVE_FLAG_DIR"] = str(d / "flags")
         e["PICKY_ROLE"] = "live"
         arm_switch(d)
     return e
