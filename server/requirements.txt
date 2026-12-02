@@ -8,3 +8,5 @@ fastembed==0.9.1
 lettucedetect==0.2.3
 torch==2.15.0
 transformers==5.24.1
+# PICKY_FACT_BM25 (2026-12-02): keyword rank for the fact pack's slices, numpy only, no model (fact_bm25.py)
+bm25s==0.3.17

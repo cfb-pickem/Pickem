@@ -36,6 +36,7 @@ Flags (each change on its own, all off until a release turns them on):
   PICKY_FACT_PACK=1   A: this module answers the full lane
   PICKY_FACT_EMBED=1  B: embedding similarity in the slice ranking (pack_check / pack_models, fastembed)
   PICKY_FACT_CHECK=1  C: LettuceDetect claim check (pack_check / pack_models)
+  PICKY_FACT_BM25=1   bm25s keyword rank of the slice units, fused with B's embedding rank (fact_bm25.py)
 """
 from __future__ import annotations
 
@@ -50,6 +51,7 @@ from pathlib import Path
 log = logging.getLogger("picky.fact_pack")
 
 ON = os.environ.get("PICKY_FACT_PACK", "0") == "1"
+BM25 = os.environ.get("PICKY_FACT_BM25", "0") == "1"  # bm25s keyword rank fused with B's (fact_bm25.py)
 PACK_CHARS = int(os.environ.get("PICKY_PACK_CHARS", "16000"))     # bundle slices beyond the core (~4.5k tokens)
 MIN_SCORE = 3
 RIDER_CHARS = int(os.environ.get("PICKY_PACK_RIDER_CHARS", "9000"))  # chat.py's computed blocks (~2.5k tokens)
@@ -330,6 +332,15 @@ def _embed_points(sims: list[float] | None) -> list[float]:
     return pts
 
 
+def _rank_points(order: list[int], n: int) -> list[float]:
+    """Rank points for a fused order (PICKY_FACT_BM25): the same scale as B's, EMBED_POINTS falling to ~0 at rank
+    EMBED_TOP."""
+    pts = [0.0] * n
+    for r, i in enumerate(order[:EMBED_TOP]):
+        pts[i] = EMBED_POINTS * (1 - r / EMBED_TOP)
+    return pts
+
+
 def select(facts: str, q: str, members: list[str], teams: list[str], budget: int = PACK_CHARS,
            sender: str | None = None, sims: list[float] | None = None) -> tuple[str, str]:
     """(core text, slices text). Core: whole core sections. Slices: the best units of the other sections within
@@ -344,6 +355,12 @@ def select(facts: str, q: str, members: list[str], teams: list[str], budget: int
     core = "\n\n".join("\n".join([h] + b) for h, b in secs if _is_core(h))
     us = units(facts)
     emb = _embed_points(sims) if sims and len(sims) == len(us) else [0.0] * len(us)
+    if BM25:  # exact tokens (names, UNC vs UNLV, w14, $75) by BM25, fused with B's rank; BM25 alone if B is off
+        import fact_bm25
+        order = fact_bm25.fused_order(fact_bm25.scores([u[3] for u in us], q, _STOP),
+                                      sims if sims and len(sims) == len(us) else None)
+        if order is not None:
+            emb = _rank_points(order, len(us))
     kw = _keywords(q)
     df: dict[str, int] = {}
     if kw:
