@@ -36,8 +36,11 @@ import run as R  # noqa: E402
 BASE = R.RUNS / "w-20261130-base"
 FLAGS = {"live": {}, "A": {"PICKY_FACT_PACK": "1"},
          "AB": {"PICKY_FACT_PACK": "1", "PICKY_FACT_EMBED": "1"},
-         "ABC": {"PICKY_FACT_PACK": "1", "PICKY_FACT_EMBED": "1", "PICKY_FACT_CHECK": "1"}}
-PORTS = {"live": 8795, "A": 8796, "AB": 8797, "ABC": 8798}
+         "ABC": {"PICKY_FACT_PACK": "1", "PICKY_FACT_EMBED": "1", "PICKY_FACT_CHECK": "1"},
+         # retrieval upgrades (2026-12-02): hybrid BM25 + embedding, then + FlashRank rerank
+         "H": {"PICKY_FACT_PACK": "1", "PICKY_FACT_EMBED": "1", "PICKY_FACT_BM25": "1"},
+         "HR": {"PICKY_FACT_PACK": "1", "PICKY_FACT_EMBED": "1", "PICKY_FACT_BM25": "1", "PICKY_FACT_RERANK": "1"}}
+PORTS = {"live": 8795, "A": 8796, "AB": 8797, "ABC": 8798, "H": 8801, "HR": 8802}
 R.PORTS.update(PORTS)
 _orig_env = R.side_env
 

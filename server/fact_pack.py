@@ -37,6 +37,7 @@ Flags (each change on its own, all off until a release turns them on):
   PICKY_FACT_EMBED=1  B: embedding similarity in the slice ranking (pack_check / pack_models, fastembed)
   PICKY_FACT_CHECK=1  C: LettuceDetect claim check (pack_check / pack_models)
   PICKY_FACT_BM25=1   bm25s keyword rank of the slice units, fused with B's embedding rank (fact_bm25.py)
+  PICKY_FACT_RERANK=1 FlashRank reorders the fused top units (fact_rerank.py); only with PICKY_FACT_BM25=1
 """
 from __future__ import annotations
 
@@ -52,6 +53,7 @@ log = logging.getLogger("picky.fact_pack")
 
 ON = os.environ.get("PICKY_FACT_PACK", "0") == "1"
 BM25 = os.environ.get("PICKY_FACT_BM25", "0") == "1"  # bm25s keyword rank fused with B's (fact_bm25.py)
+RERANK = os.environ.get("PICKY_FACT_RERANK", "0") == "1"  # FlashRank on the fused top units; needs BM25 (fact_rerank.py)
 PACK_CHARS = int(os.environ.get("PICKY_PACK_CHARS", "16000"))     # bundle slices beyond the core (~4.5k tokens)
 MIN_SCORE = 3
 RIDER_CHARS = int(os.environ.get("PICKY_PACK_RIDER_CHARS", "9000"))  # chat.py's computed blocks (~2.5k tokens)
@@ -359,6 +361,9 @@ def select(facts: str, q: str, members: list[str], teams: list[str], budget: int
         import fact_bm25
         order = fact_bm25.fused_order(fact_bm25.scores([u[3] for u in us], q, _STOP),
                                       sims if sims and len(sims) == len(us) else None)
+        if RERANK and order is not None:  # FlashRank reorders the fused top units (fact_rerank.py)
+            import fact_rerank
+            order = fact_rerank.rerank(order, [u[3] for u in us], q) or order
         if order is not None:
             emb = _rank_points(order, len(us))
     kw = _keywords(q)
