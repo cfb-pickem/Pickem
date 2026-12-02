@@ -40,6 +40,7 @@ import banter
 import burn_book
 import callbacks
 import chat
+import fact_pack
 import league_rules
 import ollama_gate
 import member_memory
@@ -1174,6 +1175,26 @@ async def _ollama_stream(messages: list[dict], prefix: str | None = None):
         async for x in _text_stream(st["banter_text"]):
             yield x
         return
+    if rt is not None and rt.lane == "full" and st.get("pack_text") is not None:
+        async for x in _text_stream(st["pack_text"]):  # a guard regen asks again: same reply, no new call
+            yield x
+        return
+    if prefix and st.get("brief") is None and rt is not None and rt.lane == "full" and fact_pack.ON \
+            and not CODE_ONLY.get():
+        # router-slim (2026-12-01): the full lane answers from facts picked for the question (fact_pack.py),
+        # with no understand pass, brief, ammo or angle riders. Any failure: the old full path below.
+        st["prefix"] = prefix
+        st["stance"] = compute_stance(st.get("ctx"), st["q"], st.get("team"))
+        if charlie_caller(st) and st["stance"]:
+            st["stance"] = friendly_stance(st["stance"], st.get("team"))
+        text = await fact_pack.reply(st, messages, _orig_ollama_stream, t0=st.get("t0"))
+        if text:
+            st["brief"], st["pack_text"] = Brief(intent="question"), text
+            rt.why = f"{rt.why}; pack"
+            async for x in _text_stream(text):
+                yield x
+            return
+        log.info("fact pack: no reply, the old full path answers")
     if prefix and st.get("brief") is None:
         st["prefix"] = prefix
         st["stance"] = compute_stance(st.get("ctx"), st["q"], st.get("team"))
@@ -1325,9 +1346,15 @@ def drop_voice(messages: list[dict]) -> list[dict]:
     return messages[:-1] + [{**messages[-1], "content": body}]
 
 
+def _pack_reply() -> bool:
+    st = STATE.get()
+    return bool(st and st.get("pack_text") is not None)
+
+
 def install() -> None:
     chat._ollama_stream = _ollama_stream
     chat.prompt_prefix = _prompt_prefix
+    chat.pack_reply = _pack_reply
 
 
 # -----------------------------------------------------------------------------
@@ -1459,7 +1486,7 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
     route = route if route is not None else router.Route("full", why="no router")
     st = {"q": q, "sender": sender, "team": team, "recent": recent, "last_reply": last_reply, "brief": None, "ammo": None,
           "prefix": None, "idx": 0, "options": dict(SAMPLING[0]), "route": route, "chat_id": chat_id,
-          "recent_picky": list(recent_picky or []), "dm": dm, "charlie": charlie}
+          "recent_picky": list(recent_picky or []), "dm": dm, "charlie": charlie, "t0": t0}
     def regen_ok() -> bool:  # chat's results guard: a regen costs about one generation
         now = time.time()
         return (now - t0) + (now - st.get("gen_t0", now)) + REROLL_MARGIN <= SOFT_BUDGET
@@ -1476,6 +1503,8 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
                 break  # the extra draft only when every draft so far was cut by the filters
             if i and time.time() - t0 > DRAFT_BUDGET:
                 break
+            if i == N_DRAFTS and st.get("pack_text") is not None:
+                break  # a fact pack reply: a reroll would get the same text back (it is kept in st)
             if i == N_DRAFTS and full and fast_lane():
                 log.info("reroll skipped: fast lane (%d other full-lane texts in flight)", _FULL_INFLIGHT[0] - 1)
                 break

@@ -3,3 +3,8 @@ uvicorn>=0.27
 httpx>=0.27
 opencc-python-reimplemented>=0.1.7
 model2vec==0.11.0
+# router-slim (2026-12-01): the fact pack's CPU models, run in a worker process (pack_models.py)
+fastembed==0.9.1
+lettucedetect==0.2.3
+torch==2.15.0
+transformers==5.24.1
