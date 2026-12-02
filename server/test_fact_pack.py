@@ -250,6 +250,29 @@ def test_pack_replies_keep_privacy_checks():
         chat.pack_reply = old
 
 
+FEED = ("LIVE GAME FEED (ESPN, polled every 20-60 s during games; read at 1:51:52 AM CT, 25824 s ago). No game named "
+        "here is live; these are the latest facts: use these exact scores.\n"
+        "- Texas at Texas A&M: Texas 16, Texas A&M 6, Final.\n"
+        "  Last score: Texas Field Goal Good 4Q 5:19: Gianni Spetic 42 Yd Field Goal.\n"
+        "  TDs so far, whole game (by player): Cam Coleman (Texas) 1 receiving.\n"
+        "  Player status (REPORTED from ESPN's play-by-play): Texas A&M B.Hart injured on the play 4Q 0:14.")
+
+
+def test_finished_feed_keeps_finals_drops_play_by_play():
+    out = fp.computed_blocks("FOCUS: Texas stuff\n\n" + FEED + "\n\nwho do you like in texas-georgia?",
+                             "who do you like in texas-georgia?")
+    assert "Texas 16, Texas A&M 6, Final." in out and "FOCUS: Texas stuff" in out
+    assert "Last score" not in out and "TDs so far" not in out and "Player status" not in out
+
+
+def test_feed_detail_kept_when_asked_or_live():
+    for q in ("who scored the TDs for texas?", "is hart hurt?", "how did the texas game go"):
+        assert "TDs so far" in fp.computed_blocks(FEED + "\n\n" + q, q), q
+    live = FEED.replace("No game named here is live; these are the latest facts", "These are the CURRENT facts")
+    assert "TDs so far" in fp.computed_blocks(live, "who do you like?")
+    assert "TDs so far" in fp.computed_blocks(FEED, "who do you like?", trim=False)
+
+
 if __name__ == "__main__":
     fails = 0
     for name, f in list(globals().items()):

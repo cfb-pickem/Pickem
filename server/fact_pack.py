@@ -74,7 +74,15 @@ EMBED_TOP = 24              # ... falling to ~0 at this rank; lines past it get 
 EVIDENCE_CHARS = 7000       # C: pack lines the claim check reads (one LettuceDetect window, a few seconds)
 NO_FACT_LINE = "I don't have that one in my numbers."
 
-CORE = ("Season ", "SEASON STANDINGS", "'LAST WEEK'", "THIS WEEK'S POOL GAMES", "LEAGUE HISTORY", "PICKY'S OWN CFP")
+TRIM = os.environ.get("PICKY_PACK_TRIM", "1") != "0"  # finished-game play-by-play out, its room to the slices
+_FEED_DETAIL = re.compile(r"^  (Last score|Earlier scores|TDs so far|QBs at the end|Turnovers so far|Key plays|"
+                          r"Player status)\b")
+_GAME_DETAIL_ASK = re.compile(
+    r"\b(scor\w*|tds?|touchdowns?|thr[eo]w\w*|ran|rush\w*|caught|catch\w*|pass\w*|ints?|intercept\w*|fumbl\w*|"
+    r"turnovers?|qbs?|quarterback\w*|injur\w*|hurt|healthy|status|plays?|played|drive\w*|kick\w*|field goals?|fg|"
+    r"yards?|yds|stats?|happen\w*|recap|box score|lead\w*|halftime|quarter|half|who won|how did|went down)\b", re.I)
+
+CORE = ("Season ","SEASON STANDINGS", "'LAST WEEK'", "THIS WEEK'S POOL GAMES", "LEAGUE HISTORY", "PICKY'S OWN CFP")
 
 SYSTEM = """You are Picky, the AI member of a college football pick'em league among friends: they text you in the \
 league's group chat, in DMs and on the league site. The league picks 4 games a week AGAINST THE SPREAD: a pick \
@@ -431,14 +439,25 @@ def select(facts: str, q: str, members: list[str], teams: list[str], budget: int
     return core, "\n".join(out).strip()
 
 
-def computed_blocks(turn: str, question: str, budget: int = RIDER_CHARS) -> str:
+def trim_feed(block: str, question: str) -> str:
+    """A LIVE GAME FEED block with no live game keeps each game's final/status line but drops the play-by-play
+    (scoring plays, TD list, key plays, turnovers, QBs, injury reports) unless the question asks about how a
+    game went. Measured 2026-12-02: that detail was ~80% of the feed and ~1.7k characters in most pack prompts."""
+    if not TRIM or not block.startswith("LIVE GAME FEED (ESPN, polled") or "No game named here is live" not in block:
+        return block
+    if _GAME_DETAIL_ASK.search(question or ""):
+        return block
+    return "\n".join(ln for ln in block.splitlines() if not _FEED_DETAIL.match(ln))
+
+
+def computed_blocks(turn: str, question: str, budget: int = RIDER_CHARS, trim: bool = True) -> str:
     """chat.py's latest user turn minus the question and its instruction-only riders, within `budget`."""
     body = turn or ""
     if question and body.rstrip().endswith(question.strip()):
         body = body.rstrip()[: -len(question.strip())]
     out, used = [], 0
     for block in re.split(r"\n\s*\n", body):
-        b = block.strip()
+        b = trim_feed(block.strip(), question) if trim else block.strip()
         if not b or _DROP_BLOCKS.match(b):
             continue
         if used + len(b) > budget:
@@ -680,13 +699,15 @@ async def reply(st: dict, messages: list[dict], stream, t0: float | None = None)
     sims = await pack_check.similarities(query, embed_texts(facts)) if pack_check.EMBED_ON else None
     turn = messages[-1]["content"] if messages and messages[-1].get("role") == "user" else ""
     computed = computed_blocks(turn, q)
+    # what trim_feed cut goes to the slices: same prompt size, more real facts
+    freed = max(0, len(computed_blocks(turn, q, trim=False)) - len(computed)) if TRIM else 0
     tools = code_answers(ctx, q, teams)
     history = [m for m in messages[1:-1] if m.get("role") in ("user", "assistant")]
     # the slices get what's left of the prompt budget after everything else (chat turns up to 3k, recent chat 2.5k)
     fixed = len(SYSTEM) + 3500 + len(computed) + len(tools) + len(q) + 600 + 2500 + \
         min(3000, sum(len(m.get("content") or "") for m in history[-HISTORY_TURNS:]))
     core, slices = select(facts, q, members, teams, sender=st.get("team"), sims=sims,
-                          budget=max(3000, min(PACK_CHARS, MAX_PROMPT_CHARS - fixed)))
+                          budget=max(3000, min(PACK_CHARS + freed, MAX_PROMPT_CHARS - fixed)))
     stance = ""
     if st.get("stance"):
         try:
