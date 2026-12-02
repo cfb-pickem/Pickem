@@ -1,0 +1,14 @@
+#!/bin/sh
+# gitleaks on the staged changes, so unattended commits (coordinator, delegate jobs, nightly agents) can't push a
+# secret or a member's phone number into this PUBLIC repo. Rules + false-positive allowlist: .gitleaks.toml.
+# Install (once per clone; hooks are shared by every worktree): tools/hooks/install.sh
+# A real finding blocks the commit. Fix the staged file; don't allowlist a real secret.
+GL=$(command -v gitleaks 2>/dev/null || true)
+[ -n "$GL" ] || GL=/opt/homebrew/bin/gitleaks   # LaunchAgent PATHs often lack /opt/homebrew/bin
+if [ ! -x "$GL" ]; then
+  echo "pre-commit: gitleaks not installed (brew install gitleaks); secret scan skipped" >&2
+  exit 0
+fi
+"$GL" git --pre-commit --staged --redact --no-banner --log-level warn -v . && exit 0
+echo "pre-commit: gitleaks found a secret or phone number in the staged changes (values redacted above). Commit blocked." >&2
+exit 1

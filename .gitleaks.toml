@@ -1,0 +1,39 @@
+# gitleaks config for this PUBLIC repo. Picks up automatically from the repo root.
+# Used by tools/hooks/pre-commit (staged changes) and the CI scan of pushed commits (tools/ci/gitleaks.yml, to be
+# moved to .github/workflows/ once the token has the workflow scope).
+# Run by hand: gitleaks git --redact .           (history)
+#              gitleaks git --pre-commit --staged --redact .   (what the hook runs)
+
+title = "Pickem gitleaks"
+
+[extend]
+useDefault = true
+
+# League members text Picky from real phone numbers. None of them may ever land in this repo:
+# tests use 555 numbers (+1xxx555xxxx) or obvious fakes (+19999999999).
+[[rules]]
+id = "us-phone-e164"
+description = "US phone number in E.164 form (a member handle?)"
+regex = '''\+1[2-9]\d{2}[2-9]\d{6}\b'''
+keywords = ["+1"]
+
+[[rules]]
+id = "us-phone-formatted"
+description = "US phone number written as (xxx) xxx-xxxx or xxx-xxx-xxxx"
+regex = '''(?:\(\d{3}\)\s?|\b\d{3}[-.])\d{3}[-.]\d{4}\b'''
+
+[allowlist]
+description = "Known false positives"
+regexTarget = "secret"
+regexes = [
+  # Supabase ANON (publishable) key for project vopdioszofwdkwnujtiq. It ships to every browser by design
+  # (js/supabaseClient.js); RLS is the gate. Matched on its exact payload segment (role=anon), so a
+  # service_role key or another project's key is still caught.
+  '''^eyJ[A-Za-z0-9_-]+\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvcGRpb3N6b2Z3ZGt3bnVqdGlxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE1ODI2MjksImV4cCI6MjA3NzE1ODYyOX0\.[A-Za-z0-9_-]+$''',
+  # Fake test phone numbers: 555 exchange, or 555 area code (e.g. +15555550123), or one repeated digit.
+  '''^\+?1?\d{3}555\d{4}$''',
+  '''^\+?1?555\d{7}$''',
+  '''^\(?\d{3}\)?[-. ]?555[-.]\d{4}$''',
+  '''^\(?555\)?[-. ]?\d{3}[-.]\d{4}$''',
+  '''^\+?1?(?:0000000000|1111111111|2222222222|3333333333|4444444444|5555555555|6666666666|7777777777|8888888888|9999999999)$''',
+]
