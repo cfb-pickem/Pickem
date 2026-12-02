@@ -47,7 +47,7 @@ sys.path.insert(0, str(SERVER))
 import picky_claude  # noqa: E402
 
 CT = ZoneInfo("America/Chicago")
-PY = "/Users/Agent/cfb-pickem/server/.venv/bin/python3"
+PY = os.environ.get("PICKY_SIDE_PY") or "/Users/Agent/cfb-pickem/server/.venv/bin/python3"  # test venv for exam arms
 REPO = Path(os.environ.get("PICKY_REPO", "/Users/Agent/cfb-pickem"))
 PRIVATE = Path(os.environ.get("PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private"))
 ROOT = Path(os.environ.get("PICKY_SCORECARD_DIR", PRIVATE / "scorecard"))
@@ -133,7 +133,8 @@ def side_env(arm: str, d: Path) -> dict:
              PICKY_LIVE_CACHE=str(d / "live_games.json"), PICKY_GROUP_EXAM="1", PICKY_FRESHNESS_KICK="0",
              PICKY_CLAUDE_USAGE_DIR=str(d / "usage"),
              PICKY_FLUB_QUEUE=str(d / "flub_queue.jsonl"), PICKY_LIVE_CLAUDE=str(d / "switch.json"),
-             PICKY_DM_MEMES=str(d / "dm_memes-off.json"))
+             PICKY_DM_MEMES=str(d / "dm_memes-off.json"),
+             PICKY_FACTS_FILE=str(SNAP / "raw_facts.txt"))  # fact_pack.py: the frozen bundle, never today's
     if arm == "local":  # the box's real live flags: a member text preempts this arm's generations (ollama_gate)
         e["PICKY_NO_ANTHROPIC"] = "1"
     else:  # Opus through the live prompt: member priority (else the switch is ignored), switch in direct mode.
