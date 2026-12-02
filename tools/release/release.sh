@@ -9,7 +9,8 @@
 #
 # Steps: game-day freeze check -> model-free suite on a fresh worktree of <ref> (no NEW failures: anything it fails
 # must also fail on the live commit, and the HARD tests / fixed-flub lane rows must pass no matter what) -> tag
-# picky-live-<stamp> (pushed) -> under the exam lock: switch /Users/Agent/picky-live to the tag -> reload
+# picky-live-<stamp> (pushed) -> under the exam lock: install a changed server/requirements.txt into the shared
+# venv (+ fetch the fact pack's CPU models) -> switch /Users/Agent/picky-live to the tag -> reload
 # the KeepAlive services (bootout + bootstrap, error 5 retried) -> deploy the watcher if it changed ->
 # deep /health + a model canary through /group (X-Picky-Test) -> on any failure, roll back to the previous
 # tag, reload, re-check. Every run appends one row to cfb-pickem-private/releases.jsonl.
@@ -95,6 +96,21 @@ switch_live() {  # switch_live <ref>
   done
 }
 
+install_deps() {  # install_deps <from> <to>: a changed server/requirements.txt goes into the shared venv first
+  # (additive: a rollback leaves the new packages installed, unused), then the fact pack's CPU models are fetched
+  changed "$1" "$2" server/requirements.txt || return 0
+  if [ $DRY = 1 ]; then say "[dry-run] pip install -r server/requirements.txt @ ${2:0:10} + model prefetch"; return 0; fi
+  local req=/tmp/picky-release-req-$$.txt
+  git -C $REPO show $2:server/requirements.txt > $req || return 1
+  say "requirements changed: pip install into $REPO/server/.venv"
+  $PY -m pip install -q -r $req || { rm -f $req; return 1; }
+  rm -f $req
+  git -C $REPO show $2:server/pack_models.py > /tmp/picky-release-pack-models-$$.py 2>/dev/null && {
+    $PY -I /tmp/picky-release-pack-models-$$.py prefetch < /dev/null || say "WARNING: model prefetch failed (fetched on first use)"
+    rm -f /tmp/picky-release-pack-models-$$.py; }
+  return 0
+}
+
 deploy_services() {  # deploy_services <from> <to>
   local L
   for L in $SERVICES; do reload $L; done
@@ -109,6 +125,11 @@ if [ "$PHASE" = live ]; then
   PREV=$(git -C $LIVE rev-parse HEAD 2>/dev/null)
   PREV_TAG=$(git -C $REPO describe --tags --exact-match --match 'picky-live-*' $PREV 2>/dev/null || echo $PREV)
   say "live $PREV_TAG -> $TAG"
+  if ! install_deps "$PREV" "$SHA"; then
+    say "dependency install FAILED: live stays on $PREV_TAG"
+    record deps-failed
+    exit 1
+  fi
   switch_live $TAG
   deploy_services "$PREV" "$SHA"
   if healthy && canary; then
