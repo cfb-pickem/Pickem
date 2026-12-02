@@ -26,8 +26,10 @@ TMP = Path(tempfile.mkdtemp())
 beef.STATE_FILE = TMP / "beef_state.json"
 gc.EXCHANGE_LOG = TMP / "exchanges.jsonl"
 GUID = "any;+;testgroup"
-ACK = "+15048751440"
+ACK = "+15555550199"
 OTHER = "+15555550123"
+gc.MEMBERS_FILE = TMP / "members.json"
+gc.MEMBERS_FILE.write_text(json.dumps({"members": [{"team": "Ackbar", "handles": [ACK]}]}))
 
 
 def cfg(until_s: float = 3600) -> dict:
