@@ -1,0 +1,399 @@
+{
+ "game": {
+  "id": 401858530,
+  "away": "Northwestern",
+  "home": "Minnesota",
+  "line": 2.5,
+  "fpi_margin": -10.824,
+  "start": "2026-11-21T11:00:00",
+  "season": 2026,
+  "week": 12
+ },
+ "generated_at": "2026-11-21T07:54:19-06:00",
+ "league_line": {
+  "text": "Northwestern -2.5 / Minnesota +2.5",
+  "home": 2.5,
+  "locked": true,
+  "lock_at": "2026-11-17T11:00:00"
+ },
+ "market": {
+  "text": "Northwestern -2.5 / Minnesota +2.5",
+  "home_now": 2.5,
+  "home_open": 3.0,
+  "src": "DraftKings",
+  "as_of": "2026-11-21T07:54-06:00"
+ },
+ "value": null,
+ "move": {
+  "why": "line move: opened Northwestern -3, now Northwestern -2.5, the market moved 0.5 points toward Minnesota",
+  "cause": null
+ },
+ "lean": {
+  "side": "Northwestern",
+  "label": "Northwestern -2.5",
+  "strength": "strong",
+  "score": {
+   "Northwestern": 7.5,
+   "Minnesota": 2.0
+  },
+  "why": "factor score"
+ },
+ "reasons": [
+  "SP+ (ratings + 2.5 home field): projects Northwestern by 9.7, so Northwestern -2.5 covers by 7.2",
+  "EPA (season PPA per play): projects Northwestern by 5.6, so Northwestern -2.5 covers by 3.1",
+  "ESPN FPI: projects Northwestern by 10.8, so Northwestern -2.5 covers by 8.3",
+  "key injuries (Minnesota): Minnesota defensive tackles Riley Sunram and Theorin Randle, called the team's two best..."
+ ],
+ "against": [
+  "key injuries (Northwestern): Northwestern lists RB Daniel Anderson, LBs Max Mohring and Qayvier Johnson, OL Ozomo...",
+  "revenge: Minnesota lost this game last season by 3"
+ ],
+ "flags": [
+  "depth chart (Minnesota): Minnesota (5-5, 3-4 Big Ten) hosts Northwestern (6-4) at 11 a.m. Saturday. The SB Nation preview notes Jerome Williams... (sports.yahoo.com)"
+ ],
+ "history": [
+  "head-to-head: 2025: Minnesota covered the market line by 1 (Northwestern won 38-35)",
+  "revenge: Minnesota lost this game last season by 3"
+ ],
+ "confidence": {
+  "word": "slight lean",
+  "say": "a slight lean at best"
+ },
+ "theory": {
+  "Chuck P": {
+   "side": "Northwestern",
+   "text": "rivals' tendencies (past graded picks, not this week's): Ackbar (28 pts) takes the favorite 70%, so probably Northwestern; Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern. standings need: Chuck P leads by 2: protect it, match the field (rivals' habits point to Northwestern)."
+  },
+  "Ackbar": {
+   "side": null,
+   "text": "rivals' tendencies (past graded picks, not this week's): Chuck P (30 pts) takes the home team 36%, so probably Northwestern; Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern; Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern. standings need: Ackbar is 2 off the lead: no need to get cute (rivals' habits point to Northwestern)."
+  },
+  "Blinkstradamus": {
+   "side": "Minnesota",
+   "text": "rivals' tendencies (past graded picks, not this week's): Chuck P (30 pts) takes the home team 36%, so probably Northwestern; Ackbar (28 pts) takes the favorite 70%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern; Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern. standings need: Blinkstradamus is 3 behind the leader: chasing, so fade the crowd (rivals' habits point to Northwestern)."
+  },
+  "DaddyFreeman": {
+   "side": "Minnesota",
+   "text": "rivals' tendencies (past graded picks, not this week's): Chuck P (30 pts) takes the home team 36%, so probably Northwestern; Ackbar (28 pts) takes the favorite 70%, so probably Northwestern; Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern. standings need: DaddyFreeman is 3 behind the leader: chasing, so fade the crowd (rivals' habits point to Northwestern)."
+  },
+  "Liam Bryson": {
+   "side": "Minnesota",
+   "text": "rivals' tendencies (past graded picks, not this week's): Ackbar (28 pts) takes the favorite 70%, so probably Northwestern; Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern; Rettino (26 pts) takes the home team 45%. standings need: Liam Bryson is 4 behind the leader: chasing, so fade the crowd (rivals' habits point to Northwestern)."
+  },
+  "Rettino": {
+   "side": "Minnesota",
+   "text": "rivals' tendencies (past graded picks, not this week's): Ackbar (28 pts) takes the favorite 70%, so probably Northwestern; Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern; Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern. standings need: Rettino is 4 behind the leader: chasing, so fade the crowd (rivals' habits point to Northwestern)."
+  },
+  "Breaking Horrendous": {
+   "side": "Minnesota",
+   "text": "rivals' tendencies (past graded picks, not this week's): Ackbar (28 pts) takes the favorite 70%, so probably Northwestern; Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern; Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern. standings need: Breaking Horrendous is 5 behind the leader, 1 behind the playoff cut: chasing, so fade the crowd (rivals' habits point to Northwestern)."
+  },
+  "Wedge Mulshine": {
+   "side": "Minnesota",
+   "text": "rivals' tendencies (past graded picks, not this week's): Ackbar (28 pts) takes the favorite 70%, so probably Northwestern; Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern; Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern. standings need: Wedge Mulshine is 5 behind the leader, 1 behind the playoff cut: chasing, so fade the crowd (rivals' habits point to Northwestern)."
+  },
+  "Clam": {
+   "side": "Minnesota",
+   "text": "rivals' tendencies (past graded picks, not this week's): Blinkstradamus (27 pts) takes the favorite 73%, so probably Northwestern; DaddyFreeman (27 pts) takes the favorite 65%, so probably Northwestern; Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern; Rettino (26 pts) takes the home team 45%. standings need: Clam is 6 behind the leader, 2 behind the playoff cut: chasing, so fade the crowd (rivals' habits point to Northwestern)."
+  },
+  "Brian": {
+   "side": null,
+   "text": "rivals' tendencies (past graded picks, not this week's): Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern; Rettino (26 pts) takes the home team 45%; Breaking Horrendous (25 pts) takes the home team 40%; Wedge Mulshine (25 pts) takes the favorite 58%. standings need: Brian is 7 behind the leader, 3 behind the playoff cut: chasing, so fade the crowd."
+  },
+  "Steve Drolet": {
+   "side": null,
+   "text": "rivals' tendencies (past graded picks, not this week's): Liam Bryson (26 pts) takes the favorite 61%, so probably Northwestern; Rettino (26 pts) takes the home team 45%; Breaking Horrendous (25 pts) takes the home team 40%; Wedge Mulshine (25 pts) takes the favorite 58%. standings need: Steve Drolet is 7 behind the leader, 3 behind the playoff cut: chasing, so fade the crowd."
+  },
+  "Andrew Bub": {
+   "side": null,
+   "text": "rivals' tendencies (past graded picks, not this week's): Breaking Horrendous (25 pts) takes the home team 40%; Wedge Mulshine (25 pts) takes the favorite 58%; Clam (24 pts) takes the favorite 55%; Brian (23 pts) takes the home team 40%. standings need: Andrew Bub is 8 behind the leader, 4 behind the playoff cut: chasing, so fade the crowd."
+  },
+  "Kevin Culligan": {
+   "side": null,
+   "text": "rivals' tendencies (past graded picks, not this week's): Clam (24 pts) takes the favorite 55%; Brian (23 pts) takes the home team 40%; Steve Drolet (23 pts) takes the home team 40%; Andrew Bub (22 pts) takes the favorite 64%, so probably Northwestern. standings need: Kevin Culligan is 9 behind the leader, 5 behind the playoff cut: chasing, so fade the crowd."
+  },
+  "TG": {
+   "side": null,
+   "text": "rivals' tendencies (past graded picks, not this week's): Andrew Bub (22 pts) takes the favorite 64%, so probably Northwestern; Kevin Culligan (21 pts) takes the favorite 55%. standings need: TG is 11 behind the leader, 7 behind the playoff cut: chasing, so fade the crowd."
+  }
+ },
+ "crowd": {
+  "side": "Northwestern",
+  "n": 6,
+  "of": 6,
+  "src": "past graded picks"
+ },
+ "factors": [
+  {
+   "n": 1,
+   "name": "line value",
+   "side": null,
+   "w": 0.0,
+   "why": "league line Northwestern -2.5 / Minnesota +2.5 matches the market (DraftKings Northwestern -2.5 / Minnesota +2.5): no line value either way"
+  },
+  {
+   "n": 6,
+   "name": "after the lock",
+   "side": null,
+   "w": 0.0,
+   "why": "after the lock: league line frozen at Northwestern -2.5 / Minnesota +2.5, market now Northwestern -2.5 / Minnesota +2.5"
+  },
+  {
+   "n": 2,
+   "name": "line move",
+   "side": null,
+   "w": 0.0,
+   "why": "line move: opened Northwestern -3, now Northwestern -2.5, the market moved 0.5 points toward Minnesota"
+  },
+  {
+   "n": 5,
+   "name": "total",
+   "side": null,
+   "w": 0.0,
+   "why": "total: over/under 41.5, implied Northwestern 22, Minnesota 19.5"
+  },
+  {
+   "n": 7,
+   "name": "betting splits",
+   "side": null,
+   "w": 0.0,
+   "why": "betting splits (DraftKings): 50% of spread bets on Minnesota, money agrees with tickets"
+  },
+  {
+   "n": 8,
+   "name": "QB status",
+   "side": null,
+   "w": 0.0,
+   "why": "QB status: no injury report on Northwestern QB Aidan Chiles in the cached news"
+  },
+  {
+   "n": 10,
+   "name": "key injuries",
+   "side": "Minnesota",
+   "w": 0.5,
+   "why": "key injuries (Northwestern): Northwestern lists RB Daniel Anderson, LBs Max Mohring and Qayvier Johnson, OL Ozomo..."
+  },
+  {
+   "n": 8,
+   "name": "QB status",
+   "side": null,
+   "w": 0.0,
+   "why": "QB status: no injury report on Minnesota QB Drake Lindsey in the cached news"
+  },
+  {
+   "n": 10,
+   "name": "key injuries",
+   "side": "Northwestern",
+   "w": 0.5,
+   "why": "key injuries (Minnesota): Minnesota defensive tackles Riley Sunram and Theorin Randle, called the team's two best..."
+  },
+  {
+   "n": 14,
+   "name": "depth chart",
+   "side": null,
+   "w": 0.0,
+   "why": "depth chart (Minnesota): Minnesota (5-5, 3-4 Big Ten) hosts Northwestern (6-4) at 11 a.m. Saturday. The SB Nation preview notes Jerome Williams... (sports.yahoo.com)"
+  },
+  {
+   "n": 17,
+   "name": "team ATS",
+   "side": null,
+   "w": 0.0,
+   "why": "team ATS: Northwestern is 3-2 ATS as a favorite this season (overall 6-4)"
+  },
+  {
+   "n": 17,
+   "name": "team ATS",
+   "side": null,
+   "w": 0.0,
+   "why": "team ATS: Minnesota is 4-3 ATS as an underdog this season (overall 6-4)"
+  },
+  {
+   "n": 29,
+   "name": "home field",
+   "side": null,
+   "w": 0.0,
+   "why": "home field: Minnesota is 4-2 ATS at home this season"
+  },
+  {
+   "n": 50,
+   "name": "recent form",
+   "side": null,
+   "w": 0.0,
+   "why": "recent form: Northwestern covered 2 of its last 4"
+  },
+  {
+   "n": 50,
+   "name": "recent form",
+   "side": null,
+   "w": 0.0,
+   "why": "recent form: Minnesota covered 2 of its last 4"
+  },
+  {
+   "n": 25,
+   "name": "bowl eligibility",
+   "side": "Minnesota",
+   "w": 0.5,
+   "why": "bowl eligibility: Minnesota is 5-5, one win from bowl-eligible; Northwestern (6-4) has nothing on it"
+  },
+  {
+   "n": 27,
+   "name": "Senior Day",
+   "side": null,
+   "w": 0.0,
+   "why": "Senior Day: this is Minnesota's last home game"
+  },
+  {
+   "n": 30,
+   "name": "travel",
+   "side": null,
+   "w": 0.0,
+   "why": "travel: Northwestern travels 340 miles"
+  },
+  {
+   "n": 31,
+   "name": "kickoff time",
+   "side": null,
+   "w": 0.0,
+   "why": "kickoff: Sat 11:00 AM CT"
+  },
+  {
+   "n": 33,
+   "name": "wind",
+   "side": null,
+   "w": 0.0,
+   "why": "wind: forecast (ESPN): 55F, gusts 13 mph, no real wind factor"
+  },
+  {
+   "n": 49,
+   "name": "power ratings",
+   "side": "Northwestern",
+   "w": 2.0,
+   "why": "SP+ (ratings + 2.5 home field): projects Northwestern by 9.7, so Northwestern -2.5 covers by 7.2"
+  },
+  {
+   "n": 49,
+   "name": "power ratings",
+   "side": "Northwestern",
+   "w": 1.0,
+   "why": "ESPN FPI: projects Northwestern by 10.8, so Northwestern -2.5 covers by 8.3"
+  },
+  {
+   "n": 49,
+   "name": "power ratings",
+   "side": "Northwestern",
+   "w": 0.5,
+   "why": "SRS: projects Northwestern by 10.6, so Northwestern -2.5 covers by 8.1"
+  },
+  {
+   "n": 38,
+   "name": "success rate",
+   "side": null,
+   "w": 0.0,
+   "why": "success rate: Northwestern offense #24 vs Minnesota defense #47; Minnesota offense #132 vs Northwestern defense #104, no clear edge"
+  },
+  {
+   "n": 39,
+   "name": "explosiveness",
+   "side": "Northwestern",
+   "w": 0.5,
+   "why": "explosiveness: Northwestern offense #48 vs Minnesota defense #100; Minnesota offense #83 vs Northwestern defense #14, edge Northwestern"
+  },
+  {
+   "n": 40,
+   "name": "run game",
+   "side": "Northwestern",
+   "w": 0.5,
+   "why": "run game (rushing PPA): Northwestern offense #15 vs Minnesota defense #71; Minnesota offense #136 vs Northwestern defense #62, edge Northwestern"
+  },
+  {
+   "n": 42,
+   "name": "pass game",
+   "side": "Northwestern",
+   "w": 0.5,
+   "why": "pass game (passing PPA): Northwestern offense #38 vs Minnesota defense #72; Minnesota offense #96 vs Northwestern defense #56, edge Northwestern"
+  },
+  {
+   "n": 45,
+   "name": "red zone",
+   "side": "Northwestern",
+   "w": 0.5,
+   "why": "red zone (points per scoring chance): Northwestern offense #34 vs Minnesota defense #104; Minnesota offense #120 vs Northwestern defense #31, edge Northwestern"
+  },
+  {
+   "n": 43,
+   "name": "havoc/sacks",
+   "side": null,
+   "w": 0.0,
+   "why": "havoc/sacks: Northwestern defense havoc #62 (1.5 sacks/game) vs Minnesota offense #115; Minnesota defense havoc #20 (2.1 sacks/game) vs Northwestern offense #94"
+  },
+  {
+   "n": 37,
+   "name": "EPA",
+   "side": "Northwestern",
+   "w": 1.0,
+   "why": "EPA (season PPA per play): projects Northwestern by 5.6, so Northwestern -2.5 covers by 3.1"
+  },
+  {
+   "n": 44,
+   "name": "third downs",
+   "side": "Northwestern",
+   "w": 0.5,
+   "why": "third downs: Northwestern converts 42%, Minnesota allows 31%; Minnesota converts 31%, Northwestern allows 41%"
+  },
+  {
+   "n": 47,
+   "name": "turnovers",
+   "side": "Minnesota",
+   "w": 0.5,
+   "why": "turnovers: Northwestern +1.4 per game (fumbles: recovered 8, lost 3); margins that big tend to regress, so the market likely overrates Northwestern"
+  },
+  {
+   "n": 47,
+   "name": "turnovers",
+   "side": null,
+   "w": 0.0,
+   "why": "turnovers: Minnesota +0.5 per game"
+  },
+  {
+   "n": 48,
+   "name": "tempo",
+   "side": null,
+   "w": 0.0,
+   "why": "tempo: Northwestern 63 plays/game, Minnesota 56"
+  },
+  {
+   "n": 46,
+   "name": "kicker",
+   "side": null,
+   "w": 0.0,
+   "why": "kicker: Northwestern's Jackson Kleather is 18/22 on field goals (82%)"
+  },
+  {
+   "n": 46,
+   "name": "kicker",
+   "side": null,
+   "w": 0.0,
+   "why": "kicker: Minnesota's Luke Drzewiecki is 17/19 on field goals (89%)"
+  },
+  {
+   "n": 51,
+   "name": "head-to-head",
+   "side": null,
+   "w": 0.0,
+   "why": "head-to-head: 2025: Minnesota covered the market line by 1 (Northwestern won 38-35)"
+  },
+  {
+   "n": 23,
+   "name": "revenge",
+   "side": "Minnesota",
+   "w": 0.5,
+   "why": "revenge: Minnesota lost this game last season by 3"
+  }
+ ],
+ "no_source": [],
+ "dossier_at": "2026-11-21T07:28:05-06:00",
+ "case": null,
+ "inputs_hash": "f76a06b0d684fdbf",
+ "trigger": "dossier"
+}
