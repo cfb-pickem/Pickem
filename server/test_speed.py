@@ -19,6 +19,9 @@ import datetime as dt
 import json
 import os
 os.environ["PICKY_LANES_OFF"] = ""  # these tests exercise the held-back lanes (router.LANES_OFF_DEFAULT)
+# these budgets measure the old full path; group_chat copies the live plist (PICKY_FACT_PACK=1) with setdefault,
+# so pin it here (the fact pack's own prompt budget is test_fact_pack.test_prompt_budget_trims_history_not_facts)
+os.environ["PICKY_FACT_PACK"] = "0"
 import sys
 import tempfile
 from pathlib import Path
