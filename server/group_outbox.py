@@ -53,6 +53,8 @@ import uuid
 import zoneinfo
 from pathlib import Path
 
+import voice
+
 CT = zoneinfo.ZoneInfo("America/Chicago")
 PRIVATE = Path(os.environ.get("PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private"))
 CONFIG_FILE = PRIVATE / "picky_group_config.json"
@@ -392,6 +394,10 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     base["texts"] = texts
     item = {"id": uuid.uuid4().hex[:12], "kind": kind, "key": key, "texts": texts,
             "created": now.timestamp(), "expires": now.timestamp() + expires_s}
+    audio = voice.maybe_clip(kind, texts)  # None unless PICKY_VOICE=1 (rationed, voice.py)
+    if audio:
+        item["audio"] = audio
+        log_event("voice-clip", id=item["id"], kind=kind, key=key)
     _write_private(OUTBOX / f"{int(now.timestamp())}-{item['id']}.json", json.dumps(item))
     mark(key, "queued")
     log_event("queued", id=item["id"], **base)
@@ -524,7 +530,8 @@ def _picture_fallback(item: dict, why: str) -> None:
         log_event("picture-fallback", id=item.get("id"), why=why[:100], result=st)
 
 
-def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = False) -> dict | None:
+def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = False,
+              audio_ok: bool = False) -> dict | None:
     """For the sidecar: the oldest live item, or None when paused, dry run or
     no group. Expired items are dropped (a reminder after lock is worse than
     none). DM items ({"to": handle}) only go to a watcher that says it can send
@@ -557,7 +564,10 @@ def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = Fals
         if item.get("reply"):
             return {"id": item["id"], "texts": item["texts"], "chat": item["chat"], "image": item.get("image"),
                     "reply": True, "kind": item["kind"]}
-        return {"id": item["id"], "texts": item["texts"], "chat": cfg["group_guid"], "kind": item["kind"]}
+        out = {"id": item["id"], "texts": item["texts"], "chat": cfg["group_guid"], "kind": item["kind"]}
+        if audio_ok and item.get("audio"):  # a voice note after the texts; an older watcher gets the texts only
+            out["audio"] = item["audio"]
+        return out
     return None
 
 

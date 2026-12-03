@@ -35,6 +35,9 @@ BITS = {
     # independent. Free on a conference / independents ask (chat.indy_note); otherwise at most once per 2 hours.
     "indy": {"every_days": 2 / 24,
              "rx": re.compile(r"\bsuckers?\b|\bgo(es|ing)? (indy|independent)\b|\bbest conference\b", re.I)},
+    # Voice notes (voice.py, Charlie 2026-12-02): one spoken clip per 3 days at most. No words: voice.maybe_clip
+    # checks and spends it, note_sent never does.
+    "voice": {"every_days": 3, "rx": re.compile(r"(?!)")},
 }
 
 
