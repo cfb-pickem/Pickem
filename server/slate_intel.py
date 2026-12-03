@@ -303,7 +303,7 @@ def run(force: bool = False, now: dt.datetime | None = None, games: list[dict] |
         away, home = g["awayTeam"], g["homeTeam"]
         leads = dossier.news_leads(away, home, items=items)
         secs, dropped = dossier.validate(dossier.code_research({"Away": away, "Home": home}, leads, []), now)
-        if not any(secs.get(k) for k in ("facts", "opinions", "rumors")) and (prev_games.get(gid) or {}).get("by", "code") == "code":
+        if not any(secs.get(k) for k in ("facts", "opinions", "rumors")) and gid in prev_games and (prev_games[gid] or {}).get("by", "code") == "code":
             out[gid] = prev_games[gid]  # nothing new in the feed: the game keeps its last notes
             continue
         out[gid] = {"away": away, "home": home, **secs, "dropped": len(dropped), "by": "code"}

@@ -563,6 +563,20 @@ def test_game_cards_fall_back_to_code():
         assert c["case"]["by"] == "opus", c.get("case")
 
 
+def test_slate_intel_new_game_with_no_news_is_not_a_crash():
+    # 2026-12-03: a game new to the slate (title week) with no feed news crashed every hourly run (KeyError).
+    import slate_intel as si
+    fri = dt.datetime(2026, 11, 20, 17, 20, tzinfo=CT)
+    games = [{"id": 999, "awayTeam": "Utah", "homeTeam": "Arizona", "week": 13, "startDate": "2026-11-21T21:00:00Z"}]
+    tr = httpx.MockTransport(lambda r: httpx.Response(200, json={"rankings": []}))
+    cache = TMP / "si-new-game.json"
+    cache.write_text(json.dumps({"games": {"401": {"away": "A", "home": "B", "by": "code"}}}))
+    with world("missing", "slate_intel.py"), patch.object(si, "CACHE", cache):
+        assert si.run(force=True, now=fri, games=games, items=[], transport=tr) == 0
+        d = json.loads(cache.read_text())
+    assert d["games"]["999"]["by"] == "code" and d["games"]["999"]["home"] == "Arizona", d["games"]
+
+
 def test_slate_intel_booster_and_fallback():
     import slate_intel as si
     fri = dt.datetime(2026, 11, 20, 17, 20, tzinfo=CT)
