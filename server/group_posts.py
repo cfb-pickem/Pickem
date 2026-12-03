@@ -1056,11 +1056,15 @@ def tick(dry_run: bool | None = None, now: dt.datetime | None = None, echo=print
         log.warning("picks-up failed: %r", e)
     if ow is not None:
         lock = lg.lock_time(ow)
-        # preview: Thursday noon until the lock. With a breakdown on file it's a short refresh
-        # (what changed since); nothing changed = no post.
+        # preview: Thursday noon until the lock. With a breakdown on file there's no post: the "what changed
+        # since the breakdown" line-move refresh is off (Charlie 2026-12-03: "This is slop, Picky should stop
+        # sending this").
         if now.weekday() == 3 and now.hour >= 12 and lock and now < lock and not ob.done(f"preview:{sea}:{ow}"):
             texts = week_breakdown.refresh_texts(lg, ow, now, leans=lg.picky_revealed(ow))
-            if texts == []:
+            if texts:
+                ob.mark(f"preview:{sea}:{ow}", "refresh-off")
+                log.info("preview %s: line-move refresh is off, skipped", ow)
+            elif texts == []:
                 ob.mark(f"preview:{sea}:{ow}", "nothing-new")
                 log.info("preview %s: nothing changed since the breakdown, skipped", ow)
             elif texts is None and ob.done(week_breakdown.ann_key(sea, ow)):
