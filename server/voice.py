@@ -1,53 +1,71 @@
 """
 Picky's voice notes: a rare spoken clip riding along with a scheduled group post (Charlie, 2026-12-02).
 
-Kokoro-82M (kokoro-onnx, CPU) speaks the post's first text; afconvert (built into macOS) makes it an AAC
-.m4a, which the watcher attaches through the same Messages file send as pictures. Local only: no cloud TTS,
-no API.
+The post's first text is rewritten for the ear (speakable(): contractions, short sentences, one filler, no
+symbols or abbreviations read out), then spoken sentence by sentence with short breaths between, and afconvert
+(built into macOS) makes an AAC .m4a that the watcher attaches through the same Messages file send as
+pictures. Local only: no cloud TTS, no API.
+
+Engines (PICKY_VOICE_ENGINE):
+  pocket (default)  Kyutai Pocket TTS 4.0.1 (100M, CPU, int8), voice "marius", a casual voice-donation
+                    speaker. Charlie 2026-12-02: Kokoro's Michael "has to talk more human".
+  kokoro            Kokoro-82M (kokoro-onnx int8), am_michael. The first version, kept as the fallback.
 
   PICKY_VOICE=1        turn it on (default OFF: no clip is ever made while it's unset or 0)
-  PICKY_VOICE_NAME     Kokoro voice (default am_michael)
+  PICKY_VOICE_ENGINE   pocket | kokoro
+  PICKY_VOICE_NAME     voice (default marius for pocket, am_michael for kokoro)
+  PICKY_POCKET_HOME    venv/ + hf/ (offline model cache, SHA256SUMS) (default /Users/Agent/pocket-voice)
   PICKY_KOKORO_HOME    venv/ + models/ (default /Users/Agent/kokoro-voice)
 
-Memory: Kokoro is never resident. Each clip is one short subprocess (the Kokoro venv, python -I) that loads
-the model, writes the file and exits. A clip is skipped while a member text is in flight (live_flag) or free
-memory is under MIN_FREE_PCT, so live Picky keeps the RAM and the CPU. Measured 2026-12-02 (int8 model, gemma
-loaded): ~15-17 s and 300-550 MB peak RSS per ~8 s clip. The fp32 model is ~6 s but ~570-630 MB and pushed swap.
+Memory: the engine is never resident. Each clip is one short subprocess (the engine's venv, python -I) that
+loads the model, writes the file and exits. A clip is skipped while a member text is in flight (live_flag) or
+free memory is under MIN_FREE_PCT, so live Picky keeps the RAM and the CPU. Measured 2026-12-02 with gemma
+loaded, ~8-10 s clips: pocket int8 ~0.7-1.0 GB peak RSS, ~10 s per clip including the torch import (2-5 s of
+generation); kokoro int8 ~0.5 GB, ~15-20 s.
 
 Rationed like rare_bits: at most one clip per rare_bits.BITS["voice"] window, only on VOICE_KINDS posts and
 only for a short first text. The budget is spent when a clip is attached to a queued post.
 
-CLI (run by synth() inside the Kokoro venv; also makes samples):
-  <kokoro venv>/bin/python3 -I voice.py --out clip.m4a [--voice am_michael] [--speed 1.1] "text"
+CLI (run by synth() inside the engine's venv; also makes samples; the text is spoken as given):
+  <engine venv>/bin/python3 -I voice.py --out clip.m4a [--engine pocket] [--voice marius] "text"
 """
 
 from __future__ import annotations
 
 import base64
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-KOKORO_HOME = Path(os.environ.get("PICKY_KOKORO_HOME", "/Users/Agent/kokoro-voice"))
-VOICE = os.environ.get("PICKY_VOICE_NAME", "am_michael")
-SPEED = 1.1                       # sports-talk pace
+ENGINE = os.environ.get("PICKY_VOICE_ENGINE", "pocket")
+HOMES = {"pocket": Path(os.environ.get("PICKY_POCKET_HOME", "/Users/Agent/pocket-voice")),
+         "kokoro": Path(os.environ.get("PICKY_KOKORO_HOME", "/Users/Agent/kokoro-voice"))}
+KOKORO_HOME = HOMES["kokoro"]
+DEFAULT_VOICE = {"pocket": "marius", "kokoro": "am_michael"}
+VOICE = os.environ.get("PICKY_VOICE_NAME") or DEFAULT_VOICE.get(ENGINE, "marius")
+SPEED = 1.0                       # kokoro only (1.1 sounded rushed); pocket talks at its speaker's pace
 MODEL = "kokoro-v1.0.int8.onnx"
 VOICES = "voices-v1.0.bin"
+GAP_S = 0.3                       # breath after a sentence
+GAP_LOUD_S = 0.4                  # ... after a ? or !
 VOICE_KINDS = ("saturday", "preview", "recap", "cover")  # group_outbox post kinds that may get a clip
 MAX_CHARS = 220                   # ~12 s of speech; longer posts stay text-only
 TIMEOUT = 120
-MIN_FREE_PCT = 20                 # kern.memorystatus_level below this: skip (int8 Kokoro peaks ~300-550 MB RSS)
+MIN_FREE_PCT = 20                 # kern.memorystatus_level below this: skip (pocket int8 peaks ~0.7-1.0 GB RSS)
 
 
 def enabled() -> bool:
     return os.environ.get("PICKY_VOICE", "0") == "1"
 
 
-def synth(text: str, voice: str = VOICE, home: Path | None = None) -> bytes | None:
-    """The clip as .m4a bytes, or None (no Kokoro install, a failure, a timeout)."""
-    home = home or KOKORO_HOME
+def synth(text: str, voice: str | None = None, home: Path | None = None, engine: str | None = None) -> bytes | None:
+    """The clip as .m4a bytes, or None (no engine install, a failure, a timeout). `text` is spoken as given."""
+    engine = engine or ENGINE
+    voice = voice or (VOICE if engine == ENGINE else DEFAULT_VOICE.get(engine, VOICE))
+    home = home or HOMES.get(engine) or HOMES["pocket"]
     py = home / "venv/bin/python3"
     if not py.exists():
         return None
@@ -55,7 +73,7 @@ def synth(text: str, voice: str = VOICE, home: Path | None = None) -> bytes | No
         out = Path(d) / "clip.m4a"
         try:
             r = subprocess.run([str(py), "-I", str(Path(__file__).resolve()), "--out", str(out), "--voice", voice,
-                                "--home", str(home), "--", text], capture_output=True, timeout=TIMEOUT)
+                                "--engine", engine, "--home", str(home), "--", text], capture_output=True, timeout=TIMEOUT)
         except (OSError, subprocess.TimeoutExpired):
             return None
         return out.read_bytes() if r.returncode == 0 and out.exists() and out.stat().st_size else None
@@ -70,6 +88,194 @@ def _free_pct() -> int:
         return 0
 
 
+# --- written -> said --------------------------------------------------------------------------------------------
+
+ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+ORD = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth",
+       "twelve": "twelfth"}
+
+
+def num(n: int) -> str:
+    if n < 20:
+        return ONES[n]
+    if n < 100:
+        return TENS[n // 10] + ("" if n % 10 == 0 else "-" + ONES[n % 10])
+    if n < 1000:
+        rest = n % 100
+        return ONES[n // 100] + " hundred" + ("" if not rest else " " + num(rest))
+    if 2000 <= n < 2100:  # years: twenty twenty-six
+        return "twenty " + (num(n % 100) if n % 100 >= 10 else "oh " + ONES[n % 100] if n % 100 else "hundred")
+    if n < 1_000_000:
+        rest = n % 1000
+        return num(n // 1000) + " thousand" + ("" if not rest else " " + num(rest))
+    return str(n)
+
+
+def ordinal(n: int) -> str:
+    w = num(n)
+    head, _, last = w.rpartition("-")
+    last_ord = ORD.get(last) or (last[:-1] + "ieth" if last.endswith("y") else last + "th")
+    return (head + "-" if head else "") + last_ord
+
+
+def decimal(s: str) -> str:
+    """'3.5' -> 'three and a half', '54' -> 'fifty-four', '2.25' -> 'two point two five'."""
+    whole, _, frac = s.partition(".")
+    w = num(int(whole)) if whole else "zero"
+    if not frac or int(frac) == 0:
+        return w
+    if frac == "5":
+        return ("a half" if whole in ("", "0") else w + " and a half")
+    return w + " point " + " ".join(ONES[int(d)] for d in frac)
+
+
+# Spoken names for the abbreviations Picky writes (exact case: "MISS" is Ole Miss, "miss" is a word). Letter-names (LSU, USC) are spelled with spaces so no engine
+# tries to say them as a word.
+TEAMS = {
+    "OSU": "Ohio State", "MICH": "Michigan", "UGA": "Georgia", "BAMA": "Bama", "ALA": "Bama", "AUB": "Auburn",
+    "ND": "Notre Dame", "PSU": "Penn State", "TENN": "Tennessee", "TEX": "Texas", "TAMU": "Texas A and M",
+    "FSU": "Florida State", "UF": "Florida", "FLA": "Florida", "UNC": "North Carolina", "OU": "Oklahoma",
+    "OKST": "Oklahoma State", "ORE": "Oregon", "UW": "Washington", "WASH": "Washington", "MIZ": "Mizzou",
+    "MIZZ": "Mizzou", "ARK": "Arkansas", "MISS": "Ole Miss", "MSST": "Mississippi State", "MSU": "Michigan State",
+    "UK": "Kentucky", "SCAR": "South Carolina", "VT": "Virginia Tech", "UVA": "Virginia", "CLEM": "Clemson",
+    "LOU": "Louisville", "ISU": "Iowa State", "KU": "Kansas", "KSU": "K State", "TTU": "Texas Tech",
+    "NEB": "Nebraska", "WIS": "Wisconsin", "MINN": "Minnesota", "ILL": "Illinois", "IND": "Indiana",
+    "IU": "Indiana", "PUR": "Purdue", "NW": "Northwestern", "RUTG": "Rutgers", "MD": "Maryland",
+    "COLO": "Colorado", "UTAH": "Utah", "ARIZ": "Arizona", "ASU": "Arizona State", "CIN": "Cincinnati",
+    "BSU": "Boise State", "BOIS": "Boise State", "ORST": "Oregon State", "WSU": "Wazzu", "NCST": "N C State",
+    "GT": "Georgia Tech", "DUKE": "Duke", "WAKE": "Wake", "SYR": "Syracuse", "PITT": "Pitt", "MIA": "Miami",
+    "BC": "B C", "VAN": "Vandy", "VANDY": "Vandy", "BAY": "Baylor", "HOU": "Houston", "WVU": "West Virginia",
+    "UNT": "North Texas", "TULN": "Tulane", "ARMY": "Army", "NAVY": "Navy", "JMU": "J M U", "USF": "U S F",
+    "LSU": "L S U", "USC": "U S C", "UCLA": "U C L A", "SMU": "S M U", "TCU": "T C U", "BYU": "B Y U",
+    "UCF": "U C F", "UNLV": "U N L V", "UTSA": "U T S A", "UTEP": "U-tep", "UAB": "U A B", "FIU": "F I U",
+    "FAU": "F A U", "UConn": "U Conn", "UCONN": "U Conn", "NIU": "N I U", "WMU": "Western Michigan",
+    "CMU": "Central Michigan", "EMU": "Eastern Michigan", "A&M": "A and M",
+}
+WORDS = {
+    "CFP": "playoff", "ATS": "against the spread", "OT": "overtime", "2OT": "double overtime", "QB": "Q B",
+    "QBs": "Q Bs", "TD": "touchdown", "TDs": "touchdowns", "FG": "field goal", "FGs": "field goals",
+    "HC": "head coach", "OC": "O C", "DC": "D C", "NFL": "N F L", "SEC": "S E C", "ACC": "A C C",
+    "ESPN": "E S P N", "FOX": "Fox", "CBS": "C B S", "NBC": "N B C", "ABC": "A B C",
+    "lol": "", "LOL": "", "lmao": "", "LMAO": "", "smh": "", "imo": "if you ask me", "IMO": "if you ask me",
+    "tbh": "honestly", "TBH": "honestly", "ngl": "not gonna lie", "rn": "right now", "w/": "with", "pts": "points",
+    "yds": "yards", "Wk": "week", "wk": "week", "Sat": "Saturday", "Fri": "Friday", "Thu": "Thursday",
+    "Thurs": "Thursday", "CT": "central", "ET": "eastern", "PT": "pacific", "o/u": "over under",
+    "O/U": "over under", "aka": "a k a", "etc": "and so on", "vs": "versus", "VS": "versus", "v": "versus",
+}
+CONTRACT = [
+    (r"\bdo not\b", "don't"), (r"\bdoes not\b", "doesn't"), (r"\bdid not\b", "didn't"), (r"\bis not\b", "isn't"),
+    (r"\bare not\b", "aren't"), (r"\bwas not\b", "wasn't"), (r"\bwere not\b", "weren't"),
+    (r"\bhave not\b", "haven't"), (r"\bhas not\b", "hasn't"), (r"\bcannot\b", "can't"), (r"\bcan not\b", "can't"),
+    (r"\bwill not\b", "won't"), (r"\bwould not\b", "wouldn't"), (r"\bshould not\b", "shouldn't"),
+    (r"\bcould not\b", "couldn't"), (r"\bI am\b", "I'm"), (r"\bI will\b", "I'll"), (r"\bI have\b(?= (?:been|got|seen|never|had|to)\b)", "I've"),
+    (r"\byou are\b", "you're"), (r"\bwe are\b", "we're"), (r"\bthey are\b", "they're"), (r"\byou will\b", "you'll"),
+    (r"\b(I|you|we|they|he|she) would\b", r"\1'd"), (r"\bwe will\b", "we'll"), (r"\bthey will\b", "they'll"), (r"\blet us\b", "let's"),
+    (r"\b(it|that|there|what|who|here|he|she) is\b(?=\s+[A-Za-z])", r"\1's"),
+]
+STIFF = [
+    (r"^\s*(ladies and gentlemen|attention(,)? (everyone|league|all)[^,.:!]*)[,.:!]\s*", ""),
+    (r"\bwithout further ado,?\s*", ""), (r"\bin conclusion,?\s*", ""), (r"\bit is (now )?time for\b", "it's time for"),
+    (r"\bplease be advised( that)?,?\s*", ""), (r"\bwelcome to (this week's|the) [^.!?]*?(edition|installment) of\b", "here's"),
+    (r"\bkindly\s+", ""), (r"\bat this time\b", "now"), (r"\bprior to\b", "before"), (r"\bcommence\b", "start"),
+    (r"\butilize\b", "use"), (r"(^|[.!?]\s+)in addition,\s*", r"\1plus, "), (r"(^|[.!?]\s+)however,\s*", r"\1but "),
+    (r"(^|[.!?]\s+)therefore,?\s*", r"\1so "),
+]
+_PROPER = {w for name in TEAMS.values() for w in name.split()[:1]}
+# One opener per clip (clips are rare: one per rare_bits "voice" window), by post kind.
+FILLERS = {"saturday": "Alright,", "preview": "Alright,", "recap": "Look,", "cover": "Okay,",
+           "reveal": "Alright,", "roast": "Look,", "hype": "Okay,"}
+_FILLER_START = re.compile(r"^(alright|all right|okay|ok|look|so|well|yo|man|oh|listen|hey|folks|but|and|plus)\b", re.I)
+_RECORD_LEAD = re.compile(r"\b(went|go|goes|going|is|are|was|were|at|sitting|record|finish|finished|be|now|start|started|stands?)\s*$", re.I)
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U0001F900-\U0001F9FF️‍←-⇿⬀-⯿]")
+
+
+def _score(m: re.Match) -> str:
+    a, b = int(m.group(1)), int(m.group(2))
+    before = m.string[:m.start()]
+    after = m.string[m.end():]
+    nxt = re.match(r"\s+([A-Za-z&]+)", after)
+    if a <= 15 and b <= 15 and nxt and (nxt.group(1) in TEAMS or nxt.group(1)[0].isupper()):
+        return f"{'oh' if a == 0 else num(a)} and {'oh' if b == 0 else num(b)}"  # "9-2 TCU": a record
+    if re.search(rf"\b{a}\s*-\s*{b}\b", before) and _RECORD_LEAD.search(before[:before.find(f"{a}-")] if f"{a}-" in before else "") or _RECORD_LEAD.search(before) or (a <= 15 and b <= 15 and re.search(r"\brecord\b|\bseason\b", m.string, re.I)):
+        sa = "oh" if a == 0 else num(a)
+        sb = "oh" if b == 0 else num(b)
+        return f"{sa} and {sb}"
+    return f"{num(a)} to {num(b)}"
+
+
+def _time(m: re.Match) -> str:
+    h, mi, ap = int(m.group(1)), m.group(2), (m.group(3) or "").lower()
+    out = num(h)
+    if mi and mi != "00":
+        out += " " + ("oh " + ONES[int(mi)] if mi.startswith("0") else num(int(mi)))
+    if ap:
+        out += " " + ("A M" if ap.startswith("a") else "P M")
+    return out
+
+
+def speakable(text: str, kind: str = "") -> str:
+    """A written post as a line someone would say: no URLs, emoji or symbols, numbers/scores/spreads/times/team
+    abbreviations spelled out, contractions, short sentences, commas for breath, one opener by post kind."""
+    t = text
+    t = re.sub(r"https?://\S+", "", t)
+    t = _EMOJI.sub("", t)
+    t = re.sub(r"@(\w+)", r"\1", t)
+    t = re.sub(r"#(\d+)\b", lambda m: "number " + num(int(m.group(1))), t)
+    t = re.sub(r"\bNo\.\s*(\d+)\b", lambda m: "number " + num(int(m.group(1))), t)
+    t = re.sub(r"#(\w+)", r"\1", t)
+    t = re.sub(r"[—–]|\s--?\s", ", ", t)          # dashes -> breath
+    t = re.sub(r"\.{2,}|…", ",", t)                    # trailing off -> comma
+    t = re.sub(r"\bvs\.|\bv\.(?=\s)", "vs", t, flags=re.I)
+    t = re.sub(r"(^|[.!?]\s+)((?:\S+\s+){0,3}\S+):\s+", r"\1\2, ", t)   # "My lock: X" -> "My lock, X"
+    t = re.sub(r"[;:]\s+", ". ", t)                          # short sentences
+    t = re.sub(r"\(([^)]*)\)", r", \1,", t)
+    t = re.sub(r"\s*\n+\s*", ". ", t)
+    t = re.sub(r"([!?])[!?1]+", r"\1", t)
+    t = re.sub(r"\s*/\s*(?=[A-Za-z])", " or ", t) if not re.search(r"\b[oO]/[uU]\b|\bw/", t) else t
+    for pat, rep in STIFF:
+        t = re.sub(pat, rep, t, flags=re.I)
+    for pat, rep in CONTRACT:
+        t = re.sub(pat, lambda m, rep=rep: m.expand(rep) if m.group(0)[0].islower() else m.expand(rep)[0].upper() + m.expand(rep)[1:], t, flags=re.I)
+    t = re.sub(r"\b(\d{1,2}):(\d\d)(?:\s*([ap])\.?m\b\.?)?", _time, t, flags=re.I)
+    t = re.sub(r"\b(\d{1,2})\s*([ap])\.?m\.?\b", lambda m: num(int(m.group(1))) + (" A M" if m.group(2).lower() == "a" else " P M"), t, flags=re.I)
+    t = re.sub(r"\b(\d{1,3})\s*-\s*(\d{1,3})\b(?!\s*-)", _score, t)          # 31-17 / 9-2
+    t = re.sub(r"(?<![\w.])([+-])(\d+(?:\.\d+)?)\b", lambda m: ("plus " if m.group(1) == "+" else "minus ") + decimal(m.group(2)), t)
+    t = re.sub(r"\$(\d+(?:\.\d\d)?)", lambda m: decimal(m.group(1).split(".")[0]) + " bucks", t)
+    t = re.sub(r"(\d+(?:\.\d+)?)\s*%", lambda m: decimal(m.group(1)) + " percent", t)
+    t = re.sub(r"\b(\d+)(st|nd|rd|th)\b", lambda m: ordinal(int(m.group(1))), t)
+    t = re.sub(r"\b(\d+\.\d+)\b", lambda m: decimal(m.group(1)), t)
+    t = re.sub(r"\b(\d+)\b", lambda m: num(int(m.group(1))), t)
+    t = t.replace("&", " and ")
+    t = re.sub(r"(?<![\w'/])(o/u|O/U|w/|A&M|2OT|[A-Za-z]{1,6})(?![\w'/])",
+               lambda m: TEAMS.get(m.group(1), WORDS.get(m.group(1), m.group(0))), t)
+    t = re.sub(r"\b[A-Z]{4,}\b", lambda m: m.group(0).lower(), t)   # shouting: LOADED -> loaded
+    t = re.sub(r"[*_~`^|<>\[\]{}\\\"]", "", t)
+    t = re.sub(r"\s+([,.!?])", r"\1", t)
+    t = re.sub(r"[,]\s*([.!?])", r"\1", t)
+    t = re.sub(r"([.!?])(?:\s*[,.])+", r"\1", t)
+    t = re.sub(r",(?:\s*,)+", ",", t)
+    t = re.sub(r"^[\s,.]+", "", t)
+    t = re.sub(r"\s{2,}", " ", t).strip()
+    # long sentences: break on ", and " / ", but " once they run past ~18 words
+    out = []
+    for s in re.split(r"(?<=[.!?])\s+", t):
+        if len(s.split()) > 18:
+            s = re.sub(r",\s+(and|but|so)\s+", lambda m: ". " + m.group(1).capitalize() + " ", s, count=1)
+        out.append(s[:1].upper() + s[1:])
+    t = " ".join(out)
+    if t and not re.search(r"[.!?]$", t):
+        t += "."
+    filler = FILLERS.get(kind)
+    if filler and t and not _FILLER_START.match(t) and len(t.split()) > 4:
+        first = t.split()[0].strip(",.!?")
+        proper = (first == "I" or first.startswith("I'") or first.isupper() or first in _PROPER
+                  or re.search(rf"[a-z,]\s+{re.escape(first)}\b", t))
+        t = f"{filler} {t if proper else t[:1].lower() + t[1:]}"
+    return t
+
+
 def maybe_clip(kind: str, texts: list[str]) -> str | None:
     """Base64 .m4a for this post, or None. Every gate is cheap and runs before Kokoro loads."""
     import live_flag
@@ -78,21 +284,59 @@ def maybe_clip(kind: str, texts: list[str]) -> str | None:
         return None
     if not rare_bits.available("voice") or live_flag.busy() or _free_pct() < MIN_FREE_PCT:
         return None
-    clip = synth(texts[0])
+    clip = synth(speakable(texts[0], kind))
     if not clip:
         return None
     rare_bits.spend("voice")
     return base64.b64encode(clip).decode()
 
 
-def _render(text: str, out: Path, voice: str, speed: float, home: Path) -> None:
+def phrases(text: str) -> list[str]:
+    """Sentences, each spoken on its own so the breaths between them are ours (and a stumble stays short)."""
+    return [p.strip() for p in re.split(r"(?<=[.!?])\s+", text) if p.strip()]
+
+
+def _speak_pieces(pieces: list[str], engine: str, voice: str, speed: float, home: Path):
+    """Yield (float32 samples, sample rate) per piece. Imports happen here, inside the engine's venv."""
+    if engine == "pocket":
+        os.environ["HF_HOME"] = str(home / "hf")  # pinned revisions, cached; never the network
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        import torch
+        from pocket_tts import TTSModel
+        torch.set_num_threads(4)
+        model = TTSModel.load_model(quantize=True)
+        state = model.get_state_for_audio_prompt(voice)
+        for p in pieces:
+            yield model.generate_audio(state, p).numpy().reshape(-1), model.sample_rate
+    else:
+        from kokoro_onnx import Kokoro
+        k = Kokoro(str(home / "models" / MODEL), str(home / "models" / VOICES))
+        for p in pieces:
+            yield k.create(p, voice=voice, speed=speed, lang="en-us")
+
+
+def _trim(x, rate: int, thr: float = 0.005):
+    import numpy as np
+    loud = np.where(np.abs(x) > thr)[0]
+    if not len(loud):
+        return x
+    return x[max(0, loud[0] - int(0.03 * rate)):min(len(x), loud[-1] + int(0.15 * rate))]  # keep soft word ends
+
+
+def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: str = "pocket") -> None:
     import wave
 
     import numpy as np
-    from kokoro_onnx import Kokoro
 
-    k = Kokoro(str(home / "models" / MODEL), str(home / "models" / VOICES))
-    samples, rate = k.create(text, voice=voice, speed=speed, lang="en-us")
+    pieces = phrases(text) or [text]
+    segs, rate = [], 24000
+    for piece, (x, rate) in zip(pieces, _speak_pieces(pieces, engine, voice, speed, home)):
+        if not segs:
+            segs.append(np.zeros(int(0.1 * rate), np.float32))
+        segs.append(_trim(np.asarray(x, np.float32), rate))
+        segs.append(np.zeros(int((GAP_LOUD_S if piece.endswith(("?", "!")) else GAP_S) * rate), np.float32))
+    samples = np.concatenate(segs)
     pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes()
     wav = out.with_suffix(".wav")
     with wave.open(str(wav), "wb") as w:
@@ -109,12 +353,13 @@ def main(argv: list[str]) -> int:
     import argparse
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
-    p.add_argument("--voice", default=VOICE)
+    p.add_argument("--voice")
     p.add_argument("--speed", type=float, default=SPEED)
-    p.add_argument("--home", default=str(KOKORO_HOME))
+    p.add_argument("--engine", default=ENGINE, choices=sorted(HOMES))
+    p.add_argument("--home")
     p.add_argument("text")
     a = p.parse_args(argv)
-    _render(a.text, Path(a.out), a.voice, a.speed, Path(a.home))
+    _render(a.text, Path(a.out), a.voice or DEFAULT_VOICE[a.engine], a.speed, Path(a.home or HOMES[a.engine]), a.engine)
     return 0
 
 

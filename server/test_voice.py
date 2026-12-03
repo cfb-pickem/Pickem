@@ -28,6 +28,8 @@ import live_flag  # noqa: E402
 import rare_bits  # noqa: E402
 import voice  # noqa: E402
 
+voice._real_synth = voice.synth
+
 CALLS = []
 
 
@@ -105,6 +107,67 @@ def test_outbox_hands_audio_only_to_audio_ok_watcher():
         p.write_text(json.dumps(d))
     new = ob.next_item(audio_ok=True)
     assert new and new.get("audio") and new["chat"] == "any;+;league"
+
+
+def test_speakable_spells_out_what_a_reader_would_skip():
+    sp = voice.speakable
+    out = sp("Picks are locked: OSU -3.5 vs. MICH. Bama over AUB 31-17!!! 🔥 https://x.co/a #3 UGA, 62% @Picky")
+    assert "Ohio State minus three and a half versus Michigan" in out and "thirty-one to seventeen" in out
+    assert "number three georgia" in out.lower() and "sixty-two percent" in out and "Picky" in out
+    assert not __import__("re").search(r"[0-9#@%$&/🔥]|https?|\bvs\b|!!", out), out
+    assert sp("We went 2-9. 2-9!") == "We went two and nine. Two and nine!"  # a record, both times
+    assert sp("9-2 TCU is out.") == "Nine and two T C U is out."
+    assert "eleven A M central" in sp("Picks by 11am CT") and sp("2:14 left") == "Two fourteen left."
+    assert sp("o/u 54.5") == "Over under fifty-four and a half."
+    assert sp("I am sure it is not over and you will not cover") == "I'm sure it isn't over and you won't cover."
+    assert sp("it is time for picks, that is it") == "It's time for picks, that's it."
+    assert "Sun Belt" in sp("the Sun Belt title") and "loaded" in sp("The slate is LOADED")
+
+
+def test_speakable_opener_once_and_only_when_it_fits():
+    sp = voice.speakable
+    assert sp("Somebody in here went 2-9 last week.", "recap").startswith("Look, somebody")
+    assert sp("Michigan can't run the ball at all.", "saturday").startswith("Alright, Michigan")  # a name keeps its cap
+    assert sp("Look, nobody covered this week.", "recap").count("Look") == 1  # already opens with one
+    assert sp("It's Saturday, baby!", "saturday") == "It's Saturday, baby!"  # too short for an opener
+    assert sp("Somebody in here went 2-9 last week.", "ping") == "Somebody in here went two and nine last week."
+
+
+def test_maybe_clip_speaks_the_rewritten_line():
+    fresh(on=True)
+    assert voice.maybe_clip("recap", ["Somebody in here went 2-9 last week, and it is not close."])
+    assert CALLS == ["Look, somebody in here went two and nine last week, and it isn't close."]
+
+
+def test_phrases_split_on_sentence_ends():
+    assert voice.phrases("Alright. You ready? Let's go!  ") == ["Alright.", "You ready?", "Let's go!"]
+    assert voice.phrases("no stop at all") == ["no stop at all"]
+
+
+def test_synth_runs_the_engine_venv_with_the_engine():
+    import subprocess as sp_mod
+    home = Path(_TMP) / "pocket-home"
+    (home / "venv/bin").mkdir(parents=True, exist_ok=True)
+    (home / "venv/bin/python3").touch()
+    seen = {}
+    real_run = sp_mod.run
+
+    def fake_run(cmd, **k):
+        seen["cmd"] = cmd
+        Path(cmd[cmd.index("--out") + 1]).write_bytes(b"m4a")
+        return sp_mod.CompletedProcess(cmd, 0, b"", b"")
+    voice.subprocess.run = fake_run
+    try:
+        real = voice.__dict__.get("_real_synth") or voice.synth
+        assert real("Hi.", home=home, engine="pocket") == b"m4a"
+        cmd = seen["cmd"]
+        assert cmd[:2] == [str(home / "venv/bin/python3"), "-I"]
+        assert cmd[cmd.index("--engine") + 1] == "pocket" and cmd[cmd.index("--voice") + 1] == "marius"
+        assert cmd[-2:] == ["--", "Hi."]
+        assert real("Hi.", home=home, engine="kokoro") and seen["cmd"][seen["cmd"].index("--voice") + 1] == "am_michael"
+    finally:
+        voice.subprocess.run = real_run
+    assert voice.ENGINE == "pocket" and voice.HOMES["pocket"].name == "pocket-voice"
 
 
 def test_synth_without_install_is_none():
