@@ -232,7 +232,7 @@ def test_charlie_full_lane_is_friendly_without_escalate_or_jabs():
             pb.STATE.reset(t1)
 
     with patch.object(pb, "_orig_ollama_stream", fake_orig), patch.object(pb, "understand", fake_understand), \
-            patch.object(pb.router, "from_brief", lambda rt, *a, **k: rt), \
+            patch.object(pb.router, "from_brief", lambda rt, *a, **k: rt), patch.object(pb.fact_pack, "ON", False), \
             patch.object(chat, "load_lore", lambda: {}), patch.object(chat, "member_nicknames", lambda: {}):
         _, st = asyncio.run(go("picky you're trash, roast me"))
     u = got["user"]
@@ -242,7 +242,7 @@ def test_charlie_full_lane_is_friendly_without_escalate_or_jabs():
         return pb.Brief(asking="who to pick", intent="question", tone="curious")
 
     with patch.object(pb, "_orig_ollama_stream", fake_orig), patch.object(pb, "understand", plain_brief), \
-            patch.object(pb.router, "from_brief", lambda rt, *a, **k: rt), \
+            patch.object(pb.router, "from_brief", lambda rt, *a, **k: rt), patch.object(pb.fact_pack, "ON", False), \
             patch.object(chat, "load_lore", lambda: {}), patch.object(chat, "member_nicknames", lambda: {}):
         _, st2 = asyncio.run(go("who should I take in Iowa Illinois"))
     assert st2["stance"] is None and "STANCE" not in got["user"], st2["stance"]  # a plain question stays plain
@@ -406,9 +406,53 @@ def test_memory_rider_is_one_line_in_the_user_turn_and_private():
             pb.STATE.reset(t1)
 
     with patch.object(pb, "_orig_ollama_stream", fake_orig), patch.object(pb, "understand", fake_understand), \
+            patch.object(pb.fact_pack, "ON", False), \
             patch.object(chat, "load_lore", lambda: {}), patch.object(chat, "member_nicknames", lambda: {}):
         asyncio.run(go("the SEC media is out of control"))
     assert "MEMBER MEMORY" in got["user"] and "cabal" in got["user"] and got["prefix"] == "PFX", got
+
+
+def test_fact_pack_full_lane_keeps_charlie_warm_and_the_memory_line():
+    """The live full lane (fact pack, PICKY_FACT_PACK=1) gets the same two things as the old path: Charlie found
+    by his leader row (not only group_chat's flag) gets the warm line, and a member's one memory line rides after
+    the pack's byte-stable prefix, never in it."""
+    t = ts("2026-11-17T12:00:00")
+    mem = mm._empty("TG")
+    mem["items"] = [{"id": "g1", "kind": "beef", "subkind": "", "text": "Mocks Paul Finebaum and the 'SECSPN media cabal'",
+                     "quote": "Paul finebaum and the SECSPN media cabal", "about": [], "date": "2026-11-17", "ts": t,
+                     "source": "group", "msg": {"id": "g", "ts": t, "chat": "grp"}}]
+    mm.save(mem)
+    seen = []
+
+    async def fake_reply(st, messages, stream, t0=None):
+        seen.append(dict(st))
+        return "hi"
+
+    async def go(q, team, ctx):
+        st = {"q": q, "team": team, "dm": False, "ctx": ctx, "idx": 0, "brief": None,
+              "options": {"temperature": 0.2}, "route": router.Route("full", why="no rule")}
+        t1, t2 = pb.STATE.set(st), chat.OPTIONS_OVERRIDE.set(st["options"])
+        try:
+            return [x async for x in pb._ollama_stream([{"role": "user", "content": q}], "PFX")]
+        finally:
+            chat.OPTIONS_OVERRIDE.reset(t2)
+            pb.STATE.reset(t1)
+
+    lead = {"leader": {"team_id": 6, "team_name": "Chuck P"}, "you": {"team_id": 6, "team_name": "Chuck P"},
+            "standings_ytd": [{"team": "Chuck P", "w": 30, "l": 18, "rank": 1}]}
+    with patch.object(pb.fact_pack, "ON", True), patch.object(pb.fact_pack, "reply", fake_reply):
+        asyncio.run(go("picky you're trash, roast me", "Chuck P", lead))
+        asyncio.run(go("the SEC media is out of control", "TG", {}))
+    assert seen[0]["charlie"] is True, seen[0].get("charlie")
+    assert seen[1].get("memory", "").startswith("MEMBER MEMORY") and "cabal" in seen[1]["memory"], seen[1].get("memory")
+    assert not seen[1].get("charlie"), seen[1].get("charlie")
+    msgs, prefix = pb.fact_pack.build_messages(core="CORE", slices="", computed="", tools="", history=[], recent="",
+                                               sender="TG", q="the SEC media is out of control", charlie=False,
+                                               memory=seen[1]["memory"])
+    assert "cabal" in msgs[0]["content"] and "cabal" not in prefix and msgs[0]["content"].startswith(prefix), prefix
+    msgs, prefix = pb.fact_pack.build_messages(core="CORE", slices="", computed="", tools="", history=[], recent="",
+                                               sender="Chuck P", q="roast me", charlie=True)
+    assert pb.fact_pack.CHARLIE.strip() in msgs[0]["content"] and pb.fact_pack.CHARLIE.strip() not in prefix
 
 
 def test_send_point_receipt_check():

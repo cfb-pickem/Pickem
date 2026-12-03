@@ -1185,8 +1185,11 @@ async def _ollama_stream(messages: list[dict], prefix: str | None = None):
         # with no understand pass, brief, ammo or angle riders. Any failure: the old full path below.
         st["prefix"] = prefix
         st["stance"] = compute_stance(st.get("ctx"), st["q"], st.get("team"))
-        if charlie_caller(st) and st["stance"]:
-            st["stance"] = friendly_stance(st["stance"], st.get("team"))
+        if charlie_caller(st):  # detected by uid / handle / team / leader row: the pack's warm line (2026-12-03)
+            st["charlie"] = True
+            if st["stance"]:
+                st["stance"] = friendly_stance(st["stance"], st.get("team"))
+        st["memory"] = memory_rider(st)  # the one dated member-memory line, after the pack's prefix
         text = await fact_pack.reply(st, messages, _orig_ollama_stream, t0=st.get("t0"))
         if text:
             st["brief"], st["pack_text"] = Brief(intent="question"), text

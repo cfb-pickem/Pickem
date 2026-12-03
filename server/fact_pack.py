@@ -588,8 +588,8 @@ def cut_flagged(text: str, bad: list[str], spans: list[dict] | None = None) -> s
 # --------------------------------------------------------------------------------------------------------------
 
 def build_messages(*, core: str, slices: str, computed: str, tools: str, history: list[dict], recent: str,
-                   sender: str, q: str, charlie: bool, stance: str = "", now: dt.datetime | None = None
-                   ) -> tuple[list[dict], str]:
+                   sender: str, q: str, charlie: bool, stance: str = "", now: dt.datetime | None = None,
+                   memory: str = "") -> tuple[list[dict], str]:
     """(messages, primed prefix). The prefix (instructions + core facts) is byte-stable for a data snapshot, so
     _prime leaves a cache checkpoint inside it; the per-question facts and the clock come after it."""
     now = now or dt.datetime.now()
@@ -602,7 +602,7 @@ def build_messages(*, core: str, slices: str, computed: str, tools: str, history
     if computed:
         tail.append("COMPUTED FOR THIS QUESTION (code, current; these numbers are facts):\n" + computed)
     tail.append(f"Right now it is {now:%a %b %-d, %Y}, around {now:%-I %p} US Central." + (CHARLIE if charlie else "")
-                + (("\n" + stance) if stance else ""))
+                + (("\n" + stance) if stance else "") + (("\n" + memory) if memory else ""))
     system = prefix + "\n\n" + "\n\n".join(tail)
     msgs = [{"role": "system", "content": system}]
     turns = [{"role": m["role"], "content": m["content"][-1500:]} for m in history[-HISTORY_TURNS:]
@@ -718,7 +718,7 @@ async def reply(st: dict, messages: list[dict], stream, t0: float | None = None)
             stance = ""
     msgs, prefix = build_messages(core=core, slices=slices, computed=computed, tools=tools, history=history,
                                   recent=st.get("recent") or "", sender=st.get("sender") or "", q=q,
-                                  charlie=bool(st.get("charlie")), stance=stance)
+                                  charlie=bool(st.get("charlie")), stance=stance, memory=st.get("memory") or "")
     if os.environ.get("PICKY_PACK_DUMP"):  # debugging / exams: the exact pack prompt
         with open(os.path.join(os.environ["PICKY_PACK_DUMP"], f"pack-{time.time_ns()}.json"), "w") as f:
             json.dump(msgs, f, indent=1)
