@@ -2064,7 +2064,8 @@ async def outbox(req: Request):
             pass
     return {"item": group_outbox.next_item(dm_ok=ok and body.get("dm_ok") is True,
                                            img_ok=ok and body.get("img_ok") is True,
-                                           audio_ok=ok and body.get("audio_ok") is True),
+                                           audio_ok=ok and body.get("audio_ok") is True,
+                                           video_ok=ok and body.get("video_ok") is True),
             "beef_handles": beef.handles()}  # TEMP beef mode: the watcher forwards these handles' group texts
 
 

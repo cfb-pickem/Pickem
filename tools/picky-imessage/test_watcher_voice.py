@@ -60,6 +60,33 @@ def test_failed_voice_note_keeps_the_post_ok():
     assert len(sent) == 2 and acks[-1]["ok"] is True, (sent, acks)
 
 
+VID = base64.b64encode(b"\x00\x00\x00\x18ftypmp42" + b"\0" * 32).decode()
+
+
+def test_video_goes_instead_of_the_m4a():
+    sent, acks, polls = harness({"id": "v4", "chat": GROUP, "texts": ["Picks are locked."], "kind": "saturday",
+                                 "audio": CLIP, "video": VID})
+    w.drain_outbox(db(), "s", w.RateLimit(gap=0), None)
+    assert polls[0]["video_ok"] is True and polls[0]["audio_ok"] is True
+    assert len(sent) == 2 and sent[1][2] and sent[1][1].endswith("picky-voice-v4.mp4"), sent
+    assert Path(sent[1][1]).read_bytes() == base64.b64decode(VID)
+    assert acks[-1]["ok"] is True
+
+
+def test_failed_video_falls_back_to_the_m4a():
+    sent, acks, _ = harness({"id": "v5", "chat": GROUP, "texts": ["Oh for five."], "kind": "recap", "audio": CLIP,
+                             "video": VID}, file_ok=False)
+    w.drain_outbox(db(), "s", w.RateLimit(gap=0), None)
+    assert [s[1].rsplit(".", 1)[-1] for s in sent[1:]] == ["mp4", "m4a"], sent
+    assert acks[-1]["ok"] is True
+
+
+def test_odd_extension_is_written_as_m4a():
+    harness({})
+    w.send = lambda chat, text, script=None: True
+    assert w.send_audio("v6", GROUP, CLIP, "exe") and (w.OUT_DIR / "picky-voice-v6.m4a").exists()
+
+
 def test_no_audio_no_file_send():
     sent, _, _ = harness({"id": "v3", "chat": GROUP, "texts": ["preview"], "kind": "preview"})
     w.drain_outbox(db(), "s", w.RateLimit(gap=0), None)

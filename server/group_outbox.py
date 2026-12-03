@@ -394,10 +394,10 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     base["texts"] = texts
     item = {"id": uuid.uuid4().hex[:12], "kind": kind, "key": key, "texts": texts,
             "created": now.timestamp(), "expires": now.timestamp() + expires_s}
-    audio = voice.maybe_clip(kind, texts)  # None unless PICKY_VOICE=1 (rationed, voice.py)
-    if audio:
-        item["audio"] = audio
-        log_event("voice-clip", id=item["id"], kind=kind, key=key)
+    vclip = voice.maybe_clip(kind, texts)  # None unless PICKY_VOICE=1 (rationed, voice.py)
+    if vclip:
+        item.update(vclip)  # "audio" (.m4a) always, "video" (talking-Picky .mp4) when it rendered in time
+        log_event("voice-clip", id=item["id"], kind=kind, key=key, video=bool(vclip.get("video")))
     _write_private(OUTBOX / f"{int(now.timestamp())}-{item['id']}.json", json.dumps(item))
     mark(key, "queued")
     log_event("queued", id=item["id"], **base)
@@ -531,7 +531,7 @@ def _picture_fallback(item: dict, why: str) -> None:
 
 
 def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = False,
-              audio_ok: bool = False) -> dict | None:
+              audio_ok: bool = False, video_ok: bool = False) -> dict | None:
     """For the sidecar: the oldest live item, or None when paused, dry run or
     no group. Expired items are dropped (a reminder after lock is worse than
     none). DM items ({"to": handle}) only go to a watcher that says it can send
@@ -567,6 +567,8 @@ def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = Fals
         out = {"id": item["id"], "texts": item["texts"], "chat": cfg["group_guid"], "kind": item["kind"]}
         if audio_ok and item.get("audio"):  # a voice note after the texts; an older watcher gets the texts only
             out["audio"] = item["audio"]
+        if audio_ok and video_ok and item.get("video"):  # the talking-Picky .mp4 goes instead, the .m4a if it fails
+            out["video"] = item["video"]
         return out
     return None
 
