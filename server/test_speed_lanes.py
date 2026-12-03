@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import tempfile
+import datetime as dt
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -25,9 +26,18 @@ os.environ["PICKY_GROUP_MEMBERS"] = str(_TMP / "members.json")
 os.environ.setdefault("PICKY_NO_REPEAT_STATE", str(_TMP / "nr.json"))
 os.environ.setdefault("PICKY_CALLBACKS_STATE", str(_TMP / "cb.json"))
 os.environ["PICKY_MEMBER_MEMORY_DIR"] = tempfile.mkdtemp()
+# the pool-game read needs week 12's Northwestern card. It used to come from the live cache (cache/game_cards), so
+# the check went red once that card passed game_cards.CARD_MAX_AGE (8 days, on 2026-11-29). Frozen copy instead
+# (eval/fixtures/speed-card-wk12-401858530.json, the 11-21 card with its Opus case dropped), stamped fresh here.
+_CARDS = _TMP / "game_cards"
+(_CARDS / "12").mkdir(parents=True)
+_card = json.loads((HERE / "eval/fixtures/speed-card-wk12-401858530.json").read_text())
+_card["generated_at"] = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+(_CARDS / "12" / "401858530.json").write_text(json.dumps(_card))
+os.environ["PICKY_GAME_CARD_DIR"] = str(_CARDS)
 import router  # noqa: E402
 import chat  # noqa: E402
-import datetime as dt  # noqa: E402
+
 
 # the checks below read week 12 between the Tuesday 11 AM line lock and the first Saturday kickoff: pin the clock
 # there (as test_game_cards does), or once week 12 kicked off (2026-11-21) every game reads as locked

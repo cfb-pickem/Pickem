@@ -695,6 +695,11 @@ def no_model() -> int:
     # no Claude either (as alltests.sh runs the server tests): with the live-Claude switch on (11-19), a live-priority
     # call in a test went to Opus instead of the faked Ollama (test_gate_wiring got [True], a real live call spent)
     env["PICKY_NO_ANTHROPIC"] = "1"
+    # these suites fake the old full path's model calls. The chat plist copied above has PICKY_FACT_PACK=1 since
+    # d424ad7 (2026-12-02), so test_router's full-lane asks went to the fact pack: its brief-fallback check failed
+    # and one ask reached the real Ollama outside the gate (a 404 only because the model above isn't installed).
+    # The pack has its own fake-model tests (test_fact_pack, test_charlie_nice's pack test).
+    env["PICKY_FACT_PACK"] = "0"
     tmp = tempfile.mkdtemp(prefix="picky-nomodel-")  # ... or on the real low slot (ollama_gate)
     env.update(PICKY_LIVE_FLAG_DIR=tmp + "/live", PICKY_LOW_LOCK=tmp + "/low.lock")
     for f in NO_MODEL_TESTS:
