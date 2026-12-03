@@ -434,6 +434,7 @@ def drain_outbox(db: sqlite3.Connection, secret: str, rate: RateLimit, groups: l
     payload["dm_ok"] = True
     payload["img_ok"] = True  # async picture replies (review R2)
     payload["audio_ok"] = True  # voice notes on group posts (server/voice.py, off unless PICKY_VOICE=1)
+    payload["video_ok"] = True  # ... as a talking-Picky .mp4 (server/voice_video.py), the .m4a if that fails
     try:
         res = _post(OUTBOX_URL, payload, secret)
     except (urllib.error.URLError, TimeoutError, ValueError) as e:
@@ -470,8 +471,9 @@ def drain_outbox(db: sqlite3.Connection, secret: str, rate: RateLimit, groups: l
     if ok and item.get("reply") and item.get("image"):
         ok = send_image({"ROWID": item.get("id"), "chat_guid": chat}, item["image"])
         err = "" if ok else "image send failed"
-    if ok and item.get("audio"):  # the texts went: a voice note that fails to attach is only logged
-        send_audio(item.get("id") or "x", chat, item["audio"])
+    if ok and (item.get("video") or item.get("audio")):  # the texts went: a clip that fails to attach is only logged
+        if not (item.get("video") and send_audio(item.get("id") or "x", chat, item["video"], "mp4")) and item.get("audio"):
+            send_audio(item.get("id") or "x", chat, item["audio"])
     log.info("outbox %s kind=%s sent=%d/%d %s", item.get("id"), item.get("kind"), sent, len(texts), err)
     try:
         _post(OUTBOX_URL + "/ack", {"id": item.get("id"), "sent": sent, "ok": ok, "error": err}, secret)
@@ -776,19 +778,20 @@ def send_image(row: dict, b64: str) -> bool:
     return ok
 
 
-def send_audio(item_id: str, chat_guid: str, b64: str) -> bool:
-    """A voice note (.m4a) to the chat, through the same Messages file send as pictures."""
+def send_audio(item_id: str, chat_guid: str, b64: str, ext: str = "m4a") -> bool:
+    """A voice note (.m4a, or the talking-Picky .mp4) to the chat, through the same Messages file send as pictures."""
     import base64
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / f"picky-voice-{re.sub(r'[^0-9a-zA-Z]', '', str(item_id))[:24]}.m4a"
+    ext = ext if ext in ("m4a", "mp4") else "m4a"
+    path = OUT_DIR / f"picky-voice-{re.sub(r'[^0-9a-zA-Z]', '', str(item_id))[:24]}.{ext}"
     try:
         path.write_bytes(base64.b64decode(b64))
     except (ValueError, OSError) as e:
         log.error("audio write failed id=%s: %s", item_id, e)
         return False
     ok = send(chat_guid, str(path), SEND_FILE_SCRIPT)
-    log.info("voice note id=%s %s", item_id, "sent" if ok else "FAILED")
-    for old in sorted(OUT_DIR.glob("picky-voice-*.m4a"), key=lambda p: p.stat().st_mtime)[:-10]:  # keep the last 10
+    log.info("voice note id=%s %s %s", item_id, ext, "sent" if ok else "FAILED")
+    for old in sorted(OUT_DIR.glob("picky-voice-*.*"), key=lambda p: p.stat().st_mtime)[:-10]:  # keep the last 10
         old.unlink(missing_ok=True)
     return ok
 

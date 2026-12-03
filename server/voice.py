@@ -7,13 +7,26 @@ symbols or abbreviations read out), then spoken sentence by sentence with short 
 pictures. Local only: no cloud TTS, no API.
 
 Engines (PICKY_VOICE_ENGINE):
-  pocket (default)  Kyutai Pocket TTS 4.0.1 (100M, CPU, int8), voice "marius", a casual voice-donation
-                    speaker. Charlie 2026-12-02: Kokoro's Michael "has to talk more human".
-  kokoro            Kokoro-82M (kokoro-onnx int8), am_michael. The first version, kept as the fallback.
+  pocket (default)  Kyutai Pocket TTS 4.0.1 (100M, CPU, int8). Charlie 2026-12-02: Kokoro's Michael "has to talk
+                    more human"; then marius (v2) "sounds too much like a smoker now". v3 default: george.
+  kokoro            Kokoro-82M (kokoro-onnx int8). The first version, kept as the fallback.
+
+Voice options Charlie picks from (v3, 2026-12-02; samples in Pictures/.imessage-stage/picky-voice/v3-video/):
+  1  pocket george       (the default) clean, bright, quick
+  2  pocket bill_boerst  PICKY_VOICE_NAME=bill_boerst: warmer and smoother
+  3  kokoro am_fenrir    PICKY_VOICE_ENGINE=kokoro PICKY_VOICE_NAME=am_fenrir: studio-clean, the most upbeat
+  Measured on 3 lines x 3 takes: marius had the lowest voice clarity (cepstral peak / harmonics-to-noise) of 21
+  voices tried and Whisper heard a slurred word in ~1 of 6 takes; george / bill_boerst were word-perfect in all 18.
+
+Video (voice_video.py): with PICKY_VOICE_VIDEO on (default when voice is on) the clip also goes out as a short
+MP4 of the site's Picky football talking, captioned (PICKY_VOICE_CAPTIONS=0 drops the caption bar). The .m4a is
+always kept: if the video fails or takes over VIDEO_TIMEOUT s, or the watcher can't send video, the audio goes.
 
   PICKY_VOICE=1        turn it on (default OFF: no clip is ever made while it's unset or 0)
   PICKY_VOICE_ENGINE   pocket | kokoro
-  PICKY_VOICE_NAME     voice (default marius for pocket, am_michael for kokoro)
+  PICKY_VOICE_NAME     voice (default george for pocket, am_michael for kokoro)
+  PICKY_VOICE_VIDEO    1 (default) | 0
+  PICKY_VOICE_CAPTIONS 1 (default) | 0
   PICKY_POCKET_HOME    venv/ + hf/ (offline model cache, SHA256SUMS) (default /Users/Agent/pocket-voice)
   PICKY_KOKORO_HOME    venv/ + models/ (default /Users/Agent/kokoro-voice)
 
@@ -22,12 +35,16 @@ loads the model, writes the file and exits. A clip is skipped while a member tex
 free memory is under MIN_FREE_PCT, so live Picky keeps the RAM and the CPU. Measured 2026-12-02 with gemma
 loaded, ~8-10 s clips: pocket int8 ~0.7-1.0 GB peak RSS, ~10 s per clip including the torch import (2-5 s of
 generation); kokoro int8 ~0.5 GB, ~15-20 s.
+v3 (2026-12-02, one ~10 s reveal line): pocket george/bill_boerst 1.0 GB peak, ~13 s; kokoro am_fenrir 0.44 GB,
+~19 s; then the video 0.24 GB, ~4.7 s (they run one after the other, never together).
 
 Rationed like rare_bits: at most one clip per rare_bits.BITS["voice"] window, only on VOICE_KINDS posts and
 only for a short first text. The budget is spent when a clip is attached to a queued post.
 
 CLI (run by synth() inside the engine's venv; also makes samples; the text is spoken as given):
-  <engine venv>/bin/python3 -I voice.py --out clip.m4a [--engine pocket] [--voice marius] "text"
+  <engine venv>/bin/python3 -I voice.py --out clip.m4a [--engine pocket] [--voice george] [--wav clip.wav]
+      [--times times.json] "text"
+  --wav keeps the mono PCM, --times writes [[start_s, end_s, sentence], ...]: what voice_video.py animates.
 """
 
 from __future__ import annotations
@@ -44,8 +61,8 @@ ENGINE = os.environ.get("PICKY_VOICE_ENGINE", "pocket")
 HOMES = {"pocket": Path(os.environ.get("PICKY_POCKET_HOME", "/Users/Agent/pocket-voice")),
          "kokoro": Path(os.environ.get("PICKY_KOKORO_HOME", "/Users/Agent/kokoro-voice"))}
 KOKORO_HOME = HOMES["kokoro"]
-DEFAULT_VOICE = {"pocket": "marius", "kokoro": "am_michael"}
-VOICE = os.environ.get("PICKY_VOICE_NAME") or DEFAULT_VOICE.get(ENGINE, "marius")
+DEFAULT_VOICE = {"pocket": "george", "kokoro": "am_michael"}
+VOICE = os.environ.get("PICKY_VOICE_NAME") or DEFAULT_VOICE.get(ENGINE, "george")
 SPEED = 1.0                       # kokoro only (1.1 sounded rushed); pocket talks at its speaker's pace
 MODEL = "kokoro-v1.0.int8.onnx"
 VOICES = "voices-v1.0.bin"
@@ -55,14 +72,22 @@ VOICE_KINDS = ("saturday", "preview", "recap", "cover")  # group_outbox post kin
 MAX_CHARS = 220                   # ~12 s of speech; longer posts stay text-only
 TIMEOUT = 120
 MIN_FREE_PCT = 20                 # kern.memorystatus_level below this: skip (pocket int8 peaks ~0.7-1.0 GB RSS)
+VIDEO_TIMEOUT = 20                # s for the talking-Picky MP4 (~4-5 s for a 10 s clip); past it the .m4a goes alone
+VIDEO_MAX_BYTES = 4_000_000       # an MP4 bigger than this isn't sent (a 10 s clip is ~0.3-0.6 MB)
 
 
 def enabled() -> bool:
     return os.environ.get("PICKY_VOICE", "0") == "1"
 
 
-def synth(text: str, voice: str | None = None, home: Path | None = None, engine: str | None = None) -> bytes | None:
-    """The clip as .m4a bytes, or None (no engine install, a failure, a timeout). `text` is spoken as given."""
+def video_enabled() -> bool:
+    return os.environ.get("PICKY_VOICE_VIDEO", "1") != "0"
+
+
+def synth(text: str, voice: str | None = None, home: Path | None = None, engine: str | None = None,
+          keep: Path | None = None) -> bytes | None:
+    """The clip as .m4a bytes, or None (no engine install, a failure, a timeout). `text` is spoken as given.
+    With `keep` (a directory), clip.wav and times.json are left there for the video."""
     engine = engine or ENGINE
     voice = voice or (VOICE if engine == ENGINE else DEFAULT_VOICE.get(engine, VOICE))
     home = home or HOMES.get(engine) or HOMES["pocket"]
@@ -71,12 +96,35 @@ def synth(text: str, voice: str | None = None, home: Path | None = None, engine:
         return None
     with tempfile.TemporaryDirectory(prefix="picky-voice-") as d:
         out = Path(d) / "clip.m4a"
+        extra = ["--wav", str(keep / "clip.wav"), "--times", str(keep / "times.json")] if keep else []
         try:
             r = subprocess.run([str(py), "-I", str(Path(__file__).resolve()), "--out", str(out), "--voice", voice,
-                                "--engine", engine, "--home", str(home), "--", text], capture_output=True, timeout=TIMEOUT)
+                                "--engine", engine, "--home", str(home), *extra, "--", text],
+                               capture_output=True, timeout=TIMEOUT)
         except (OSError, subprocess.TimeoutExpired):
             return None
         return out.read_bytes() if r.returncode == 0 and out.exists() and out.stat().st_size else None
+
+
+def video(keep: Path, text: str, timeout: float = VIDEO_TIMEOUT) -> bytes | None:
+    """The talking-Picky MP4 for a clip synth() left in `keep`, or None (no wav, a failure, over `timeout` s,
+    too big). Its own process (this interpreter, -I) so a hang is killed and the .m4a still goes."""
+    wav, out = keep / "clip.wav", keep / "clip.mp4"
+    if not wav.exists():
+        return None
+    cmd = [sys.executable, "-I", str(Path(__file__).resolve().parent / "voice_video.py"), "--wav", str(wav),
+           "--out", str(out), "--text", text]
+    if (keep / "times.json").exists():
+        cmd += ["--times", str(keep / "times.json")]
+    if os.environ.get("PICKY_VOICE_CAPTIONS", "1") == "0":
+        cmd.append("--no-captions")
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0 or not out.exists() or not 0 < out.stat().st_size <= VIDEO_MAX_BYTES:
+        return None
+    return out.read_bytes()
 
 
 def _free_pct() -> int:
@@ -276,19 +324,27 @@ def speakable(text: str, kind: str = "") -> str:
     return t
 
 
-def maybe_clip(kind: str, texts: list[str]) -> str | None:
-    """Base64 .m4a for this post, or None. Every gate is cheap and runs before Kokoro loads."""
+def maybe_clip(kind: str, texts: list[str]) -> dict | None:
+    """{"audio": base64 .m4a, "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time)} for
+    this post, or None. Every gate is cheap and runs before the engine loads."""
     import live_flag
     import rare_bits
     if not enabled() or kind not in VOICE_KINDS or not texts or len(texts[0]) > MAX_CHARS:
         return None
     if not rare_bits.available("voice") or live_flag.busy() or _free_pct() < MIN_FREE_PCT:
         return None
-    clip = synth(speakable(texts[0], kind))
-    if not clip:
-        return None
+    line = speakable(texts[0], kind)
+    with tempfile.TemporaryDirectory(prefix="picky-voice-") as d:
+        want_video = video_enabled()
+        audio = synth(line, keep=Path(d) if want_video else None)
+        if not audio:
+            return None
+        out = {"audio": base64.b64encode(audio).decode()}
+        mp4 = video(Path(d), line) if want_video else None
+        if mp4:
+            out["video"] = base64.b64encode(mp4).decode()
     rare_bits.spend("voice")
-    return base64.b64encode(clip).decode()
+    return out
 
 
 def phrases(text: str) -> list[str]:
@@ -324,21 +380,29 @@ def _trim(x, rate: int, thr: float = 0.005):
     return x[max(0, loud[0] - int(0.03 * rate)):min(len(x), loud[-1] + int(0.15 * rate))]  # keep soft word ends
 
 
-def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: str = "pocket") -> None:
+def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: str = "pocket",
+            keep_wav: Path | None = None, times_out: Path | None = None) -> None:
+    import json
     import wave
 
     import numpy as np
 
     pieces = phrases(text) or [text]
-    segs, rate = [], 24000
+    segs, rate, times, at = [], 24000, [], 0
     for piece, (x, rate) in zip(pieces, _speak_pieces(pieces, engine, voice, speed, home)):
         if not segs:
             segs.append(np.zeros(int(0.1 * rate), np.float32))
-        segs.append(_trim(np.asarray(x, np.float32), rate))
-        segs.append(np.zeros(int((GAP_LOUD_S if piece.endswith(("?", "!")) else GAP_S) * rate), np.float32))
+            at = len(segs[0])
+        said = _trim(np.asarray(x, np.float32), rate)
+        times.append([round(at / rate, 3), round((at + len(said)) / rate, 3), piece])
+        gap = np.zeros(int((GAP_LOUD_S if piece.endswith(("?", "!")) else GAP_S) * rate), np.float32)
+        segs += [said, gap]
+        at += len(said) + len(gap)
     samples = np.concatenate(segs)
     pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes()
-    wav = out.with_suffix(".wav")
+    if times_out:
+        times_out.write_text(json.dumps(times))
+    wav = keep_wav or out.with_suffix(".wav")
     with wave.open(str(wav), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -346,7 +410,8 @@ def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: 
         w.writeframes(pcm)
     subprocess.run(["/usr/bin/afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", str(wav), str(out)],
                    check=True, capture_output=True)
-    wav.unlink()
+    if not keep_wav:
+        wav.unlink()
 
 
 def main(argv: list[str]) -> int:
@@ -357,9 +422,12 @@ def main(argv: list[str]) -> int:
     p.add_argument("--speed", type=float, default=SPEED)
     p.add_argument("--engine", default=ENGINE, choices=sorted(HOMES))
     p.add_argument("--home")
+    p.add_argument("--wav")
+    p.add_argument("--times")
     p.add_argument("text")
     a = p.parse_args(argv)
-    _render(a.text, Path(a.out), a.voice or DEFAULT_VOICE[a.engine], a.speed, Path(a.home or HOMES[a.engine]), a.engine)
+    _render(a.text, Path(a.out), a.voice or DEFAULT_VOICE[a.engine], a.speed, Path(a.home or HOMES[a.engine]), a.engine,
+            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None)
     return 0
 
 

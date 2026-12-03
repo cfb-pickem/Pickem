@@ -29,17 +29,28 @@ import rare_bits  # noqa: E402
 import voice  # noqa: E402
 
 voice._real_synth = voice.synth
+voice._real_video = voice.video
 
 CALLS = []
+KEEPS = []
+VIDEOS = []
 
 
-def fake_synth(text, *a, **k):
+def fake_synth(text, *a, keep=None, **k):
     CALLS.append(text)
+    KEEPS.append(keep)
     return b"\x00\x00\x00\x1cftypM4A fake"
 
 
-def fresh(on: bool, free: int = 50):
+def fake_video(keep, text, *a, **k):
+    VIDEOS.append(text)
+    return b"\x00\x00\x00\x18ftypmp42 fake"
+
+
+def fresh(on: bool, free: int = 50, video: bool = True):
     CALLS.clear()
+    KEEPS.clear()
+    VIDEOS.clear()
     for p in Path(_TMP).glob("**/*"):
         if p.is_file():
             p.unlink()
@@ -47,7 +58,12 @@ def fresh(on: bool, free: int = 50):
         os.environ["PICKY_VOICE"] = "1"
     else:
         os.environ.pop("PICKY_VOICE", None)
+    if video:
+        os.environ.pop("PICKY_VOICE_VIDEO", None)  # default: on with the voice
+    else:
+        os.environ["PICKY_VOICE_VIDEO"] = "0"
     voice.synth = fake_synth
+    voice.video = fake_video
     voice._free_pct = lambda: free
     ob.save_config(dry_run=False, group_guid="any;+;league", daily_cap=50)
 
@@ -61,13 +77,13 @@ def test_off_by_default_never_synthesizes():
     assert not voice.enabled()
     assert voice.maybe_clip("saturday", ["It's Saturday, baby!"]) is None
     assert ob.post("saturday", ["It's Saturday, baby!"], "sat-off", echo=lambda *_: None) == "queued"
-    assert not CALLS and "audio" not in _queued()[0]
+    assert not CALLS and not VIDEOS and "audio" not in _queued()[0] and "video" not in _queued()[0]
 
 
 def test_on_attaches_one_clip_then_rationed():
     fresh(on=True)
     assert ob.post("saturday", ["It's Saturday, baby!"], "sat1", echo=lambda *_: None) == "queued"
-    assert CALLS == ["It's Saturday, baby!"] and _queued()[0].get("audio")
+    assert CALLS == ["It's Saturday, baby!"] and _queued()[0].get("audio") and _queued()[0].get("video")
     assert not rare_bits.available("voice")  # spent: the next post is text only
     assert ob.post("preview", ["what changed"], "pv1", echo=lambda *_: None) == "queued"
     assert len(CALLS) == 1 and sum(1 for i in _queued() if i.get("audio")) == 1
@@ -90,6 +106,66 @@ def test_gates_kind_length_live_memory():
     assert not CALLS and rare_bits.available("voice")  # nothing synthesized, budget untouched
 
 
+def test_video_is_on_with_the_voice_and_animates_the_spoken_line():
+    fresh(on=True)
+    assert voice.video_enabled()
+    clip = voice.maybe_clip("recap", ["Somebody in here went 2-9 last week, and it is not close."])
+    assert set(clip) == {"audio", "video"} and KEEPS[0] is not None  # the wav + timings kept for the video
+    assert VIDEOS == CALLS == ["Look, somebody in here went two and nine last week, and it isn't close."]
+    assert __import__("base64").b64decode(clip["video"]).startswith(b"\x00\x00\x00\x18ftyp")
+
+
+def test_video_off_sends_audio_only():
+    fresh(on=True, video=False)
+    clip = voice.maybe_clip("saturday", ["go"])
+    assert set(clip) == {"audio"} and KEEPS == [None] and not VIDEOS
+    assert not rare_bits.available("voice")
+
+
+def test_failed_video_falls_back_to_audio_and_spends_once():
+    fresh(on=True)
+    voice.video = lambda *a, **k: None  # render failed or ran past VIDEO_TIMEOUT
+    clip = voice.maybe_clip("saturday", ["go"])
+    assert set(clip) == {"audio"} and not rare_bits.available("voice")
+
+
+def test_video_timeout_missing_wav_and_size_cap_are_none():
+    import subprocess as sp_mod
+    real_video = voice.__dict__.get("_real_video")
+    keep = Path(_TMP) / "keep"
+    keep.mkdir(parents=True, exist_ok=True)
+    assert real_video(keep, "hi") is None  # no wav: nothing to animate
+    (keep / "clip.wav").write_bytes(b"RIFF")
+    real_run = sp_mod.run
+    seen = {}
+
+    def slow(cmd, **k):
+        seen["cmd"], seen["timeout"] = cmd, k.get("timeout")
+        raise sp_mod.TimeoutExpired(cmd, k.get("timeout"))
+    voice.subprocess.run = slow
+    try:
+        assert real_video(keep, "hi") is None and seen["timeout"] == voice.VIDEO_TIMEOUT == 20
+        assert seen["cmd"][1] == "-I" and seen["cmd"][2].endswith("voice_video.py") and "--no-captions" not in seen["cmd"]
+        os.environ["PICKY_VOICE_CAPTIONS"] = "0"
+        real_video(keep, "hi")
+        assert "--no-captions" in seen["cmd"]
+        os.environ.pop("PICKY_VOICE_CAPTIONS")
+
+        def big(cmd, **k):
+            Path(cmd[cmd.index("--out") + 1]).write_bytes(b"x" * (voice.VIDEO_MAX_BYTES + 1))
+            return sp_mod.CompletedProcess(cmd, 0, b"", b"")
+        voice.subprocess.run = big
+        assert real_video(keep, "hi") is None
+
+        def good(cmd, **k):
+            Path(cmd[cmd.index("--out") + 1]).write_bytes(b"mp4")
+            return sp_mod.CompletedProcess(cmd, 0, b"", b"")
+        voice.subprocess.run = good
+        assert real_video(keep, "hi") == b"mp4"
+    finally:
+        voice.subprocess.run = real_run
+
+
 def test_failed_synth_keeps_budget():
     fresh(on=True)
     voice.synth = lambda *a, **k: None
@@ -106,7 +182,14 @@ def test_outbox_hands_audio_only_to_audio_ok_watcher():
         d.pop("claimed_at", None)
         p.write_text(json.dumps(d))
     new = ob.next_item(audio_ok=True)
-    assert new and new.get("audio") and new["chat"] == "any;+;league"
+    assert new and new.get("audio") and "video" not in new and new["chat"] == "any;+;league"
+
+
+def test_outbox_hands_video_only_to_video_ok_watcher():
+    fresh(on=True)
+    ob.post("recap", ["Somebody went oh for five."], "rc2", echo=lambda *_: None)
+    it = ob.next_item(audio_ok=True, video_ok=True)
+    assert it and it.get("video") and it.get("audio")  # the .m4a rides along: the watcher's fallback
 
 
 def test_speakable_spells_out_what_a_reader_would_skip():
@@ -162,7 +245,12 @@ def test_synth_runs_the_engine_venv_with_the_engine():
         assert real("Hi.", home=home, engine="pocket") == b"m4a"
         cmd = seen["cmd"]
         assert cmd[:2] == [str(home / "venv/bin/python3"), "-I"]
-        assert cmd[cmd.index("--engine") + 1] == "pocket" and cmd[cmd.index("--voice") + 1] == "marius"
+        assert cmd[cmd.index("--engine") + 1] == "pocket" and cmd[cmd.index("--voice") + 1] == "george"
+        assert cmd[-2:] == ["--", "Hi."] and "--wav" not in cmd
+        keep = Path(_TMP) / "keep2"
+        assert real("Hi.", home=home, engine="pocket", keep=keep) == b"m4a"
+        cmd = seen["cmd"]
+        assert cmd[cmd.index("--wav") + 1] == str(keep / "clip.wav") and cmd[cmd.index("--times") + 1] == str(keep / "times.json")
         assert cmd[-2:] == ["--", "Hi."]
         assert real("Hi.", home=home, engine="kokoro") and seen["cmd"][seen["cmd"].index("--voice") + 1] == "am_michael"
     finally:
