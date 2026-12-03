@@ -133,6 +133,8 @@ _TOPICS = (  # (question words, bundle section headers they open; whole section,
      ("LEAGUE LORE", "LEAGUE HISTORY")),
     (re.compile(r"\b(playoffs?|cut ?line|seed\w*|bubble|in or out|eliminated|clinch\w*|make it|tiebreak\w*)\b", re.I),
      ("LEAGUE MATERIAL",)),
+    (re.compile(r"\b(tie ?-?break\w*|championship|title games?|conference title|ccgs?)\b", re.I),
+     ("CONFERENCE TITLE GAMES",)),
     (re.compile(r"\b(news|realign\w*|nil|cap|coach\w*|fired|hired|carousel|portal|conference|cfp|committee|"
                 r"commissioner|rumou?r\w*|report\w*)\b", re.I),
      ("CHECKED CFB FACTS",)),

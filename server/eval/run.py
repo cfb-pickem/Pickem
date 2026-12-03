@@ -649,7 +649,18 @@ def truth_bundle(t: Truth, lore: dict | None = None, material: dict | None = Non
     L += ["", "THIS WEEK'S POOL GAMES:"]
     for g in t.games:
         L.append(f"  {g['away']} at {g['home']}, pool line {chat.pool_line(g['away'], g['home'], g.get('line'))}, "
+                 f"kickoff {chat._kickoff(g.get('start')) if g.get('start') else 'not set'}, "
                  f"status {g.get('status')}, covered/winner {g.get('winner')}")
+    if t.ctx.get("week_unlock") and chat.week_locks_together(t.ctx.get("current_week")):
+        L.append(f"  This week's pool picks lock at the first kickoff of any game, tiebreaker games included: "
+                 f"{chat._kickoff(t.ctx['week_unlock'])}.")
+    try:  # the week's conference title games: pool or tiebreaker, kickoff, league line (title_games.py)
+        import title_games
+        tl = title_games.bundle_lines(t.ctx)
+        if tl:
+            L += [""] + tl
+    except Exception:  # noqa: BLE001 - a missing section never sinks the bundle
+        pass
     rp = t.ctx.get("revealed_picks_this_week")
     if rp:
         L.append(f"  picks in games that have kicked off: {json.dumps(rp, default=str)[:4000]}")
