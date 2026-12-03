@@ -11,6 +11,10 @@ TAG=$(basename $WT)
 # pause the box's background model work for the gate's quiet period (ollama_gate, 2026-12-01)
 export PICKY_LIVE_FLAG_DIR=$(mktemp -d /tmp/picky-live-test.XXXXXX)
 export PICKY_GATE_QUIET=0  # the quiet period is tested in test_ollama_gate; elsewhere it only slows preemption tests
+# ... and the gate's low slot too (eval/run.py --no-model already does this): on the real /tmp/picky-ollama-low.lock a
+# test's side stream queued behind whatever real background runner held it (picky-night's replay runs next to this
+# suite), so test_live_flag timed out "flaky" and the suite's gate tests could hold up real gated work (2026-12-03)
+export PICKY_LOW_LOCK=$PICKY_LIVE_FLAG_DIR/low.lock
 fails=()
 for t in test_*.py; do
   case $t in test_grounding.py|test_e2e.py) continue;; esac
