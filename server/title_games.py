@@ -516,6 +516,43 @@ def intent(q: str) -> str | None:
     return None
 
 
+def _short_kick(start) -> str:
+    """'Fri 5 PM' / 'Sat 11 AM' from a league Start (CT)."""
+    try:
+        t = dt.datetime.fromisoformat(str(start))
+    except (TypeError, ValueError):
+        return "time TBD"
+    return t.strftime("%a %-I:%M %p").replace(":00 ", " ")
+
+
+def _tag(row: dict, gs: list[dict]) -> str:
+    """A tiebreaker row's short name: its conference ('MAC'), else 'Away-Home'."""
+    for g in gs:
+        if (g.get("league") or {}).get("id") == row.get("id"):
+            return _CONF_ABBR.get(g["conf"], g["conf"])
+    return f"{row.get('away')}-{row.get('home')}"
+
+
+def short_list(tb: list[dict]) -> str:
+    """'MAC Toledo vs Buffalo (Toledo -7.5) Sat 11 AM' per game: a group text has a 480-character cap."""
+    out = []
+    for g in tb:
+        row = g.get("league") or {}
+        lab = _CONF_ABBR.get(g["conf"], g["conf"])
+        if g.get("final") and g["away"].get("score") is not None:
+            out.append(f"{lab} final" + (f", {row['winner']} covered" if row.get("winner") else ""))
+            continue
+        ll = _league_line(row)  # 'Liberty -13.5': the favorite leads, the other side follows
+        names = [g["away"]["name"], g["home"]["name"]]
+        fav = next((n for n in names if ll.startswith(n + " ")), None)
+        if fav:
+            pair = f"{ll} vs {names[1] if fav == names[0] else names[0]}"
+        else:
+            pair = f"{names[0]} vs {names[1]}" + (f" ({ll})" if ll else "")
+        out.append(f"{lab} {pair} {_short_kick(row.get('start'))}")
+    return "; ".join(out)
+
+
 def answer(kind: str, ctx: dict | None, q: str, d: dict | None = None, now: float | None = None) -> str | None:
     ctx = ctx or {}
     now_naive = (dt.datetime.fromtimestamp(now, CT).replace(tzinfo=None) if now is not None else None)
@@ -523,49 +560,59 @@ def answer(kind: str, ctx: dict | None, q: str, d: dict | None = None, now: floa
         tb = tiebreaker_games(ctx, d, now)
         if not tb:
             return None
-        return ("This week's tiebreaker games (they never count for points, and each pick locks and shows at that "
-                "game's own kickoff): " + "; ".join(compact(g) for g in tb) + ". If two of you tie for 4th, whoever "
-                "got more of these right wins the first tiebreaker.")
+        return ("This week's tiebreaker games (league lines; no points, each locks at its kickoff): " + short_list(tb) + ".")
     if kind == "tb_lock":
-        L = lock_lines(ctx, now_naive)
-        if not L:
-            return None
-        L[0] = L[0].replace("TIEBREAKER PICK LOCKS: each", "Each")
-        return " ".join(l.replace("The person texting has", "You've got") for l in L)
+        return lock_answer(ctx, d, now, now_naive)
     if kind == "tb_cut":
         return cut_answer(ctx, now_naive)
     return None
 
 
-def _names(ts: list[str], pts: dict[str, int]) -> str:
-    if len(ts) <= 5:
-        return ", ".join(ts)
-    return f"{len(ts)} of you, from {ts[0]} ({pts[ts[0]]}) down to {ts[-1]} ({pts[ts[-1]]}),"
+def lock_answer(ctx: dict, d: dict | None = None, now: float | None = None,
+                now_naive: dt.datetime | None = None) -> str | None:
+    """The tiebreaker-lock lane, short (group cap): per-game locks by conference, the pool lock, own status."""
+    now_naive = now_naive or _now_ct_naive()
+    import chat
+    tb = sorted(ctx.get("tiebreaker_games") or [], key=lambda r: str(r.get("start") or ""))
+    if not tb:
+        return None
+    gs = games(ctx, d, now)
+    bits = [f"{_tag(r, gs)} {_short_kick(r.get('start'))}" + (" (locked)" if _locked(r, now_naive) else "") for r in tb]
+    s = "Each tiebreaker pick locks, and shows, at its own kickoff: " + ", ".join(bits) + "."
+    first = ctx.get("week_unlock")
+    if first and chat.week_locks_together(ctx.get("current_week")):
+        done = str(first) <= now_naive.isoformat()
+        s += f" Pool picks {'locked' if done else 'lock'} {_short_kick(first)}, the first kickoff of anything."
+    me = (ctx.get("you") or {}).get("team_name") if (ctx.get("you") or {}).get("team_id") else None
+    if me and ctx.get("tiebreaker_picks") is not None:
+        mine = visible_tb_picks(ctx, now_naive).get(me) or {}
+        open_ = [r for r in tb if not _locked(r, now_naive) and r["id"] not in mine]
+        s += f" You've got {sum(1 for r in tb if r['id'] in mine)} of {len(tb)} in" + (
+            f"; still need {', '.join(_tag(r, gs) for r in open_)}." if open_ else ".")
+    return s
 
 
 def cut_answer(ctx: dict, now_naive: dt.datetime | None = None) -> str | None:
-    """The tie-for-4th lane: the cascade in a sentence, then the real cut picture."""
+    """The tie-for-4th lane: the cascade in a sentence, then the real cut picture (short: group cap)."""
     cut, at, can, left = bubble(ctx)
     if cut is None:
         return None
     tb = ctx.get("tiebreaker_games") or []
-    pts = {r["team"]: r["w"] for r in ctx.get("standings_ytd") or []}
-    first = (f"whoever hits more of this week's {len(tb)} tiebreaker picks (the other conference title games, graded "
-             "against the league line)" if tb else "whoever hits more conference title game tiebreaker picks")
-    s = (f"If two of you tie for 4th, the first tiebreaker is conference title game wins: {first}. Still tied: the "
-         "Army-Navy pick, then Pit chips, then the Celebration Bowl pick, then win % over the last 8, then a coin flip.")
+    first = (f"most of this week's {len(tb)} tiebreaker picks right (graded vs the league line)" if tb
+             else "most conference title game tiebreaker picks right")
+    s = (f"A tie for 4th goes to conference title game wins first: {first}. Then the Army-Navy pick, Pit chips, the "
+         "Celebration Bowl pick, last-8 win %, coin flip.")
     if left:
-        s += (f" Right now the cut's {cut} ({' and '.join(at) if len(at) <= 3 else f'{len(at)} tied there'}), and "
-              f"{_names(can, pts)} {'are' if len(can) != 1 else 'is'} still alive for those last spots.")
+        s += (f" Cut's {cut} right now ({', '.join(at) if len(at) <= 3 else f'{len(at)} tied there'}); "
+              f"{len(can) if len(can) > 3 else ', '.join(can)}{' of you' if len(can) > 3 else ''} can still end up there.")
     elif can:
-        s += f" Pool games are done and {', '.join(can)} are tied at the cut with {cut}."
+        s += f" Tied at the cut with {cut}: {', '.join(can)}."
     cw = conf_wins(ctx, now_naive)
     graded = sum(1 for r in tb if r.get("winner"))
     if cw and can:
-        s += (f" Tiebreaker picks right so far ({graded} of {len(tb)} graded): "
-              + ", ".join(f"{t} {cw.get(t, 0)}" for t in can) + ".")
+        s += f" Tiebreakers right so far ({graded}/{len(tb)} graded): " + ", ".join(f"{t} {cw.get(t, 0)}" for t in can) + "."
     elif tb:
-        s += " None of the tiebreaker games is graded yet, and everyone's tiebreaker picks stay hidden till each kicks off."
+        s += " No tiebreaker game graded yet."
     return s
 
 
@@ -578,6 +625,8 @@ def sched_text(g: dict, ctx: dict | None) -> str | None:
         return None
     x = gs[0]
     row = x.get("league")
+    if not row:
+        return None  # not on our board (or no league context): data_lane's own text
     s = f"{x['conf']} Championship: {data_lane._vs(x)}, {_when(x)}{data_lane._place(x)}"
     if x.get("tv"):
         s += f" on {' / '.join(x['tv'][:2])}"

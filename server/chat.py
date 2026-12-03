@@ -5501,8 +5501,8 @@ def _conf_tb_status(ctx: dict) -> str:
     """Where tiebreakers 1-2 stand: the conference title tiebreaker games are week 14's (title_games.py)."""
     tb = ctx.get("tiebreaker_games") or []
     if not tb:
-        return ("1) conference championship game wins and 2) Army v Navy: those tiebreaker picks come from title week "
-                "and Army-Navy week, so they can't separate anyone yet.")
+        return ("1) conference championship game wins and 2) Army v Navy: those tiebreaker picks aren't played until "
+                "December, so they can't separate anyone yet.")
     graded = sum(1 for g in tb if g.get("winner"))
     return (f"1) conference championship game wins: the {len(tb)} tiebreaker games this week ({graded} graded so far; "
             "each pick shows at its own kickoff). 2) Army v Navy: that pick isn't played yet.")

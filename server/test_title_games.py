@@ -174,9 +174,9 @@ def test_teamless_group_read_has_no_own_status():
 def test_cut_answer_uses_real_standings():
     with Env():
         a = TG.answer("tb_cut", ctx(), "what happens if two of us tie for 4th", FEED, NOW)
-    assert a.startswith("If two of you tie for 4th, the first tiebreaker is conference title game wins"), a
+    assert a.startswith("A tie for 4th goes to conference title game wins first"), a
     assert "2 tiebreaker picks" in a and "Army-Navy" in a and "coin flip" in a, a
-    assert "the cut's 32 (Charlie Team and Delta)" in a, a
+    assert "Cut's 32 right now (Charlie Team, Delta)" in a and len(a) <= 400, a
     assert "Foxtrot" not in a  # 25 + 1 game left can't reach 32
     assert "Alpha" not in a    # 37 has clinched
 
@@ -208,7 +208,14 @@ def test_router_lanes():
         assert router.fact_intent("what happens if two of us tie for 4th")[0] == "tb_cut"
         assert router.fact_intent("who do you like in the MAC championship") is None  # full brain + facts, not the slate
         a = router.fact_answer("tb_list", ctx(), "what are the tiebreaker games this week")
-    assert "MAC: Toledo vs Buffalo" in a and "league line Toledo -7.5" in a, a
+    assert "MAC Toledo -7.5 vs Buffalo Sat 11 AM" in a and len(a) <= 400, a
+
+
+def test_lock_lane_short_and_own_status():
+    with Env():
+        a = TG.answer("tb_lock", ctx(), "when does my tiebreaker pick lock", FEED, NOW)
+    assert "MAC Sat 11 AM" in a and "Jacksonville State-Liberty Fri 5 PM" in a and "Pool picks lock Fri 5 PM" in a, a
+    assert "You've got 1 of 2 in; still need Jacksonville State-Liberty." in a and len(a) <= 400, a
 
 
 def test_lock_lane_counts_tiebreaker_kickoff():

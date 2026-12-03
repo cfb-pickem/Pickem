@@ -2615,6 +2615,8 @@ def h2h_text(ctx: dict, q: str) -> str | None:
 def _title_game_set(t: str) -> bool:
     """The text names a conference title game whose matchup is set this week (title_games): the race lane's
     'who's winning the conference' answer is the wrong one; the game itself is the subject."""
+    if re.search(r"\b(race|picture|standings|lead(s|ing|er)?|who'?s winning|clinch\w*|scenarios?)\b", t, re.I):
+        return False  # 'what's the ACC title game picture?' is still the race lane's question
     try:
         return bool(title_games.named_conf_games(t, title_games.games()))
     except Exception:  # noqa: BLE001
