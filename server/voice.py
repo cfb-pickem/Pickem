@@ -12,7 +12,7 @@ Engines (PICKY_VOICE_ENGINE):
   kokoro            Kokoro-82M (kokoro-onnx int8). The first version, kept as the fallback.
 
 Voice options Charlie picks from (v3, 2026-12-02; samples in Pictures/.imessage-stage/picky-voice/v3-video/):
-  1  pocket george       (the default) clean, bright, quick
+  1  pocket george       (the default; Charlie picked it 2026-12-03) clean, bright, quick
   2  pocket bill_boerst  PICKY_VOICE_NAME=bill_boerst: warmer and smoother
   3  kokoro am_fenrir    PICKY_VOICE_ENGINE=kokoro PICKY_VOICE_NAME=am_fenrir: studio-clean, the most upbeat
   Measured on 3 lines x 3 takes: marius had the lowest voice clarity (cepstral peak / harmonics-to-noise) of 21
