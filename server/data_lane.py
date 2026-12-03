@@ -339,7 +339,12 @@ def sched_text(ctx: dict, t: str) -> str | None:
     if hit:
         if len(hit) == 1:
             g = hit[0]
-            return f"{game_text(g, _short_note(g['note']) or label)} {_src(d)}"
+            try:  # a conference title game: the league line first, its role, both records (title_games.py)
+                import title_games
+                tt = title_games.sched_text(g, ctx) if title_games.conference(g) else None
+            except Exception:  # noqa: BLE001
+                tt = None
+            return f"{tt or game_text(g, _short_note(g['note']) or label)} {_src(d)}"
         if all(DF.is_tbd(g) for g in hit):
             days = sorted({DF.kickoff_text(g).split(",")[0] for g in hit}, key=lambda x: hit[0]["start"])
             first, last = DF.kickoff_text(hit[0]).split(",")[0], DF.kickoff_text(hit[-1]).split(",")[0]

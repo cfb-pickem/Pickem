@@ -48,6 +48,7 @@ import game_cards
 import independents
 import league_rules
 import playoff_race
+import title_games
 import live_flag
 import ollama_gate
 import live_games
@@ -1273,11 +1274,21 @@ async def _build_context(
     # last playoff_compute = "who's in if it ended today".
     seeds_t = _rest_get(client, f"playoffs?select=seed,team_id&season=eq.{season}&order=seed.asc", jwt)
     autopilot_t = _rest_get(client, f"playoff_autopilot?select=state,holds,preview&season=eq.{season}", jwt)
-    week_games, season_games, seeds, autopilot = await asyncio.gather(
-        week_games_t, season_games_t, seeds_t, autopilot_t, return_exceptions=True)
+    # This week's tiebreaker games (picked=false, tiebreaker=true: the site's picks page reads them the same way).
+    # They never score; title_games.py gives Picky their full picture, and the week's lock counts their kickoffs.
+    tb_games_t = _rest_get(
+        client,
+        f"all_games?select=GameId,Away,Home,line,Status,winner,week,tiebreaker,\"Start (CT)\""
+        f"&cfb_season=eq.{season}&week=eq.{current_week}&tiebreaker=eq.true&picked=eq.false"
+        f"&order=\"Start (CT)\".asc",
+        jwt,
+    )
+    week_games, season_games, seeds, autopilot, tb_games = await asyncio.gather(
+        week_games_t, season_games_t, seeds_t, autopilot_t, tb_games_t, return_exceptions=True)
     for x in (week_games, season_games):
         if isinstance(x, BaseException):
             raise x
+    tb_games = [] if isinstance(tb_games, BaseException) else tb_games or []
     seeds = [] if isinstance(seeds, BaseException) else seeds or []
     autopilot = None if isinstance(autopilot, BaseException) or not autopilot else autopilot[0]
     # a pool game the live feed (<= 90 s old) says hasn't finished isn't graded yet, whatever an older read said
@@ -1306,7 +1317,17 @@ async def _build_context(
         )
         if final_ids else asyncio.sleep(0, [])
     )
-    picks_week, picks_all = await asyncio.gather(picks_week_t, picks_all_t)
+    tb_ids = [g["GameId"] for g in tb_games]
+    picks_tb_t = (
+        _rest_get(client, f"picks?select=team_id,game_id,pick&game_id=in.{_in_ids(tb_ids)}", jwt)
+        if tb_ids else asyncio.sleep(0, [])
+    )
+    picks_week, picks_all, picks_tb = await asyncio.gather(picks_week_t, picks_all_t, picks_tb_t,
+                                                           return_exceptions=True)
+    for x in (picks_week, picks_all):
+        if isinstance(x, BaseException):
+            raise x
+    picks_tb = [] if isinstance(picks_tb, BaseException) else picks_tb or []
 
     # -- user identity ------------------------------------------------------
     me = next((t for t in teams if t.get("user_id") == user_id), None)
@@ -1318,6 +1339,7 @@ async def _build_context(
     # hides them from user JWTs, and this does the same for service-key reads.
     picks_week = [p for p in picks_week if p["team_id"] in name_by_team]
     picks_all = [p for p in picks_all if p["team_id"] in name_by_team]
+    picks_tb = [p for p in picks_tb if p["team_id"] in name_by_team]
 
     # -- PRIVACY: hide unrevealed picks before anything else touches them ---
     # Even if the caller is the commissioner (RLS-exempt), Picky never
@@ -1328,6 +1350,13 @@ async def _build_context(
     open_ids = {g["GameId"] for g in week_games if _game_is_locked(g, now_ct)}
     if whole_week and open_ids:
         open_ids = {g["GameId"] for g in week_games}
+    # Tiebreaker picks lock and show one game at a time at each game's own kickoff (migration 20261201120000):
+    # the caller's own always, anyone else's only once that game has kicked off.
+    tb_open = {g["GameId"] for g in tb_games if _game_is_locked(g, now_ct)}
+    tb_picks_by_team = collections.defaultdict(list)
+    for p in picks_tb:
+        if p.get("pick") and (p["team_id"] == me_team_id or p["game_id"] in tb_open):
+            tb_picks_by_team[name_by_team[p["team_id"]]].append({"game_id": p["game_id"], "pick": p["pick"]})
 
     # -- head-to-head this week: only locked games + caller's own ----------
     picks_by_team = collections.defaultdict(list)
@@ -1381,9 +1410,17 @@ async def _build_context(
         "you_have_picks_this_week": you_have_picks,
         # games whose picks everyone can see now (the site shows them too)
         "revealed_game_ids": sorted(open_ids),
-        # regular season: every hidden pick unlocks at the week's first kickoff
-        "week_unlock": (min((g.get("Start (CT)") for g in week_games if g.get("Start (CT)")), default=None)
+        # regular season: every hidden pool pick unlocks at the week's first kickoff of ANY game, tiebreaker games
+        # included (picks_open_for_game; 2026 week 14 = Fri 5 PM, Jax St-Liberty, 2 h before the first pool game)
+        "week_unlock": (min((g.get("Start (CT)") for g in week_games + tb_games if g.get("Start (CT)")), default=None)
                         if whole_week else None),
+        # this week's tiebreaker games (never count for points) and the tiebreaker picks Picky may see
+        "tiebreaker_games": [
+            {"id": g["GameId"], "start": g.get("Start (CT)"), "away": g["Away"], "home": g["Home"],
+             "line": g.get("line"), "status": g.get("Status"), "winner": g.get("winner"), "tiebreaker": True}
+            for g in tb_games
+        ],
+        "tiebreaker_picks": dict(tb_picks_by_team),
         "jackpot": jackpot,
         "weekly_records": compute_weekly(teams, season_games, picks_all),
         "playoff_board": compute_playoff_board(teams, season_games, picks_all, seeds),
@@ -5460,6 +5497,17 @@ def _last8_of(lore: dict, team: str) -> tuple | None:
     return None
 
 
+def _conf_tb_status(ctx: dict) -> str:
+    """Where tiebreakers 1-2 stand: the conference title tiebreaker games are week 14's (title_games.py)."""
+    tb = ctx.get("tiebreaker_games") or []
+    if not tb:
+        return ("1) conference championship game wins and 2) Army v Navy: those tiebreaker picks aren't played until "
+                "December, so they can't separate anyone yet.")
+    graded = sum(1 for g in tb if g.get("winner"))
+    return (f"1) conference championship game wins: the {len(tb)} tiebreaker games this week ({graded} graded so far; "
+            "each pick shows at its own kickoff). 2) Army v Navy: that pick isn't played yet.")
+
+
 def tie_note(ctx: dict, question: str) -> str:
     q = question or ""
     if not _TIE_ASK.search(q) or re.search(r"\bplayoffs?\b", q, re.I):
@@ -5483,8 +5531,7 @@ def tie_note(ctx: dict, question: str) -> str:
     a, b = names[0], names[1]
     lines = [f"TIE CASCADE, if the regular season ended today ({a} {pts.get(a)} pts, {b} {pts.get(b)} pts"
              + ("" if pts.get(a) == pts.get(b) else "; NOTE they are NOT tied on points right now") + "):",
-             "1) conference championship game wins and 2) Army v Navy: those tiebreaker picks aren't played until "
-             "December, so they can't separate anyone yet."]
+             _conf_tb_status(ctx)]
     ca, cb = _chips_of(lore, a), _chips_of(lore, b)
     if ca is not None and cb is not None:
         lines.append(f"3) chips from The Pit: {a} {ca:,}, {b} {cb:,}"
@@ -5680,13 +5727,15 @@ def _user_turn(ctx: dict, question: str) -> str:
                      "about changing or flipping, say it's too late, then grade the picks as made. "
                      "Never tell them to flip.")
     if wants_rules(question):
-        starts = [g.get("start") for g in ctx.get("games_this_week") or [] if g.get("start")]
+        starts = [g.get("start") for g in (ctx.get("games_this_week") or []) + (ctx.get("tiebreaker_games") or [])
+                  if g.get("start")]
         lock = ""
         if starts:
-            first = min(starts)
+            first = ctx.get("week_unlock") or min(starts)
             done = str(first) <= _now_ct_naive().isoformat()
-            lock = (f"\nTHIS WEEK: the first pool game kicks off {_kickoff(first)}, so this "
-                    f"week's picks {'are already locked' if done else 'lock then'}.")
+            lock = (f"\nTHIS WEEK: the first game (pool or tiebreaker) kicks off {_kickoff(first)}, so this "
+                    f"week's pool picks {'are already locked' if done else 'lock then'}"
+                    + ("; each tiebreaker pick locks at its own game's kickoff." if ctx.get("tiebreaker_games") else "."))
         money = ("\n" + payout_text(len(ctx.get("teams") or [])) if _MONEY_ASK.search(question or "")
                  and ctx.get("teams") else "")
         ans = league_rules.answer(question, n_teams=len(ctx.get("teams") or []) or None)
@@ -5745,6 +5794,7 @@ def _user_turn(ctx: dict, question: str) -> str:
         parts.append(playoff_note(ctx, question))
         parts.append(howto_note(question))
         parts.append(tie_note(ctx, question))
+        parts.append(title_games.note(ctx, question))  # conference title games + the league's tiebreaker picture
         parts.append(blinks_note(ctx, question))
         parts.append(ackbar_note(ctx, question))
     parts.append(submission_note(ctx, question))

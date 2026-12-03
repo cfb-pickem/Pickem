@@ -45,6 +45,7 @@ import pick_strategy
 import situational
 import slate_cards
 import playoff_race
+import title_games
 import season  # date-derived season state: offseason answers (zero maintenance)
 import why_lane
 import case_ledger  # the ranked reasons per game: pick / why / other_side / change_mind read it
@@ -2611,6 +2612,29 @@ def h2h_text(ctx: dict, q: str) -> str | None:
     return phrasing.join(parts)
 
 
+def _title_game_set(t: str) -> bool:
+    """The text names a conference title game whose matchup is set this week (title_games): the race lane's
+    'who's winning the conference' answer is the wrong one; the game itself is the subject."""
+    if re.search(r"\b(race|picture|standings|lead(s|ing|er)?|who'?s winning|clinch\w*|scenarios?)\b", t, re.I):
+        return False  # 'what's the ACC title game picture?' is still the race lane's question
+    try:
+        return bool(title_games.named_conf_games(t, title_games.games()))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _title_take(t: str) -> bool:
+    """A take / pick / breakdown ask about a set conference title game that isn't one of our pool games (the pool
+    games' lanes read their cards; this one has no card): the pick lane answered with the pool slate (12-03)."""
+    if not data_lane.ANALYSIS.search(t) or data_lane.LEAGUE_WORDS.search(t):
+        return False
+    try:
+        named = title_games.named_conf_games(t, title_games.games())
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(named) and not any((g.get("league") or {}).get("role") == "pool" for g in named)
+
+
 def fact_intent(q: str) -> tuple[str, str] | None:
     """(intent, rule) for a factual question code can answer exactly, else None."""
     t = (q or "").replace("’", "'")
@@ -2634,6 +2658,10 @@ def fact_intent(q: str) -> tuple[str, str] | None:
         return "record", "WEEK_N_REC"  # 'what did Ackbar go in week 9?' (fact exam: got week 11's games)
     if PICKY_REC_ASK.search(t) and not re.search(r"\b(this week|who (do|would|should)|lean|like|take)\b", t, re.I):
         return "picky_record", "PICKY_REC_ASK"  # 'how'd your picks do last week?' (fact exam: got this week's picks)
+    if "title_games" not in lanes_off() and (tk := title_games.intent(t)):
+        return tk, "title_games.intent"  # tiebreaker games list / when each tiebreaker pick locks / a tie at the cut
+    if "title_games" not in lanes_off() and _title_take(t):
+        return None  # 'who do you like in the MWC title game': the full brain, with that game's TITLE GAME FACTS
     if playoff_race.is_need_question(t) and not CFP_WORDS.search(t):
         return "playoff", "playoff_race.is_need_question"
     if CFP_NOW_ASK.search(t) and CFP_BRACKET_WHAT.search(t) and not CFP_TODAY.search(t) and not NOT_CFP_NOW.search(t):
@@ -2661,7 +2689,8 @@ def fact_intent(q: str) -> tuple[str, str] | None:
             _qb_status_intel({}, t) or (factstore.has_personnel() and _store_qb_ask(t) and qb_status_text({}, t))):
         return "qb_status", "QB_STATUS_ASK"  # 'who's starting at QB for Tennessee': the sourced intel note, verbatim
     if CONF_RACE_ASK.search(t) and not re.search(r"\b(cfp|playoff|my|our|league)\b", t, re.I) \
-            and not (LOOKAHEAD_GAME.search(t) and factstore.teams_named(t)):  # 'title game next week, lookahead spot?'
+            and not (LOOKAHEAD_GAME.search(t) and factstore.teams_named(t)) \
+            and not _title_game_set(t):  # 'title game next week, lookahead spot?' / a matchup that's already set
         return "conf_race", "CONF_RACE_ASK"  # 'what's the Big 12 title game picture': CFBD conference records
     if LOOKAHEAD_SLATE.search(t) and len(slate_cards.cfbd.other_teams_named(t, [], slate_cards.cfbd.load_index() or {"teams": {}})
                                          if slate_cards.cfbd.load_index() else []) == 0:
@@ -3611,12 +3640,21 @@ def lock_text(ctx: dict, q: str) -> str | None:
         return ("In the playoffs every game locks at its own kickoff"
                 + (f", next one {chat._kickoff(nxt.isoformat())}." if nxt else ". They've all kicked off."))
     first = starts[0][0]
+    try:  # the week locks at the first kickoff of ANY game, tiebreaker games included (chat ctx week_unlock)
+        first = min(first, dt.datetime.fromisoformat(str(ctx["week_unlock"])).replace(tzinfo=None))
+    except (KeyError, TypeError, ValueError):
+        pass
     if now < first and PICK_AFTER_LINE_LOCK.search(q or ""):
         return (f"The line locks Tuesday 11:00 AM CT, but picks stay open until the first kickoff, "
                 f"{chat._kickoff(first.isoformat())}. Pick or change anything until then; it's graded against the locked line.")
+    tb_open = [g for g in ctx.get("tiebreaker_games") or [] if g.get("start") and str(g["start"]) > now.isoformat()]
+    tb = (" Tiebreaker picks are the exception: each one stays open until its own game kicks off."
+          if tb_open else "")
     if now < first:
-        return f"Picks lock at the first kickoff, {chat._kickoff(first.isoformat())}. You can change them until then."
-    return f"This week's picks locked at the first kickoff ({chat._kickoff(first.isoformat())}). Nobody can change a pick now."
+        return (f"Picks lock at the first kickoff, {chat._kickoff(first.isoformat())}. You can change them until then."
+                + tb)
+    return (f"This week's picks locked at the first kickoff ({chat._kickoff(first.isoformat())}). Nobody can change a "
+            f"pick now." + tb.replace(" stays open", " that hasn't kicked off yet stays open"))
 
 
 def payout_answer(ctx: dict, q: str) -> str | None:
@@ -4369,6 +4407,7 @@ def _fact_answer(kind: str, ctx: dict | None, q: str) -> str | None:
               "coach": big_picture.coach_text, "cfp_now": big_picture.cfp_now_text,
               "cfp_bracket": big_picture.cfp_bracket_text,
               "other_side": other_side_text, "change_mind": change_mind_text,
+              "tb_list": title_games.answer_list, "tb_lock": title_games.answer_lock, "tb_cut": title_games.answer_cut,
               "sched": data_lane.sched_answer,
               "leaders": data_lane.leaders_answer,
               "team_season": data_lane.team_season_answer,

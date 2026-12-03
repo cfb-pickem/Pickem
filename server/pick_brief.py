@@ -1058,6 +1058,14 @@ def f_stakes(g: dict, notes: dict | None, ta, th, race: dict | None = None) -> l
     return out
 
 
+def title_game(race: dict | None) -> bool:
+    """Both teams clinched their title-game spot in the same conference with no conference games left: this game is
+    the championship game (a final-week meeting of two clinched teams still has itself left, rem 1)."""
+    ss = [s for s in (race or {}).values() if s]
+    return (len(ss) == 2 and all(s.get("title") == "clinched" and s.get("conf") and s.get("rem") == 0 for s in ss)
+            and ss[0]["conf"] == ss[1]["conf"])
+
+
 def f_cfp_incentive(g: dict, race: dict | None) -> list[dict]:
     """57: a team that has clinched its title-game spot, in its last regular-season game, may rest starters."""
     out = []
@@ -1317,6 +1325,10 @@ def build(g: dict, notes: dict | None = None, idx: dict | None = None, extras: d
     if games_raw and gstart:
         tbl = title_race.table(games_raw, gstart)
         race = {side: title_race.status(t["name"], games_raw, gstart, tbl) for side, t in ((g["away"], ta), (g["home"], th)) if t}
+    if title_game(race):  # the conference championship itself: no 'clinched a spot' or 'resting starters' (12-03 cards)
+        factors.append(F(26, None, 0, f"title stakes: this is the {next(iter(race.values()))['conf']} championship "
+                                      "game itself, the winner is the conference champion", flag=True))
+        race = {}
     factors += f_rivalry(g)
     factors += f_stakes(g, notes, ta, th, race)
     factors += f_cfp_incentive(g, race)
