@@ -557,9 +557,10 @@ def at_post(kind: str, post: str, mp4: bytes, deadline: float | None, started: f
 
 def make(kind: str, post: str, mp4: bytes, budget: float, llm=None, only: str | None = None,
          patient: bool = False, draft: dict | None = None) -> tuple[bytes, dict]:
-    """`patient` (a preview, nobody waiting): the model may wait longer for the shared low slot, the voice for room."""
     """Write, screen, voice, render and splice one bit in front of `mp4` within `budget` s.
-    (the spliced video, {"outcome": "played", ...}) or (`mp4` untouched, {"outcome": <why not>, ...})."""
+    (the spliced video, {"outcome": "played", ...}) or (`mp4` untouched, {"outcome": <why not>, ...}). `patient` (a
+    preview, nobody waiting): the model may wait longer for the shared low slot, the voice for room. `draft`: reuse
+    lines already written and screened (a retry)."""
     import voice
     t_end = time.monotonic() + budget
     tries: list = []
