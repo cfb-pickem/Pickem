@@ -45,6 +45,7 @@ import league_rules
 import ollama_gate
 import member_memory
 import picky_claude  # live replies: ONLY the switch-gated live_reply (temporary)
+import picky_prompt
 import router
 import units
 
@@ -89,19 +90,13 @@ def fast_lane() -> bool:
 
 # draft i: sampling and angle. Draft 0 is the old single answer (temp 0.2); 1-2 run hot with min_p
 # (Qwen3.5's card suggests ~0.7+ for chat; the filters and the judge guard the facts).
-SAMPLING = [{"temperature": 0.2}, {"temperature": 0.8, "min_p": 0.05, "top_p": 1.0},
-            {"temperature": 0.9, "min_p": 0.05, "top_p": 1.0}, {"temperature": 0.4}]
+SAMPLING = picky_prompt.SAMPLING  # picky_prompt.py (autoresearch target); the env override below mutates it
 # exam A/Bs: PICKY_DRAFT_OPTIONS='{"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5}'
 # replaces draft 1's sampling (the one draft that runs with the judge off)
 if os.environ.get("PICKY_DRAFT_OPTIONS"):
     SAMPLING[0] = json.loads(os.environ["PICKY_DRAFT_OPTIONS"])
 TRACE = os.environ.get("PICKY_BRAIN_TRACE")  # optional JSONL of every pipeline run (exam judge agreement)
-ANGLES = [
-    "",
-    "ANGLE FOR THIS DRAFT: one plain sentence that answers, then one specific, clever line. Short.",
-    "ANGLE FOR THIS DRAFT: fold the answer into one punchy line, like a friend texting back fast.",
-    "ANGLE FOR THIS DRAFT: answer straight, keep it tight and natural.",
-]
+ANGLES = picky_prompt.ANGLES
 
 INTENTS = ["question", "banter", "insult", "request", "reaction"]
 TONES = ["friendly", "joking", "hostile", "annoyed", "curious", "hyped"]
@@ -119,15 +114,7 @@ UNDERSTAND_SCHEMA = {
     "required": ["asking", "intent", "about", "tone", "facts_needed", "answer"],
 }
 
-UNDERSTAND_TAIL = """
-
-TASK RIGHT NOW: don't write the reply yet. Read the NEWEST TEXT below and write your private notes as JSON:
-- asking: what they actually want, in plain words, one sentence. Read it literally. "What did you think of this weekend's games?" wants your take on the games, not their own record. A shot at you ("you suck", "why don't you work better", "you're a pussy") is about YOU, Picky, not them.
-- intent: question (wants info or your opinion), banter (joking around), insult (a shot at you), request (asks you to do something), reaction (reacting to the chat).
-- about: who or what it's about: "Picky", "the sender", a member's team name, a team, a game, or a topic (cereal, beer, the NFL...).
-- tone: the mood, from the recent chat and this text.
-- facts_needed: the LEAGUE DATA items a good reply needs, e.g. "this week's pool games and finals", "the sender's season record". [] for banter, insults and off-topic questions.
-- answer: the bare core of the reply as a plain fact or choice, under 15 words, NO jokes, no wording to copy. Examples: "Cinnamon Toast Crunch is the best cereal." / "Ackbar is 3-1 this week, 26-14 on the season." / "Wake Forest covered, Boise State didn't." / "Own being a small local model, then jab back." Off-topic questions (food, beer, cereal, other sports) get a real, specific pick, never "I don't eat". Copy numbers exactly from LEAGUE DATA or leave them out."""
+UNDERSTAND_TAIL = picky_prompt.UNDERSTAND_TAIL  # text in picky_prompt.py (autoresearch target)
 
 JUDGE_SCHEMA = {
     "type": "object",
