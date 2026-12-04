@@ -477,13 +477,40 @@ def test_hand_armed_cold_open_wins_and_counts_as_the_bit():
 
 def test_bit_lines_per_engine():
     hi = voice._bit_lines("announcer", "Ladies and gentlemen! Michigan!", "Okay. Ohio State.", "higgs")
-    assert hi[0][0] == "male" and hi[0][1].count("<|style:shouting|>") == 2 and hi[1][0] == voice.DEFAULT_VOICE["higgs"]
+    tags = voice.GUEST_VOICES["announcer"]["higgs"][1]
+    assert hi[0][0] == "male" and hi[0][1].count(tags) == 2 and hi[1][0] == voice.DEFAULT_VOICE["higgs"]
     assert hi[1][1].startswith(voice.BIT_REVEAL_TAG)
     vx = voice._bit_lines("whisper", "Shhh... Michigan.", "Okay. Ohio State.", "voxtral")
     assert vx == [["neutral_female", "Shhh... Michigan."], [voice.DEFAULT_VOICE["voxtral"], "Okay. Ohio State."]]
     for k, b in ab.BITS.items():
         assert b["voice"] in voice.GUEST_VOICES, k
-        assert "arousal" not in json.dumps(voice.GUEST_VOICES[b["voice"]]), k  # flirty at most
+        g = json.dumps(voice.GUEST_VOICES[b["voice"]])
+        assert "arousal" not in g, k  # flirty at most
+        assert voice.GUEST_VOICES[b["voice"]]["higgs"][1].count("<|") <= 2, k  # long tag stacks garbled (12-04)
+
+
+def test_bit_audio_garbled_take_is_dropped():
+    """A Higgs bit whose best take Whisper can't match (garbled.json from --max-wer) is "garbled", never a clip."""
+    import importlib
+    keep = Path(tempfile.mkdtemp(prefix="bitaudio-"))
+    cmds = []
+    voice._free_pct = lambda: 90
+    voice.ENGINE = "higgs"
+    home = Path(tempfile.mkdtemp(prefix="fakehiggs-"))
+    (home / "venv/bin").mkdir(parents=True)
+    (home / "venv/bin/python3").write_text("")
+    voice.HOMES = dict(voice.HOMES, higgs=home)
+
+    def watched(cmd, log, timeout=None, engine=""):
+        cmds.append(cmd)
+        (keep / "garbled.json").write_text("[0.8]")
+        return "failed"
+    voice._watched = watched
+    try:
+        assert voice.bit_audio("announcer", "Ladies and gentlemen! Michigan!", "Okay. Ohio State.", keep) == ("garbled", 0.0)
+        assert "--max-wer" in cmds[0] and "--gag" in cmds[0]
+    finally:
+        importlib.reload(voice)
 
 
 def test_every_prop_builds_a_scene():

@@ -179,16 +179,16 @@ GAG_VOICE = {"higgs": "female", "voxtral": "cheerful_female"}  # the wig voice w
 # Picky's own voice, amused. A new guest voice: add it here, then name it in auto_bits.BITS.
 GUEST_VOICES = {
     "female": {"higgs": ("female", "<|emotion:affection|>"), "voxtral": "cheerful_female"},
-    "announcer": {"higgs": ("male", "<|emotion:elation|><|style:shouting|><|prosody:speed_fast|>"),
-                  "voxtral": "casual_male"},
-    "coach": {"higgs": ("male", "<|emotion:determination|><|prosody:pitch_low|><|prosody:expressive_low|>"
-                                "<|prosody:speed_slow|>"), "voxtral": "neutral_male"},
-    "whisper": {"higgs": ("female", "<|style:whispering|><|prosody:speed_slow|>"), "voxtral": "neutral_female"},
-    "anchor": {"higgs": ("male", "<|emotion:determination|><|prosody:pitch_low|><|prosody:expressive_low|>"),
-               "voxtral": "neutral_male"},
+    # 12-04 sample: elation + shouting + speed_fast on a 13-word line came out as 12 s of garble (Whisper heard 4
+    # words). Keep the stacks short; BIT_MAX_WER drops a take that still slips.
+    "announcer": {"higgs": ("male", "<|emotion:enthusiasm|><|prosody:expressive_high|>"), "voxtral": "casual_male"},
+    "coach": {"higgs": ("male", "<|emotion:determination|><|prosody:expressive_low|>"), "voxtral": "neutral_male"},
+    "whisper": {"higgs": ("female", "<|style:whispering|>"), "voxtral": "neutral_female"},
+    "anchor": {"higgs": ("male", "<|emotion:determination|><|prosody:pitch_low|>"), "voxtral": "neutral_male"},
 }
 BIT_REVEAL_TAG = "<|emotion:amusement|>"
 BIT_VOICE_BUDGET_S = 60           # Higgs retry budget for a bit's two lines (the cold open's GAG_BUDGET_S is 140)
+BIT_MAX_WER = 0.34                # a bit whose best Higgs take Whisper can't match this well is dropped ("garbled")
 
 
 def enabled() -> bool:
@@ -659,9 +659,11 @@ def bit_audio(voice_key: str, intro: str, reveal: str, keep: Path, timeout: floa
     lines = _bit_lines(voice_key, intro, reveal, engine)
     cmd = [str(home / "venv/bin/python3"), "-I", str(Path(__file__).resolve()), "--out", str(keep / "bit.m4a"),
            "--engine", engine, "--home", str(home), "--wav", str(keep / "clip.wav"), "--times", str(keep / "times.json"),
-           "--lines", json.dumps(lines), "--gag", "--budget", str(min(budget, max(10.0, timeout - 40))), "--",
-           lines[1][1]]
+           "--lines", json.dumps(lines), "--gag", "--budget", str(min(budget, max(10.0, timeout - 40))),
+           *(["--max-wer", str(BIT_MAX_WER)] if engine == "higgs" else []), "--", lines[1][1]]
     why = _watched(cmd, keep / f"{engine}.log", timeout=timeout, engine=engine)
+    if why == "failed" and (keep / "garbled.json").exists():
+        return "garbled", 0.0
     if why != "ok":
         return why, 0.0
     try:
@@ -1007,7 +1009,7 @@ def mix(pieces: list[dict], rate: int, yank: bool = False, ffmpeg: str | None = 
 
 def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: str = "pocket",
             keep_wav: Path | None = None, times_out: Path | None = None, lines: list | None = None,
-            kind: str = "", yank: bool = False, budget: float | None = None) -> None:
+            kind: str = "", yank: bool = False, budget: float | None = None, max_wer: float | None = None) -> None:
     import json
     import sys as _sys
 
@@ -1021,6 +1023,10 @@ def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: 
                                    budget_s=budget or (GAG_BUDGET_S if yank else None),
                                    takes=GAG_TAKES if yank else None)
         rate = eng.rate
+        bad = [round(float(p.get("wer", 0)), 3) for p in pieces if float(p.get("wer", 0)) > (max_wer or 9)]
+        if max_wer is not None and bad:  # a garbled take: no clip at all (auto_bits drops the bit, the post is untouched)
+            (out.parent / "garbled.json").write_text(json.dumps(bad))
+            raise SystemExit(3)
     else:
         pairs = [(v, p) for v, t in lines for p in _sentences(t)]
         pieces, rate = [], 24000
@@ -1075,13 +1081,15 @@ def main(argv: list[str]) -> int:
     p.add_argument("--kind", default="", help="the post kind (Higgs emotion tags)")
     p.add_argument("--gag", action="store_true", help="with --lines: the wig yank on the speaker change")
     p.add_argument("--budget", type=float, help="Higgs: no retry starts after this many s (default per mode)")
+    p.add_argument("--max-wer", type=float, help="Higgs: fail (exit 3, garbled.json) when a piece's best take is worse")
     p.add_argument("text")
     a = p.parse_args(argv)
     lines = json.loads(a.lines) if a.lines else None
     if lines and a.engine not in MLX_ENGINES:
         p.error("--lines needs --engine higgs or voxtral")
     _render(a.text, Path(a.out), a.voice or DEFAULT_VOICE[a.engine], a.speed, Path(a.home or HOMES[a.engine]), a.engine,
-            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None, lines, a.kind, a.gag, a.budget)
+            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None, lines, a.kind, a.gag, a.budget,
+            a.max_wer)
     return 0
 
 
