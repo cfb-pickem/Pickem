@@ -7,9 +7,17 @@ symbols or abbreviations read out), then spoken sentence by sentence with short 
 pictures. Local only: no cloud TTS, no API.
 
 Engines (PICKY_VOICE_ENGINE):
-  pocket (default)  Kyutai Pocket TTS 4.0.1 (100M, CPU, int8). Charlie 2026-12-02: Kokoro's Michael "has to talk
-                    more human"; then marius (v2) "sounds too much like a smoker now". v3 default: george.
-  kokoro            Kokoro-82M (kokoro-onnx int8). The first version, kept as the fallback.
+  voxtral (default) Mistral Voxtral-4B-TTS-2603, 4-bit MLX (mlx-audio 0.6.9, Metal), preset casual_male. Charlie picked
+                    it 2026-12-04 from the v4 bake-off (option 3: "the best but they all suck"). ~3.4-3.5 GB peak,
+                    18-39 s per clip. Weights CC BY-NC 4.0 (private group, non-commercial). Install: VOXTRAL_HOME.
+  pocket            Kyutai Pocket TTS 4.0.1 (100M, CPU, int8), voice george. The default 12-03 to 12-04 and now
+                    Voxtral's fallback. Charlie 2026-12-02: Kokoro's Michael "has to talk more human"; then marius
+                    (v2) "sounds too much like a smoker now". v3 default: george.
+  kokoro            Kokoro-82M (kokoro-onnx int8). The first version.
+Voxtral chain (synth_chain): Voxtral -> pocket george -> no clip (the post goes as text). Voxtral is skipped when free
+memory is under VOXTRAL_MIN_FREE_PCT, and stopped mid-clip (its own process group) past VOXTRAL_TIMEOUT, when a
+member text comes in (live_flag) or when free memory drops under VOXTRAL_ABORT_FREE_PCT. It never starts while a
+member text is in flight. Revert to george in one step: PICKY_VOICE_ENGINE=pocket in the two plists.
 
 Voice options Charlie picks from (v3, 2026-12-02; samples in Pictures/.imessage-stage/picky-voice/v3-video/):
   1  pocket george       (the default; Charlie picked it 2026-12-03) clean, bright, quick
@@ -31,13 +39,15 @@ Audio source: the videos only read the clip.wav + times.json synth() leaves in `
 those two files swaps in without touching the video code.
 
   PICKY_VOICE=1        turn it on (default OFF: no clip is ever made while it's unset or 0)
-  PICKY_VOICE_ENGINE   pocket | kokoro
-  PICKY_VOICE_NAME     voice (default george for pocket, am_michael for kokoro)
+  PICKY_VOICE_ENGINE   voxtral (default) | pocket | kokoro
+  PICKY_VOICE_NAME     voice (default casual_male for voxtral, george for pocket, am_michael for kokoro)
   PICKY_VOICE_VIDEO    1 (default) | 0
   PICKY_VIDEO_ENGINE   hyperframes (default for VOICE_KINDS) | classic
   PICKY_VOICE_CAPTIONS 1 (default) | 0
   PICKY_POCKET_HOME    venv/ + hf/ (offline model cache, SHA256SUMS) (default /Users/Agent/pocket-voice)
   PICKY_KOKORO_HOME    venv/ + models/ (default /Users/Agent/kokoro-voice)
+  PICKY_VOXTRAL_HOME   venv/ (mlx-audio 0.6.9, requirements.lock) + model/ (HF snapshot f98fc91b, SHA256SUMS)
+                       (default /Users/Agent/voxtral-voice)
 
 Memory: the engine is never resident. Each clip is one short subprocess (the engine's venv, python -I) that
 loads the model, writes the file and exits. A clip is skipped while a member text is in flight (live_flag) or
@@ -66,11 +76,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-ENGINE = os.environ.get("PICKY_VOICE_ENGINE", "pocket")
+ENGINE = os.environ.get("PICKY_VOICE_ENGINE", "voxtral")
 HOMES = {"pocket": Path(os.environ.get("PICKY_POCKET_HOME", "/Users/Agent/pocket-voice")),
-         "kokoro": Path(os.environ.get("PICKY_KOKORO_HOME", "/Users/Agent/kokoro-voice"))}
+         "kokoro": Path(os.environ.get("PICKY_KOKORO_HOME", "/Users/Agent/kokoro-voice")),
+         "voxtral": Path(os.environ.get("PICKY_VOXTRAL_HOME", "/Users/Agent/voxtral-voice"))}
 KOKORO_HOME = HOMES["kokoro"]
-DEFAULT_VOICE = {"pocket": "george", "kokoro": "am_michael"}
+DEFAULT_VOICE = {"pocket": "george", "kokoro": "am_michael", "voxtral": "casual_male"}
+FALLBACK = {"voxtral": "pocket"}  # engine -> the engine tried when it fails (pocket george: the 12-03 voice)
 VOICE = os.environ.get("PICKY_VOICE_NAME") or DEFAULT_VOICE.get(ENGINE, "george")
 SPEED = 1.0                       # kokoro only (1.1 sounded rushed); pocket talks at its speaker's pace
 MODEL = "kokoro-v1.0.int8.onnx"
@@ -88,6 +100,12 @@ HF_SCRIPT = Path(__file__).resolve().parent / "voice_video_hf.py"
 HF_VIDEO_TIMEOUT = 150            # s for the HyperFrames render (~70 s for a 14 s clip); past it the classic video goes
 HF_ABORT_FREE_PCT = 10            # free memory under this mid-render: stop it (Chrome and all), classic instead
 HF_POLL_S = 0.5                   # how often the render is checked against the timeout, live_flag and memory
+VOXTRAL_TIMEOUT = 80              # s for a Voxtral clip (18-39 s measured on a busy box); past it pocket george speaks
+VOXTRAL_MIN_FREE_PCT = 25         # free memory under this at the start: pocket george instead (Voxtral peaks ~3.5 GB)
+VOXTRAL_ABORT_FREE_PCT = 8        # free memory under this mid-clip: stop Voxtral, pocket george instead
+VOXTRAL_CACHE_MB = 256            # MLX buffer-cache cap inside the Voxtral process
+SPEECH_RMS = 0.115                # Voxtral comes out ~9 dB quieter than george: each sentence is brought to george's
+SPEECH_PEAK = 0.89                # speech RMS (0.11-0.12 measured), peak-limited to -1 dBFS
 
 
 def enabled() -> bool:
@@ -119,13 +137,63 @@ def synth(text: str, voice: str | None = None, home: Path | None = None, engine:
     with tempfile.TemporaryDirectory(prefix="picky-voice-") as d:
         out = Path(d) / "clip.m4a"
         extra = ["--wav", str(keep / "clip.wav"), "--times", str(keep / "times.json")] if keep else []
-        try:
-            r = subprocess.run([str(py), "-I", str(Path(__file__).resolve()), "--out", str(out), "--voice", voice,
-                                "--engine", engine, "--home", str(home), *extra, "--", text],
-                               capture_output=True, timeout=TIMEOUT)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        return out.read_bytes() if r.returncode == 0 and out.exists() and out.stat().st_size else None
+        cmd = [str(py), "-I", str(Path(__file__).resolve()), "--out", str(out), "--voice", voice,
+               "--engine", engine, "--home", str(home), *extra, "--", text]
+        if engine == "voxtral":
+            if _watched(cmd, Path(d) / "voxtral.log") != "ok":
+                return None
+        else:
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=TIMEOUT)
+            except (OSError, subprocess.TimeoutExpired):
+                return None
+            if r.returncode != 0:
+                return None
+        return out.read_bytes() if out.exists() and out.stat().st_size else None
+
+
+def _watched(cmd: list[str], log_path: Path) -> str:
+    """Run a Voxtral clip in its own process group: "ok" | "live" | "low-memory" | "timeout" | "failed". Checked every
+    HF_POLL_S s and stopped past VOXTRAL_TIMEOUT, when a member text comes in or free memory drops under
+    VOXTRAL_ABORT_FREE_PCT, so live Picky gets the GPU and the RAM back at once."""
+    import time
+
+    import live_flag
+    if live_flag.busy():
+        return "live"
+    try:
+        with open(log_path, "wb") as log:
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    except OSError:
+        return "failed"
+    t0 = time.monotonic()
+    while p.poll() is None:
+        why = ("timeout" if time.monotonic() - t0 > VOXTRAL_TIMEOUT else "live" if live_flag.busy()
+               else "low-memory" if _free_pct() < VOXTRAL_ABORT_FREE_PCT else "")
+        if why:
+            _kill_tree(p)
+            return why
+        time.sleep(HF_POLL_S)
+    return "ok" if p.returncode == 0 else "failed"
+
+
+def synth_chain(text: str, keep: Path | None = None) -> tuple[bytes | None, str, str]:
+    """(the .m4a or None, the engine that spoke it, why the first engine didn't: "" when it did). ENGINE first; when
+    it has a FALLBACK (voxtral -> pocket) and is skipped for low memory or fails, the fallback speaks instead."""
+    import live_flag
+    engine, why = ENGINE, ""
+    fb = FALLBACK.get(engine)
+    if fb and engine == "voxtral" and _free_pct() < VOXTRAL_MIN_FREE_PCT:
+        engine, why = fb, "low-memory"
+    else:
+        audio = synth(text, keep=keep)
+        if audio or not fb:
+            return audio, engine, ""
+        engine, why = fb, "failed"
+        if live_flag.busy():  # a member text came in mid-clip: live Picky first, the post goes as text
+            return None, "none", "live"
+    audio = synth(text, engine=engine, keep=keep)
+    return (audio, engine, why) if audio else (None, "none", why)
 
 
 def video(keep: Path, text: str, timeout: float = VIDEO_TIMEOUT) -> bytes | None:
@@ -452,10 +520,10 @@ def speakable(text: str, kind: str = "") -> str:
 
 
 def maybe_clip(kind: str, texts: list[str]) -> dict | None:
-    """{"audio": base64 .m4a, "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time),
-    "video_engine": hyperframes | classic | none, "video_why": why HyperFrames didn't make it (when it didn't)} for
-    this post, or None. Every gate is cheap and runs before the engine loads. The outbox logs and drops the two
-    video_* keys."""
+    """{"audio": base64 .m4a, "voice_engine": the TTS that spoke it, "voice_why": why Voxtral didn't (when it
+    didn't), "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time), "video_engine": hyperframes
+    | classic | none, "video_why": why HyperFrames didn't make it (when it didn't)} for this post, or None. Every gate
+    is cheap and runs before the engine loads. The outbox logs and drops the voice_* and video_* keys."""
     import live_flag
     import rare_bits
     if not enabled() or kind not in VOICE_KINDS or not texts or len(texts[0]) > MAX_CHARS:
@@ -465,10 +533,12 @@ def maybe_clip(kind: str, texts: list[str]) -> dict | None:
     line = speakable(texts[0], kind)
     with tempfile.TemporaryDirectory(prefix="picky-voice-") as d:
         want_video = video_enabled()
-        audio = synth(line, keep=Path(d) if want_video else None)
+        audio, voice_engine, voice_why = synth_chain(line, keep=Path(d) if want_video else None)
         if not audio:
             return None
-        out = {"audio": base64.b64encode(audio).decode()}
+        out = {"audio": base64.b64encode(audio).decode(), "voice_engine": voice_engine}
+        if voice_why:
+            out["voice_why"] = voice_why
         if want_video:
             mp4, engine, why = make_video(Path(d), line, texts[0], kind)
             if mp4:
@@ -487,7 +557,19 @@ def phrases(text: str) -> list[str]:
 
 def _speak_pieces(pieces: list[str], engine: str, voice: str, speed: float, home: Path):
     """Yield (float32 samples, sample rate) per piece. Imports happen here, inside the engine's venv."""
-    if engine == "pocket":
+    if engine == "voxtral":
+        os.environ["HF_HUB_OFFLINE"] = "1"  # the model is a plain local directory; never the network
+        os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        import mlx.core as mx
+        import numpy as np
+        from mlx_audio.tts.utils import load_model
+        mx.set_cache_limit(VOXTRAL_CACHE_MB * 2**20)
+        model = load_model(home / "model")
+        for p in pieces:
+            x = np.concatenate([np.asarray(r.audio, np.float32).reshape(-1)
+                                for r in model.generate(text=p, voice=voice, verbose=False)])
+            yield _level(x), model.sample_rate
+    elif engine == "pocket":
         os.environ["HF_HOME"] = str(home / "hf")  # pinned revisions, cached; never the network
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
@@ -503,6 +585,15 @@ def _speak_pieces(pieces: list[str], engine: str, voice: str, speed: float, home
         k = Kokoro(str(home / "models" / MODEL), str(home / "models" / VOICES))
         for p in pieces:
             yield k.create(p, voice=voice, speed=speed, lang="en-us")
+
+
+def _level(x):
+    """A sentence brought to george's speech loudness (SPEECH_RMS over the voiced samples), peak-limited."""
+    import numpy as np
+    voiced = x[np.abs(x) > 0.01]
+    if not len(voiced) or not np.abs(x).max():
+        return x
+    return x * min(SPEECH_RMS / float(np.sqrt(np.mean(voiced ** 2))), SPEECH_PEAK / float(np.abs(x).max()))
 
 
 def _trim(x, rate: int, thr: float = 0.005):
