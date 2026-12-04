@@ -615,7 +615,7 @@ def preview_job(d: Path, send: bool = True) -> dict:
             _sleep(wait)
             _pending(True)
             out, info = make(job["kind"], job["post"], mp4, BIT_BUDGET_S * 2, patient=True,
-                             draft={k: info[k] for k in ("bit", "intro", "reveal")})
+                             draft={k: info[k] for k in ("bit", "intro", "reveal")} if info.get("bit") else None)
         if info["outcome"] == "played":
             tick(True, info["bit"])
             path = stage(out, info["bit"])
@@ -628,7 +628,7 @@ def preview_job(d: Path, send: bool = True) -> dict:
         shutil.rmtree(d, ignore_errors=True)
 
 
-BLOCKED = re.compile(r"^(voice|video):(low-memory|live)$")
+BLOCKED = re.compile(r"^(voice|video):(low-memory|live)$|^model-failed$")  # model-failed: the low slot was busy
 
 
 def _sleep(s: float) -> None:  # tests swap it out

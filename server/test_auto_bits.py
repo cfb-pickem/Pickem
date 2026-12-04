@@ -388,6 +388,29 @@ def test_preview_job_waits_out_low_memory_with_the_same_lines():
         importlib.reload(ab)
 
 
+def test_preview_job_retries_a_busy_model_and_writes_fresh_lines():
+    calls = {"llm": 0}
+
+    def llm(system, user, schema, t):
+        calls["llm"] += 1
+        if calls["llm"] <= 2:
+            raise TimeoutError  # another job held the low slot
+        return dict(GOOD, bit=schema["properties"]["bit"]["enum"][0])
+    _stubs(llm=llm)
+    slept = []
+    ab._sleep = slept.append
+    ab.send_preview = lambda *a: "dm"
+    try:
+        d = Path(tempfile.mkdtemp(prefix="bitprev-"))
+        (d / "post.mp4").write_bytes(b"POST")
+        (d / "job.json").write_text(json.dumps({"kind": "preview", "post": POST}))
+        info = ab.preview_job(d)
+        assert info["outcome"] == "played" and slept == [ab.PREVIEW_WAITS[0]] and calls["llm"] == 3
+    finally:
+        import importlib
+        importlib.reload(ab)
+
+
 def test_preview_job_gives_up_after_the_waits():
     _stubs(audio="low-memory")
     slept = []
