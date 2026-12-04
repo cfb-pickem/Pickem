@@ -101,6 +101,12 @@ def test_no_result_or_pick_claims_the_post_doesnt_make():
     assert ab.claim_why(["Sike! Michigan won it."], final) == "claim:win"    # not what the score says
     assert ab.claim_why(["Ohio State covers."], final) == "claim:cover"      # a cover claim needs the post to say it
     assert ab.final_score("Cover watch: Oregon -10 up 31-24 on Washington") is None
+    cover = "Cover watch: Oregon -10 up 31-24 on Washington, 4:12 left in the 4th."
+    assert ab.live_lead(cover) == ("Oregon", "Washington")
+    assert ab.claim_why(["Breaking news: Oregon is currently trailing Washington."], cover) == "claim:trail"  # 12-04
+    assert ab.claim_why(["Breaking news: Oregon is leading the Huskies."], cover) == ""
+    assert ab.claim_why(["The Huskies are behind, folks."], cover) == ""
+    assert ab.claim_why(["Michigan is ahead."], POST) == "claim:lead"
 
 
 def test_a_refilled_example_is_not_a_new_bit():

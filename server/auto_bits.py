@@ -265,6 +265,7 @@ def content_why(text: str) -> str:
 _CLAIMS = {"cover": r"cover(s|ed|ing)?", "win": r"win(s|ning)?|won", "beat": r"beat(s|ing|en)?",
            "lose": r"los(e|es|ing|t)", "roll": r"roll(s|ed|ing)?", "crush": r"crush(es|ed|ing)?|smash(es|ed|ing)?",
            "blowout": r"blow(s|n)? (it )?out|blowout|by a lot|easy|easily|cruise(s|d)?", "lock": r"lock of the \w+",
+           "lead": r"lead(s|ing)?|ahead|in front", "trail": r"trail(s|ing)?|behind|down (by|big)",
            "margin": r"by (\d+(\.\d+)?|a (field goal|touchdown|td|mile|hair)|one|two|three|four|five|six|seven|"
                      r"eight|nine|ten|double digits)(?!\s*(?:[ap]\.?m\b|o'?clock|:\d))"}
 
@@ -284,18 +285,33 @@ def final_score(post: str) -> tuple[str, str] | None:
     return (a, b) if int(m.group(2)) > int(m.group(4)) else (b, a)
 
 
+def live_lead(post: str) -> tuple[str, str] | None:
+    """(leader, trailer) from a live score line: "Oregon -10 up 31-24 on Washington" (the cover-watch style)."""
+    names = sorted({n: s_ for s_ in post_teams(post) for n in _teams()[s_]}.items(), key=lambda x: -len(x[0]))
+    alt = "|".join(re.escape(n) for n, _ in names)
+    if not alt:
+        return None
+    m = re.search(rf"(?<![\w'])({alt})(?:\s+[+-]\d{{1,2}}(?:\.5)?)?\s+up\s+\d{{1,3}}-\d{{1,3}}\s+(?:on|over)\s+({alt})"
+                  rf"(?![\w'])", post, re.I)
+    if not m:
+        return None
+    school = {n.lower(): s_ for n, s_ in names}
+    return school[m.group(1).lower()], school[m.group(2).lower()]
+
+
 def claim_why(lines: list[str], post: str) -> str:
     """A result or pick claim (covers / wins / beats / by a lot ...) only when the post makes the same claim. A win /
     beat / loss is also fine when it matches the post's final score (the first team named in that sentence)."""
-    fs = final_score(post)
+    fs, ll = final_score(post), live_lead(post)
     for name, rx in _CLAIMS.items():
         for sent in (x for line in lines for x in re.split(r"(?<=[.!?])\s+", line)):
             if not re.search(rf"\b({rx})\b", sent, re.I) or re.search(rf"\b({rx})\b", post, re.I):
                 continue
-            if fs and name in ("win", "beat", "lose"):
-                hits = sorted((m.start(), s_) for s_ in fs for n in _teams()[s_]
+            pair = fs if name in ("win", "beat", "lose") else ll if name in ("lead", "trail") else None
+            if pair:
+                hits = sorted((m.start(), s_) for s_ in pair for n in _teams()[s_]
                               for m in re.finditer(rf"(?<![\w']){re.escape(n)}(?![\w'])", sent, re.I))
-                if hits and hits[0][1] == (fs[1] if name == "lose" else fs[0]):
+                if hits and hits[0][1] == (pair[1] if name in ("lose", "trail") else pair[0]):
                     continue
             return f"claim:{name}"
     return ""
