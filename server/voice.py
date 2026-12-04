@@ -18,14 +18,23 @@ Voice options Charlie picks from (v3, 2026-12-02; samples in Pictures/.imessage-
   Measured on 3 lines x 3 takes: marius had the lowest voice clarity (cepstral peak / harmonics-to-noise) of 21
   voices tried and Whisper heard a slurred word in ~1 of 6 takes; george / bill_boerst were word-perfect in all 18.
 
-Video (voice_video.py): with PICKY_VOICE_VIDEO on (default when voice is on) the clip also goes out as a short
-MP4 of the site's Picky football talking, captioned (PICKY_VOICE_CAPTIONS=0 drops the caption bar). The .m4a is
-always kept: if the video fails or takes over VIDEO_TIMEOUT s, or the watcher can't send video, the audio goes.
+Video: with PICKY_VOICE_VIDEO on (default when voice is on) the clip also goes out as a short MP4 of the site's
+Picky football talking. Two engines (PICKY_VIDEO_ENGINE; Charlie 2026-12-03 picked the HyperFrames look):
+  hyperframes  voice_video_hf.py: HTML/GSAP scene rendered by a pinned local HyperFrames + headless Chrome
+               (/Users/Agent/picky-hyperframes): word-by-word captions, a game/line card and a lock stamp built
+               only from the post's own facts. ~70 s and <1 GB for a 14 s clip. Default for VOICE_KINDS.
+  classic      voice_video.py: the PIL football with a caption bar (PICKY_VOICE_CAPTIONS=0 drops it), ~5 s.
+Fallback chain (make_video): HyperFrames fails, runs past HF_VIDEO_TIMEOUT, a member text comes in or memory is low
+-> the classic video -> the .m4a alone (it's always kept; the watcher also sends it when video can't go). Never a
+render while a member text is in flight. The outbox logs which engine made the video ("voice-clip" engine=/why=).
+Audio source: the videos only read the clip.wav + times.json synth() leaves in `keep`; a different TTS that writes
+those two files swaps in without touching the video code.
 
   PICKY_VOICE=1        turn it on (default OFF: no clip is ever made while it's unset or 0)
   PICKY_VOICE_ENGINE   pocket | kokoro
   PICKY_VOICE_NAME     voice (default george for pocket, am_michael for kokoro)
   PICKY_VOICE_VIDEO    1 (default) | 0
+  PICKY_VIDEO_ENGINE   hyperframes (default for VOICE_KINDS) | classic
   PICKY_VOICE_CAPTIONS 1 (default) | 0
   PICKY_POCKET_HOME    venv/ + hf/ (offline model cache, SHA256SUMS) (default /Users/Agent/pocket-voice)
   PICKY_KOKORO_HOME    venv/ + models/ (default /Users/Agent/kokoro-voice)
@@ -74,6 +83,11 @@ TIMEOUT = 120
 MIN_FREE_PCT = 20                 # kern.memorystatus_level below this: skip (pocket int8 peaks ~0.7-1.0 GB RSS)
 VIDEO_TIMEOUT = 20                # s for the talking-Picky MP4 (~4-5 s for a 10 s clip); past it the .m4a goes alone
 VIDEO_MAX_BYTES = 4_000_000       # an MP4 bigger than this isn't sent (a 10 s clip is ~0.3-0.6 MB)
+VIDEO_ENGINES = ("hyperframes", "classic")
+HF_SCRIPT = Path(__file__).resolve().parent / "voice_video_hf.py"
+HF_VIDEO_TIMEOUT = 150            # s for the HyperFrames render (~70 s for a 14 s clip); past it the classic video goes
+HF_ABORT_FREE_PCT = 10            # free memory under this mid-render: stop it (Chrome and all), classic instead
+HF_POLL_S = 0.5                   # how often the render is checked against the timeout, live_flag and memory
 
 
 def enabled() -> bool:
@@ -82,6 +96,14 @@ def enabled() -> bool:
 
 def video_enabled() -> bool:
     return os.environ.get("PICKY_VOICE_VIDEO", "1") != "0"
+
+
+def video_engine(kind: str) -> str:
+    """PICKY_VIDEO_ENGINE if it names an engine; otherwise hyperframes for the scheduled voice kinds, else classic."""
+    v = os.environ.get("PICKY_VIDEO_ENGINE", "").strip().lower()
+    if v in VIDEO_ENGINES:
+        return v
+    return "hyperframes" if kind in VOICE_KINDS else "classic"
 
 
 def synth(text: str, voice: str | None = None, home: Path | None = None, engine: str | None = None,
@@ -125,6 +147,111 @@ def video(keep: Path, text: str, timeout: float = VIDEO_TIMEOUT) -> bytes | None
     if r.returncode != 0 or not out.exists() or not 0 < out.stat().st_size <= VIDEO_MAX_BYTES:
         return None
     return out.read_bytes()
+
+
+def _descendants(pid: int) -> list[int]:
+    try:
+        ps = subprocess.run(["/bin/ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    kids: dict[int, list[int]] = {}
+    for ln in ps.splitlines():
+        f = ln.split()
+        if len(f) == 2 and f[0].isdigit() and f[1].isdigit():
+            kids.setdefault(int(f[1]), []).append(int(f[0]))
+    out, todo = [], [pid]
+    while todo:
+        for k in kids.get(todo.pop(), []):
+            out.append(k)
+            todo.append(k)
+    return out
+
+
+def _kill_tree(p: subprocess.Popen) -> None:
+    """Stop a render and everything it started. Chrome runs in its own process group (puppeteer detaches it), so
+    the descendants are found by parent pid as well as by our group. TERM first (puppeteer closes Chrome), then KILL."""
+    import signal
+    pids: set[int] = set()
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        pids |= set(_descendants(p.pid))  # kept across rounds: Chrome's helpers are orphaned once it exits
+        try:
+            os.killpg(p.pid, sig)
+        except OSError:
+            pass
+        for pid in pids:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+        try:
+            p.wait(timeout=5)
+            if sig == signal.SIGTERM and not any(_alive(x) for x in pids):
+                return
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
+             timeout: float = HF_VIDEO_TIMEOUT) -> tuple[bytes | None, str]:
+    """(the HyperFrames MP4 or None, why: "ok" | "no-wav" | "live" | "low-memory" | "timeout" | "failed" |
+    "too-big"). Its own process group; checked every HF_POLL_S s and stopped (Chrome too) past `timeout`, when a
+    member text comes in or when free memory drops under HF_ABORT_FREE_PCT. Never starts while a member text is in
+    flight or free memory is under MIN_FREE_PCT."""
+    import time
+
+    import live_flag
+    wav, out = keep / "clip.wav", keep / "clip-hf.mp4"
+    if not wav.exists():
+        return None, "no-wav"
+    if live_flag.busy():
+        return None, "live"
+    if _free_pct() < MIN_FREE_PCT:
+        return None, "low-memory"
+    cmd = [sys.executable, "-I", str(HF_SCRIPT), "--wav", str(wav), "--out", str(out), "--text", text,
+           "--written", written or text, "--kind", kind]
+    if (keep / "times.json").exists():
+        cmd += ["--times", str(keep / "times.json")]
+    try:
+        with open(keep / "hf.log", "wb") as log:
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    except OSError:
+        return None, "failed"
+    t0 = time.monotonic()
+    while p.poll() is None:
+        why = ("timeout" if time.monotonic() - t0 > timeout else "live" if live_flag.busy()
+               else "low-memory" if _free_pct() < HF_ABORT_FREE_PCT else "")
+        if why:
+            _kill_tree(p)
+            return None, why
+        time.sleep(HF_POLL_S)
+    if p.returncode != 0 or not out.exists() or not out.stat().st_size:
+        return None, "failed"
+    if out.stat().st_size > VIDEO_MAX_BYTES:
+        return None, "too-big"
+    return out.read_bytes(), "ok"
+
+
+def make_video(keep: Path, text: str, written: str = "", kind: str = "") -> tuple[bytes | None, str, str]:
+    """(the MP4 or None, the engine that made it: hyperframes | classic | none, why HyperFrames didn't: "" when it
+    did or wasn't asked). The chain: HyperFrames -> classic -> none (the caller sends the .m4a)."""
+    import live_flag
+    why = ""
+    if video_engine(kind) == "hyperframes":
+        mp4, why = hf_video(keep, text, written, kind, timeout=HF_VIDEO_TIMEOUT)
+        if mp4:
+            return mp4, "hyperframes", ""
+    if live_flag.busy():  # a member text came in: no render at all, the .m4a goes
+        return None, "none", why or "live"
+    mp4 = video(keep, text)
+    return (mp4, "classic", why) if mp4 else (None, "none", why or "classic-failed")
 
 
 def _free_pct() -> int:
@@ -325,8 +452,10 @@ def speakable(text: str, kind: str = "") -> str:
 
 
 def maybe_clip(kind: str, texts: list[str]) -> dict | None:
-    """{"audio": base64 .m4a, "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time)} for
-    this post, or None. Every gate is cheap and runs before the engine loads."""
+    """{"audio": base64 .m4a, "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time),
+    "video_engine": hyperframes | classic | none, "video_why": why HyperFrames didn't make it (when it didn't)} for
+    this post, or None. Every gate is cheap and runs before the engine loads. The outbox logs and drops the two
+    video_* keys."""
     import live_flag
     import rare_bits
     if not enabled() or kind not in VOICE_KINDS or not texts or len(texts[0]) > MAX_CHARS:
@@ -340,9 +469,13 @@ def maybe_clip(kind: str, texts: list[str]) -> dict | None:
         if not audio:
             return None
         out = {"audio": base64.b64encode(audio).decode()}
-        mp4 = video(Path(d), line) if want_video else None
-        if mp4:
-            out["video"] = base64.b64encode(mp4).decode()
+        if want_video:
+            mp4, engine, why = make_video(Path(d), line, texts[0], kind)
+            if mp4:
+                out["video"] = base64.b64encode(mp4).decode()
+            out["video_engine"] = engine
+            if why:
+                out["video_why"] = why
     rare_bits.spend("voice")
     return out
 

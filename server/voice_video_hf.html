@@ -1,0 +1,112 @@
+<template>
+  <!-- Picky talking, HyperFrames scene (voice_video_hf.py fills the {{...}} slots; every text slot is HTML-escaped) -->
+  <style>
+    /* Oswald (SIL OFL) from the pinned install, copied into the project: declared here so HyperFrames never fetches
+       a font from Google Fonts (its fetch would carry the caption text) */
+    @font-face { font-family: "Picky Oswald"; src: url("assets/oswald.ttf") format("truetype"); font-weight: 200 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Picky Oswald", sans-serif; background: #08080c; }
+    #bg { position: absolute; inset: 0; width: 720px; height: 720px; }
+    #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 35%, rgba(0,0,0,.65) 100%); }
+    #head { position: absolute; left: 0; right: 0; top: 18px; text-align: center; color: #daa520; font-weight: 700;
+            font-size: 42px; letter-spacing: 6px; }
+    #rule { position: absolute; left: 290px; width: 140px; top: 80px; height: 3px; background: #daa520; }
+    #chip { position: absolute; left: 0; right: 0; top: 96px; text-align: center; }
+    #chip-in { display: inline-block; background: #daa520; color: #120c02; font-weight: 700; font-size: 22px;
+               letter-spacing: 2px; padding: 4px 14px; border-radius: 8px; }
+    #ball-wrap { position: absolute; left: 140px; top: 140px; width: 440px; height: 294px; }
+    #ball-float, #ball-squash { width: 100%; height: 100%; }
+    #ball-squash svg { width: 100%; height: 100%; overflow: visible; }
+    #linecard { position: absolute; left: 352px; top: 150px; width: 340px; }
+    #card-in { width: 100%; box-sizing: border-box; background: rgba(12,12,18,.88); border-radius: 18px;
+               border-top: 4px solid #daa520; padding: 16px 20px; color: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+    .teams { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; font-weight: 700;
+             text-transform: uppercase; }
+    .teams.stack { flex-direction: column; gap: 4px; }
+    .tm { padding: 2px 12px; border-radius: 8px; white-space: nowrap; }
+    .at { color: #9a9aa6; font-size: .75em; }
+    .clock { margin-top: 8px; text-align: center; color: #c9c9d1; font-size: 20px; letter-spacing: 2px; text-transform: uppercase; }
+    .row { position: relative; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.06);
+           border: 2px solid rgba(218,165,32,0); }
+    .lab { font-size: 16px; letter-spacing: 3px; color: #9a9aa6; }
+    .val { font-weight: 700; line-height: 1.05; white-space: nowrap; text-transform: uppercase; }
+    .old { position: relative; display: inline-block; color: #c9c9d1; }
+    .strike { position: absolute; left: -4px; right: -4px; top: 52%; height: 4px; background: #e2483d; }
+    .new { display: inline-block; color: #f6b21a; margin-left: 10px; }
+    .lock { position: absolute; right: 14px; top: 14px; width: 34px; height: 41px; }
+    #lockchip { position: absolute; left: 0; right: 0; top: 452px; text-align: center; }
+    #lockchip-in { display: inline-block; background: #e2483d; color: #fff; font-weight: 700; font-size: 30px;
+                   letter-spacing: 2px; padding: 6px 18px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+                   text-transform: uppercase; }
+    .cap { position: absolute; left: 20px; right: 20px; bottom: 74px; text-align: center; font-weight: 700;
+           font-size: 56px; line-height: 1.1; text-transform: uppercase; color: #fff; overflow: visible;
+           text-shadow: 0 0 2px #000, 0 3px 0 #000, 0 0 14px rgba(0,0,0,.9); }
+    .w { display: inline-block; margin: 0 .14em; }
+  </style>
+  <div id="root" data-composition-id="picky" data-width="720" data-height="720">
+    <img id="bg" src="assets/bg.jpg" alt="">
+    <div id="vig"></div>
+    <div id="head">PICKY</div>
+    <div id="rule"></div>
+    <div id="chip"><span id="chip-in">{{CHIP}}</span></div>
+
+    <div id="ball-wrap"><div id="ball-float"><div id="ball-squash">
+      <svg viewBox="0 0 120 80" aria-hidden="true">
+        <defs><clipPath id="mclip"><path id="mclip-path" d="M52 52 Q60 54.5 68 52 Q60 57 52 52 Z"/></clipPath></defs>
+        <ellipse cx="60" cy="76" rx="40" ry="4" fill="rgba(0,0,0,.45)"/>
+        <ellipse cx="60" cy="40" rx="52" ry="28" fill="#8B4A1C" stroke="#4a2810" stroke-width="2.5"/>
+        <ellipse cx="46" cy="30" rx="18" ry="6" fill="#a7622a" opacity="0.55"/>
+        <path d="M10 40 Q18 28 18 40 Q18 52 10 40" fill="#f5efe4" opacity="0.9"/>
+        <path d="M110 40 Q102 28 102 40 Q102 52 110 40" fill="#f5efe4" opacity="0.9"/>
+        <rect x="56" y="34" width="8" height="12" rx="1.5" fill="#f5efe4"/>
+        <line x1="52" y1="38" x2="68" y2="38" stroke="#f5efe4" stroke-width="1.8" stroke-linecap="round"/>
+        <line x1="52" y1="42" x2="68" y2="42" stroke="#f5efe4" stroke-width="1.8" stroke-linecap="round"/>
+        <g id="eyeL"><circle cx="48" cy="26" r="6" fill="#fff"/><circle class="pupil" cx="49" cy="27" r="2.5" fill="#111"/></g>
+        <g id="eyeR"><circle cx="72" cy="26" r="6" fill="#fff"/><circle class="pupil" cx="73" cy="27" r="2.5" fill="#111"/></g>
+        <path id="smirk" d="M52 52 Q60 58 68 52" fill="none" stroke="#2a1708" stroke-width="2.5" stroke-linecap="round"/>
+        <g id="mouth-g" opacity="0">
+          <path id="mouth-open" d="M52 52 Q60 54.5 68 52 Q60 57 52 52 Z" fill="#2a1708" stroke="#2a1708" stroke-width="1.4" stroke-linejoin="round"/>
+          <ellipse cx="60" cy="63" rx="5.2" ry="3.4" fill="#b5452f" clip-path="url(#mclip)"/>
+        </g>
+      </svg>
+    </div></div></div>
+
+    {{CARD}}
+
+    {{LOCKCHIP}}
+
+    {{CAPTIONS}}
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const DUR = {{DUR}}, END = {{END}};
+    // entrance
+    tl.fromTo("#head", { opacity: 0, y: -20 }, { opacity: 1, y: 0, duration: .35, ease: "power3.out" }, 0);
+    tl.fromTo("#rule", { scaleX: 0 }, { scaleX: 1, duration: .35, ease: "power3.out" }, .1);
+    tl.fromTo("#chip-in", { scale: 0, rotation: -6 }, { scale: 1, rotation: 0, duration: .4, ease: "back.out(2.5)" }, .25);
+    tl.fromTo("#ball-wrap", { y: -460, x: 0, scale: 1 }, { y: 0, duration: .7, ease: "bounce.out" }, 0);
+    // idle float, finite repeats
+    tl.fromTo("#ball-float", { y: 0, rotation: 0 }, { y: -10, rotation: 1.5, duration: 1.3, ease: "sine.inOut", yoyo: true,
+              repeat: Math.ceil(DUR / 1.3) }, .7);
+    // the game card and the lock stamp (only when the post has them)
+    {{SCENEJS}}
+    // blinks, then a wink to close
+    for (const t of {{BLINKS}}) {
+      tl.to("#eyeL, #eyeR", { scaleY: .1, transformOrigin: "50% 50%", duration: .06 }, t)
+        .to("#eyeL, #eyeR", { scaleY: 1, duration: .08 }, t + .1);
+    }
+    tl.to("#eyeR", { scaleY: .1, transformOrigin: "50% 50%", duration: .08 }, END + .05);
+    // mouth from the audio
+    const MK = {{MOUTH}};
+    for (const [t, o, d] of MK) {
+      tl.set("#mouth-open", { attr: { d } }, t);
+      tl.set("#mclip-path", { attr: { d } }, t);
+      tl.set("#smirk", { opacity: o < .06 ? 1 : 0 }, t);
+      tl.set("#mouth-g", { opacity: o < .06 ? 0 : 1 }, t);
+      tl.set("#ball-squash", { scaleY: 1 + .045 * o, scaleX: 1 - .02 * o, transformOrigin: "50% 100%" }, t);
+    }
+    // captions, word by word
+    {{CAPJS}}
+    tl.set({}, {}, DUR);
+    window.__timelines["picky"] = tl;
+  </script>
+</template>

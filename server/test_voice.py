@@ -64,6 +64,7 @@ def fresh(on: bool, free: int = 50, video: bool = True):
         os.environ["PICKY_VOICE_VIDEO"] = "0"
     voice.synth = fake_synth
     voice.video = fake_video
+    os.environ["PICKY_VIDEO_ENGINE"] = "classic"  # these cover the classic path; test_voice_hf.py covers HyperFrames
     voice._free_pct = lambda: free
     ob.save_config(dry_run=False, group_guid="any;+;league", daily_cap=50)
 
@@ -110,7 +111,7 @@ def test_video_is_on_with_the_voice_and_animates_the_spoken_line():
     fresh(on=True)
     assert voice.video_enabled()
     clip = voice.maybe_clip("recap", ["Somebody in here went 2-9 last week, and it is not close."])
-    assert set(clip) == {"audio", "video"} and KEEPS[0] is not None  # the wav + timings kept for the video
+    assert set(clip) == {"audio", "video", "video_engine"} and clip["video_engine"] == "classic" and KEEPS[0] is not None  # the wav + timings kept for the video
     assert VIDEOS == CALLS == ["Look, somebody in here went two and nine last week, and it isn't close."]
     assert __import__("base64").b64decode(clip["video"]).startswith(b"\x00\x00\x00\x18ftyp")
 
@@ -126,7 +127,8 @@ def test_failed_video_falls_back_to_audio_and_spends_once():
     fresh(on=True)
     voice.video = lambda *a, **k: None  # render failed or ran past VIDEO_TIMEOUT
     clip = voice.maybe_clip("saturday", ["go"])
-    assert set(clip) == {"audio"} and not rare_bits.available("voice")
+    assert "video" not in clip and clip["audio"] and clip["video_engine"] == "none"
+    assert not rare_bits.available("voice")
 
 
 def test_video_timeout_missing_wav_and_size_cap_are_none():

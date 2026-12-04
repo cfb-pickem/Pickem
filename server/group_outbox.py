@@ -396,8 +396,10 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
             "created": now.timestamp(), "expires": now.timestamp() + expires_s}
     vclip = voice.maybe_clip(kind, texts)  # None unless PICKY_VOICE=1 (rationed, voice.py)
     if vclip:
+        engine, why = vclip.pop("video_engine", None), vclip.pop("video_why", "")
         item.update(vclip)  # "audio" (.m4a) always, "video" (talking-Picky .mp4) when it rendered in time
-        log_event("voice-clip", id=item["id"], kind=kind, key=key, video=bool(vclip.get("video")))
+        log_event("voice-clip", id=item["id"], kind=kind, key=key, video=bool(vclip.get("video")), engine=engine,
+                  why=why)
     _write_private(OUTBOX / f"{int(now.timestamp())}-{item['id']}.json", json.dumps(item))
     mark(key, "queued")
     log_event("queued", id=item["id"], **base)
