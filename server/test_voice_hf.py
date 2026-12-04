@@ -27,6 +27,7 @@ _TMP = tempfile.mkdtemp(prefix="picky-voice-hf-test-")
 os.environ["PICKY_PRIVATE_DIR"] = _TMP
 os.environ["PICKY_BITS_STATE"] = str(Path(_TMP) / "bits.json")  # never the live budget
 os.environ["PICKY_COLD_OPEN"] = str(Path(_TMP) / "cold_open.json")  # never the live armed cold open
+os.environ["PICKY_BITS"] = "off"  # Picky's own bits (auto_bits.py) never start a real preview job here
 os.environ["PICKY_LIVE_FLAG_DIR"] = str(Path(_TMP) / "live")
 os.environ["PICKY_LIVE_CLAUDE"] = str(Path(_TMP) / "switch.json")
 os.environ["PICKY_COACH_DIR"] = str(Path(_TMP) / "coach")

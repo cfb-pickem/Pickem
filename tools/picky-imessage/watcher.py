@@ -472,8 +472,9 @@ def drain_outbox(db: sqlite3.Connection, secret: str, rate: RateLimit, groups: l
         ok = send_image({"ROWID": item.get("id"), "chat_guid": chat}, item["image"])
         err = "" if ok else "image send failed"
     if ok and (item.get("video") or item.get("audio")):  # the texts went: a clip that fails to attach is only logged
-        if not (item.get("video") and send_audio(item.get("id") or "x", chat, item["video"], "mp4")) and item.get("audio"):
-            send_audio(item.get("id") or "x", chat, item["audio"])
+        fchat = chat or (f"any;-;{to}" if to else "")  # a DM's file (a bit preview) goes to the DM chat
+        if not (item.get("video") and send_audio(item.get("id") or "x", fchat, item["video"], "mp4")) and item.get("audio"):
+            send_audio(item.get("id") or "x", fchat, item["audio"])
     log.info("outbox %s kind=%s sent=%d/%d %s", item.get("id"), item.get("kind"), sent, len(texts), err)
     try:
         _post(OUTBOX_URL + "/ack", {"id": item.get("id"), "sent": sent, "ok": ok, "error": err}, secret)
