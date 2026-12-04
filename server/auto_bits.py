@@ -191,7 +191,7 @@ _CURSE = re.compile(r"\b(f+[u*@#]+c?k\w*|fck\w*|motherf\w*|sh[i1]t\w*|bullshit|c
                     r"bastards?|asshole\w*|goddamn\w*|piss\w*|wtf|stfu)\b", re.I)
 _DARK = re.compile(r"\b(kill (yo)?ur ?self|kys|suicid\w*|rape\w*|nazis?|hitler|terroris\w*|murder\w*|"
                    r"cocaine|heroin|meth|overdos\w*)\b", re.I)
-_JUNK = re.compile(r"https?://|www\.|[#@]|[\U0001F000-\U0001FFFF☀-➿]")
+_JUNK = re.compile(r"https?://|www\.|[#@*]|[\U0001F000-\U0001FFFF☀-➿]")
 
 NUM = re.compile(r"\d+(?:[.:]\d+)?")
 _NUMWORDS = {"zero": 0, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -211,6 +211,13 @@ def _dict_words() -> frozenset:
                          if w[:1].islower())
     except OSError:
         return frozenset()
+
+
+def _common(w: str) -> bool:
+    """An everyday English word (the system word list has no plurals or -ed/-ing forms)."""
+    d = _dict_words()
+    return any(x in d for x in (w, w[:-1] if w.endswith("s") else "", w[:-2] if w.endswith(("es", "ed")) else "",
+                                w[:-3] if w.endswith("ing") else "", w[:-1] if w.endswith("d") else "") if x)
 
 
 @lru_cache(maxsize=1)
@@ -259,14 +266,37 @@ _CLAIMS = {"cover": r"cover(s|ed|ing)?", "win": r"win(s|ning)?|won", "beat": r"b
            "lose": r"los(e|es|ing|t)", "roll": r"roll(s|ed|ing)?", "crush": r"crush(es|ed|ing)?|smash(es|ed|ing)?",
            "blowout": r"blow(s|n)? (it )?out|blowout|by a lot|easy|easily|cruise(s|d)?", "lock": r"lock of the \w+",
            "margin": r"by (\d+(\.\d+)?|a (field goal|touchdown|td|mile|hair)|one|two|three|four|five|six|seven|"
-                     r"eight|nine|ten|double digits)"}
+                     r"eight|nine|ten|double digits)(?!\s*(?:[ap]\.?m\b|o'?clock|:\d))"}
+
+
+def final_score(post: str) -> tuple[str, str] | None:
+    """(winner, loser) when the post gives a final score as "Ohio State 27, Michigan 24" (the recap style; a live
+    "up 31-24" isn't final)."""
+    names = sorted({n: s_ for s_ in post_teams(post) for n in _teams()[s_]}.items(), key=lambda x: -len(x[0]))
+    alt = "|".join(re.escape(n) for n, _ in names)
+    if not alt:
+        return None
+    m = re.search(rf"(?<![\w'])({alt}) (\d{{1,3}}), ({alt}) (\d{{1,3}})\b", post, re.I)
+    if not m or m.group(2) == m.group(4):
+        return None
+    school = {n.lower(): s_ for n, s_ in names}
+    a, b = school[m.group(1).lower()], school[m.group(3).lower()]
+    return (a, b) if int(m.group(2)) > int(m.group(4)) else (b, a)
 
 
 def claim_why(lines: list[str], post: str) -> str:
-    """A result or pick claim (covers / wins / beats / by a lot ...) only when the post makes the same claim."""
-    text = " ".join(lines)
+    """A result or pick claim (covers / wins / beats / by a lot ...) only when the post makes the same claim. A win /
+    beat / loss is also fine when it matches the post's final score (the first team named in that sentence)."""
+    fs = final_score(post)
     for name, rx in _CLAIMS.items():
-        if re.search(rf"\b({rx})\b", text, re.I) and not re.search(rf"\b({rx})\b", post, re.I):
+        for sent in (x for line in lines for x in re.split(r"(?<=[.!?])\s+", line)):
+            if not re.search(rf"\b({rx})\b", sent, re.I) or re.search(rf"\b({rx})\b", post, re.I):
+                continue
+            if fs and name in ("win", "beat", "lose"):
+                hits = sorted((m.start(), s_) for s_ in fs for n in _teams()[s_]
+                              for m in re.finditer(rf"(?<![\w']){re.escape(n)}(?![\w'])", sent, re.I))
+                if hits and hits[0][1] == (fs[1] if name == "lose" else fs[0]):
+                    continue
             return f"claim:{name}"
     return ""
 
@@ -289,7 +319,7 @@ def grounding_why(lines: list[str], post: str) -> str:
     for m in _member_names():
         if _has(text, m) and not any(_has(n, m) for s in named for n in _teams()[s]):
             return "member"
-    post_words = {w.lower() for w in re.findall(r"[A-Za-z][\w'.&-]*", post)}
+    post_words = {w.lower().rstrip(".'&-") for w in re.findall(r"[A-Za-z][\w'.&-]*", post)}
     team_words = {w.lower() for s in named for n in _teams()[s] for w in n.split()}
     for line in lines:
         for i, sent in enumerate(re.split(r"(?<=[.!?])\s+", line)):
@@ -299,7 +329,7 @@ def grounding_why(lines: list[str], post: str) -> str:
                 if not (w[:1].isupper()) or lw in _ALLOW_CAPS or lw in post_words or lw in team_words:
                     continue
                 first = j == 0 or (j == 1 and toks[0].lower() in ("oh", "hey", "yo", "and", "but", "so"))
-                if (first or w.isupper()) and lw in _dict_words():
+                if (first or w.isupper()) and _common(lw):
                     continue
                 return f"name:{w}"
     return ""
@@ -365,7 +395,7 @@ Pick ONE bit from the list and write:
 Hard rules:
 - Tie it to the post: name a team or the game from the post, and land the reveal on the post's real point (its pick,
   line, result or lock time).
-- Write fresh lines for THIS post. Never reuse the example lines; they only show the shape.
+- Write fresh lines for THIS post, with a real joke in them, not a template.
 - Use ONLY teams, numbers and facts that are in the post. Don't say who wins, by how much, or who covers unless the
   post says exactly that. Never invent stats, scores, records, injuries, quotes,
   rankings or names. Write numbers as digits, exactly as the post has them, or leave them out.
@@ -387,8 +417,9 @@ def offer(avoid: list[str], rng=None) -> list[str]:
 def _prompt(kind: str, post: str, ids: list[str]) -> str:
     teams = sorted(post_teams(post))
     nums = sorted(set(NUM.findall(post)))
-    bits = "\n".join(f'- "{k}" ({BITS[k]["name"]}): {BITS[k]["brief"]} Shape only: intro "{BITS[k]["example"]["intro"]}"'
-                     f' / reveal "{BITS[k]["example"]["reveal"]}"' for k in ids)
+    # no example lines here: the 12B model refilled them almost word for word (12-04 samples); BITS' examples are for
+    # the docs, the tests and copied_why()
+    bits = "\n".join(f'- "{k}" ({BITS[k]["name"]}): {BITS[k]["brief"]}' for k in ids)
     return (f"Bits:\n{bits}\n\nThe post ({kind}):\n{post}\n\nTeams in the post: {', '.join(teams) or 'none'}\n"
             f"Numbers in the post: {', '.join(nums) or 'none'}\n\nReturn JSON: bit, intro, reveal.")
 
@@ -428,7 +459,7 @@ def _llm(system: str, user: str, schema: dict, timeout: float) -> dict:
 
 
 def write(kind: str, post: str, timeout: float = LLM_TIMEOUT_S * 2, llm=None, rng=None,
-          only: str | None = None) -> tuple[dict | None, list[dict]]:
+          only: str | None = None, call_timeout: float = LLM_TIMEOUT_S) -> tuple[dict | None, list[dict]]:
     """({"bit", "intro", "reveal"} or None, every attempt with its verdict). At most 2 model calls, within `timeout`."""
     llm = llm or _llm
     avoid = recent()
@@ -441,7 +472,7 @@ def write(kind: str, post: str, timeout: float = LLM_TIMEOUT_S * 2, llm=None, rn
             break
         try:
             ids = [only] if only in BITS else offer(avoid, rng)
-            d = llm(SYSTEM, _prompt(kind, post, ids), _schema(ids), min(LLM_TIMEOUT_S, left))
+            d = llm(SYSTEM, _prompt(kind, post, ids), _schema(ids), min(call_timeout, left))
         except Exception as e:  # noqa: BLE001 - timeout, gate, HTTP, bad JSON: no bit
             tries.append({"why": f"model:{type(e).__name__}"})
             continue
@@ -526,13 +557,15 @@ def at_post(kind: str, post: str, mp4: bytes, deadline: float | None, started: f
 
 def make(kind: str, post: str, mp4: bytes, budget: float, llm=None, only: str | None = None,
          patient: bool = False, draft: dict | None = None) -> tuple[bytes, dict]:
+    """`patient` (a preview, nobody waiting): the model may wait longer for the shared low slot, the voice for room."""
     """Write, screen, voice, render and splice one bit in front of `mp4` within `budget` s.
     (the spliced video, {"outcome": "played", ...}) or (`mp4` untouched, {"outcome": <why not>, ...})."""
     import voice
     t_end = time.monotonic() + budget
     tries: list = []
     if not draft:  # a retry reuses the lines it already wrote and screened
-        draft, tries = write(kind, post, timeout=min(LLM_TIMEOUT_S * 2, budget / 2), llm=llm, only=only)
+        draft, tries = write(kind, post, timeout=min(LLM_TIMEOUT_S * (6 if patient else 2), budget / 2), llm=llm,
+                             only=only, call_timeout=LLM_TIMEOUT_S * (3 if patient else 1))
     info: dict = {"tries": tries}
     if not draft:
         return mp4, info | {"outcome": "rejected" if any(t.get("bit") for t in tries) else "model-failed"}

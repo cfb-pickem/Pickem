@@ -35,7 +35,7 @@ REJECT = [
     ("Come to the bedroom, Michigan", "sexual"), ("Who's your daddy, Michigan", "sexual"),
     ("Michigan is f*ck ugly", "curse"), ("What the fuck, Ohio State", "curse"), ("Michigan bitch", "curse"),
     ("Michigan fans are retarded", "slur"), ("kill yourself Michigan", "dark"),
-    ("Ohio State #1", "junk"), ("go to www.espn.com", "junk"), ("Michigan \U0001F602", "junk"),
+    ("Ohio State #1", "junk"), ("Hey Michigan *wink*", "junk"), ("go to www.espn.com", "junk"), ("Michigan \U0001F602", "junk"),
 ]
 
 
@@ -78,6 +78,8 @@ def test_grounding_no_real_people_or_members():
     assert ab.grounding_why(["Ohio State, right Liam?"], POST) == "member"
     assert ab.grounding_why(["TG loves Michigan"], POST) == "member"
     assert ab.grounding_why(["Breaking news. Sources say Michigan plays."], POST) == ""
+    assert ab.grounding_why(["LADIES AND GENTLEMEN, MICHIGAN FOR THE AGES!"], POST) == ""  # shouting, not names
+    assert ab.grounding_why(["Lock it by 5 PM CT, boys."], POST) == ""
 
 
 def test_no_result_or_pick_claims_the_post_doesnt_make():
@@ -86,9 +88,17 @@ def test_no_result_or_pick_claims_the_post_doesnt_make():
     assert ab.claim_why(["Michigan in a blowout"], POST) == "claim:blowout"
     assert ab.claim_why(["Relax, I'm just here to lock picks by 5."], POST) == "claim:margin"  # "5 PM", not a margin
     assert ab.claim_why(["Michigan by a field goal"], POST) == "claim:margin"
+    assert ab.claim_why(["Lock your picks by 5 PM, boys."], POST) == ""     # a time, not a margin
     recap = "Week 14 recap: Ohio State beat Michigan 27-24. Three of you had Michigan."
     assert ab.claim_why(["Sike! Ohio State beat them, boys."], recap) == ""
     assert ab.claim_why(["Oregon just needs that 10."], POST) == ""
+    final = "Week 14 recap: Ohio State 27, Michigan 24. Three of you had Michigan. Rough."
+    assert ab.final_score(final) == ("Ohio State", "Michigan")
+    assert ab.claim_why(["Sike! Ohio State won 27 to 24."], final) == ""      # true: the post's final score
+    assert ab.claim_why(["The Wolverines lost, boys."], final) == ""         # the loser, by mascot
+    assert ab.claim_why(["Sike! Michigan won it."], final) == "claim:win"    # not what the score says
+    assert ab.claim_why(["Ohio State covers."], final) == "claim:cover"      # a cover claim needs the post to say it
+    assert ab.final_score("Cover watch: Oregon -10 up 31-24 on Washington") is None
 
 
 def test_a_refilled_example_is_not_a_new_bit():
