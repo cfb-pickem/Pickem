@@ -120,7 +120,7 @@ def test_video_is_on_with_the_voice_and_animates_the_spoken_line():
 def test_video_off_sends_audio_only():
     fresh(on=True, video=False)
     clip = voice.maybe_clip("saturday", ["go"])
-    assert set(clip) == {"audio", "voice_engine"} and clip["voice_engine"] == "voxtral" and KEEPS == [None] and not VIDEOS
+    assert set(clip) == {"audio", "voice_engine"} and clip["voice_engine"] == "higgs" and KEEPS == [None] and not VIDEOS
     assert not rare_bits.available("voice")
 
 
@@ -256,61 +256,93 @@ def test_synth_runs_the_engine_venv_with_the_engine():
         assert cmd[cmd.index("--wav") + 1] == str(keep / "clip.wav") and cmd[cmd.index("--times") + 1] == str(keep / "times.json")
         assert cmd[-2:] == ["--", "Hi."]
         assert real("Hi.", home=home, engine="kokoro") and seen["cmd"][seen["cmd"].index("--voice") + 1] == "am_michael"
+        assert "--kind" not in seen["cmd"]
+        assert real("Hi.", home=home, engine="pocket", kind="recap") and seen["cmd"][seen["cmd"].index("--kind") + 1] == "recap"
     finally:
         voice.subprocess.run = real_run
-    assert voice.ENGINE == "voxtral" and voice.HOMES["pocket"].name == "pocket-voice"
+    assert voice.ENGINE == "higgs" and voice.HOMES["higgs"].name == "higgs-voice" and voice.DEFAULT_VOICE["higgs"] == "male"
     assert voice.HOMES["voxtral"].name == "voxtral-voice" and voice.DEFAULT_VOICE["voxtral"] == "casual_male"
-    assert voice.FALLBACK == {"voxtral": "pocket"}
+    assert voice.HOMES["pocket"].name == "pocket-voice"
+    assert voice.FALLBACK == {"higgs": "voxtral", "voxtral": "pocket"}  # Higgs -> Voxtral -> george -> text
 
 
-def _chain(results, free=50):
-    """synth stubbed per engine: results = {engine: bytes | None}; returns (synth_chain(...), engines tried)."""
-    tried = []
+def _chain(results, free=50, deadline=None, kind=""):
+    """synth stubbed per engine: results = {engine: bytes | None}; free = a % or a list of readings (the last one
+    repeats); the memory wait's sleep is instant. Returns (synth_chain(...), engines tried, seconds slept)."""
+    tried, slept, reads = [], [], list(free) if isinstance(free, list) else [free]
 
-    def fake(text, voice=None, home=None, engine=None, keep=None):
+    def fake(text, voice=None, home=None, engine=None, keep=None, kind=""):
         e = engine or voice_mod().ENGINE
-        tried.append(e)
+        tried.append((e, kind) if kind else e)
         return results.get(e)
+
+    def free_pct():
+        return reads.pop(0) if len(reads) > 1 else reads[0]
     v = voice_mod()
-    v.synth, v._free_pct = fake, (lambda: free)
-    return v.synth_chain("Hi.", keep=None), tried
+    v.synth, v._free_pct, v._sleep = fake, free_pct, slept.append
+    return v.synth_chain("Hi.", keep=None, kind=kind, deadline=deadline), tried, sum(slept)
 
 
 def voice_mod():
     return globals()["voice"]
 
 
-def test_chain_voxtral_first_then_george_then_text():
-    assert _chain({"voxtral": b"vx", "pocket": b"pk"}) == ((b"vx", "voxtral", ""), ["voxtral"])
-    assert _chain({"voxtral": None, "pocket": b"pk"}) == ((b"pk", "pocket", "failed"), ["voxtral", "pocket"])
-    assert _chain({"voxtral": None, "pocket": None}) == ((None, "none", "failed"), ["voxtral", "pocket"])
+def test_chain_higgs_first_then_voxtral_then_george_then_text():
+    assert _chain({"higgs": b"hg", "voxtral": b"vx"})[:2] == ((b"hg", "higgs", ""), ["higgs"])
+    assert _chain({"higgs": None, "voxtral": b"vx"})[:2] == ((b"vx", "voxtral", "failed"), ["higgs", "voxtral"])
+    assert _chain({"voxtral": None, "pocket": b"pk"})[:2] == ((b"pk", "pocket", "failed"), ["higgs", "voxtral", "pocket"])
+    assert _chain({})[:2] == ((None, "none", "failed"), ["higgs", "voxtral", "pocket"])
+    assert _chain({"higgs": b"hg"}, kind="recap")[1] == [("higgs", "recap")]  # the kind reaches the engine (tags)
 
 
-def test_chain_low_memory_never_loads_voxtral():
-    out, tried = _chain({"voxtral": b"vx", "pocket": b"pk"}, free=voice.VOXTRAL_MIN_FREE_PCT - 1)
+def test_chain_low_memory_waits_for_higgs_then_hands_over():
+    # under Higgs's floor the whole wait: Voxtral speaks; it never loads Higgs
+    out, tried, slept = _chain({"higgs": b"hg", "voxtral": b"vx"}, free=voice.HIGGS_MIN_FREE_PCT - 1)
+    assert out == (b"vx", "voxtral", "low-memory") and tried == ["voxtral"] and slept == voice.HIGGS_WAIT_S
+    # under Voxtral's floor too: george
+    out, tried, _ = _chain({"higgs": b"hg", "voxtral": b"vx", "pocket": b"pk"}, free=voice.VOXTRAL_MIN_FREE_PCT - 1)
     assert out == (b"pk", "pocket", "low-memory") and tried == ["pocket"]
+    # memory comes back during the wait: Higgs after all
+    out, tried, slept = _chain({"higgs": b"hg"}, free=[20, 20, 20, 50])
+    assert out == (b"hg", "higgs", "") and tried == ["higgs"] and 0 < slept < voice.HIGGS_WAIT_S
+    # a post that expires soon (a cover alert) never waits
+    import time
+    out, tried, slept = _chain({"higgs": b"hg", "voxtral": b"vx"}, free=[20, 50],
+                               deadline=time.time() + voice.HIGGS_RESERVE_S - 1)
+    assert out == (b"vx", "voxtral", "low-memory") and slept == 0
 
 
 def test_chain_member_text_mid_clip_means_text_only():
     live_flag.DIR.mkdir(parents=True, exist_ok=True)
     flag = live_flag.DIR / "1-2"
-    flag.touch()  # Voxtral was stopped because a member text came in: no george either
+    flag.touch()  # Higgs was stopped because a member text came in: no Voxtral or george either
     try:
-        out, tried = _chain({"voxtral": None, "pocket": b"pk"})
+        out, tried, _ = _chain({"higgs": None, "voxtral": b"vx", "pocket": b"pk"})
     finally:
         flag.unlink()
-    assert out == (None, "none", "live") and tried == ["voxtral"]
+    assert out == (None, "none", "live") and tried == ["higgs"]
+
+
+def test_chain_member_text_during_the_memory_wait_never_starts_higgs():
+    live_flag.DIR.mkdir(parents=True, exist_ok=True)
+    flag = live_flag.DIR / "1-4"
+    flag.touch()
+    try:  # memory is back, but a member text is in flight the whole wait: Higgs never loads
+        out, tried, slept = _chain({"higgs": b"hg", "voxtral": b"vx"}, free=[20, 50])
+    finally:
+        flag.unlink()
+    assert tried == ["voxtral"] and slept == voice.HIGGS_WAIT_S and out[2] == "low-memory"
 
 
 def test_chain_reaches_the_outbox_log():
     fresh(on=True)
-    voice.synth = lambda text, voice=None, home=None, engine=None, keep=None: None if engine is None else b"pk"
+    voice.synth = lambda text, voice=None, home=None, engine=None, keep=None, kind="": None if engine == "higgs" else b"vx"
     assert ob.post("cover", ["Baylor +5.5 is covering."], "cv-chain", echo=lambda *_: None) == "queued"
     q = _queued()[0]
     assert q.get("audio") and "voice_engine" not in q and "voice_why" not in q  # logged, not queued
     log = (Path(_TMP) / "picky_group_sends.jsonl").read_text()
     row = [json.loads(x) for x in log.splitlines() if '"voice-clip"' in x][-1]
-    assert row["tts"] == "pocket" and row["tts_why"] == "failed", row
+    assert row["tts"] == "voxtral" and row["tts_why"] == "failed", row
 
 
 def test_voxtral_runs_watched_and_is_stopped_for_a_member_text():
@@ -357,19 +389,16 @@ def test_voxtral_runs_watched_and_is_stopped_for_a_member_text():
     finally:
         voice.VOXTRAL_TIMEOUT = old
         voice.subprocess.Popen = real_popen
-
-
-def test_level_brings_quiet_speech_up_to_george():
-    import numpy as np
-    x = (0.03 * np.sin(np.linspace(0, 400, 24000))).astype(np.float32)  # Voxtral-quiet
-    y = voice._level(x)
-    voiced = y[np.abs(x) > 0.01]  # the same samples the gain was measured on
-    assert abs(float(np.sqrt(np.mean(voiced ** 2))) - voice.SPEECH_RMS) < 0.01 and np.abs(y).max() <= voice.SPEECH_PEAK + 1e-6
-    spiky = np.zeros(24000, np.float32)
-    spiky[100] = 0.5
-    spiky[200:300] = 0.02
-    assert np.abs(voice._level(spiky)).max() <= voice.SPEECH_PEAK + 1e-6  # peak-limited
-    assert not voice._level(np.zeros(10, np.float32)).any()
+    old = voice.HIGGS_TIMEOUT
+    voice.HIGGS_TIMEOUT = 0.5
+    try:  # Higgs: its own timeout and its own abort floor
+        voice._free_pct = lambda: 50
+        assert voice._watched(["/bin/sleep", "30"], Path(_TMP) / "hg.log", engine="higgs") == "timeout"
+        voice.HIGGS_TIMEOUT = 30
+        voice._free_pct = lambda: voice.HIGGS_ABORT_FREE_PCT - 1
+        assert voice._watched(["/bin/sleep", "30"], Path(_TMP) / "hg.log", engine="higgs") == "low-memory"
+    finally:
+        voice.HIGGS_TIMEOUT = old
 
 
 def test_synth_without_install_is_none():

@@ -514,7 +514,7 @@ def _clip(kind: str = "preview") -> dict:
 def test_cold_open_plays_once_in_front_of_a_hyperframes_video():
     setup("ok")
     arm_gag("ok")
-    assert voice.cold_open_armed()["reveal"] == "Sike! Horny TG, I'm not a chick!"
+    assert "Horny T.G., I'm not a chick!" in voice.cold_open_armed()["reveal"]
     clip = _clip()
     import base64
     assert base64.b64decode(clip["video"]).endswith(b"gag+post") and clip["voice_gag"] == "played"
@@ -575,6 +575,56 @@ def test_cold_open_off_disarms_and_outbox_logs_it():
     assert "voice_gag" not in item
     ev = [json.loads(ln) for ln in ob.SEND_LOG.read_text().splitlines() if '"voice-clip"' in ln][-1]
     assert ev["gag"] == "played"
+
+
+def test_cold_open_arm_renders_both_voices_with_the_yank_then_arms():
+    """arm: one watched Higgs run (--lines wig voice + Picky, --gag), wig_off = the reveal's first word minus
+    WIG_LEAD_S, then HyperFrames with the gag, and the flag only after the video is on disk."""
+    home = Path(_TMP) / "higgs-arm"
+    (home / "venv/bin").mkdir(parents=True, exist_ok=True)
+    (home / "venv/bin/python3").touch()
+    seen = {}
+    real = (voice._watched, voice.hf_video, voice._free_pct, dict(voice.HOMES))
+
+    def watched(cmd, log, timeout=None, engine="voxtral"):
+        seen["cmd"], seen["engine"] = cmd, engine
+        times = [[0.1, 2.5, "Hey boys... miss me?"], [2.8, 4.1, "Careful, boys."], [4.3, 5.2, "Hehe."],
+                 [5.5, 7.4, "I only go home with winners."], [8.4, 10.1, "Hahaha!"], [10.4, 11.1, "Sike!"],
+                 [11.4, 13.4, "Horny TG, I'm not a chick!"]]
+        Path(cmd[cmd.index("--times") + 1]).write_text(json.dumps(times))
+        return "ok"
+
+    def hf(keep, text, written, kind, timeout=None, gag=None):
+        seen["gag"], seen["text"] = gag, text
+        return b"\x00\x00\x00\x18ftypmp42 gag", ""
+    voice._watched, voice.hf_video, voice._free_pct = watched, hf, (lambda: 50)
+    voice.HOMES["higgs"] = home
+    try:
+        voice.COLD_OPEN.unlink(missing_ok=True)
+        assert voice.cold_open_arm(dict(voice.GAG_DEFAULT)) == "armed"
+    finally:
+        voice._watched, voice.hf_video, voice._free_pct = real[:3]
+        voice.HOMES.clear()
+        voice.HOMES.update(real[3])
+    cmd = seen["cmd"]
+    lines = json.loads(cmd[cmd.index("--lines") + 1])
+    assert seen["engine"] == "higgs" and cmd[cmd.index("--engine") + 1] == "higgs" and "--gag" in cmd
+    assert [v for v, _ in lines] == ["female", "male"] and "<|style:whispering|>" in lines[0][1]
+    assert seen["gag"] == {"wig_off": round(8.4 - voice.WIG_LEAD_S, 3)}  # 4 intro sentences, then the reveal
+    assert "<|" not in seen["text"] and seen["text"].startswith("Hey boys")
+    assert voice.cold_open_armed() and voice.GAG_VIDEO.read_bytes().endswith(b"gag")
+    voice.cold_open_cli(["off"])
+
+
+def test_cold_open_lines_per_engine():
+    hg = voice._gag_lines(voice.GAG_DEFAULT, "higgs")
+    vx = voice._gag_lines(voice.GAG_DEFAULT, "voxtral")
+    assert hg[0][0] == "female" and hg[1][0] == "male" and hg[1][1] == voice.GAG_DEFAULT["reveal"]
+    assert vx[0][0] == "cheerful_female" and "<|" not in vx[0][1] + vx[1][1]  # Voxtral: its preset, no tags
+    assert vx[1][1] == "Hahaha! Sike! Horny TG, I'm not a chick!"
+    old = dict(voice.GAG_DEFAULT, voice="cheerful_female")  # an old Voxtral-era spec on Higgs: the Higgs wig voice
+    assert voice._gag_lines(old, "higgs")[0][0] == "female"
+    assert len(voice._sentences(voice.GAG_DEFAULT["intro"])) == 4  # what wig_off counts
 
 
 def test_cold_open_scene_has_the_wig_only_when_armed():
