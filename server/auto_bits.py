@@ -725,8 +725,11 @@ def main(argv: list[str]) -> int:
         set_mode(a.mode)
     d = _state()
     env = os.environ.get("PICKY_BITS", "")
+    since = d.get("since")
+    left = 0 if not isinstance(since, (int, float)) else max(0, every() - 1 - int(since))
+    nxt = "the next voice post can carry one" if left == 0 else f"{left} more voice post{'s' * (left > 1)} until the next"
     print(f"Picky bits: {mode()}" + (f" (PICKY_BITS={env} overrides the file)" if env.strip().lower() in MODES else "")
-          + f", about 1 in {every()} voice posts; {d.get('since', 0)} voice posts since the last bit.")
+          + f", about 1 in {every()} voice posts; {nxt}.")
     return 0
 
 
