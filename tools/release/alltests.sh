@@ -15,6 +15,9 @@ export PICKY_GATE_QUIET=0  # the quiet period is tested in test_ollama_gate; els
 # test's side stream queued behind whatever real background runner held it (picky-night's replay runs next to this
 # suite), so test_live_flag timed out "flaky" and the suite's gate tests could hold up real gated work (2026-12-03)
 export PICKY_LOW_LOCK=$PICKY_LIVE_FLAG_DIR/low.lock
+# rationed + armed one-shot bits (rare_bits): a test reply must never spend the live budget or a live armed bit
+# (2026-12-03: test_router's TG recall answer fired TG's armed line during the release suite)
+export PICKY_BITS_STATE=$PICKY_LIVE_FLAG_DIR/bits.json PICKY_ARMED_BITS=$PICKY_LIVE_FLAG_DIR/armed.json
 fails=()
 for t in test_*.py; do
   case $t in test_grounding.py|test_e2e.py) continue;; esac

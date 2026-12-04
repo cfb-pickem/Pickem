@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 _TMP = tempfile.mkdtemp()
 os.environ.setdefault("PICKY_NO_REPEAT_STATE", str(Path(_TMP) / "nr.json"))  # never the live ledger
 os.environ.setdefault("PICKY_CALLBACKS_STATE", str(Path(_TMP) / "cb.json"))
+os.environ.setdefault("PICKY_BITS_STATE", str(Path(_TMP) / "bits.json"))  # never the live budget / armed bits
 
 # member memory: an empty temp store (hermetic), and the Charlie-always-nice rule OFF so Chuck P works as a
 # plain "4-0 leader" fixture for the stance mechanics; test_charlie_nice.py covers the rule itself
