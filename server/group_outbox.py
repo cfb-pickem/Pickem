@@ -394,7 +394,7 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     base["texts"] = texts
     item = {"id": uuid.uuid4().hex[:12], "kind": kind, "key": key, "texts": texts,
             "created": now.timestamp(), "expires": now.timestamp() + expires_s}
-    vclip = voice.maybe_clip(kind, texts)  # None unless PICKY_VOICE=1 (rationed, voice.py)
+    vclip = voice.maybe_clip(kind, texts, deadline=item["expires"])  # None unless PICKY_VOICE=1 (rationed, voice.py)
     if vclip:
         engine, why = vclip.pop("video_engine", None), vclip.pop("video_why", "")
         tts, tts_why = vclip.pop("voice_engine", None), vclip.pop("voice_why", "")

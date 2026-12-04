@@ -30,11 +30,13 @@ Video: with PICKY_VOICE_VIDEO on (default when voice is on) the clip also goes o
 Picky football talking. Two engines (PICKY_VIDEO_ENGINE; Charlie 2026-12-03 picked the HyperFrames look):
   hyperframes  voice_video_hf.py: HTML/GSAP scene rendered by a pinned local HyperFrames + headless Chrome
                (/Users/Agent/picky-hyperframes): word-by-word captions, a game/line card and a lock stamp built
-               only from the post's own facts. ~70 s and <1 GB for a 14 s clip. Default for VOICE_KINDS.
+               only from the post's own facts. ~100 s and ~1 GB for a 20 s clip (12-04). Default for VOICE_KINDS.
   classic      voice_video.py: the PIL football with a caption bar (PICKY_VOICE_CAPTIONS=0 drops it), ~5 s.
-Fallback chain (make_video): HyperFrames fails, runs past HF_VIDEO_TIMEOUT, a member text comes in or memory is low
--> the classic video -> the .m4a alone (it's always kept; the watcher also sends it when video can't go). Never a
-render while a member text is in flight. The outbox logs which engine made the video ("voice-clip" engine=/why=).
+Fallback chain (make_video): HyperFrames, patiently (Charlie 2026-12-04: always the animated one, late beats the
+classic look): a member text pauses the render (SIGSTOP, resumed after), and a render blocked by a member text or
+low memory is retried for up to HF_WAIT_S. Only when it still fails, runs past HF_VIDEO_TIMEOUT or can't finish
+before the post expires (cover alerts live 4 min) -> the classic video -> the .m4a alone (it's always kept; the
+watcher also sends it when video can't go). Never a render started while a member text is in flight. The outbox logs which engine made the video ("voice-clip" engine=/why=).
 Audio source: the videos only read the clip.wav + times.json synth() leaves in `keep`; a different TTS that writes
 those two files swaps in without touching the video code.
 
@@ -105,9 +107,21 @@ VIDEO_TIMEOUT = 20                # s for the talking-Picky MP4 (~4-5 s for a 10
 VIDEO_MAX_BYTES = 4_000_000       # an MP4 bigger than this isn't sent (a 10 s clip is ~0.3-0.6 MB)
 VIDEO_ENGINES = ("hyperframes", "classic")
 HF_SCRIPT = Path(__file__).resolve().parent / "voice_video_hf.py"
-HF_VIDEO_TIMEOUT = 150            # s for the HyperFrames render (~70 s for a 14 s clip); past it the classic video goes
-HF_ABORT_FREE_PCT = 10            # free memory under this mid-render: stop it (Chrome and all), classic instead
+HF_VIDEO_TIMEOUT = 330            # s of running time for one HyperFrames render (paused time not counted): ~3x the
+                                  # worst of 7 measured 12-04 (114 s, 22 s clip, see below); past it the classic video
+HF_ABORT_FREE_PCT = 10            # free memory under this mid-render: stop it (Chrome and all), try again later
 HF_POLL_S = 0.5                   # how often the render is checked against the timeout, live_flag and memory
+HF_WAIT_S = 600                   # Charlie 12-04: "always" the animated video, a late post beats the classic look. A
+                                  # render blocked by a member text or low memory is retried for up to this long
+HF_BACKOFF_S = (30, 60, 90, 120)  # waits between low-memory retries (the last one repeats)
+HF_LIVE_GRACE_S = 20              # after a member text is answered, wait this long (a follow-up text often comes)
+HF_PAUSE_MAX_S = 600              # a render paused for member texts longer than this in total is stopped
+HF_COST_PER_S = 4.0               # render s per s of clip (3 workers, software raster; median 12-04), +HF_COST_FIXED_S:
+HF_COST_FIXED_S = 15              # only to skip a render that can't finish before the post expires (a cover alert)
+HF_SEND_MARGIN_S = 40             # kept free before the post's expiry: the classic video (VIDEO_TIMEOUT) + the send
+# Measured 2026-12-04 (3 workers, software raster, from a Background launchd job like the posting jobs, gemma
+# loaded): 15-22 s Voxtral clips in 75-103 s quiet, 96-114 s with gemma generating the whole time; 0.9-1.4 GB peak
+# for the render tree, free memory never under 15%. The old setup (1 worker, GPU) took 222-308 s for the same clips.
 VOXTRAL_TIMEOUT = 80              # s for a Voxtral clip (18-39 s measured on a busy box); past it pocket george speaks
 VOXTRAL_MIN_FREE_PCT = 21         # free memory under this at the start: pocket george instead (Voxtral peaks ~3.5 GB)
 VOXTRAL_ABORT_FREE_PCT = 7        # free memory under this mid-clip: stop Voxtral, pocket george instead
@@ -286,12 +300,30 @@ def _alive(pid: int) -> bool:
         return False
 
 
+def _signal_tree(p: subprocess.Popen, sig: int) -> None:
+    """Send `sig` to the render's process group and every descendant (Chrome detaches into its own group)."""
+    for pid in [p.pid, *_descendants(p.pid)]:
+        try:
+            os.kill(pid, sig)
+        except OSError:
+            pass
+    try:
+        os.killpg(p.pid, sig)
+    except OSError:
+        pass
+
+
 def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
-             timeout: float = HF_VIDEO_TIMEOUT, gag: dict | None = None) -> tuple[bytes | None, str]:
+             timeout: float = HF_VIDEO_TIMEOUT, gag: dict | None = None,
+             wall: float | None = None) -> tuple[bytes | None, str]:
     """(the HyperFrames MP4 or None, why: "ok" | "no-wav" | "live" | "low-memory" | "timeout" | "failed" |
-    "too-big"). Its own process group; checked every HF_POLL_S s and stopped (Chrome too) past `timeout`, when a
-    member text comes in or when free memory drops under HF_ABORT_FREE_PCT. Never starts while a member text is in
-    flight or free memory is under MIN_FREE_PCT."""
+    "too-big"). Its own process group, checked every HF_POLL_S s. While a member text is being answered the whole
+    render (Chrome too) is paused with SIGSTOP and resumed after, so live Picky gets the CPU and nothing is lost;
+    `timeout` counts running time only, `wall` (if given) running + paused. Stopped past either, after HF_PAUSE_MAX_S
+    of pauses, or when free memory
+    drops under HF_ABORT_FREE_PCT. Never starts while a member text is in flight or free memory is under
+    MIN_FREE_PCT."""
+    import signal
     import time
 
     import live_flag
@@ -315,13 +347,26 @@ def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
             p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     except OSError:
         return None, "failed"
-    t0 = time.monotonic()
+    ran = held = 0.0
+    paused, last = False, time.monotonic()
     while p.poll() is None:
-        why = ("timeout" if time.monotonic() - t0 > timeout else "live" if live_flag.busy()
+        now = time.monotonic()
+        if paused:
+            held += now - last
+        else:
+            ran += now - last
+        last = now
+        why = ("timeout" if ran > timeout or held > HF_PAUSE_MAX_S or (wall is not None and ran + held > wall)
                else "low-memory" if _free_pct() < HF_ABORT_FREE_PCT else "")
         if why:
+            if paused:
+                _signal_tree(p, signal.SIGCONT)  # a stopped process can't act on TERM
             _kill_tree(p)
             return None, why
+        busy = live_flag.busy()
+        if busy != paused:
+            _signal_tree(p, signal.SIGSTOP if busy else signal.SIGCONT)
+            paused = busy
         time.sleep(HF_POLL_S)
     if p.returncode != 0 or not out.exists() or not out.stat().st_size:
         return None, "failed"
@@ -330,13 +375,62 @@ def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
     return out.read_bytes(), "ok"
 
 
-def make_video(keep: Path, text: str, written: str = "", kind: str = "") -> tuple[bytes | None, str, str]:
+def _clip_secs(wav: Path) -> float:
+    import wave
+    try:
+        with wave.open(str(wav)) as w:
+            return w.getnframes() / w.getframerate()
+    except (OSError, EOFError, wave.Error):
+        return 0.0
+
+
+def hf_video_patient(keep: Path, text: str, written: str = "", kind: str = "",
+                     deadline: float | None = None) -> tuple[bytes | None, str]:
+    """hf_video, retried while a member text or low memory blocks it: up to HF_WAIT_S of waiting (low memory backs
+    off HF_BACKOFF_S; a member text: until it's answered + HF_LIVE_GRACE_S), one more try after a failed render.
+    `deadline` (epoch s, the post's expiry): no render that can't finish HF_SEND_MARGIN_S before it ("no-time")."""
+    import time
+
+    import live_flag
+    give_up = time.monotonic() + HF_WAIT_S
+    est = HF_COST_FIXED_S + HF_COST_PER_S * _clip_secs(keep / "clip.wav")
+    waits = fails = 0
+    why = ""
+    while True:
+        budget, left = HF_VIDEO_TIMEOUT, None
+        if deadline is not None:
+            left = deadline - time.time() - HF_SEND_MARGIN_S
+            if left < est:
+                return None, why or "no-time"
+            budget = min(budget, left)
+        mp4, why = hf_video(keep, text, written, kind, timeout=budget, wall=left)
+        if mp4 or why in ("no-wav", "too-big", "timeout"):
+            return mp4, why
+        if why == "failed":
+            fails += 1
+            if fails > 1:
+                return None, why
+            continue
+        pause = HF_LIVE_GRACE_S if why == "live" else HF_BACKOFF_S[min(waits, len(HF_BACKOFF_S) - 1)]
+        waits += why != "live"
+        while True:
+            if time.monotonic() + pause > give_up:
+                return None, why
+            time.sleep(pause)
+            if not live_flag.busy():
+                break
+            pause = HF_LIVE_GRACE_S
+
+
+def make_video(keep: Path, text: str, written: str = "", kind: str = "",
+               deadline: float | None = None) -> tuple[bytes | None, str, str]:
     """(the MP4 or None, the engine that made it: hyperframes | classic | none, why HyperFrames didn't: "" when it
-    did or wasn't asked). The chain: HyperFrames -> classic -> none (the caller sends the .m4a)."""
+    did or wasn't asked). The chain: HyperFrames (patient: waits out member texts and low memory, see
+    hf_video_patient) -> classic, the last resort -> none (the caller sends the .m4a)."""
     import live_flag
     why = ""
     if video_engine(kind) == "hyperframes":
-        mp4, why = hf_video(keep, text, written, kind, timeout=HF_VIDEO_TIMEOUT)
+        mp4, why = hf_video_patient(keep, text, written, kind, deadline=deadline)
         if mp4:
             return mp4, "hyperframes", ""
     if live_flag.busy():  # a member text came in: no render at all, the .m4a goes
@@ -621,7 +715,7 @@ def speakable(text: str, kind: str = "") -> str:
     return t
 
 
-def maybe_clip(kind: str, texts: list[str]) -> dict | None:
+def maybe_clip(kind: str, texts: list[str], deadline: float | None = None) -> dict | None:
     """{"audio": base64 .m4a, "voice_engine": the TTS that spoke it, "voice_why": why Voxtral didn't (when it
     didn't), "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time), "video_engine": hyperframes
     | classic | none, "video_why": why HyperFrames didn't make it (when it didn't), "voice_gag": the cold open's
@@ -643,7 +737,7 @@ def maybe_clip(kind: str, texts: list[str]) -> dict | None:
         if voice_why:
             out["voice_why"] = voice_why
         if want_video:
-            mp4, engine, why = make_video(Path(d), line, texts[0], kind)
+            mp4, engine, why = make_video(Path(d), line, texts[0], kind, deadline=deadline)
             gag_why = ""
             if mp4 and engine == "hyperframes":  # the one-shot cold open rides only on a HyperFrames video
                 mp4, gag_why = cold_open_splice(mp4)

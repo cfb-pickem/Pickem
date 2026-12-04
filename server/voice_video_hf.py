@@ -24,8 +24,12 @@ Install (pinned, reviewed, outside the repo): /Users/Agent/picky-hyperframes (PI
 is fetched from Google Fonts at render time); SHA256SUMS there. Chrome = puppeteer's chrome-headless-shell 149. Telemetry,
 update checks and auto-installs are off and the page network is restricted to the project's own files.
 
-Cost (2026-12-03, 14.3 s clip, --workers 1): ~70-76 s, 0.67-0.95 GB peak for the process tree (Chrome), ~1.4 MB.
-voice.py runs this in its own process group with a timeout and stops it if a member text comes in or memory drops.
+Cost: 2026-12-03, 14.3 s clip, --workers 1: ~70-76 s. By 12-04 the same setup took ~300 s for a 20 s Voxtral clip:
+each Page.captureScreenshot waited ~450 ms on a GPU kept ~80% busy by a desktop Chrome window, with the renderer
+itself idle. So the capture runs on Chrome's software rasterizer (--no-browser-gpu: same picture, SSIM 0.98, and the
+GPU stays free for gemma) across WORKERS parallel Chromes: a 20 s clip in ~100 s, ~1 GB peak for the tree.
+voice.py runs this in its own process group with a timeout, pauses it (SIGSTOP) while a member text is answered
+and stops it if memory drops.
 
 CLI:
   python3 -I voice_video_hf.py --wav clip.wav --out clip.mp4 [--times times.json] --text "spoken line"
@@ -61,6 +65,8 @@ LOOKS = HERE / "team_looks.json"
 FPS = 24
 W = H = 720
 TAIL = 0.45
+WORKERS = 3                       # parallel Chromes: 1 -> 303 s, 3 -> ~100 s (~1 GB), 4 -> ~75 s (1.4-1.8 GB) for 20 s
+PROTOCOL_TIMEOUT_MS = 900_000     # CDP call timeout (default 300 s): outlasts a pause for a member text (<= 300 s)
 KIND_LABEL = {"saturday": "SATURDAY", "preview": "UPDATE", "recap": "RECAP", "cover": "COVER WATCH"}
 
 
@@ -509,7 +515,9 @@ def render_env() -> dict:
 def render(proj: Path, out: Path) -> None:
     cli = HF_HOME / "node_modules/hyperframes/bin/hyperframes.mjs"
     # fast capture (drawElement) fails its self-check with this ffmpeg and redoes the whole capture: ~2 min lost
-    cmd = [NODE, str(cli), "render", str(proj), "-o", str(out), "--fps", str(FPS), "--workers", "1", "--no-wait",
+    # the protocol timeout is wall clock: room for voice.py pausing the render while a member text is answered
+    cmd = [NODE, str(cli), "render", str(proj), "-o", str(out), "--fps", str(FPS), "--workers", str(WORKERS),
+           "--no-browser-gpu", "--protocol-timeout", str(PROTOCOL_TIMEOUT_MS), "--no-wait",
            "--refuse-outside-files", "--experimental-fast-capture=false", "--quiet"]
     r = subprocess.run(cmd, cwd=str(proj), env=render_env(), capture_output=True, text=True)
     if r.returncode != 0 or not out.exists() or not out.stat().st_size:
