@@ -268,17 +268,11 @@ def log_tail(path: Path, n: int = 30) -> str:
 
 
 def rerun_test(wt: Path, test: str) -> bool:
-    """One model-free test again, the way alltests.sh runs it: True if it passes now."""
-    srv = wt / "server"
-    if test == "eval-no-model":
-        cmd = [str(srv / ".venv/bin/python3"), "-I", "eval/run.py", "--no-model"]
-    elif (srv / test).exists():
-        cmd = [str(srv / ".venv/bin/python3"), "-I", test]
-    else:  # the watcher's own tests
-        cmd = ["/usr/bin/python3", "-I", str(wt / "tools" / "picky-imessage" / test)]
+    """One model-free test again, through alltests.sh itself (same env, locks and flag scrub): True if it passes now.
+    It used to run the test with this process's env, which carries the chat plist's live flags (2026-12-04)."""
     try:
-        return subprocess.run(cmd, cwd=srv, capture_output=True, timeout=1800,
-                              env={**os.environ, "PICKY_NO_ANTHROPIC": "1"}).returncode == 0
+        return subprocess.run(["/bin/zsh", fl.ALLTESTS, str(wt), test], capture_output=True,
+                              timeout=1800).returncode == 0
     except subprocess.TimeoutExpired:
         return False
 

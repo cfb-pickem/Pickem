@@ -108,14 +108,15 @@ def write_private(path: Path, text: str) -> None:
         f.write(text)
 
 
-def real_asks() -> list[str]:
+def real_asks(until: float | None = None) -> list[str]:
+    """every live ask in the exchange log (until = only those logged by then, e.g. the table's last build)"""
     out = []
     for line in EXCHANGES.read_text().splitlines() if EXCHANGES.exists() else []:
         try:
             r = json.loads(line)
         except ValueError:
             continue
-        if r.get("side") or not (r.get("q") or "").strip():
+        if r.get("side") or not (r.get("q") or "").strip() or (until is not None and (r.get("ts") or 0) > until):
             continue
         out.append(r["q"])
     return out
