@@ -1497,7 +1497,10 @@
       }
       // Reveal uses the exact predicate picks.html locks on, so the board can
       // never show a pick that is still editable. Unknown kickoff -> stay hidden.
-      showPicks = isWeekLocked(games);
+      // The commissioner's "reveal now" can bring it forward, but only once the
+      // week has locked in the database (see commissionerRevealActive).
+      showPicks = isWeekLocked(games) || await commissionerRevealActive(currentSeason, week);
+      if(mySeq !== loadSeq) return;
 
       winnerMap = {}; lineMap = {};
       gameIds = games.map(g=>g.GameId);
@@ -2916,6 +2919,23 @@
       return `${first.Away} @ ${first.Home} • ${formatTimeCentral(ts)} CT`;
     }
 
+    // COMMISSIONER "REVEAL NOW" (public.reveal_overrides, 20261204233000).
+    // A row for (season, week) whose reveal_at has passed shows the week's pool
+    // picks before the first pool kickoff, but never before the week has locked
+    // in the database (any picked or tiebreaker game started): before that the
+    // picks are still editable and the database is hiding them anyway.
+    // Tiebreaker picks are untouched; their boards gate per game.
+    async function commissionerRevealActive(season, week){
+      const tb = (seasonCache.tbGames || []).filter(g => Number(g.week) === Number(week));
+      const pool = (seasonCache.games || []).filter(g => Number(g.week) === Number(week));
+      if (!isWeekLocked([...pool, ...tb])) return false;
+      const { data, error } = await supabase.from('reveal_overrides')
+        .select('reveal_at').eq('cfb_season', season).eq('week', week).maybeSingle();
+      if (error || !data?.reveal_at) return false;
+      return Date.parse(data.reveal_at) <= Date.now();
+    }
+    let lastOverrideCheck = 0;
+
     function stopRevealCountdown(){
       if (revealTimer){ clearInterval(revealTimer); revealTimer = null; }
       revealBanner?.classList.add('hidden');
@@ -2929,6 +2949,17 @@
 
       let ms = ts - Date.now();
       if (ms <= 0){ stopRevealCountdown(); revealNow(); return; }
+
+      // Someone watching the countdown sees a commissioner reveal within ~15s.
+      if (Date.now() - lastOverrideCheck > 15000){
+        lastOverrideCheck = Date.now();
+        const season = currentSeason, week = currentWeek;
+        commissionerRevealActive(season, week).then(on => {
+          if (on && !showPicks && !isPlayoffView && season === currentSeason && week === currentWeek){
+            stopRevealCountdown(); revealNow();
+          }
+        }).catch(() => {});
+      }
 
       const s   = Math.floor(ms / 1000);
       const d   = Math.floor(s / 86400);
