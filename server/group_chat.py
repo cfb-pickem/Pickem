@@ -1478,6 +1478,24 @@ def fact_final(reply: str, q: str) -> str:
             if row else reply)
 
 
+def armed_bit(reply: str, q: str, s: "Sender", mode: str, g: dict | None, chat_id: str) -> str:
+    """A one-shot bit armed for the sender (rare_bits.armed_tail, e.g. TG 2026-12-03): one hand-written line
+    after the finished answer, league group only (never a DM, the site, an extra group, a test or an exam
+    chat), then disarmed. The line goes through the same fact guards as a reply; if one would touch it, the
+    bit stays armed and the answer goes out alone."""
+    if mode != "group" or g or not s.team or TEST_REQ.get() or chat_id.startswith("exam-"):
+        return reply
+
+    def check(line: str) -> str:
+        out = live_games.final_guard(fact_final(line, q))
+        return router.nick_names(matchup_guard.fix(out), chat.member_nicknames())
+
+    out = rare_bits.armed_tail(reply, s.team, check=check)
+    if out != reply:
+        log.info("armed bit fired for %s", s.team)
+    return out
+
+
 async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                   allowlisted: bool = False, recent: list | None = None, web: dict | None = None) -> dict | None:
     """`web` (POST /web): {"sender": Sender, "jwt": the caller's own site session, "history": the widget's
@@ -1572,6 +1590,7 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                 log.warning("stance_hint failed: %s", e)
                 tone = ""
             reply = answer_first.tone_answer(q, tone, charlie=charlie)
+            reply = armed_bit(reply, q, s, mode, g, chat_id)
             await save_turn(key, q_hist, reply, who, lane="banter:tone_q")
             return {"reply": reply, "image": None, "mode": mode, "lane": "banter:tone_q"}
         if mode == "group" and picky_reveal.PICK_ASK.search(q):  # 'who you got in Iowa?' before the lock
@@ -1586,6 +1605,7 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             if exact:
                 route.lane, route.kind = "fact", "playoff"
                 exact = nemesis.tail(exact, q, s.team, key or chat_id, group=mode == "group", force=True)
+                exact = armed_bit(exact, q, s, mode, g, chat_id)
                 await save_turn(key, q_hist, exact, who, lane=route.label())
                 return {"reply": exact, "image": None, "mode": mode, "lane": route.label()}
         if route.lane == "fact" and route.kind == "recall":  # his own logged call (W6), code-written
@@ -1594,6 +1614,7 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                 reply = line[:1].upper() + line[1:]
                 reply = await sides_guard(reply, q, mode, route, key or chat_id)
                 reply = nemesis.tail(reply, q, s.team, key or chat_id, group=mode == "group", force=True)
+                reply = armed_bit(reply, q, s, mode, g, chat_id)
                 await save_turn(key, q_hist, reply, who, lane=route.label())
                 return {"reply": reply, "image": None, "mode": mode, "lane": route.label()}
             route.lane, route.kind, route.why = "full", "", "recall: nothing callable in this chat"
@@ -1656,6 +1677,8 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         if coach and reply and not image:  # Opus coach mode: the draft, or the coach's checked fix
             reply = await _coach(reply, q=q, s=s, mode=mode, route=route, key=key or chat_id, charlie=charlie,
                                  facts_task=facts_task)
+        if not image:
+            reply = armed_bit(reply, q, s, mode, g, chat_id)  # after the answer and every guard (one-shot)
         rare_bits.note_sent(reply)  # a milk line going out spends the once-a-month budget
         log.info("lane: %s", route.label())
         await save_turn(key, q_hist, reply, who, lane=route.label())
