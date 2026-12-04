@@ -12,6 +12,8 @@ os.environ["PICKY_BITS_STATE"] = f"{_TMP}/bits.json"
 os.environ["PICKY_AUTO_BITS"] = f"{_TMP}/auto_bits.json"
 os.environ["PICKY_COLD_OPEN"] = f"{_TMP}/cold_open.json"
 os.environ["PICKY_BITS_STAGE"] = f"{_TMP}/stage"
+os.environ["PICKY_LIVE_FLAG_DIR"] = f"{_TMP}/live"  # never the real live flag (a member text mid-run made maybe_clip skip)
+os.environ["PICKY_LOW_LOCK"] = f"{_TMP}/low.lock"  # nor the real gate slot
 os.environ.pop("PICKY_BITS", None)
 os.environ.pop("PICKY_BITS_EVERY", None)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
