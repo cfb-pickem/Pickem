@@ -350,8 +350,8 @@ def test_sender_pick_won_on_the_score_is_cut_in_banter():
 
 
 def test_persona_says_ats_is_core():
-    import inspect
-    src = inspect.getsource(chat.prompt_prefix)
+    import picky_prompt  # the persona head moved here from chat.prompt_prefix (2026-12-04)
+    src = picky_prompt.head(4)
     assert "GRADED ONLY AGAINST THE SPREAD" in src and "only who covered" in src
 
 

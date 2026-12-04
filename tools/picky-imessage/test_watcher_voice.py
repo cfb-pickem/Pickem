@@ -81,6 +81,17 @@ def test_failed_video_falls_back_to_the_m4a():
     assert acks[-1]["ok"] is True
 
 
+def test_dm_video_goes_to_the_dm_chat():
+    """A bit preview (server/auto_bits.py): Picky's DM to Charlie, the text then the .mp4 in the same 1-on-1 chat."""
+    sent, acks, polls = harness({"id": "b1", "to": "+15551234567", "texts": ["Bit preview: the wig."], "kind": "dm",
+                                 "video": VID})
+    w.drain_outbox(db(), "s", w.RateLimit(gap=0), None)
+    assert polls[0]["dm_ok"] is True
+    assert sent[0] == ("any;-;+15551234567", "Bit preview: the wig.", False), sent
+    assert sent[1][0] == "any;-;+15551234567" and sent[1][2] and sent[1][1].endswith("picky-voice-b1.mp4"), sent
+    assert acks[-1]["ok"] is True and acks[-1]["sent"] == 1
+
+
 def test_odd_extension_is_written_as_m4a():
     harness({})
     w.send = lambda chat, text, script=None: True

@@ -42,6 +42,29 @@ def test_repoint_plan():
     assert g["WorkingDirectory"] == f"{live}/server" and g["StandardErrorPath"] == f"{dev}/server/logs/x.log"
 
 
+def test_alltests_scrubs_live_flags_and_runs_named_tests():
+    """the suite tests code defaults whoever calls it: a caller whose env carries the chat plist's flags (picky-night
+    imports eval/run.py, which copies them) must not pass them on (2026-12-04: 5 tests red on the night only)."""
+    d = Path(tempfile.mkdtemp())
+    srv, agents = d / "wt" / "server", d / "home" / "Library" / "LaunchAgents"
+    (srv / ".venv" / "bin").mkdir(parents=True)
+    agents.mkdir(parents=True)
+    (srv / ".venv" / "bin" / "python3").symlink_to(sys.executable)
+    (agents / "com.pickem.chat.plist").write_bytes(plistlib.dumps(
+        {"EnvironmentVariables": {"PICKY_NEW_FLAG": "1", "PATH": "/usr/bin:/bin"}}))
+    (srv / "test_probe.py").write_text("import os, sys\nleaked = [k for k in ('PICKY_NEW_FLAG', 'PICKY_SIDE', "
+                                       "'PICKY_NONBOOSTER_JOB') if k in os.environ]\nprint(leaked)\n"
+                                       "sys.exit(1 if leaked or 'KEEP_ME' not in os.environ else 0)\n")
+    (srv / "test_other.py").write_text("raise SystemExit(1)\n")
+    (d / "wt" / "tools" / "picky-imessage").mkdir(parents=True)
+    (d / "wt" / "tools" / "picky-imessage" / "test_watch.py").write_text("raise SystemExit(1)\n")
+    env = {"HOME": str(d / "home"), "PATH": "/usr/bin:/bin", "KEEP_ME": "1",
+           "PICKY_NEW_FLAG": "1", "PICKY_SIDE": "1", "PICKY_NONBOOSTER_JOB": "picky-night"}
+    p = subprocess.run(["/bin/zsh", str(REL / "alltests.sh"), str(d / "wt"), "test_probe.py"], env=env,
+                       capture_output=True, text=True, timeout=120)
+    assert p.stdout.strip().endswith("FAILS: none"), (p.stdout, p.stderr)  # scrubbed; the unnamed tests never ran
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

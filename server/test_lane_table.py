@@ -18,7 +18,9 @@ if LT.PRIVATE_TABLE.exists():
     rows = LT.load(LT.PRIVATE_TABLE)
     have = {LT.norm(r["q"]) for r in rows}
     genius = {LT.norm(q) for q in LT.genius_asks()}
-    real = {LT.norm(q) for q in LT.real_asks()} - {""}
+    # only asks logged before the table's last build (picky-night rebuilds it nightly): a member's new question
+    # during the day isn't a coverage gap, and it turned this test (and the release suite) red until the night (12-04)
+    real = {LT.norm(q) for q in LT.real_asks(until=LT.PRIVATE_TABLE.stat().st_mtime)} - {""}
     miss_g, miss_r = genius - have, real - have
     print(f"coverage: genius {len(genius - miss_g)}/{len(genius)}, real {len(real - miss_r)}/{len(real)}")
     if len(genius) < 50 or miss_g or miss_r:  # weekly refresh writes 50 (+ private items); fewer = a file didn't load

@@ -394,14 +394,15 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     base["texts"] = texts
     item = {"id": uuid.uuid4().hex[:12], "kind": kind, "key": key, "texts": texts,
             "created": now.timestamp(), "expires": now.timestamp() + expires_s}
-    vclip = voice.maybe_clip(kind, texts)  # None unless PICKY_VOICE=1 (rationed, voice.py)
+    vclip = voice.maybe_clip(kind, texts, deadline=item["expires"])  # None unless PICKY_VOICE=1 (rationed, voice.py)
     if vclip:
         engine, why = vclip.pop("video_engine", None), vclip.pop("video_why", "")
         tts, tts_why = vclip.pop("voice_engine", None), vclip.pop("voice_why", "")
         gag = vclip.pop("voice_gag", "")  # the one-shot cold open (voice.cold_open_splice), when one is armed
+        bit = vclip.pop("auto_bit", "")  # Picky's own bit (auto_bits.py; details in its own "auto-bit" rows)
         item.update(vclip)  # "audio" (.m4a) always, "video" (talking-Picky .mp4) when it rendered in time
         log_event("voice-clip", id=item["id"], kind=kind, key=key, video=bool(vclip.get("video")), engine=engine,
-                  why=why, tts=tts, tts_why=tts_why, **({"gag": gag} if gag else {}))
+                  why=why, tts=tts, tts_why=tts_why, **({"gag": gag} if gag else {}), **({"bit": bit} if bit else {}))
     _write_private(OUTBOX / f"{int(now.timestamp())}-{item['id']}.json", json.dumps(item))
     mark(key, "queued")
     log_event("queued", id=item["id"], **base)
@@ -468,12 +469,13 @@ def _new_side(answer: str, src: str) -> bool:
 
 def post_dm(team: str, handle: str, texts: list[str], key: str, expires_s: int = 3600,
             dry_run: bool | None = None, now: dt.datetime | None = None, echo=print,
-            allow_unmapped: bool = False) -> str:
+            allow_unmapped: bool = False, video: str | None = None) -> str:
     """Queue a 1-on-1 text (straggler nudges) to one mapped league member. Same switches as
     post() (pause, once-only key, dry run) minus the group cap; logged as dm-* events so
     DMs never count toward the group's daily cap or its recent-posts list. Only handles in
     the private member map (allow_unmapped is for straggler_nudges' self-test to Picky's
-    own Apple ID). Returns paused | dup | dry-run | queued | unmapped | empty."""
+    own Apple ID). `video`: a base64 .mp4 sent after the texts (Picky's bit previews to Charlie, auto_bits.py; a
+    watcher that can't attach it still sends the texts). Returns paused | dup | dry-run | queued | unmapped | empty."""
     now = now or dt.datetime.now(CT)
     cfg = config()
     texts = [t.strip() for t in texts if t and t.strip()]
@@ -496,7 +498,7 @@ def post_dm(team: str, handle: str, texts: list[str], key: str, expires_s: int =
         mark(key, "dry-run")
         return "dry-run"
     item = {"id": uuid.uuid4().hex[:12], "kind": "dm", "key": key, "texts": texts, "to": h, "team": team,
-            "created": now.timestamp(), "expires": now.timestamp() + expires_s}
+            "created": now.timestamp(), "expires": now.timestamp() + expires_s, **({"video": video} if video else {})}
     _write_private(OUTBOX / f"{int(now.timestamp())}-{item['id']}.json", json.dumps(item))
     mark(key, "queued")
     log_event("dm-queued", id=item["id"], **base)
@@ -564,7 +566,10 @@ def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = Fals
         item["claimed_at"] = now
         _write_private(p, json.dumps(item))
         if item.get("to"):
-            return {"id": item["id"], "texts": item["texts"], "to": item["to"], "kind": item["kind"]}
+            out = {"id": item["id"], "texts": item["texts"], "to": item["to"], "kind": item["kind"]}
+            if audio_ok and video_ok and item.get("video"):  # a bit preview's .mp4 (auto_bits.py), after the texts
+                out["video"] = item["video"]
+            return out
         if item.get("reply"):
             return {"id": item["id"], "texts": item["texts"], "chat": item["chat"], "image": item.get("image"),
                     "reply": True, "kind": item["kind"]}

@@ -7,17 +7,34 @@ symbols or abbreviations read out), then spoken sentence by sentence with short 
 pictures. Local only: no cloud TTS, no API.
 
 Engines (PICKY_VOICE_ENGINE):
-  voxtral (default) Mistral Voxtral-4B-TTS-2603, 4-bit MLX (mlx-audio 0.6.9, Metal), preset casual_male. Charlie picked
-                    it 2026-12-04 from the v4 bake-off (option 3: "the best but they all suck"). ~3.4-3.5 GB peak,
-                    18-39 s per clip. Weights CC BY-NC 4.0 (private group, non-commercial). Install: VOXTRAL_HOME.
+  higgs (default)   Higgs Audio v3 TTS 4B (our 4-bit MLX build, mlx-audio 0.6.9) cloned from the Expresso speaker ex01
+                    (CC BY-NC 4.0, credit in HIGGS_HOME/README.md); the cold open's wig voice is Expresso ex04. Charlie
+                    picked it 2026-12-04 from the v7 test clips and made it permanent ("I want him permanently
+                    better"). Emotion tags per sentence (voice_higgs.tag_line), one-pass groups, every take checked
+                    by Whisper base.en and redone when a word slips. ~3.3-4.6 GB peak, ~25-60 s per clip. voice_higgs.py.
+                    One speaker the whole time (12-04 "his accent changes so much"): voice "picky" = two ex01 takes
+                    from one recording setup, each group continued from the last, every take speaker-checked (ECAPA).
+  voxtral           Mistral Voxtral-4B-TTS-2603, 4-bit MLX (mlx-audio 0.6.9, Metal), preset casual_male. The default
+                    12-04 07:43 to the Higgs switch, now Higgs's fallback. ~3.4-3.5 GB peak, 18-39 s per clip.
+                    Weights CC BY-NC 4.0 (private group, non-commercial). Install: VOXTRAL_HOME.
   pocket            Kyutai Pocket TTS 4.0.1 (100M, CPU, int8), voice george. The default 12-03 to 12-04 and now
                     Voxtral's fallback. Charlie 2026-12-02: Kokoro's Michael "has to talk more human"; then marius
                     (v2) "sounds too much like a smoker now". v3 default: george.
   kokoro            Kokoro-82M (kokoro-onnx int8). The first version.
-Voxtral chain (synth_chain): Voxtral -> pocket george -> no clip (the post goes as text). Voxtral is skipped when free
-memory is under VOXTRAL_MIN_FREE_PCT, and stopped mid-clip (its own process group) past VOXTRAL_TIMEOUT, when a
-member text comes in (live_flag) or when free memory drops under VOXTRAL_ABORT_FREE_PCT. It never starts while a
-member text is in flight. Revert to george in one step: PICKY_VOICE_ENGINE=pocket in the two plists.
+Chain (synth_chain): Higgs -> Voxtral -> pocket george -> no clip (the post goes as text). An MLX engine is skipped
+when free memory is under its floor (MIN_FREE: Higgs waits up to HIGGS_WAIT_S for it when the post can afford the
+wait), and stopped mid-clip (its own process group) past its timeout, when a member text comes in (live_flag; then
+the post goes as text, no fallback) or when free memory drops under its abort floor. Nothing starts while a member
+text is in flight. Revert in one step: PICKY_VOICE_ENGINE=voxtral (or pocket) in the two plists.
+
+Smoothing (Charlie 2026-12-04: "smooth out those transitions ... applies to picky forever"): every clip, whatever
+engine spoke it, goes through mix() / voice_mix.py: each separately rendered piece is trimmed the same way, matched
+to one K-weighted loudness, laid on a room-tone bed with equal-power fades and natural pauses (comma 0.12 s,
+sentence 0.22 s, ?/! 0.28 s, speaker change 0.30 s; 0 s = a 50 ms equal-power crossfade), then ONE broadcast chain
+(EQ, 4:1 compression, exciter, then -16 LUFS and a -1 dBFS lookahead limiter) runs over the whole mix. The cold
+open's female -> male handoff gets a synthesized rip + whoosh on the wig yank and a beat of silence, and the
+reveal's first word lands WIG_LEAD_S after the yank starts (as the wig leaves the frame). times.json comes out of
+the same mix, so the captions and the mouth stay on the words.
 
 Voice options Charlie picks from (v3, 2026-12-02; samples in Pictures/.imessage-stage/picky-voice/v3-video/):
   1  pocket george       (the default; Charlie picked it 2026-12-03) clean, bright, quick
@@ -30,17 +47,19 @@ Video: with PICKY_VOICE_VIDEO on (default when voice is on) the clip also goes o
 Picky football talking. Two engines (PICKY_VIDEO_ENGINE; Charlie 2026-12-03 picked the HyperFrames look):
   hyperframes  voice_video_hf.py: HTML/GSAP scene rendered by a pinned local HyperFrames + headless Chrome
                (/Users/Agent/picky-hyperframes): word-by-word captions, a game/line card and a lock stamp built
-               only from the post's own facts. ~70 s and <1 GB for a 14 s clip. Default for VOICE_KINDS.
+               only from the post's own facts. ~100 s and ~1 GB for a 20 s clip (12-04). Default for VOICE_KINDS.
   classic      voice_video.py: the PIL football with a caption bar (PICKY_VOICE_CAPTIONS=0 drops it), ~5 s.
-Fallback chain (make_video): HyperFrames fails, runs past HF_VIDEO_TIMEOUT, a member text comes in or memory is low
--> the classic video -> the .m4a alone (it's always kept; the watcher also sends it when video can't go). Never a
-render while a member text is in flight. The outbox logs which engine made the video ("voice-clip" engine=/why=).
+Fallback chain (make_video): HyperFrames, patiently (Charlie 2026-12-04: always the animated one, late beats the
+classic look): a member text pauses the render (SIGSTOP, resumed after), and a render blocked by a member text or
+low memory is retried for up to HF_WAIT_S. Only when it still fails, runs past HF_VIDEO_TIMEOUT or can't finish
+before the post expires (cover alerts live 4 min) -> the classic video -> the .m4a alone (it's always kept; the
+watcher also sends it when video can't go). Never a render started while a member text is in flight. The outbox logs which engine made the video ("voice-clip" engine=/why=).
 Audio source: the videos only read the clip.wav + times.json synth() leaves in `keep`; a different TTS that writes
 those two files swaps in without touching the video code.
 
   PICKY_VOICE=1        turn it on (default OFF: no clip is ever made while it's unset or 0)
-  PICKY_VOICE_ENGINE   voxtral (default) | pocket | kokoro
-  PICKY_VOICE_NAME     voice (default casual_male for voxtral, george for pocket, am_michael for kokoro)
+  PICKY_VOICE_ENGINE   higgs (default) | voxtral | pocket | kokoro
+  PICKY_VOICE_NAME     voice (default male for higgs, casual_male for voxtral, george for pocket, am_michael for kokoro)
   PICKY_VOICE_VIDEO    1 (default) | 0
   PICKY_VIDEO_ENGINE   hyperframes (default for VOICE_KINDS) | classic
   PICKY_VOICE_CAPTIONS 1 (default) | 0
@@ -48,6 +67,9 @@ those two files swaps in without touching the video code.
   PICKY_KOKORO_HOME    venv/ + models/ (default /Users/Agent/kokoro-voice)
   PICKY_VOXTRAL_HOME   venv/ (mlx-audio 0.6.9, requirements.lock) + model/ (HF snapshot f98fc91b, SHA256SUMS)
                        (default /Users/Agent/voxtral-voice)
+  PICKY_HIGGS_HOME     venv/ (mlx-audio 0.6.9, requirements.lock) + model/ (4-bit Higgs v3, SHA256SUMS) + refs/
+                       (Expresso refs, pre-encoded codes) + asr/whisper-base.en; README.md has the pins and credits
+                       (default /Users/Agent/higgs-voice)
 
 Memory: the engine is never resident. Each clip is one short subprocess (the engine's venv, python -I) that
 loads the model, writes the file and exits. A clip is skipped while a member text is in flight (live_flag) or
@@ -58,9 +80,9 @@ v3 (2026-12-02, one ~10 s reveal line): pocket george/bill_boerst 1.0 GB peak, ~
 ~19 s; then the video 0.24 GB, ~4.7 s (they run one after the other, never together).
 
 Cold open (Charlie, 2026-12-04): a ONE-SHOT gag in front of the next HyperFrames voice video. `voice.py cold-open
-arm` renders it ahead of time, while the box is quiet: Picky in a long blonde wig says `intro` in a Voxtral female
-preset, the wig is yanked off and he says `reveal` in his own voice (GAG_VIDEO), then the flag file COLD_OPEN is
-written. The next voice post whose video HyperFrames made gets GAG_VIDEO spliced in front (one ffmpeg run, capped
+arm` renders it ahead of time, while the box is quiet: Picky in a long blonde wig says `intro` in the wig voice
+(Higgs ex04; Voxtral cheerful_female when ENGINE is voxtral), the wig is yanked off (rip + whoosh) and he says
+`reveal` in his own voice (GAG_VIDEO), then the flag file COLD_OPEN is written. The next voice post whose video HyperFrames made gets GAG_VIDEO spliced in front (one ffmpeg run, capped
 at GAG_SPLICE_TIMEOUT), and both files are deleted the moment it's tried, so it plays once at most. Nothing is
 synthesized or rendered at post time. If the splice fails or the result is too big, the normal video goes as is.
 A classic/no video leaves it armed for the next one. Disarm: `voice.py cold-open off` (or delete the flag file).
@@ -70,7 +92,7 @@ only for a short first text. The budget is spent when a clip is attached to a qu
 
 CLI (run by synth() inside the engine's venv; also makes samples; the text is spoken as given):
   <engine venv>/bin/python3 -I voice.py --out clip.m4a [--engine pocket] [--voice george] [--wav clip.wav]
-      [--times times.json] "text"
+      [--times times.json] [--kind recap] [--lines JSON [--gag]] "text"
   --wav keeps the mono PCM, --times writes [[start_s, end_s, sentence], ...]: what voice_video.py animates.
 """
 
@@ -84,19 +106,19 @@ import sys
 import tempfile
 from pathlib import Path
 
-ENGINE = os.environ.get("PICKY_VOICE_ENGINE", "voxtral")
-HOMES = {"pocket": Path(os.environ.get("PICKY_POCKET_HOME", "/Users/Agent/pocket-voice")),
+ENGINE = os.environ.get("PICKY_VOICE_ENGINE", "higgs")
+HOMES = {"higgs": Path(os.environ.get("PICKY_HIGGS_HOME", "/Users/Agent/higgs-voice")),
+         "pocket": Path(os.environ.get("PICKY_POCKET_HOME", "/Users/Agent/pocket-voice")),
          "kokoro": Path(os.environ.get("PICKY_KOKORO_HOME", "/Users/Agent/kokoro-voice")),
          "voxtral": Path(os.environ.get("PICKY_VOXTRAL_HOME", "/Users/Agent/voxtral-voice"))}
 KOKORO_HOME = HOMES["kokoro"]
-DEFAULT_VOICE = {"pocket": "george", "kokoro": "am_michael", "voxtral": "casual_male"}
-FALLBACK = {"voxtral": "pocket"}  # engine -> the engine tried when it fails (pocket george: the 12-03 voice)
+DEFAULT_VOICE = {"pocket": "george", "kokoro": "am_michael", "voxtral": "casual_male", "higgs": "picky"}
+FALLBACK = {"higgs": "voxtral", "voxtral": "pocket"}  # engine -> the engine tried when it fails or can't fit
+MLX_ENGINES = ("higgs", "voxtral")  # watched subprocesses (own process group, live_flag / memory / timeout stops)
 VOICE = os.environ.get("PICKY_VOICE_NAME") or DEFAULT_VOICE.get(ENGINE, "george")
 SPEED = 1.0                       # kokoro only (1.1 sounded rushed); pocket talks at its speaker's pace
 MODEL = "kokoro-v1.0.int8.onnx"
 VOICES = "voices-v1.0.bin"
-GAP_S = 0.3                       # breath after a sentence
-GAP_LOUD_S = 0.4                  # ... after a ? or !
 VOICE_KINDS = ("saturday", "preview", "recap", "cover")  # group_outbox post kinds that may get a clip
 MAX_CHARS = 220                   # ~12 s of speech; longer posts stay text-only
 TIMEOUT = 120
@@ -105,25 +127,70 @@ VIDEO_TIMEOUT = 20                # s for the talking-Picky MP4 (~4-5 s for a 10
 VIDEO_MAX_BYTES = 4_000_000       # an MP4 bigger than this isn't sent (a 10 s clip is ~0.3-0.6 MB)
 VIDEO_ENGINES = ("hyperframes", "classic")
 HF_SCRIPT = Path(__file__).resolve().parent / "voice_video_hf.py"
-HF_VIDEO_TIMEOUT = 150            # s for the HyperFrames render (~70 s for a 14 s clip); past it the classic video goes
-HF_ABORT_FREE_PCT = 10            # free memory under this mid-render: stop it (Chrome and all), classic instead
+HF_VIDEO_TIMEOUT = 330            # s of running time for one HyperFrames render (paused time not counted): ~3x the
+                                  # worst of 7 measured 12-04 (114 s, 22 s clip, see below); past it the classic video
+HF_ABORT_FREE_PCT = 10            # free memory under this mid-render: stop it (Chrome and all), try again later
 HF_POLL_S = 0.5                   # how often the render is checked against the timeout, live_flag and memory
+HF_WAIT_S = 600                   # Charlie 12-04: "always" the animated video, a late post beats the classic look. A
+                                  # render blocked by a member text or low memory is retried for up to this long
+HF_BACKOFF_S = (30, 60, 90, 120)  # waits between low-memory retries (the last one repeats)
+HF_LIVE_GRACE_S = 20              # after a member text is answered, wait this long (a follow-up text often comes)
+HF_PAUSE_MAX_S = 600              # a render paused for member texts longer than this in total is stopped
+HF_COST_PER_S = 4.0               # render s per s of clip (3 workers, software raster; median 12-04), +HF_COST_FIXED_S:
+HF_COST_FIXED_S = 15              # only to skip a render that can't finish before the post expires (a cover alert)
+HF_SEND_MARGIN_S = 40             # kept free before the post's expiry: the classic video (VIDEO_TIMEOUT) + the send
+# Measured 2026-12-04 (3 workers, software raster, from a Background launchd job like the posting jobs, gemma
+# loaded): 15-22 s Voxtral clips in 75-103 s quiet, 96-114 s with gemma generating the whole time; 0.9-1.4 GB peak
+# for the render tree, free memory never under 15%. The old setup (1 worker, GPU) took 222-308 s for the same clips.
 VOXTRAL_TIMEOUT = 80              # s for a Voxtral clip (18-39 s measured on a busy box); past it pocket george speaks
 VOXTRAL_MIN_FREE_PCT = 21         # free memory under this at the start: pocket george instead (Voxtral peaks ~3.5 GB)
 VOXTRAL_ABORT_FREE_PCT = 7        # free memory under this mid-clip: stop Voxtral, pocket george instead
 # Measured 2026-12-04 07:15 with gemma loaded (a 21 s line): 24 s, free 21% -> 9% at the low point, ~2 GB of idle
 # pages pushed to swap, gemma's RSS 7.6 -> 7.36 GB. The box idles at ~19-22% free with gemma alone.
 VOXTRAL_CACHE_MB = 256            # MLX buffer-cache cap inside the Voxtral process
-SPEECH_RMS = 0.115                # Voxtral comes out ~9 dB quieter than george: each sentence is brought to george's
-SPEECH_PEAK = 0.89                # speech RMS (0.11-0.12 measured), peak-limited to -1 dBFS
+HIGGS_TIMEOUT = 90                # s for a Higgs clip; voice_higgs stops starting retries at BUDGET_S (45 s). Measured
+                                  # 12-04: 25-60 s per 10-17 s clip incl. ~6 s load, Whisper checks and redone takes
+HIGGS_MIN_FREE_PCT = 32           # free memory under this at the start: wait (below), then Voxtral. A Higgs clip took
+                                  # free memory down 21-24 points on 12-04 (32% -> 9%, 37% -> 13%; 3.1-3.5 GB wired)
+HIGGS_ABORT_FREE_PCT = 7          # free memory under this mid-clip: stop Higgs, Voxtral/george instead
+HIGGS_WAIT_S = 120                # how long a post may wait for memory before Voxtral speaks instead...
+HIGGS_WAIT_POLL_S = 10
+HIGGS_RESERVE_S = 240             # ... only when the post's expiry is further off than this (a cover alert never waits)
+MIN_FREE = {"higgs": HIGGS_MIN_FREE_PCT, "voxtral": VOXTRAL_MIN_FREE_PCT}
+ABORT_FREE = {"higgs": HIGGS_ABORT_FREE_PCT, "voxtral": VOXTRAL_ABORT_FREE_PCT}
 COLD_OPEN = Path(os.environ.get("PICKY_COLD_OPEN", "/Users/Agent/cfb-pickem-private/picky_cold_open_next.json"))
 GAG_VIDEO = COLD_OPEN.with_suffix(".mp4")  # the pre-rendered cold open the flag points at
 GAG_SPLICE_TIMEOUT = 20           # s for the ffmpeg splice at post time (~2-4 s); past it the normal video goes
-GAG_ARM_TIMEOUT = 120             # s for the arm-time Voxtral run (two short lines, ~12 s measured)
-WIG_LEAD_S = 0.35                 # the wig starts flying this long before the reveal's first word
+GAG_ARM_TIMEOUT = 180             # s for the arm-time voice run (Higgs: GAG_TAKES per sentence, ~50-120 s measured)
+GAG_TAKES = 8                     # Higgs tries per cold-open sentence (rendered once, ahead of time: the best by Whisper;
+                                  # the shouted "Horny T.G." line came out word-perfect in ~1 of 5 takes on 12-04)
+GAG_BUDGET_S = 140                # no retry starts after this many s of the arm-time run
+WIG_LEAD_S = 0.70                 # the yank (rip, then the wig flies .08-.63 s, gone at .65 s in gag_js) starts this
+                                  # long before the reveal's first word: Picky's voice lands as the wig leaves
+YANK_GAP_S = 0.95                 # intro's last word -> reveal's first word: a .25 s beat of silence, then the yank
 FFMPEG = os.environ.get("PICKY_FFMPEG", "/Users/Agent/picky-video/bin/ffmpeg")
-GAG_DEFAULT = {"intro": "Hey boys... miss me? I've been thinking about your picks all week.",
-               "voice": "cheerful_female", "reveal": "Sike! Horny TG, I'm not a chick!"}
+GAG_DEFAULT = {  # the v7 lines Charlie liked ("The last clip is great"), Higgs tags inline (stripped for Voxtral)
+    "intro": "<|emotion:affection|><|style:whispering|>Hey boys... <|prosody:pause|>miss me? "
+             "<|emotion:amusement|>Careful, boys. <|sfx:laughter|>Hehe. I only go home with winners.",
+    "voice": "female",
+    "reveal": "<|emotion:amusement|><|sfx:laughter|>Hahaha! Sike! "
+              "<|emotion:elation|><|style:shouting|>Horny T.G., I'm not a chick!"}
+GAG_VOICE = {"higgs": "female", "voxtral": "cheerful_female"}  # the wig voice when the spec's isn't the engine's
+# Picky's own bits (auto_bits.py): the disguise voice per bit. Higgs = (Expresso speaker, sentence-level tags put in
+# front of every intro sentence); Voxtral (when Higgs has no room) = a preset, tags stripped. The reveal is always
+# Picky's own voice, amused. A new guest voice: add it here, then name it in auto_bits.BITS.
+GUEST_VOICES = {
+    "female": {"higgs": ("female", "<|emotion:affection|>"), "voxtral": "cheerful_female"},
+    # 12-04 sample: elation + shouting + speed_fast on a 13-word line came out as 12 s of garble (Whisper heard 4
+    # words). Keep the stacks short; BIT_MAX_WER drops a take that still slips.
+    "announcer": {"higgs": ("male", "<|emotion:enthusiasm|><|prosody:expressive_high|>"), "voxtral": "casual_male"},
+    "coach": {"higgs": ("male", "<|emotion:determination|><|prosody:expressive_low|>"), "voxtral": "neutral_male"},
+    "whisper": {"higgs": ("female", "<|style:whispering|>"), "voxtral": "neutral_female"},
+    "anchor": {"higgs": ("male", "<|emotion:determination|><|prosody:pitch_low|>"), "voxtral": "neutral_male"},
+}
+BIT_REVEAL_TAG = "<|emotion:amusement|>"
+BIT_VOICE_BUDGET_S = 60           # Higgs retry budget for a bit's two lines (the cold open's GAG_BUDGET_S is 140)
+BIT_MAX_WER = 0.34                # a bit whose best Higgs take Whisper can't match this well is dropped ("garbled")
 
 
 def enabled() -> bool:
@@ -143,9 +210,9 @@ def video_engine(kind: str) -> str:
 
 
 def synth(text: str, voice: str | None = None, home: Path | None = None, engine: str | None = None,
-          keep: Path | None = None) -> bytes | None:
-    """The clip as .m4a bytes, or None (no engine install, a failure, a timeout). `text` is spoken as given.
-    With `keep` (a directory), clip.wav and times.json are left there for the video."""
+          keep: Path | None = None, kind: str = "") -> bytes | None:
+    """The clip as .m4a bytes, or None (no engine install, a failure, a timeout). `text` is spoken as given (`kind`
+    picks Higgs's emotion tags). With `keep` (a directory), clip.wav and times.json are left there for the video."""
     engine = engine or ENGINE
     voice = voice or (VOICE if engine == ENGINE else DEFAULT_VOICE.get(engine, VOICE))
     home = home or HOMES.get(engine) or HOMES["pocket"]
@@ -156,9 +223,9 @@ def synth(text: str, voice: str | None = None, home: Path | None = None, engine:
         out = Path(d) / "clip.m4a"
         extra = ["--wav", str(keep / "clip.wav"), "--times", str(keep / "times.json")] if keep else []
         cmd = [str(py), "-I", str(Path(__file__).resolve()), "--out", str(out), "--voice", voice,
-               "--engine", engine, "--home", str(home), *extra, "--", text]
-        if engine == "voxtral":
-            if _watched(cmd, Path(d) / "voxtral.log") != "ok":
+               "--engine", engine, "--home", str(home), *(["--kind", kind] if kind else []), *extra, "--", text]
+        if engine in MLX_ENGINES:
+            if _watched(cmd, Path(d) / f"{engine}.log", engine=engine) != "ok":
                 return None
         else:
             try:
@@ -170,14 +237,16 @@ def synth(text: str, voice: str | None = None, home: Path | None = None, engine:
         return out.read_bytes() if out.exists() and out.stat().st_size else None
 
 
-def _watched(cmd: list[str], log_path: Path, timeout: float | None = None) -> str:
-    """Run a Voxtral clip in its own process group: "ok" | "live" | "low-memory" | "timeout" | "failed". Checked every
-    HF_POLL_S s and stopped past VOXTRAL_TIMEOUT, when a member text comes in or free memory drops under
-    VOXTRAL_ABORT_FREE_PCT, so live Picky gets the GPU and the RAM back at once."""
+def _watched(cmd: list[str], log_path: Path, timeout: float | None = None, engine: str = "voxtral") -> str:
+    """Run an MLX clip (Higgs / Voxtral) in its own process group: "ok" | "live" | "low-memory" | "timeout" |
+    "failed". Checked every HF_POLL_S s and stopped past the engine's timeout, when a member text comes in or free
+    memory drops under its ABORT_FREE floor, so live Picky gets the GPU and the RAM back at once."""
     import time
 
     import live_flag
-    timeout = VOXTRAL_TIMEOUT if timeout is None else timeout
+    if timeout is None:
+        timeout = HIGGS_TIMEOUT if engine == "higgs" else VOXTRAL_TIMEOUT
+    floor = ABORT_FREE.get(engine, VOXTRAL_ABORT_FREE_PCT)
     if live_flag.busy():
         return "live"
     try:
@@ -188,7 +257,7 @@ def _watched(cmd: list[str], log_path: Path, timeout: float | None = None) -> st
     t0 = time.monotonic()
     while p.poll() is None:
         why = ("timeout" if time.monotonic() - t0 > timeout else "live" if live_flag.busy()
-               else "low-memory" if _free_pct() < VOXTRAL_ABORT_FREE_PCT else "")
+               else "low-memory" if _free_pct() < floor else "")
         if why:
             _kill_tree(p)
             return why
@@ -196,23 +265,52 @@ def _watched(cmd: list[str], log_path: Path, timeout: float | None = None) -> st
     return "ok" if p.returncode == 0 else "failed"
 
 
-def synth_chain(text: str, keep: Path | None = None) -> tuple[bytes | None, str, str]:
-    """(the .m4a or None, the engine that spoke it, why the first engine didn't: "" when it did). ENGINE first; when
-    it has a FALLBACK (voxtral -> pocket) and is skipped for low memory or fails, the fallback speaks instead."""
+def _sleep(s: float) -> None:  # the memory wait's sleep (tests swap it out)
+    import time
+    time.sleep(s)
+
+
+def _room_for(engine: str, deadline: float | None) -> bool:
+    """Free memory at the engine's floor now, or after a patient wait (Higgs only, up to HIGGS_WAIT_S, never while a
+    member text is in flight, and only when the post's expiry is more than HIGGS_RESERVE_S away)."""
+    import time
+
+    import live_flag
+    floor = MIN_FREE.get(engine)
+    if floor is None or _free_pct() >= floor:
+        return True
+    waited = 0.0
+    while engine == "higgs" and waited < HIGGS_WAIT_S:
+        if deadline is not None and deadline - time.time() < HIGGS_RESERVE_S:
+            break
+        _sleep(HIGGS_WAIT_POLL_S)
+        waited += HIGGS_WAIT_POLL_S
+        if not live_flag.busy() and _free_pct() >= floor:
+            return True
+    return False
+
+
+def synth_chain(text: str, keep: Path | None = None, kind: str = "",
+                deadline: float | None = None) -> tuple[bytes | None, str, str]:
+    """(the .m4a or None, the engine that spoke it, why the first engine didn't: "" when it did). ENGINE first, then
+    down FALLBACK (higgs -> voxtral -> pocket): an engine without room (_room_for) or that fails hands over to the
+    next. A member text arriving mid-clip ends it: the post goes as text."""
     import live_flag
     engine, why = ENGINE, ""
-    fb = FALLBACK.get(engine)
-    if fb and engine == "voxtral" and _free_pct() < VOXTRAL_MIN_FREE_PCT:
-        engine, why = fb, "low-memory"
-    else:
-        audio = synth(text, keep=keep)
-        if audio or not fb:
-            return audio, engine, ""
-        engine, why = fb, "failed"
+    while True:
+        fb = FALLBACK.get(engine)
+        if fb and not _room_for(engine, deadline):
+            why, engine = why or "low-memory", fb
+            continue
+        audio = synth(text, engine=engine, keep=keep, kind=kind)
+        if audio:
+            return audio, engine, why
+        why = why or "failed"
+        if not fb:
+            return None, "none", why
         if live_flag.busy():  # a member text came in mid-clip: live Picky first, the post goes as text
             return None, "none", "live"
-    audio = synth(text, engine=engine, keep=keep)
-    return (audio, engine, why) if audio else (None, "none", why)
+        engine = fb
 
 
 def video(keep: Path, text: str, timeout: float = VIDEO_TIMEOUT) -> bytes | None:
@@ -286,12 +384,30 @@ def _alive(pid: int) -> bool:
         return False
 
 
+def _signal_tree(p: subprocess.Popen, sig: int) -> None:
+    """Send `sig` to the render's process group and every descendant (Chrome detaches into its own group)."""
+    for pid in [p.pid, *_descendants(p.pid)]:
+        try:
+            os.kill(pid, sig)
+        except OSError:
+            pass
+    try:
+        os.killpg(p.pid, sig)
+    except OSError:
+        pass
+
+
 def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
-             timeout: float = HF_VIDEO_TIMEOUT, gag: dict | None = None) -> tuple[bytes | None, str]:
+             timeout: float = HF_VIDEO_TIMEOUT, gag: dict | None = None,
+             wall: float | None = None) -> tuple[bytes | None, str]:
     """(the HyperFrames MP4 or None, why: "ok" | "no-wav" | "live" | "low-memory" | "timeout" | "failed" |
-    "too-big"). Its own process group; checked every HF_POLL_S s and stopped (Chrome too) past `timeout`, when a
-    member text comes in or when free memory drops under HF_ABORT_FREE_PCT. Never starts while a member text is in
-    flight or free memory is under MIN_FREE_PCT."""
+    "too-big"). Its own process group, checked every HF_POLL_S s. While a member text is being answered the whole
+    render (Chrome too) is paused with SIGSTOP and resumed after, so live Picky gets the CPU and nothing is lost;
+    `timeout` counts running time only, `wall` (if given) running + paused. Stopped past either, after HF_PAUSE_MAX_S
+    of pauses, or when free memory
+    drops under HF_ABORT_FREE_PCT. Never starts while a member text is in flight or free memory is under
+    MIN_FREE_PCT."""
+    import signal
     import time
 
     import live_flag
@@ -315,13 +431,26 @@ def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
             p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     except OSError:
         return None, "failed"
-    t0 = time.monotonic()
+    ran = held = 0.0
+    paused, last = False, time.monotonic()
     while p.poll() is None:
-        why = ("timeout" if time.monotonic() - t0 > timeout else "live" if live_flag.busy()
+        now = time.monotonic()
+        if paused:
+            held += now - last
+        else:
+            ran += now - last
+        last = now
+        why = ("timeout" if ran > timeout or held > HF_PAUSE_MAX_S or (wall is not None and ran + held > wall)
                else "low-memory" if _free_pct() < HF_ABORT_FREE_PCT else "")
         if why:
+            if paused:
+                _signal_tree(p, signal.SIGCONT)  # a stopped process can't act on TERM
             _kill_tree(p)
             return None, why
+        busy = live_flag.busy()
+        if busy != paused:
+            _signal_tree(p, signal.SIGSTOP if busy else signal.SIGCONT)
+            paused = busy
         time.sleep(HF_POLL_S)
     if p.returncode != 0 or not out.exists() or not out.stat().st_size:
         return None, "failed"
@@ -330,13 +459,62 @@ def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
     return out.read_bytes(), "ok"
 
 
-def make_video(keep: Path, text: str, written: str = "", kind: str = "") -> tuple[bytes | None, str, str]:
+def _clip_secs(wav: Path) -> float:
+    import wave
+    try:
+        with wave.open(str(wav)) as w:
+            return w.getnframes() / w.getframerate()
+    except (OSError, EOFError, wave.Error):
+        return 0.0
+
+
+def hf_video_patient(keep: Path, text: str, written: str = "", kind: str = "",
+                     deadline: float | None = None) -> tuple[bytes | None, str]:
+    """hf_video, retried while a member text or low memory blocks it: up to HF_WAIT_S of waiting (low memory backs
+    off HF_BACKOFF_S; a member text: until it's answered + HF_LIVE_GRACE_S), one more try after a failed render.
+    `deadline` (epoch s, the post's expiry): no render that can't finish HF_SEND_MARGIN_S before it ("no-time")."""
+    import time
+
+    import live_flag
+    give_up = time.monotonic() + HF_WAIT_S
+    est = HF_COST_FIXED_S + HF_COST_PER_S * _clip_secs(keep / "clip.wav")
+    waits = fails = 0
+    why = ""
+    while True:
+        budget, left = HF_VIDEO_TIMEOUT, None
+        if deadline is not None:
+            left = deadline - time.time() - HF_SEND_MARGIN_S
+            if left < est:
+                return None, why or "no-time"
+            budget = min(budget, left)
+        mp4, why = hf_video(keep, text, written, kind, timeout=budget, wall=left)
+        if mp4 or why in ("no-wav", "too-big", "timeout"):
+            return mp4, why
+        if why == "failed":
+            fails += 1
+            if fails > 1:
+                return None, why
+            continue
+        pause = HF_LIVE_GRACE_S if why == "live" else HF_BACKOFF_S[min(waits, len(HF_BACKOFF_S) - 1)]
+        waits += why != "live"
+        while True:
+            if time.monotonic() + pause > give_up:
+                return None, why
+            time.sleep(pause)
+            if not live_flag.busy():
+                break
+            pause = HF_LIVE_GRACE_S
+
+
+def make_video(keep: Path, text: str, written: str = "", kind: str = "",
+               deadline: float | None = None) -> tuple[bytes | None, str, str]:
     """(the MP4 or None, the engine that made it: hyperframes | classic | none, why HyperFrames didn't: "" when it
-    did or wasn't asked). The chain: HyperFrames -> classic -> none (the caller sends the .m4a)."""
+    did or wasn't asked). The chain: HyperFrames (patient: waits out member texts and low memory, see
+    hf_video_patient) -> classic, the last resort -> none (the caller sends the .m4a)."""
     import live_flag
     why = ""
     if video_engine(kind) == "hyperframes":
-        mp4, why = hf_video(keep, text, written, kind, timeout=HF_VIDEO_TIMEOUT)
+        mp4, why = hf_video_patient(keep, text, written, kind, deadline=deadline)
         if mp4:
             return mp4, "hyperframes", ""
     if live_flag.busy():  # a member text came in: no render at all, the .m4a goes
@@ -357,30 +535,50 @@ def cold_open_armed() -> dict | None:
     return d if GAG_VIDEO.exists() else None
 
 
+def _gag_lines(spec: dict, engine: str) -> list[list[str]]:
+    """[[wig voice, intro], [Picky's voice, reveal]] for `engine`: Higgs takes the tagged lines as written; Voxtral
+    gets them without tags and its own presets."""
+    import voice_higgs
+    wig = spec["voice"]
+    if engine == "higgs":
+        wig = wig if wig in ("female", "male") else GAG_VOICE["higgs"]
+        return [[wig, spec["intro"]], [DEFAULT_VOICE["higgs"], spec["reveal"]]]
+    wig = GAG_VOICE["voxtral"] if wig in ("female", "male") else wig
+    return [[wig, voice_higgs.spoken(spec["intro"])],
+            [DEFAULT_VOICE["voxtral"] if ENGINE != "voxtral" else VOICE, voice_higgs.spoken(spec["reveal"])]]
+
+
+def _sentences(text: str) -> list[str]:
+    """The sentences _render speaks `text` as (tagged text keeps each sentence's tags with it)."""
+    import voice_higgs
+    return voice_higgs._tagged_sentences(text) if voice_higgs.TAG.search(text) else (phrases(text) or [text])
+
+
 def cold_open_arm(spec: dict) -> str:
-    """Render the cold open now (Voxtral for the two lines, then HyperFrames) and arm it. Run by hand, never by a
-    post; the same live/memory guards as a real clip. Returns a one-line status."""
+    """Render the cold open now (both voices in the TTS engine, the yank in mix(), then HyperFrames) and arm it. Run
+    by hand, never by a post; the same live/memory guards as a real clip. Returns a one-line status."""
     import json
-    if not (HOMES["voxtral"] / "venv/bin/python3").exists():
-        return "no Voxtral install"
-    if _free_pct() < VOXTRAL_MIN_FREE_PCT:
+    engine = ENGINE if ENGINE in MLX_ENGINES else "voxtral"
+    home = HOMES[engine]
+    if not (home / "venv/bin/python3").exists():
+        return f"no {engine} install"
+    if _free_pct() < MIN_FREE[engine]:
         return f"memory too low ({_free_pct()}% free), try again when it's quiet"
     with tempfile.TemporaryDirectory(prefix="picky-gag-") as d:
-        k, home = Path(d), HOMES["voxtral"]
-        lines = [[spec["voice"], spec["intro"]], [DEFAULT_VOICE["voxtral"] if ENGINE != "voxtral" else VOICE,
-                                                  spec["reveal"]]]
+        k = Path(d)
+        lines = _gag_lines(spec, engine)
         cmd = [str(home / "venv/bin/python3"), "-I", str(Path(__file__).resolve()), "--out", str(k / "gag.m4a"),
-               "--engine", "voxtral", "--home", str(home), "--wav", str(k / "clip.wav"), "--times",
-               str(k / "times.json"), "--lines", json.dumps(lines), "--", spec["reveal"]]
-        why = _watched(cmd, k / "voxtral.log", timeout=GAG_ARM_TIMEOUT)
+               "--engine", engine, "--home", str(home), "--wav", str(k / "clip.wav"), "--times",
+               str(k / "times.json"), "--lines", json.dumps(lines), "--gag", "--", lines[1][1]]
+        why = _watched(cmd, k / f"{engine}.log", timeout=GAG_ARM_TIMEOUT, engine=engine)
         if why != "ok":
             return f"voice failed ({why})"
         times = json.loads((k / "times.json").read_text())
-        n_intro = len(phrases(spec["intro"]) or [1])
+        n_intro = len(_sentences(lines[0][1]))
         if len(times) <= n_intro:
             return "voice failed (no reveal)"
         gag = {"wig_off": round(max(0.3, times[n_intro][0] - WIG_LEAD_S), 3)}
-        text = " ".join(t for _, t in lines)
+        text = " ".join(t for _, _, t in times)
         mp4, why = hf_video(k, text, text, "", timeout=GAG_ARM_TIMEOUT * 4, gag=gag)
         if not mp4:
             return f"video failed ({why})"
@@ -405,6 +603,16 @@ def cold_open_splice(mp4: bytes) -> tuple[bytes, str]:
             COLD_OPEN.unlink()
         except OSError:  # another post claimed it a moment ago
             return mp4, ""
+        out, why = splice_front((k / "gag.mp4").read_bytes(), mp4)
+        return (out, "played") if why == "ok" else (mp4, f"dropped-{why}")
+
+
+def splice_front(gag: bytes, mp4: bytes) -> tuple[bytes, str]:
+    """(the `gag` clip then the post's video as one MP4, "ok") or (`mp4` untouched, "splice" | "too-big"). One ffmpeg
+    run capped at GAG_SPLICE_TIMEOUT; the cold open and Picky's own bits both ride on this."""
+    with tempfile.TemporaryDirectory(prefix="picky-gag-") as d:
+        k = Path(d)
+        (k / "gag.mp4").write_bytes(gag)
         (k / "post.mp4").write_bytes(mp4)
         norm = "fps=24,scale=720:720,setsar=1,format=yuv420p"
         cmd = [FFMPEG, "-nostdin", "-v", "error", "-y", "-i", str(k / "gag.mp4"), "-i", str(k / "post.mp4"),
@@ -415,13 +623,59 @@ def cold_open_splice(mp4: bytes) -> tuple[bytes, str]:
         try:
             r = subprocess.run(cmd, capture_output=True, timeout=GAG_SPLICE_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired):
-            return mp4, "dropped-splice"
+            return mp4, "splice"
         out = k / "out.mp4"
         if r.returncode != 0 or not out.exists() or not out.stat().st_size:
-            return mp4, "dropped-splice"
+            return mp4, "splice"
         if out.stat().st_size > VIDEO_MAX_BYTES:
-            return mp4, "dropped-too-big"
-        return out.read_bytes(), "played"
+            return mp4, "too-big"
+        return out.read_bytes(), "ok"
+
+
+def _bit_lines(voice_key: str, intro: str, reveal: str, engine: str) -> list[list[str]]:
+    """[[guest voice, intro], [Picky, reveal]] for one of Picky's own bits: Higgs gets the guest's tags in front of
+    every intro sentence (and amusement on the reveal); Voxtral gets the guest's preset and plain text."""
+    g = GUEST_VOICES[voice_key]
+    if engine == "higgs":
+        speaker, tags = g["higgs"]
+        return [[speaker, " ".join(tags + x for x in (phrases(intro) or [intro]))],
+                [DEFAULT_VOICE["higgs"], " ".join(BIT_REVEAL_TAG + x for x in (phrases(reveal) or [reveal]))]]
+    return [[g["voxtral"], intro], [DEFAULT_VOICE["voxtral"], reveal]]
+
+
+def bit_audio(voice_key: str, intro: str, reveal: str, keep: Path, timeout: float = GAG_ARM_TIMEOUT,
+              budget: float = BIT_VOICE_BUDGET_S, wait: bool = False) -> tuple[str, float]:
+    """Speak a bit into `keep` (clip.wav + times.json): the guest voice says `intro`, a beat + the yank sound, then
+    Picky says `reveal` (the cold open's --gag mix). Higgs when it has room (`wait`: the patient wait of _room_for,
+    for a preview nobody is waiting on), else Voxtral. Returns (why: "ok" | "live" |
+    "low-memory" | "timeout" | "failed" | "no-install" | "no-reveal", the prop's off time in s)."""
+    import json
+    engine = ENGINE if ENGINE in MLX_ENGINES else "voxtral"
+    if engine == "higgs" and not (_room_for("higgs", None) if wait else _free_pct() >= MIN_FREE["higgs"]):
+        engine = "voxtral"
+    if _free_pct() < MIN_FREE[engine]:
+        return "low-memory", 0.0
+    home = HOMES[engine]
+    if not (home / "venv/bin/python3").exists():
+        return "no-install", 0.0
+    lines = _bit_lines(voice_key, intro, reveal, engine)
+    cmd = [str(home / "venv/bin/python3"), "-I", str(Path(__file__).resolve()), "--out", str(keep / "bit.m4a"),
+           "--engine", engine, "--home", str(home), "--wav", str(keep / "clip.wav"), "--times", str(keep / "times.json"),
+           "--lines", json.dumps(lines), "--gag", "--budget", str(min(budget, max(10.0, timeout - 40))),
+           *(["--max-wer", str(BIT_MAX_WER)] if engine == "higgs" else []), "--", lines[1][1]]
+    why = _watched(cmd, keep / f"{engine}.log", timeout=timeout, engine=engine)
+    if why == "failed" and (keep / "garbled.json").exists():
+        return "garbled", 0.0
+    if why != "ok":
+        return why, 0.0
+    try:
+        times = json.loads((keep / "times.json").read_text())
+    except (OSError, ValueError):
+        return "failed", 0.0
+    n_intro = len(_sentences(lines[0][1]))
+    if len(times) <= n_intro:
+        return "no-reveal", 0.0
+    return "ok", round(max(0.3, times[n_intro][0] - WIG_LEAD_S), 3)
 
 
 def _free_pct() -> int:
@@ -621,11 +875,12 @@ def speakable(text: str, kind: str = "") -> str:
     return t
 
 
-def maybe_clip(kind: str, texts: list[str]) -> dict | None:
-    """{"audio": base64 .m4a, "voice_engine": the TTS that spoke it, "voice_why": why Voxtral didn't (when it
-    didn't), "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time), "video_engine": hyperframes
+def maybe_clip(kind: str, texts: list[str], deadline: float | None = None) -> dict | None:
+    """{"audio": base64 .m4a, "voice_engine": the TTS that spoke it, "voice_why": why ENGINE (Higgs) didn't (when
+    it didn't), "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time), "video_engine": hyperframes
     | classic | none, "video_why": why HyperFrames didn't make it (when it didn't), "voice_gag": the cold open's
-    outcome when one is armed (played | dropped-<why> | waiting)} for this post, or None. Every gate
+    outcome when one is armed (played | dropped-<why> | waiting), "auto_bit": what Picky's own bit did (auto_bits.py:
+    off | not-due | played | preview-started | no-time | rejected | <step>:<why> ...)} for this post, or None. Every gate
     is cheap and runs before the engine loads. The outbox logs and drops the voice_* and video_* keys."""
     import live_flag
     import rare_bits
@@ -633,17 +888,20 @@ def maybe_clip(kind: str, texts: list[str]) -> dict | None:
         return None
     if not rare_bits.available("voice") or live_flag.busy() or _free_pct() < MIN_FREE_PCT:
         return None
+    import time
+    t0 = time.monotonic()
     line = speakable(texts[0], kind)
     with tempfile.TemporaryDirectory(prefix="picky-voice-") as d:
         want_video = video_enabled()
-        audio, voice_engine, voice_why = synth_chain(line, keep=Path(d) if want_video else None)
+        audio, voice_engine, voice_why = synth_chain(line, keep=Path(d) if want_video else None, kind=kind,
+                                                     deadline=deadline)
         if not audio:
             return None
         out = {"audio": base64.b64encode(audio).decode(), "voice_engine": voice_engine}
         if voice_why:
             out["voice_why"] = voice_why
         if want_video:
-            mp4, engine, why = make_video(Path(d), line, texts[0], kind)
+            mp4, engine, why = make_video(Path(d), line, texts[0], kind, deadline=deadline)
             gag_why = ""
             if mp4 and engine == "hyperframes":  # the one-shot cold open rides only on a HyperFrames video
                 mp4, gag_why = cold_open_splice(mp4)
@@ -651,6 +909,7 @@ def maybe_clip(kind: str, texts: list[str]) -> dict | None:
                 gag_why = "waiting"  # stays armed for the next HyperFrames video
             if gag_why:
                 out["voice_gag"] = gag_why
+            mp4, out["auto_bit"] = _auto_bit(kind, texts[0], mp4, engine, gag_why, deadline, t0)
             if mp4:
                 out["video"] = base64.b64encode(mp4).decode()
             out["video_engine"] = engine
@@ -658,6 +917,24 @@ def maybe_clip(kind: str, texts: list[str]) -> dict | None:
                 out["video_why"] = why
     rare_bits.spend("voice")
     return out
+
+
+def _auto_bit(kind: str, post: str, mp4: bytes | None, engine: str, gag_why: str, deadline: float | None,
+              t0: float) -> tuple[bytes | None, str]:
+    """Picky's own bit (auto_bits.at_post) for a voice post that has a HyperFrames video and no hand-armed cold open
+    (that one always wins and counts as the bit). Fails open: (the video as it was, why)."""
+    try:
+        import auto_bits
+        if gag_why == "played":
+            auto_bits.tick(True, "cold-open")
+            return mp4, "cold-open"
+        if gag_why or not mp4 or engine != "hyperframes":
+            auto_bits.tick(False)
+            return mp4, "no-hyperframes" if not gag_why else "cold-open-" + gag_why
+        new, info = auto_bits.at_post(kind, post, mp4, deadline, t0)
+        return (new or mp4), info.get("auto_bit", "")
+    except Exception:  # noqa: BLE001 - a bit never blocks a post
+        return mp4, "error"
 
 
 def phrases(text: str) -> list[str]:
@@ -679,7 +956,7 @@ def _speak_pieces(pieces: list[str], engine: str, voice: str, speed: float, home
             v = voice[i] if isinstance(voice, list) else voice  # a list: one preset per piece (the cold open)
             x = np.concatenate([np.asarray(r.audio, np.float32).reshape(-1)
                                 for r in model.generate(text=p, voice=v, verbose=False)])
-            yield _level(x), model.sample_rate
+            yield x, model.sample_rate
     elif engine == "pocket":
         os.environ["HF_HOME"] = str(home / "hf")  # pinned revisions, cached; never the network
         os.environ["HF_HUB_OFFLINE"] = "1"
@@ -698,55 +975,72 @@ def _speak_pieces(pieces: list[str], engine: str, voice: str, speed: float, home
             yield k.create(p, voice=voice, speed=speed, lang="en-us")
 
 
-def _level(x):
-    """A sentence brought to george's speech loudness (SPEECH_RMS over the voiced samples), peak-limited."""
+def mix(pieces: list[dict], rate: int, yank: bool = False, ffmpeg: str | None = FFMPEG) -> tuple:
+    """(the finished clip, times [[start, end, sentence], ...]) from separately rendered pieces
+    [{"audio", "speaker", "sents": [[t0, t1, sentence], ...] piece-relative}], the same for every engine:
+    voice_mix.trim_bounds -> match (one loudness) -> join (room tone, equal-power edges, pause_after; a speaker
+    change gets YANK_GAP_S with `yank`) -> the rip + whoosh at the yank -> master (one chain over everything)."""
     import numpy as np
-    voiced = x[np.abs(x) > 0.01]
-    if not len(voiced) or not np.abs(x).max():
-        return x
-    return x * min(SPEECH_RMS / float(np.sqrt(np.mean(voiced ** 2))), SPEECH_PEAK / float(np.abs(x).max()))
 
-
-def _trim(x, rate: int, thr: float = 0.005):
-    import numpy as np
-    loud = np.where(np.abs(x) > thr)[0]
-    if not len(loud):
-        return x
-    return x[max(0, loud[0] - int(0.03 * rate)):min(len(x), loud[-1] + int(0.15 * rate))]  # keep soft word ends
+    import voice_mix as vm
+    cut, offs = [], []
+    for p in pieces:
+        a, b = vm.trim_bounds(p["audio"], rate)
+        cut.append(np.asarray(p["audio"], np.float32)[a:b])
+        offs.append(a / rate)
+    gaps = []
+    for i in range(len(pieces) - 1):
+        change = pieces[i]["speaker"] != pieces[i + 1]["speaker"]
+        gaps.append(YANK_GAP_S if yank and change else vm.pause_after(pieces[i]["sents"][-1][2], change))
+    y, starts = vm.join(vm.match(cut, rate), gaps, rate)
+    if yank:
+        reveal = next((i for i in range(1, len(pieces)) if pieces[i]["speaker"] != pieces[i - 1]["speaker"]), None)
+        if reveal is not None:
+            sfx, _ = vm.yank_sfx(rate)
+            at = int((starts[reveal] - WIG_LEAD_S) * rate)
+            seg = y[at:at + len(sfx)]
+            seg += sfx[:len(seg)]
+    y = vm.master(y, rate, ffmpeg)
+    times = []
+    for p, s0, off, c in zip(pieces, starts, offs, cut):
+        for t0, t1, said in p["sents"]:
+            a = min(max(s0, s0 + t0 - off), s0 + len(c) / rate)
+            times.append([round(a, 3), round(max(a, min(s0 + len(c) / rate, s0 + t1 - off)), 3), said])
+    return y, times
 
 
 def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: str = "pocket",
-            keep_wav: Path | None = None, times_out: Path | None = None, lines: list | None = None) -> None:
+            keep_wav: Path | None = None, times_out: Path | None = None, lines: list | None = None,
+            kind: str = "", yank: bool = False, budget: float | None = None, max_wer: float | None = None) -> None:
     import json
-    import wave
+    import sys as _sys
 
-    import numpy as np
-
-    if lines:  # [[voice, text], ...]: each line's sentences in its own voice (voxtral only)
-        pairs = [(v, p) for v, t in lines for p in (phrases(t) or [t])]
-        pieces, voice = [p for _, p in pairs], [v for v, _ in pairs]
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))  # voice_mix / voice_higgs under -I
+    import voice_mix as vm
+    lines = lines or [[voice, text]]  # [[voice, text], ...]: each line's sentences in its own voice
+    if engine == "higgs":
+        import voice_higgs
+        eng = voice_higgs.Engine(home)
+        pieces = voice_higgs.speak(eng, [(v, t) for v, t in lines], kind, log=lambda m: print(m, flush=True),
+                                   budget_s=budget or (GAG_BUDGET_S if yank else None),
+                                   takes=GAG_TAKES if yank else None)
+        rate = eng.rate
+        bad = [round(float(p.get("wer", 0)), 3) for p in pieces if float(p.get("wer", 0)) > (max_wer or 9)]
+        if max_wer is not None and bad:  # a garbled take: no clip at all (auto_bits drops the bit, the post is untouched)
+            (out.parent / "garbled.json").write_text(json.dumps(bad))
+            raise SystemExit(3)
     else:
-        pieces = phrases(text) or [text]
-    segs, rate, times, at = [], 24000, [], 0
-    for piece, (x, rate) in zip(pieces, _speak_pieces(pieces, engine, voice, speed, home)):
-        if not segs:
-            segs.append(np.zeros(int(0.1 * rate), np.float32))
-            at = len(segs[0])
-        said = _trim(np.asarray(x, np.float32), rate)
-        times.append([round(at / rate, 3), round((at + len(said)) / rate, 3), piece])
-        gap = np.zeros(int((GAP_LOUD_S if piece.endswith(("?", "!")) else GAP_S) * rate), np.float32)
-        segs += [said, gap]
-        at += len(said) + len(gap)
-    samples = np.concatenate(segs)
-    pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+        pairs = [(v, p) for v, t in lines for p in _sentences(t)]
+        pieces, rate = [], 24000
+        for (v, p), (x, rate) in zip(pairs, _speak_pieces([p for _, p in pairs], engine,
+                                                          [v for v, _ in pairs] if len(lines) > 1 else voice,
+                                                          speed, home)):
+            pieces.append({"audio": x, "speaker": v, "sents": [[0.0, len(x) / rate, p]]})
+    samples, times = mix(pieces, rate, yank=yank)
     if times_out:
         times_out.write_text(json.dumps(times))
     wav = keep_wav or out.with_suffix(".wav")
-    with wave.open(str(wav), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(pcm)
+    vm.write_wav(wav, samples, rate)
     subprocess.run(["/usr/bin/afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", str(wav), str(out)],
                    check=True, capture_output=True)
     if not keep_wav:
@@ -785,14 +1079,19 @@ def main(argv: list[str]) -> int:
     p.add_argument("--home")
     p.add_argument("--wav")
     p.add_argument("--times")
-    p.add_argument("--lines", help='JSON [[voice, text], ...] spoken in order (voxtral only); replaces text')
+    p.add_argument("--lines", help='JSON [[voice, text], ...] spoken in order (higgs / voxtral); replaces text')
+    p.add_argument("--kind", default="", help="the post kind (Higgs emotion tags)")
+    p.add_argument("--gag", action="store_true", help="with --lines: the wig yank on the speaker change")
+    p.add_argument("--budget", type=float, help="Higgs: no retry starts after this many s (default per mode)")
+    p.add_argument("--max-wer", type=float, help="Higgs: fail (exit 3, garbled.json) when a piece's best take is worse")
     p.add_argument("text")
     a = p.parse_args(argv)
     lines = json.loads(a.lines) if a.lines else None
-    if lines and a.engine != "voxtral":
-        p.error("--lines needs --engine voxtral")
+    if lines and a.engine not in MLX_ENGINES:
+        p.error("--lines needs --engine higgs or voxtral")
     _render(a.text, Path(a.out), a.voice or DEFAULT_VOICE[a.engine], a.speed, Path(a.home or HOMES[a.engine]), a.engine,
-            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None, lines)
+            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None, lines, a.kind, a.gag, a.budget,
+            a.max_wer)
     return 0
 
 

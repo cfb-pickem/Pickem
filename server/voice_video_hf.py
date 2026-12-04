@@ -24,8 +24,12 @@ Install (pinned, reviewed, outside the repo): /Users/Agent/picky-hyperframes (PI
 is fetched from Google Fonts at render time); SHA256SUMS there. Chrome = puppeteer's chrome-headless-shell 149. Telemetry,
 update checks and auto-installs are off and the page network is restricted to the project's own files.
 
-Cost (2026-12-03, 14.3 s clip, --workers 1): ~70-76 s, 0.67-0.95 GB peak for the process tree (Chrome), ~1.4 MB.
-voice.py runs this in its own process group with a timeout and stops it if a member text comes in or memory drops.
+Cost: 2026-12-03, 14.3 s clip, --workers 1: ~70-76 s. By 12-04 the same setup took ~300 s for a 20 s Voxtral clip:
+each Page.captureScreenshot waited ~450 ms on a GPU kept ~80% busy by a desktop Chrome window, with the renderer
+itself idle. So the capture runs on Chrome's software rasterizer (--no-browser-gpu: same picture, SSIM 0.98, and the
+GPU stays free for gemma) across WORKERS parallel Chromes: a 20 s clip in ~100 s, ~1 GB peak for the tree.
+voice.py runs this in its own process group with a timeout, pauses it (SIGSTOP) while a member text is answered
+and stops it if memory drops.
 
 CLI:
   python3 -I voice_video_hf.py --wav clip.wav --out clip.mp4 [--times times.json] --text "spoken line"
@@ -61,6 +65,8 @@ LOOKS = HERE / "team_looks.json"
 FPS = 24
 W = H = 720
 TAIL = 0.45
+WORKERS = 3                       # parallel Chromes: 1 -> 303 s, 3 -> ~100 s (~1 GB), 4 -> ~75 s (1.4-1.8 GB) for 20 s
+PROTOCOL_TIMEOUT_MS = 900_000     # CDP call timeout (default 300 s): outlasts a pause for a member text (<= 300 s)
 KIND_LABEL = {"saturday": "SATURDAY", "preview": "UPDATE", "recap": "RECAP", "cover": "COVER WATCH"}
 
 
@@ -366,8 +372,23 @@ def card_html(card: dict, ws: list, end_t: float, dur: float) -> tuple[str, str,
 
 
 # The cold open's wig (Picky's 120x80 viewBox): cap with bangs, two long wavy locks, highlights, a pink bow; then
-# lashes and blush. Inline SVG only, nothing fetched.
-WIG = """<g id="girly">
+# lashes and blush; and (Charlie 12-04: "He doesn't have boobs in the wig bit") a cartoon fake chest: two round pink
+# balloons in a little top with a bow, slapstick and non-graphic, bouncing while he talks and yanked off in the same
+# shake as the wig. Part of every wig bit (anything that renders with --gag gets WIG + gag_js). Inline SVG only.
+WIG = """<g id="boobs">
+          <path d="M44.5 56.5 L39.5 47.5 M75.5 56.5 L80.5 47.5" stroke="#e91e63" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+          <g id="boobL">
+            <circle cx="49.5" cy="62" r="7.4" fill="#ff5fa2" stroke="#c2185b" stroke-width="1.1"/>
+            <ellipse cx="47" cy="59.2" rx="2.5" ry="1.5" fill="#fff" opacity=".6"/>
+          </g>
+          <g id="boobR">
+            <circle cx="70.5" cy="62" r="7.4" fill="#ff5fa2" stroke="#c2185b" stroke-width="1.1"/>
+            <ellipse cx="68" cy="59.2" rx="2.5" ry="1.5" fill="#fff" opacity=".6"/>
+          </g>
+          <path d="M60 60.5 L55.8 57.8 L55.8 63.2 Z M60 60.5 L64.2 57.8 L64.2 63.2 Z" fill="#e91e63" stroke="#c2185b" stroke-width=".6"/>
+          <circle cx="60" cy="60.5" r="1.4" fill="#c2185b"/>
+        </g>
+        <g id="girly">
           <ellipse cx="34" cy="41" rx="6.5" ry="3.4" fill="#ff7aa8" opacity=".6"/>
           <ellipse cx="86" cy="41" rx="6.5" ry="3.4" fill="#ff7aa8" opacity=".6"/>
           <path d="M43 21.5 L40.5 17.5 M47.5 20.3 L47 16 M52 21.5 L54.5 17.8 M68 21.5 L65.5 17.8 M72.5 20.3 L73 16 M77 21.5 L79.5 17.5"
@@ -390,18 +411,121 @@ WIG = """<g id="girly">
         </g>"""
 
 
-def gag_js(w: float, dur: float) -> str:
-    """Pink lips until the yank; at `w` the wig tugs down, flies off spinning, the lashes/blush go, Picky shakes it off.
-    At the end he hops out of frame and the header fades, so the post's own drop-in entrance follows on."""
+def _yank(sel: str, w: float, x: float, y: float, rot: float) -> list[str]:
+    """`sel` tugs, flies off spinning (.08-.63 s after w, gone at .65 s), the same beat as the wig."""
+    return [f'tl.to("{sel}",{{y:3,duration:.08,ease:"power1.in"}},{w:.3f});',
+            f'tl.to("{sel}",{{x:{x},y:{y},rotation:{rot},duration:.55,ease:"power2.in",transformOrigin:"50% 50%"}},{w + .08:.3f});',
+            f'tl.set("{sel}",{{opacity:0}},{w + .65:.3f});']
+
+
+def _wig_js(w: float) -> list[str]:
+    """Pink lips until the yank; the fake chest bounces while the wig voice talks; at `w` the wig AND the chest tug
+    down together and fly off spinning (wig up-right, chest up-left), the lashes/blush go."""
+    bounce = max(0, int((w - 0.7) / 0.2) // 2 * 2 - 1)  # odd repeats: back at rest before the yank
+    return [f'tl.fromTo("#boobs",{{y:0}},{{y:-1.8,duration:.2,yoyo:true,repeat:{bounce},ease:"sine.inOut"}},.7);',
+            f'tl.fromTo("#boobL",{{rotation:0}},{{rotation:-6,duration:.2,yoyo:true,repeat:{bounce},ease:"sine.inOut",'
+            f'transformOrigin:"50% 0%"}},.8);',
+            f'tl.fromTo("#boobR",{{rotation:0}},{{rotation:6,duration:.2,yoyo:true,repeat:{bounce},ease:"sine.inOut",'
+            f'transformOrigin:"50% 0%"}},.8);',
+            *_yank("#boobs", w, -75, -150, -60),
+            'tl.set("#mouth-open",{attr:{fill:"#a3164d",stroke:"#a3164d"}},0);',
+            'tl.set("#smirk",{attr:{stroke:"#e0457b"}},0);',
+            *_yank("#wig", w, 70, -160, 55),
+            f'tl.to("#girly",{{opacity:0,duration:.12}},{w + .08:.3f});',
+            f'tl.set("#mouth-open",{{attr:{{fill:"#2a1708",stroke:"#2a1708"}}}},{w + .08:.3f});',
+            f'tl.set("#smirk",{{attr:{{stroke:"#2a1708"}}}},{w + .08:.3f});']
+
+
+
+HEADSET = """<g id="prop">
+          <path d="M14 30 C14 4 106 4 106 30" fill="none" stroke="#1d1d24" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M14 30 C14 6 106 6 106 30" fill="none" stroke="#4a4a57" stroke-width="1.4" stroke-linecap="round"/>
+          <rect x="4" y="26" width="13" height="20" rx="5" fill="#1d1d24" stroke="#000" stroke-width="1"/>
+          <rect x="6.5" y="29" width="8" height="14" rx="3.5" fill="#d6262b"/>
+          <rect x="103" y="26" width="13" height="20" rx="5" fill="#1d1d24" stroke="#000" stroke-width="1"/>
+          <rect x="105.5" y="29" width="8" height="14" rx="3.5" fill="#d6262b"/>
+          <path d="M108 44 C104 58 90 60 76 56" fill="none" stroke="#1d1d24" stroke-width="2.4" stroke-linecap="round"/>
+          <ellipse cx="74" cy="55.5" rx="4.2" ry="3.4" fill="#2b2b33" stroke="#000" stroke-width=".8"/>
+        </g>"""
+
+VISOR = """<g id="prop">
+          <path d="M12 22 C26 10 94 10 108 22 L106 27 C92 17 28 17 14 27 Z" fill="#14254a" stroke="#0a1328" stroke-width="1.2"/>
+          <path d="M30 20 C44 4 76 4 90 20 C76 13 44 13 30 20 Z" fill="#1e3a74" stroke="#0a1328" stroke-width="1.2"/>
+          <path d="M34 18 C46 9 74 9 86 18" fill="none" stroke="#f6b21a" stroke-width="1.6"/>
+          <text x="60" y="15.5" text-anchor="middle" font-size="5" font-weight="700" fill="#f6b21a"
+                font-family="Picky Oswald, sans-serif">COACH</text>
+        </g>
+        <g id="prop2">
+          <rect x="44" y="66" width="5" height="14" rx="1" fill="#2b2b33"/><circle cx="46.5" cy="65" r="4" fill="#3a3a44"/>
+          <rect x="57.5" y="64" width="5" height="16" rx="1" fill="#2b2b33"/><circle cx="60" cy="63" r="4.4" fill="#c62828"/>
+          <rect x="71" y="66" width="5" height="14" rx="1" fill="#2b2b33"/><circle cx="73.5" cy="65" r="4" fill="#1565c0"/>
+        </g>"""
+
+ASMR = """<g id="prop">
+          <rect x="94" y="62" width="3" height="18" fill="#3a3a44"/>
+          <ellipse cx="95.5" cy="80" rx="9" ry="2" fill="#2b2b33"/>
+          <circle cx="95.5" cy="56" r="10" fill="#cfc6b8"/>
+          <path d="M85.5 56 l-2 -2 l2.4 -1 l-1 -3 l3 .6 l0 -3 l2.6 1.4 l1.4 -2.8 l2 2.2 l2.4 -2 l1 2.8 l3 -1 l0 3 l3 .4
+                   l-1 3 l2.4 1.4 l-2.4 1.4 l1 3 l-3 .4 l0 3 l-3 -1 l-1 2.8 l-2.4 -2 l-2 2.2 l-1.4 -2.8 l-2.6 1.4 l0 -3
+                   l-3 .6 l1 -3 l-2.4 -1 Z" fill="#e8e1d5" opacity=".95"/>
+        </g>
+        <g id="prop2"><rect x="-200" y="-200" width="520" height="480" fill="#5b2a86" opacity=".18"/></g>"""
+
+BREAKING_SVG = """<g id="prop">
+          <path d="M57 62 L63 62 L65 66 L62 80 L58 80 L55 66 Z" fill="#c62828" stroke="#7f1010" stroke-width=".8"/>
+          <path d="M56 59 L64 59 L63 62 L57 62 Z" fill="#a51d1d"/>
+        </g>"""
+BREAKING_HTML = """<div id="prop-html" style="position:absolute;left:0;right:0;top:470px;height:92px;">
+      <div style="position:absolute;left:0;top:0;height:56px;padding:0 22px;background:#d6262b;color:#fff;font-weight:700;
+                  font-size:40px;letter-spacing:3px;line-height:56px;box-shadow:0 6px 18px rgba(0,0,0,.5)">BREAKING NEWS</div>
+      <div style="position:absolute;left:0;right:0;top:56px;height:34px;background:#0d0d14;color:#f6b21a;font-size:22px;
+                  letter-spacing:2px;line-height:34px;white-space:nowrap;overflow:hidden">
+        <span id="prop-tick" style="display:inline-block;padding-left:720px">PICKY NEWS DESK &#183; DEVELOPING STORY &#183;
+          MORE AT 11 &#183; PICKY NEWS DESK &#183; DEVELOPING STORY</span></div>
+    </div>"""
+
+
+# Bit props (auto_bits.BITS names one per bit; the wig is the hand-armed cold open's). Each: the guest chip, the SVG
+# drawn on Picky (inside his <svg>), an optional HTML overlay, and the GSAP lines that take it off at `w`. Local SVG
+# and CSS only, nothing fetched. A new prop: add it here and to auto_bits.BITS.
+PROPS = {
+    "wig": {"chip": "SPECIAL GUEST", "svg": WIG, "html": "", "js": _wig_js},
+    "headset": {"chip": "LIVE · PLAY-BY-PLAY", "svg": HEADSET, "html": "",
+                "js": lambda w: _yank("#prop", w, -90, -150, -40)},
+    "visor": {"chip": "POSTGAME PRESSER", "svg": VISOR, "html": "",
+              "js": lambda w: ['tl.fromTo("#prop2",{y:30,opacity:0},{y:0,opacity:1,duration:.35,ease:"power3.out"},.3);',
+                               *_yank("#prop", w, 80, -170, 70),
+                               f'tl.to("#prop2",{{y:40,opacity:0,duration:.35,ease:"power2.in"}},{w + .08:.3f});']},
+    "asmr": {"chip": "ASMR HOUR", "svg": ASMR, "html": "",
+             "js": lambda w: [f'tl.to("#prop",{{y:140,rotation:25,duration:.45,ease:"power2.in",transformOrigin:"50% 100%"}},{w + .05:.3f});',
+                              f'tl.set("#prop",{{opacity:0}},{w + .5:.3f});',
+                              f'tl.to("#prop2",{{opacity:0,duration:.15}},{w + .05:.3f});']},
+    "breaking": {"chip": "PICKY NEWS DESK", "svg": BREAKING_SVG, "html": BREAKING_HTML,
+                 "js": lambda w: ['tl.fromTo("#prop-html",{x:-720},{x:0,duration:.35,ease:"power3.out"},.15);',
+                                  f'tl.fromTo("#prop-tick",{{x:0}},{{x:-1400,duration:{w + 1:.3f},ease:"none"}},.2);',
+                                  f'tl.to("#prop-html",{{y:260,opacity:0,duration:.4,ease:"power2.in"}},{w + .08:.3f});',
+                                  *_yank("#prop", w, 40, 150, 120)]},
+}
+
+
+def gag_spec(gag: dict | None, dur: float) -> tuple[str, float] | None:
+    """(prop, off) for a cold open / bit: {"prop": "headset", "off": 3.1}, or the wig's older {"wig_off": 3.1}. None
+    when there's no gag, the prop is unknown or the time isn't inside the clip."""
+    if not gag:
+        return None
+    prop = gag.get("prop", "wig")
+    try:
+        off = float(gag.get("off", gag.get("wig_off", 0)))
+    except (TypeError, ValueError):
+        return None
+    return (prop, off) if prop in PROPS and 0 < off < dur else None
+
+
+def gag_js(w: float, dur: float, prop: str = "wig") -> str:
+    """The prop's own lines (the wig: pink lips until the yank, lashes/blush go), then Picky shakes it off; at the end
+    he hops out of frame and the header fades, so the post's own drop-in entrance follows on."""
     return "\n    ".join([
-        'tl.set("#mouth-open",{attr:{fill:"#a3164d",stroke:"#a3164d"}},0);',
-        'tl.set("#smirk",{attr:{stroke:"#e0457b"}},0);',
-        f'tl.to("#wig",{{y:3,duration:.08,ease:"power1.in"}},{w:.3f});',
-        f'tl.to("#wig",{{x:70,y:-160,rotation:55,duration:.55,ease:"power2.in",transformOrigin:"50% 50%"}},{w + .08:.3f});',
-        f'tl.set("#wig",{{opacity:0}},{w + .65:.3f});',
-        f'tl.to("#girly",{{opacity:0,duration:.12}},{w + .08:.3f});',
-        f'tl.set("#mouth-open",{{attr:{{fill:"#2a1708",stroke:"#2a1708"}}}},{w + .08:.3f});',
-        f'tl.set("#smirk",{{attr:{{stroke:"#2a1708"}}}},{w + .08:.3f});',
+        *PROPS[prop]["js"](w),
         f'tl.fromTo("#ball-float",{{x:0}},{{x:-8,duration:.05,yoyo:true,repeat:5,ease:"none"}},{w + .1:.3f});',
         f'tl.to("#ball-wrap",{{y:-480,duration:.3,ease:"power2.in"}},{max(w + .8, dur - .32):.3f});',
         f'tl.to("#head, #rule, #chip-in",{{opacity:0,duration:.25}},{max(w + .8, dur - .3):.3f});',
@@ -456,9 +580,9 @@ def build(wav: Path, times: list | None, spoken: str, written: str, kind: str, p
 
     end_t = times[-1][1] if times else speech
     card = card_for(written or spoken, kind)
-    gag = gag if gag and 0 < float(gag.get("wig_off", 0)) < dur else None
-    if gag:  # the cold open is its own clip: no post facts, a guest chip, and it hops out for the post's entrance
-        card = {"chip": "SPECIAL GUEST", "game": None, "lock": None}
+    gag = gag_spec(gag, dur)
+    if gag:  # the cold open / bit is its own clip: no post facts, the prop's chip, and it hops out for the post's entrance
+        card = {"chip": PROPS[gag[0]]["chip"], "game": None, "lock": None}
     card_markup, lock_markup, scene_js, drawn = card_html(card, ws, end_t, dur)
     blinks, t = [], 1.6
     while t < end_t - 0.5:
@@ -470,7 +594,8 @@ def build(wav: Path, times: list | None, spoken: str, written: str, kind: str, p
             .replace("{{LOCKCHIP}}", lock_markup).replace("{{CAPTIONS}}", "\n    ".join(cap_html))
             .replace("{{SCENEJS}}", scene_js).replace("{{BLINKS}}", json.dumps(blinks))
             .replace("{{MOUTH}}", json.dumps(keys)).replace("{{CAPJS}}", "\n    ".join(cap_js))
-            .replace("{{WIG}}", WIG if gag else "").replace("{{GAGJS}}", gag_js(float(gag["wig_off"]), dur) if gag else ""))
+            .replace("{{WIG}}", PROPS[gag[0]]["svg"] if gag else "").replace("{{PROPHTML}}", PROPS[gag[0]]["html"] if gag else "")
+            .replace("{{GAGJS}}", gag_js(gag[1], dur, gag[0]) if gag else ""))
     (proj / "compositions/picky.html").write_text(page)
     (proj / "index.html").write_text(f"""<!doctype html>
 <html>
@@ -487,7 +612,7 @@ def build(wav: Path, times: list | None, spoken: str, written: str, kind: str, p
 </html>
 """)
     return {"dur": dur, "frames": frames, "words": len(ws), "groups": len(gs), "card": card, "drawn": drawn,
-            "captions": [w[0] for w in ws], "gag": bool(gag)}
+            "captions": [w[0] for w in ws], "gag": bool(gag), "prop": gag[0] if gag else None}
 
 
 def render_env() -> dict:
@@ -509,7 +634,9 @@ def render_env() -> dict:
 def render(proj: Path, out: Path) -> None:
     cli = HF_HOME / "node_modules/hyperframes/bin/hyperframes.mjs"
     # fast capture (drawElement) fails its self-check with this ffmpeg and redoes the whole capture: ~2 min lost
-    cmd = [NODE, str(cli), "render", str(proj), "-o", str(out), "--fps", str(FPS), "--workers", "1", "--no-wait",
+    # the protocol timeout is wall clock: room for voice.py pausing the render while a member text is answered
+    cmd = [NODE, str(cli), "render", str(proj), "-o", str(out), "--fps", str(FPS), "--workers", str(WORKERS),
+           "--no-browser-gpu", "--protocol-timeout", str(PROTOCOL_TIMEOUT_MS), "--no-wait",
            "--refuse-outside-files", "--experimental-fast-capture=false", "--quiet"]
     r = subprocess.run(cmd, cwd=str(proj), env=render_env(), capture_output=True, text=True)
     if r.returncode != 0 or not out.exists() or not out.stat().st_size:

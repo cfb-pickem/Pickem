@@ -27,6 +27,7 @@ _TMP = tempfile.mkdtemp(prefix="picky-voice-hf-test-")
 os.environ["PICKY_PRIVATE_DIR"] = _TMP
 os.environ["PICKY_BITS_STATE"] = str(Path(_TMP) / "bits.json")  # never the live budget
 os.environ["PICKY_COLD_OPEN"] = str(Path(_TMP) / "cold_open.json")  # never the live armed cold open
+os.environ["PICKY_BITS"] = "off"  # Picky's own bits (auto_bits.py) never start a real preview job here
 os.environ["PICKY_LIVE_FLAG_DIR"] = str(Path(_TMP) / "live")
 os.environ["PICKY_LIVE_CLAUDE"] = str(Path(_TMP) / "switch.json")
 os.environ["PICKY_COACH_DIR"] = str(Path(_TMP) / "coach")
@@ -61,6 +62,18 @@ elif mode == "big":
     out.write_bytes(b"x" * (4_000_000 + 1))
 elif mode == "fail":
     sys.exit(1)
+elif mode == "fail-once":  # the first render fails, the next one works
+    n = Path(os.environ["FAKE_HF_MODE_FILE"] + ".n")
+    k = int(n.read_text()) if n.exists() else 0
+    n.write_text(str(k + 1))
+    if k == 0:
+        sys.exit(1)
+    out.write_bytes(b"\\x00\\x00\\x00\\x18ftypmp42 hyperframes")
+elif mode == "slow":  # ~1.2-3 s of work (12 short sleeps; timers run late on a busy box), then the video
+    Path(os.environ["FAKE_HF_MODE_FILE"] + ".kid").write_text(str(os.getpid()))
+    for _ in range(12):
+        time.sleep(0.1)
+    out.write_bytes(b"\\x00\\x00\\x00\\x18ftypmp42 hyperframes")
 elif mode == "hang":
     kid = subprocess.Popen(["/bin/sleep", "60"], start_new_session=True)
     Path(os.environ["FAKE_HF_MODE_FILE"] + ".kid").write_text(str(kid.pid))
@@ -78,7 +91,7 @@ def fake_classic(keep, text, *a, **k):
 
 def setup(mode: str = "ok", free: int = 50, classic=fake_classic) -> Path:
     MODE.write_text(mode)
-    for suffix in (".ran", ".kid"):
+    for suffix in (".ran", ".kid", ".n"):
         Path(str(MODE) + suffix).unlink(missing_ok=True)
     CLASSIC.clear()
     for p in (live_flag.DIR.glob("*") if live_flag.DIR.exists() else []):
@@ -86,6 +99,10 @@ def setup(mode: str = "ok", free: int = 50, classic=fake_classic) -> Path:
     voice.HF_SCRIPT = FAKE
     voice.HF_VIDEO_TIMEOUT = 20
     voice.HF_POLL_S = 0.1
+    voice.HF_WAIT_S = 0.5  # the patient retries, shrunk: tests that want them set their own
+    voice.HF_BACKOFF_S = (0.1,)
+    voice.HF_LIVE_GRACE_S = 0.1
+    voice.HF_PAUSE_MAX_S = 30
     voice.video = classic
     voice._free_pct = lambda: free
     os.environ.pop("PICKY_VIDEO_ENGINE", None)
@@ -230,10 +247,44 @@ def test_no_render_at_all_while_a_member_text_is_in_flight():
     assert not ran() and not CLASSIC  # neither renderer started
 
 
-def test_a_member_text_mid_render_stops_it_and_nothing_else_renders():
-    keep = setup("hang")
+def _stat(pid: int) -> str:
+    return os.popen(f"/bin/ps -o stat= -p {pid}").read().strip()
+
+
+def test_a_member_text_mid_render_pauses_it_and_the_render_finishes_after():
+    keep = setup("slow")
+    voice.HF_VIDEO_TIMEOUT = 8  # running time only: the 7.5 s pause below doesn't count against it
     live_flag.DIR.mkdir(parents=True, exist_ok=True)
     flag, kid = live_flag.DIR / "2-2", Path(str(MODE) + ".kid")
+    seen = {}
+
+    def member_texts_while_it_renders():
+        for _ in range(200):
+            if kid.exists():
+                break
+            time.sleep(0.05)
+        time.sleep(0.3)
+        flag.touch()
+        time.sleep(1.0)
+        seen["paused"] = _stat(int(kid.read_text()))
+        time.sleep(6.5)  # pause + run > the timeout: paused time isn't running time
+        flag.unlink()
+    th = threading.Thread(target=member_texts_while_it_renders, daemon=True)
+    th.start()
+    try:
+        mp4, engine, why = voice.make_video(keep, "Alright.", "Alright.", "preview")
+    finally:
+        th.join(10)
+        flag.unlink(missing_ok=True)
+    assert seen["paused"].startswith("T"), seen  # stopped (SIGSTOP) while live Picky answered
+    assert engine == "hyperframes" and mp4.endswith(b"hyperframes") and why == "" and not CLASSIC
+
+
+def test_a_render_paused_too_long_is_stopped():
+    keep = setup("hang")
+    voice.HF_PAUSE_MAX_S = 0.5
+    live_flag.DIR.mkdir(parents=True, exist_ok=True)
+    flag, kid = live_flag.DIR / "3-3", Path(str(MODE) + ".kid")
 
     def member_texts_once_the_render_is_up():
         for _ in range(200):
@@ -247,9 +298,68 @@ def test_a_member_text_mid_render_stops_it_and_nothing_else_renders():
         out = voice.make_video(keep, "Alright.", "Alright.", "preview")
     finally:
         flag.unlink(missing_ok=True)
-    assert out == (None, "none", "live") and time.monotonic() - t0 < 12 and not CLASSIC
+    # stopped as a timeout (no retry), and with the member text still in flight no classic render either
+    assert out == (None, "none", "timeout") and time.monotonic() - t0 < 15 and not CLASSIC, out
     time.sleep(0.3)
-    assert not _alive(int(Path(str(MODE) + ".kid").read_text()))
+    assert not _alive(int(kid.read_text()))
+
+
+def test_a_member_text_before_the_render_waits_then_renders():
+    keep = setup("ok")
+    voice.HF_WAIT_S = 10
+    live_flag.DIR.mkdir(parents=True, exist_ok=True)
+    flag = live_flag.DIR / "4-4"
+    flag.touch()
+    threading.Timer(0.6, lambda: flag.unlink(missing_ok=True)).start()
+    t0 = time.monotonic()
+    mp4, engine, why = voice.make_video(keep, "Alright.", "Alright.", "saturday")
+    assert engine == "hyperframes" and why == "" and not CLASSIC and time.monotonic() - t0 >= 0.6
+
+
+def test_low_memory_waits_and_retries_instead_of_going_classic():
+    keep = setup("ok")
+    voice.HF_WAIT_S = 10
+    calls = []
+
+    def free():
+        calls.append(1)
+        return voice.MIN_FREE_PCT - 1 if len(calls) <= 3 else 50  # tight for the first checks, then it frees up
+    voice._free_pct = free
+    mp4, engine, why = voice.make_video(keep, "Alright.", "Alright.", "recap")
+    assert ran() and engine == "hyperframes" and why == "" and not CLASSIC
+
+
+def test_a_failed_render_gets_one_more_try():
+    keep = setup("fail-once")
+    mp4, engine, why = voice.make_video(keep, "Alright.", "Alright.", "recap")
+    assert engine == "hyperframes" and why == "" and not CLASSIC
+
+
+def test_no_render_that_cant_finish_before_the_post_expires():
+    keep = setup("ok")
+    _wav(keep / "clip.wav", secs=20.0)
+    # a cover alert with ~100 s left: a 20 s clip needs more than that, so the classic video goes, no render started
+    mp4, engine, why = voice.make_video(keep, "Alright.", "Alright.", "cover", deadline=time.time() + 100)
+    assert not ran() and engine == "classic" and why == "no-time"
+    # plenty of time: HyperFrames
+    keep = setup("ok")
+    voice.HF_VIDEO_TIMEOUT = voice.HF_COST_FIXED_S  # the cost estimate is checked against the time left, not this
+    _wav(keep / "clip.wav", secs=20.0)
+    mp4, engine, why = voice.make_video(keep, "Alright.", "Alright.", "cover", deadline=time.time() + 6 * 3600)
+    assert ran() and engine == "hyperframes"
+
+
+def test_the_outbox_hands_the_posts_expiry_to_the_clip():
+    seen = {}
+    real = voice.maybe_clip
+    voice.maybe_clip = lambda kind, texts, deadline=None: seen.update(kind=kind, deadline=deadline)
+    try:
+        ob.save_config(dry_run=False, group_guid="any;+;league", daily_cap=50)
+        t0 = time.time()
+        assert ob.post("cover", ["Cover watch: tight."], "cv-deadline", expires_s=240, echo=lambda *_: None) == "queued"
+    finally:
+        voice.maybe_clip = real
+    assert seen["kind"] == "cover" and t0 + 230 < seen["deadline"] <= time.time() + 240
 
 
 def test_low_memory_skips_hyperframes_for_the_classic_video():
@@ -405,7 +515,7 @@ def _clip(kind: str = "preview") -> dict:
 def test_cold_open_plays_once_in_front_of_a_hyperframes_video():
     setup("ok")
     arm_gag("ok")
-    assert voice.cold_open_armed()["reveal"] == "Sike! Horny TG, I'm not a chick!"
+    assert "Horny T.G., I'm not a chick!" in voice.cold_open_armed()["reveal"]
     clip = _clip()
     import base64
     assert base64.b64decode(clip["video"]).endswith(b"gag+post") and clip["voice_gag"] == "played"
@@ -468,6 +578,56 @@ def test_cold_open_off_disarms_and_outbox_logs_it():
     assert ev["gag"] == "played"
 
 
+def test_cold_open_arm_renders_both_voices_with_the_yank_then_arms():
+    """arm: one watched Higgs run (--lines wig voice + Picky, --gag), wig_off = the reveal's first word minus
+    WIG_LEAD_S, then HyperFrames with the gag, and the flag only after the video is on disk."""
+    home = Path(_TMP) / "higgs-arm"
+    (home / "venv/bin").mkdir(parents=True, exist_ok=True)
+    (home / "venv/bin/python3").touch()
+    seen = {}
+    real = (voice._watched, voice.hf_video, voice._free_pct, dict(voice.HOMES))
+
+    def watched(cmd, log, timeout=None, engine="voxtral"):
+        seen["cmd"], seen["engine"] = cmd, engine
+        times = [[0.1, 2.5, "Hey boys... miss me?"], [2.8, 4.1, "Careful, boys."], [4.3, 5.2, "Hehe."],
+                 [5.5, 7.4, "I only go home with winners."], [8.4, 10.1, "Hahaha!"], [10.4, 11.1, "Sike!"],
+                 [11.4, 13.4, "Horny TG, I'm not a chick!"]]
+        Path(cmd[cmd.index("--times") + 1]).write_text(json.dumps(times))
+        return "ok"
+
+    def hf(keep, text, written, kind, timeout=None, gag=None):
+        seen["gag"], seen["text"] = gag, text
+        return b"\x00\x00\x00\x18ftypmp42 gag", ""
+    voice._watched, voice.hf_video, voice._free_pct = watched, hf, (lambda: 50)
+    voice.HOMES["higgs"] = home
+    try:
+        voice.COLD_OPEN.unlink(missing_ok=True)
+        assert voice.cold_open_arm(dict(voice.GAG_DEFAULT)) == "armed"
+    finally:
+        voice._watched, voice.hf_video, voice._free_pct = real[:3]
+        voice.HOMES.clear()
+        voice.HOMES.update(real[3])
+    cmd = seen["cmd"]
+    lines = json.loads(cmd[cmd.index("--lines") + 1])
+    assert seen["engine"] == "higgs" and cmd[cmd.index("--engine") + 1] == "higgs" and "--gag" in cmd
+    assert [v for v, _ in lines] == ["female", "picky"] and "<|style:whispering|>" in lines[0][1]
+    assert seen["gag"] == {"wig_off": round(8.4 - voice.WIG_LEAD_S, 3)}  # 4 intro sentences, then the reveal
+    assert "<|" not in seen["text"] and seen["text"].startswith("Hey boys")
+    assert voice.cold_open_armed() and voice.GAG_VIDEO.read_bytes().endswith(b"gag")
+    voice.cold_open_cli(["off"])
+
+
+def test_cold_open_lines_per_engine():
+    hg = voice._gag_lines(voice.GAG_DEFAULT, "higgs")
+    vx = voice._gag_lines(voice.GAG_DEFAULT, "voxtral")
+    assert hg[0][0] == "female" and hg[1][0] == "picky" and hg[1][1] == voice.GAG_DEFAULT["reveal"]
+    assert vx[0][0] == "cheerful_female" and "<|" not in vx[0][1] + vx[1][1]  # Voxtral: its preset, no tags
+    assert vx[1][1] == "Hahaha! Sike! Horny TG, I'm not a chick!"
+    old = dict(voice.GAG_DEFAULT, voice="cheerful_female")  # an old Voxtral-era spec on Higgs: the Higgs wig voice
+    assert voice._gag_lines(old, "higgs")[0][0] == "female"
+    assert len(voice._sentences(voice.GAG_DEFAULT["intro"])) == 4  # what wig_off counts
+
+
 def test_cold_open_scene_has_the_wig_only_when_armed():
     d = Path(tempfile.mkdtemp(dir=_TMP))
     _wav(d / "clip.wav", secs=6.0)
@@ -483,6 +643,23 @@ def test_cold_open_scene_has_the_wig_only_when_armed():
     assert 'id="linecard"' not in page
     plain = _build(PREVIEW, "preview")
     assert 'id="wig"' not in plain["page"] and "#wig" not in plain["page"] and not plain["gag"]
+    assert 'id="boobs"' not in plain["page"] and "#boobs" not in plain["page"]
+
+
+def test_every_wig_bit_has_the_fake_chest_and_it_comes_off_with_the_wig():
+    """Charlie 12-04: "He doesn't have boobs in the wig bit." Cartoon balloons in a little top, part of the wig
+    template for good: they bounce while the wig voice talks, and fly off in the same shake as the wig."""
+    assert 'id="boobs"' in hf.WIG and 'id="boobL"' in hf.WIG and 'id="boobR"' in hf.WIG and "http" not in hf.WIG
+    js = hf.gag_js(7.09, 12.0)
+    lines = [ln.strip() for ln in js.split("\n")]
+    def at(sel, prop):
+        return [float(re.search(r",(\d+\.\d+)\);$", ln).group(1)) for ln in lines
+                if ln.startswith(f'tl.to("{sel}"') and prop in ln]
+    assert at("#wig", "y:3") == at("#boobs", "y:3") == [7.09]  # the same tug ...
+    assert at("#wig", "rotation:55") == at("#boobs", "rotation:-60") == [7.17]  # ... and the same flight
+    assert 'tl.set("#boobs",{opacity:0},7.740);' in js and 'tl.set("#wig",{opacity:0},7.740);' in js
+    rep = int(re.search(r'tl.fromTo\("#boobs",\{y:0\},\{y:-1.8,duration:.2,yoyo:true,repeat:(\d+)', js).group(1))
+    assert rep % 2 == 1 and 0.8 + 0.2 * (rep + 1) <= 7.09  # bouncing the whole intro, at rest before the yank
 
 
 if __name__ == "__main__":
