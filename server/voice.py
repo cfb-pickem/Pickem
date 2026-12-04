@@ -174,6 +174,21 @@ GAG_DEFAULT = {  # the v7 lines Charlie liked ("The last clip is great"), Higgs 
     "reveal": "<|emotion:amusement|><|sfx:laughter|>Hahaha! Sike! "
               "<|emotion:elation|><|style:shouting|>Horny T.G., I'm not a chick!"}
 GAG_VOICE = {"higgs": "female", "voxtral": "cheerful_female"}  # the wig voice when the spec's isn't the engine's
+# Picky's own bits (auto_bits.py): the disguise voice per bit. Higgs = (Expresso speaker, sentence-level tags put in
+# front of every intro sentence); Voxtral (when Higgs has no room) = a preset, tags stripped. The reveal is always
+# Picky's own voice, amused. A new guest voice: add it here, then name it in auto_bits.BITS.
+GUEST_VOICES = {
+    "female": {"higgs": ("female", "<|emotion:affection|>"), "voxtral": "cheerful_female"},
+    "announcer": {"higgs": ("male", "<|emotion:elation|><|style:shouting|><|prosody:speed_fast|>"),
+                  "voxtral": "casual_male"},
+    "coach": {"higgs": ("male", "<|emotion:determination|><|prosody:pitch_low|><|prosody:expressive_low|>"
+                                "<|prosody:speed_slow|>"), "voxtral": "neutral_male"},
+    "whisper": {"higgs": ("female", "<|style:whispering|><|prosody:speed_slow|>"), "voxtral": "neutral_female"},
+    "anchor": {"higgs": ("male", "<|emotion:determination|><|prosody:pitch_low|><|prosody:expressive_low|>"),
+               "voxtral": "neutral_male"},
+}
+BIT_REVEAL_TAG = "<|emotion:amusement|>"
+BIT_VOICE_BUDGET_S = 60           # Higgs retry budget for a bit's two lines (the cold open's GAG_BUDGET_S is 140)
 
 
 def enabled() -> bool:
@@ -586,6 +601,16 @@ def cold_open_splice(mp4: bytes) -> tuple[bytes, str]:
             COLD_OPEN.unlink()
         except OSError:  # another post claimed it a moment ago
             return mp4, ""
+        out, why = splice_front((k / "gag.mp4").read_bytes(), mp4)
+        return (out, "played") if why == "ok" else (mp4, f"dropped-{why}")
+
+
+def splice_front(gag: bytes, mp4: bytes) -> tuple[bytes, str]:
+    """(the `gag` clip then the post's video as one MP4, "ok") or (`mp4` untouched, "splice" | "too-big"). One ffmpeg
+    run capped at GAG_SPLICE_TIMEOUT; the cold open and Picky's own bits both ride on this."""
+    with tempfile.TemporaryDirectory(prefix="picky-gag-") as d:
+        k = Path(d)
+        (k / "gag.mp4").write_bytes(gag)
         (k / "post.mp4").write_bytes(mp4)
         norm = "fps=24,scale=720:720,setsar=1,format=yuv420p"
         cmd = [FFMPEG, "-nostdin", "-v", "error", "-y", "-i", str(k / "gag.mp4"), "-i", str(k / "post.mp4"),
@@ -596,13 +621,57 @@ def cold_open_splice(mp4: bytes) -> tuple[bytes, str]:
         try:
             r = subprocess.run(cmd, capture_output=True, timeout=GAG_SPLICE_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired):
-            return mp4, "dropped-splice"
+            return mp4, "splice"
         out = k / "out.mp4"
         if r.returncode != 0 or not out.exists() or not out.stat().st_size:
-            return mp4, "dropped-splice"
+            return mp4, "splice"
         if out.stat().st_size > VIDEO_MAX_BYTES:
-            return mp4, "dropped-too-big"
-        return out.read_bytes(), "played"
+            return mp4, "too-big"
+        return out.read_bytes(), "ok"
+
+
+def _bit_lines(voice_key: str, intro: str, reveal: str, engine: str) -> list[list[str]]:
+    """[[guest voice, intro], [Picky, reveal]] for one of Picky's own bits: Higgs gets the guest's tags in front of
+    every intro sentence (and amusement on the reveal); Voxtral gets the guest's preset and plain text."""
+    g = GUEST_VOICES[voice_key]
+    if engine == "higgs":
+        speaker, tags = g["higgs"]
+        return [[speaker, " ".join(tags + x for x in (phrases(intro) or [intro]))],
+                [DEFAULT_VOICE["higgs"], " ".join(BIT_REVEAL_TAG + x for x in (phrases(reveal) or [reveal]))]]
+    return [[g["voxtral"], intro], [DEFAULT_VOICE["voxtral"], reveal]]
+
+
+def bit_audio(voice_key: str, intro: str, reveal: str, keep: Path, timeout: float = GAG_ARM_TIMEOUT,
+              budget: float = BIT_VOICE_BUDGET_S, wait: bool = False) -> tuple[str, float]:
+    """Speak a bit into `keep` (clip.wav + times.json): the guest voice says `intro`, a beat + the yank sound, then
+    Picky says `reveal` (the cold open's --gag mix). Higgs when it has room (`wait`: the patient wait of _room_for,
+    for a preview nobody is waiting on), else Voxtral. Returns (why: "ok" | "live" |
+    "low-memory" | "timeout" | "failed" | "no-install" | "no-reveal", the prop's off time in s)."""
+    import json
+    engine = ENGINE if ENGINE in MLX_ENGINES else "voxtral"
+    if engine == "higgs" and not (_room_for("higgs", None) if wait else _free_pct() >= MIN_FREE["higgs"]):
+        engine = "voxtral"
+    if _free_pct() < MIN_FREE[engine]:
+        return "low-memory", 0.0
+    home = HOMES[engine]
+    if not (home / "venv/bin/python3").exists():
+        return "no-install", 0.0
+    lines = _bit_lines(voice_key, intro, reveal, engine)
+    cmd = [str(home / "venv/bin/python3"), "-I", str(Path(__file__).resolve()), "--out", str(keep / "bit.m4a"),
+           "--engine", engine, "--home", str(home), "--wav", str(keep / "clip.wav"), "--times", str(keep / "times.json"),
+           "--lines", json.dumps(lines), "--gag", "--budget", str(min(budget, max(10.0, timeout - 40))), "--",
+           lines[1][1]]
+    why = _watched(cmd, keep / f"{engine}.log", timeout=timeout, engine=engine)
+    if why != "ok":
+        return why, 0.0
+    try:
+        times = json.loads((keep / "times.json").read_text())
+    except (OSError, ValueError):
+        return "failed", 0.0
+    n_intro = len(_sentences(lines[0][1]))
+    if len(times) <= n_intro:
+        return "no-reveal", 0.0
+    return "ok", round(max(0.3, times[n_intro][0] - WIG_LEAD_S), 3)
 
 
 def _free_pct() -> int:
@@ -806,7 +875,8 @@ def maybe_clip(kind: str, texts: list[str], deadline: float | None = None) -> di
     """{"audio": base64 .m4a, "voice_engine": the TTS that spoke it, "voice_why": why ENGINE (Higgs) didn't (when
     it didn't), "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time), "video_engine": hyperframes
     | classic | none, "video_why": why HyperFrames didn't make it (when it didn't), "voice_gag": the cold open's
-    outcome when one is armed (played | dropped-<why> | waiting)} for this post, or None. Every gate
+    outcome when one is armed (played | dropped-<why> | waiting), "auto_bit": what Picky's own bit did (auto_bits.py:
+    off | not-due | played | preview-started | no-time | rejected | <step>:<why> ...)} for this post, or None. Every gate
     is cheap and runs before the engine loads. The outbox logs and drops the voice_* and video_* keys."""
     import live_flag
     import rare_bits
@@ -814,6 +884,8 @@ def maybe_clip(kind: str, texts: list[str], deadline: float | None = None) -> di
         return None
     if not rare_bits.available("voice") or live_flag.busy() or _free_pct() < MIN_FREE_PCT:
         return None
+    import time
+    t0 = time.monotonic()
     line = speakable(texts[0], kind)
     with tempfile.TemporaryDirectory(prefix="picky-voice-") as d:
         want_video = video_enabled()
@@ -833,6 +905,7 @@ def maybe_clip(kind: str, texts: list[str], deadline: float | None = None) -> di
                 gag_why = "waiting"  # stays armed for the next HyperFrames video
             if gag_why:
                 out["voice_gag"] = gag_why
+            mp4, out["auto_bit"] = _auto_bit(kind, texts[0], mp4, engine, gag_why, deadline, t0)
             if mp4:
                 out["video"] = base64.b64encode(mp4).decode()
             out["video_engine"] = engine
@@ -840,6 +913,24 @@ def maybe_clip(kind: str, texts: list[str], deadline: float | None = None) -> di
                 out["video_why"] = why
     rare_bits.spend("voice")
     return out
+
+
+def _auto_bit(kind: str, post: str, mp4: bytes | None, engine: str, gag_why: str, deadline: float | None,
+              t0: float) -> tuple[bytes | None, str]:
+    """Picky's own bit (auto_bits.at_post) for a voice post that has a HyperFrames video and no hand-armed cold open
+    (that one always wins and counts as the bit). Fails open: (the video as it was, why)."""
+    try:
+        import auto_bits
+        if gag_why == "played":
+            auto_bits.tick(True, "cold-open")
+            return mp4, "cold-open"
+        if gag_why or not mp4 or engine != "hyperframes":
+            auto_bits.tick(False)
+            return mp4, "no-hyperframes" if not gag_why else "cold-open-" + gag_why
+        new, info = auto_bits.at_post(kind, post, mp4, deadline, t0)
+        return (new or mp4), info.get("auto_bit", "")
+    except Exception:  # noqa: BLE001 - a bit never blocks a post
+        return mp4, "error"
 
 
 def phrases(text: str) -> list[str]:
@@ -916,7 +1007,7 @@ def mix(pieces: list[dict], rate: int, yank: bool = False, ffmpeg: str | None = 
 
 def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: str = "pocket",
             keep_wav: Path | None = None, times_out: Path | None = None, lines: list | None = None,
-            kind: str = "", yank: bool = False) -> None:
+            kind: str = "", yank: bool = False, budget: float | None = None) -> None:
     import json
     import sys as _sys
 
@@ -927,7 +1018,8 @@ def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: 
         import voice_higgs
         eng = voice_higgs.Engine(home)
         pieces = voice_higgs.speak(eng, [(v, t) for v, t in lines], kind, log=lambda m: print(m, flush=True),
-                                   budget_s=GAG_BUDGET_S if yank else None, takes=GAG_TAKES if yank else None)
+                                   budget_s=budget or (GAG_BUDGET_S if yank else None),
+                                   takes=GAG_TAKES if yank else None)
         rate = eng.rate
     else:
         pairs = [(v, p) for v, t in lines for p in _sentences(t)]
@@ -982,13 +1074,14 @@ def main(argv: list[str]) -> int:
     p.add_argument("--lines", help='JSON [[voice, text], ...] spoken in order (higgs / voxtral); replaces text')
     p.add_argument("--kind", default="", help="the post kind (Higgs emotion tags)")
     p.add_argument("--gag", action="store_true", help="with --lines: the wig yank on the speaker change")
+    p.add_argument("--budget", type=float, help="Higgs: no retry starts after this many s (default per mode)")
     p.add_argument("text")
     a = p.parse_args(argv)
     lines = json.loads(a.lines) if a.lines else None
     if lines and a.engine not in MLX_ENGINES:
         p.error("--lines needs --engine higgs or voxtral")
     _render(a.text, Path(a.out), a.voice or DEFAULT_VOICE[a.engine], a.speed, Path(a.home or HOMES[a.engine]), a.engine,
-            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None, lines, a.kind, a.gag)
+            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None, lines, a.kind, a.gag, a.budget)
     return 0
 
 

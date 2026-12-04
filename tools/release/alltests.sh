@@ -33,6 +33,7 @@ export PICKY_LOW_LOCK=$PICKY_LIVE_FLAG_DIR/low.lock
 # (2026-12-03: test_router's TG recall answer fired TG's armed line during the release suite)
 export PICKY_BITS_STATE=$PICKY_LIVE_FLAG_DIR/bits.json PICKY_ARMED_BITS=$PICKY_LIVE_FLAG_DIR/armed.json
 export PICKY_COLD_OPEN=$PICKY_LIVE_FLAG_DIR/cold_open.json  # nor the armed voice cold open (voice.py)
+export PICKY_BITS=off  # nor Picky's own bits: no test may start a real preview job (auto_bits.py)
 fails=()
 for t in test_*.py; do
   case $t in test_grounding.py|test_e2e.py) continue;; esac

@@ -19,6 +19,7 @@ _TMP = tempfile.mkdtemp(prefix="picky-voice-test-")
 os.environ["PICKY_PRIVATE_DIR"] = _TMP
 os.environ["PICKY_BITS_STATE"] = str(Path(_TMP) / "bits.json")  # never the live budget
 os.environ["PICKY_COLD_OPEN"] = str(Path(_TMP) / "cold_open.json")  # never the live armed cold open
+os.environ["PICKY_BITS"] = "off"  # Picky's own bits (auto_bits.py) never start a real preview job here
 os.environ["PICKY_LIVE_FLAG_DIR"] = str(Path(_TMP) / "live")
 os.environ["PICKY_LIVE_CLAUDE"] = str(Path(_TMP) / "switch.json")  # absent = off: the coach leaves posts alone
 os.environ["PICKY_COACH_DIR"] = str(Path(_TMP) / "coach")
@@ -112,7 +113,8 @@ def test_video_is_on_with_the_voice_and_animates_the_spoken_line():
     fresh(on=True)
     assert voice.video_enabled()
     clip = voice.maybe_clip("recap", ["Somebody in here went 2-9 last week, and it is not close."])
-    assert set(clip) == {"audio", "voice_engine", "video", "video_engine"} and clip["video_engine"] == "classic" and KEEPS[0] is not None  # the wav + timings kept for the video
+    assert set(clip) == {"audio", "voice_engine", "video", "video_engine", "auto_bit"} and clip["video_engine"] == "classic" and KEEPS[0] is not None
+    assert clip["auto_bit"] == "no-hyperframes"  # Picky's own bits ride only on a HyperFrames video  # the wav + timings kept for the video
     assert VIDEOS == CALLS == ["Look, somebody in here went two and nine last week, and it isn't close."]
     assert __import__("base64").b64decode(clip["video"]).startswith(b"\x00\x00\x00\x18ftyp")
 
