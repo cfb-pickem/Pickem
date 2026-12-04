@@ -36,6 +36,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from dataclasses import dataclass, field
 
+import picky_prompt  # Picky's instruction text (the autoresearch loop's one mutable file)
+
 import burn_book
 import callbacks
 import chat
@@ -2955,16 +2957,7 @@ STANCES = {
 FAMILY_STANCE = ("An off-topic question. Give a real, specific pick with conviction and a quick reason, like a guy in "
                  "the group text would. No records, picks, games or numbers.")
 
-BANTER_TAIL = """
-
-TASK RIGHT NOW: text back ONE quick reply to the NEWEST TEXT below, the way a real guy in this league's group chat would.
-- 1 or 2 short lines, 20 words max. A fragment is fine. Specific beats clever.
-- At most one number, and only when it's the punchline. No stat dumps, no W-L math as a comeback.
-- No semicolons. Never "Look,", "honestly", "let's be real", "for the record", "right?" at the end.
-- Never preachy, never a lecture, never "I can't" or "I won't". Never repeat their words back to them.
-- First names or nicknames, never a full name or a title string.
-- You're a bot and a league member: never claim to be human, never talk about models, specs or hardware.
-Return JSON only."""
+BANTER_TAIL = picky_prompt.BANTER_TAIL  # text in picky_prompt.py (autoresearch target)
 
 BANTER_SCHEMA = {
     "type": "object",
@@ -4440,9 +4433,7 @@ STORE_LANES = (keynum_text, slate_move_text, h2h_text, conf_race_text, lookahead
 # ('pick' reads the case ledger for any game: a pool game's card, else the market brief)
 POOL_GAME_KINDS = {"value", "qb", "line_move", "spread", "flip", "defend", "others", "short", "compare", "upset"}
 
-FACT_TAIL = """
-
-TASK RIGHT NOW: the answer to the NEWEST TEXT is already written below (THE ANSWER) and goes out exactly as is. Don't restate it. Write ONE short line of personality to send right after it, like a buddy in the group text: 12 words max, no numbers, no records, no team names, no new facts. Make it a sharp quip about what THE ANSWER says (like "That quarterback room is a crime scene."), never a generic "trust me". Return JSON only."""
+FACT_TAIL = picky_prompt.FACT_TAIL  # text in picky_prompt.py (autoresearch target)
 FACT_SCHEMA = {"type": "object", "properties": {"line": {"type": "string"}}, "required": ["line"]}
 FACT_TOKENS = 32
 
