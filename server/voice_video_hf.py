@@ -11,6 +11,9 @@ The scene is HTML + GSAP (voice_video_hf.html) rendered to MP4 by HyperFrames in
   - a game card when the post is about ONE game: teams (names + colours from the ESPN feed, team_looks.json), the
     line(s), "(was X)" struck through, "our line" with a lock, the score and clock for a cover post
   - a "PICKS LOCK" stamp when the post gives the lock time
+  - the one-shot cold open (voice.cold_open_arm, --gag): its own short clip with a long blonde wig, lashes, blush and
+    pink lips while the intro plays in a female voice, then the wig is yanked off and flies away just before the
+    reveal; all inline SVG. voice.cold_open_splice puts it in front of the next post's video.
 Cards come only from the post's own words: every number and team on a card is in the post (grounded() checks it
 before anything is drawn; a card that fails is dropped, the talking + captions layout stays).
 
@@ -26,7 +29,7 @@ voice.py runs this in its own process group with a timeout and stops it if a mem
 
 CLI:
   python3 -I voice_video_hf.py --wav clip.wav --out clip.mp4 [--times times.json] --text "spoken line"
-      [--written "the post as written"] [--kind preview] [--build-only DIR]
+      [--written "the post as written"] [--kind preview] [--gag gag.json] [--build-only DIR]
 Audio source: anything that leaves a mono clip.wav (+ times.json [[start_s, end_s, sentence], ...]) works; the
 scene never looks at which TTS made it.
 """
@@ -362,8 +365,51 @@ def card_html(card: dict, ws: list, end_t: float, dur: float) -> tuple[str, str,
     return card_out, lock_out, "\n    ".join(js), drawn
 
 
+# The cold open's wig (Picky's 120x80 viewBox): cap with bangs, two long wavy locks, highlights, a pink bow; then
+# lashes and blush. Inline SVG only, nothing fetched.
+WIG = """<g id="girly">
+          <ellipse cx="34" cy="41" rx="6.5" ry="3.4" fill="#ff7aa8" opacity=".6"/>
+          <ellipse cx="86" cy="41" rx="6.5" ry="3.4" fill="#ff7aa8" opacity=".6"/>
+          <path d="M43 21.5 L40.5 17.5 M47.5 20.3 L47 16 M52 21.5 L54.5 17.8 M68 21.5 L65.5 17.8 M72.5 20.3 L73 16 M77 21.5 L79.5 17.5"
+                stroke="#111" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+        </g>
+        <g id="wig">
+          <defs><linearGradient id="wigfill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fff2a8"/><stop offset=".45" stop-color="#f5c843"/><stop offset="1" stop-color="#d9981c"/>
+          </linearGradient></defs>
+          <path d="M18 22 C4 30 0 46 4 58 C6 66 1 72 6 81 C10 75 14 77 14.5 70 C16 62 12 54 16 44 C18 36 22 30 27 26 Z"
+                fill="url(#wigfill)" stroke="#b07a10" stroke-width="1.2"/>
+          <path d="M102 22 C116 30 120 46 116 58 C114 66 119 72 114 81 C110 75 106 77 105.5 70 C104 62 108 54 104 44 C102 36 98 30 93 26 Z"
+                fill="url(#wigfill)" stroke="#b07a10" stroke-width="1.2"/>
+          <path d="M11 34 C7 13 30 1 60 1 C90 1 113 13 109 34 C105 24 97 17 88 18 C84 12 76 12 72 17 C68 11 60 11 56 17 C52 11 44 11 40 17 C33 13 22 18 11 34 Z"
+                fill="url(#wigfill)" stroke="#b07a10" stroke-width="1.2"/>
+          <path d="M28 9 C38 4 50 3 58 5 M70 4 C82 4 92 8 99 14 M8 42 C6 50 8 60 6 70 M112 42 C114 50 112 60 114 70"
+                stroke="#fff6c9" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".85"/>
+          <path d="M86 7 L96 1 L96 13 Z M86 7 L76 1 L76 13 Z" fill="#ff5fa2" stroke="#c2185b" stroke-width=".8"/>
+          <circle cx="86" cy="7" r="2.6" fill="#e91e63"/>
+        </g>"""
+
+
+def gag_js(w: float, dur: float) -> str:
+    """Pink lips until the yank; at `w` the wig tugs down, flies off spinning, the lashes/blush go, Picky shakes it off.
+    At the end he hops out of frame and the header fades, so the post's own drop-in entrance follows on."""
+    return "\n    ".join([
+        'tl.set("#mouth-open",{attr:{fill:"#a3164d",stroke:"#a3164d"}},0);',
+        'tl.set("#smirk",{attr:{stroke:"#e0457b"}},0);',
+        f'tl.to("#wig",{{y:3,duration:.08,ease:"power1.in"}},{w:.3f});',
+        f'tl.to("#wig",{{x:70,y:-160,rotation:55,duration:.55,ease:"power2.in",transformOrigin:"50% 50%"}},{w + .08:.3f});',
+        f'tl.set("#wig",{{opacity:0}},{w + .65:.3f});',
+        f'tl.to("#girly",{{opacity:0,duration:.12}},{w + .08:.3f});',
+        f'tl.set("#mouth-open",{{attr:{{fill:"#2a1708",stroke:"#2a1708"}}}},{w + .08:.3f});',
+        f'tl.set("#smirk",{{attr:{{stroke:"#2a1708"}}}},{w + .08:.3f});',
+        f'tl.fromTo("#ball-float",{{x:0}},{{x:-8,duration:.05,yoyo:true,repeat:5,ease:"none"}},{w + .1:.3f});',
+        f'tl.to("#ball-wrap",{{y:-480,duration:.3,ease:"power2.in"}},{max(w + .8, dur - .32):.3f});',
+        f'tl.to("#head, #rule, #chip-in",{{opacity:0,duration:.25}},{max(w + .8, dur - .3):.3f});',
+    ])
+
+
 def build(wav: Path, times: list | None, spoken: str, written: str, kind: str, proj: Path,
-          gsap: Path | None = None, font: Path | None = None) -> dict:
+          gsap: Path | None = None, font: Path | None = None, gag: dict | None = None) -> dict:
     """Write the HyperFrames project for one clip into `proj`. Returns what it drew (for logs and tests)."""
     import numpy as np
     from PIL import Image, ImageFilter
@@ -410,6 +456,9 @@ def build(wav: Path, times: list | None, spoken: str, written: str, kind: str, p
 
     end_t = times[-1][1] if times else speech
     card = card_for(written or spoken, kind)
+    gag = gag if gag and 0 < float(gag.get("wig_off", 0)) < dur else None
+    if gag:  # the cold open is its own clip: no post facts, a guest chip, and it hops out for the post's entrance
+        card = {"chip": "SPECIAL GUEST", "game": None, "lock": None}
     card_markup, lock_markup, scene_js, drawn = card_html(card, ws, end_t, dur)
     blinks, t = [], 1.6
     while t < end_t - 0.5:
@@ -420,7 +469,8 @@ def build(wav: Path, times: list | None, spoken: str, written: str, kind: str, p
             .replace("{{CHIP}}", html.escape(card["chip"])).replace("{{CARD}}", card_markup)
             .replace("{{LOCKCHIP}}", lock_markup).replace("{{CAPTIONS}}", "\n    ".join(cap_html))
             .replace("{{SCENEJS}}", scene_js).replace("{{BLINKS}}", json.dumps(blinks))
-            .replace("{{MOUTH}}", json.dumps(keys)).replace("{{CAPJS}}", "\n    ".join(cap_js)))
+            .replace("{{MOUTH}}", json.dumps(keys)).replace("{{CAPJS}}", "\n    ".join(cap_js))
+            .replace("{{WIG}}", WIG if gag else "").replace("{{GAGJS}}", gag_js(float(gag["wig_off"]), dur) if gag else ""))
     (proj / "compositions/picky.html").write_text(page)
     (proj / "index.html").write_text(f"""<!doctype html>
 <html>
@@ -437,7 +487,7 @@ def build(wav: Path, times: list | None, spoken: str, written: str, kind: str, p
 </html>
 """)
     return {"dur": dur, "frames": frames, "words": len(ws), "groups": len(gs), "card": card, "drawn": drawn,
-            "captions": [w[0] for w in ws]}
+            "captions": [w[0] for w in ws], "gag": bool(gag)}
 
 
 def render_env() -> dict:
@@ -474,14 +524,16 @@ def main(argv: list[str]) -> int:
     a.add_argument("--text", default="")
     a.add_argument("--written", default="")
     a.add_argument("--kind", default="")
+    a.add_argument("--gag")
     a.add_argument("--build-only")
     o = a.parse_args(argv)
     times = json.loads(Path(o.times).read_text()) if o.times else None
+    gag = json.loads(Path(o.gag).read_text()) if o.gag else None
     if o.build_only:
-        print(json.dumps(build(Path(o.wav), times, o.text, o.written, o.kind, Path(o.build_only)), default=str))
+        print(json.dumps(build(Path(o.wav), times, o.text, o.written, o.kind, Path(o.build_only), gag=gag), default=str))
         return 0
     with tempfile.TemporaryDirectory(prefix="picky-hf-") as d:
-        info = build(Path(o.wav), times, o.text, o.written, o.kind, Path(d) / "scene")
+        info = build(Path(o.wav), times, o.text, o.written, o.kind, Path(d) / "scene", gag=gag)
         render(Path(d) / "scene", Path(o.out))
     print(json.dumps({k: info[k] for k in ("dur", "words", "groups", "card")}))
     return 0

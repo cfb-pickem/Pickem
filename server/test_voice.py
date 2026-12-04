@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE))
 _TMP = tempfile.mkdtemp(prefix="picky-voice-test-")
 os.environ["PICKY_PRIVATE_DIR"] = _TMP
 os.environ["PICKY_BITS_STATE"] = str(Path(_TMP) / "bits.json")  # never the live budget
+os.environ["PICKY_COLD_OPEN"] = str(Path(_TMP) / "cold_open.json")  # never the live armed cold open
 os.environ["PICKY_LIVE_FLAG_DIR"] = str(Path(_TMP) / "live")
 os.environ["PICKY_LIVE_CLAUDE"] = str(Path(_TMP) / "switch.json")  # absent = off: the coach leaves posts alone
 os.environ["PICKY_COACH_DIR"] = str(Path(_TMP) / "coach")

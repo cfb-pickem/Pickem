@@ -26,6 +26,7 @@ sys.path.insert(0, str(HERE))
 _TMP = tempfile.mkdtemp(prefix="picky-voice-hf-test-")
 os.environ["PICKY_PRIVATE_DIR"] = _TMP
 os.environ["PICKY_BITS_STATE"] = str(Path(_TMP) / "bits.json")  # never the live budget
+os.environ["PICKY_COLD_OPEN"] = str(Path(_TMP) / "cold_open.json")  # never the live armed cold open
 os.environ["PICKY_LIVE_FLAG_DIR"] = str(Path(_TMP) / "live")
 os.environ["PICKY_LIVE_CLAUDE"] = str(Path(_TMP) / "switch.json")
 os.environ["PICKY_COACH_DIR"] = str(Path(_TMP) / "coach")
@@ -356,6 +357,132 @@ def test_post_text_is_escaped_in_the_scene():
     info = _build("Texas at Georgia <script>alert(1)</script> picks lock Fri 5 PM CT.", "preview",
                   spoken="Texas at Georgia <script>alert(1)</script> picks lock Friday five P M central.")
     assert "<script>alert" not in info["page"] and "&lt;script&gt;" in info["page"]
+
+
+# --- the one-shot cold open (voice.cold_open_splice) --------------------------------------------------------------
+
+FAKE_FF = Path(_TMP) / "fake_ffmpeg.py"
+FAKE_FF.write_text("""#!/usr/bin/env python3
+import os, sys, time
+from pathlib import Path
+mode = Path(os.environ["FAKE_FF_MODE"]).read_text().strip()
+Path(os.environ["FAKE_FF_MODE"] + ".ran").write_text(" ".join(sys.argv))
+if mode == "hang":
+    time.sleep(30)
+if mode == "fail":
+    sys.exit(1)
+Path(sys.argv[-1]).write_bytes(b"x" * 4_000_001 if mode == "big" else b"\\x00\\x00\\x00\\x18ftypmp42 gag+post")
+""")
+FAKE_FF.chmod(0o755)
+FF_MODE = Path(_TMP) / "ff_mode"
+os.environ["FAKE_FF_MODE"] = str(FF_MODE)
+
+
+def arm_gag(ff: str = "ok") -> None:
+    FF_MODE.write_text(ff)
+    Path(str(FF_MODE) + ".ran").unlink(missing_ok=True)
+    voice.FFMPEG = str(FAKE_FF)
+    voice.GAG_VIDEO.write_bytes(b"\x00\x00\x00\x18ftypmp42 gag")
+    voice.COLD_OPEN.write_text(json.dumps(voice.GAG_DEFAULT))
+
+
+def _clip(kind: str = "preview") -> dict:
+    Path(os.environ["PICKY_BITS_STATE"]).unlink(missing_ok=True)
+    os.environ["PICKY_VOICE"] = "1"
+    real_synth = voice.synth
+
+    def synth(text, *a, keep=None, **k):
+        (keep / "clip.wav").write_bytes(b"RIFF")
+        return b"\x00\x00\x00\x1cftypM4A fake"
+    voice.synth = synth
+    try:
+        return voice.maybe_clip(kind, ["Texas at Georgia, picks lock Fri 5 PM CT."])
+    finally:
+        voice.synth = real_synth
+        os.environ.pop("PICKY_VOICE", None)
+
+
+def test_cold_open_plays_once_in_front_of_a_hyperframes_video():
+    setup("ok")
+    arm_gag("ok")
+    assert voice.cold_open_armed()["reveal"] == "Sike! Horny TG, I'm not a chick!"
+    clip = _clip()
+    import base64
+    assert base64.b64decode(clip["video"]).endswith(b"gag+post") and clip["voice_gag"] == "played"
+    cmd = Path(str(FF_MODE) + ".ran").read_text()
+    assert cmd.index("gag.mp4") < cmd.index("post.mp4") and "concat=n=2" in cmd  # the gag goes first
+    assert not voice.COLD_OPEN.exists() and not voice.GAG_VIDEO.exists() and not voice.cold_open_armed()
+    again = _clip()  # the next post: plain video, nothing armed, nothing logged
+    assert base64.b64decode(again["video"]).endswith(b"hyperframes") and "voice_gag" not in again
+
+
+def test_cold_open_failure_drops_the_gag_and_sends_the_normal_video():
+    import base64
+    for ff, why in (("fail", "dropped-splice"), ("big", "dropped-too-big"), ("hang", "dropped-splice")):
+        setup("ok")
+        arm_gag(ff)
+        voice.GAG_SPLICE_TIMEOUT = 1.5
+        t0 = time.monotonic()
+        clip = _clip()
+        voice.GAG_SPLICE_TIMEOUT = 20
+        assert base64.b64decode(clip["video"]).endswith(b"hyperframes") and clip["voice_gag"] == why, (ff, clip.get("voice_gag"))
+        assert time.monotonic() - t0 < 10 and not voice.COLD_OPEN.exists() and not voice.GAG_VIDEO.exists(), ff
+
+
+def test_cold_open_waits_when_the_video_is_classic_or_missing():
+    setup("fail")  # HyperFrames fails: the classic video goes, the gag stays armed for the next HyperFrames one
+    arm_gag("ok")
+    clip = _clip()
+    assert clip["video_engine"] == "classic" and clip["voice_gag"] == "waiting" and voice.cold_open_armed()
+    assert not Path(str(FF_MODE) + ".ran").exists()
+    voice.GAG_VIDEO.unlink()  # a flag without its video is not armed
+    assert voice.cold_open_armed() is None
+    voice.COLD_OPEN.write_text("{not json")
+    assert voice.cold_open_armed() is None
+    voice.COLD_OPEN.unlink()
+
+
+def test_cold_open_off_disarms_and_outbox_logs_it():
+    setup("ok")
+    arm_gag("ok")
+    voice.cold_open_cli(["off"])
+    assert not voice.COLD_OPEN.exists() and not voice.GAG_VIDEO.exists()
+    arm_gag("ok")
+    os.environ["PICKY_VOICE"] = "1"
+    Path(os.environ["PICKY_BITS_STATE"]).unlink(missing_ok=True)
+    real_synth = voice.synth
+
+    def synth(text, *a, keep=None, **k):
+        (keep / "clip.wav").write_bytes(b"RIFF")
+        return b"\x00\x00\x00\x1cftypM4A fake"
+    voice.synth = synth
+    try:
+        ob.save_config(dry_run=False, group_guid="any;+;league", daily_cap=50)
+        assert ob.post("preview", ["Texas at Georgia, picks lock Fri 5 PM CT."], "pv-gag", echo=lambda *_: None) == "queued"
+    finally:
+        voice.synth = real_synth
+        os.environ.pop("PICKY_VOICE", None)
+    item = [json.loads(p.read_text()) for p in sorted(ob.OUTBOX.glob("*.json"))][-1]
+    assert "voice_gag" not in item
+    ev = [json.loads(ln) for ln in ob.SEND_LOG.read_text().splitlines() if '"voice-clip"' in ln][-1]
+    assert ev["gag"] == "played"
+
+
+def test_cold_open_scene_has_the_wig_only_when_armed():
+    d = Path(tempfile.mkdtemp(dir=_TMP))
+    _wav(d / "clip.wav", secs=6.0)
+    gsap, font = d / "gsap.min.js", d / "font.ttf"
+    gsap.write_text("/* gsap */")
+    font.write_bytes(b"ttf")
+    times = [[0.1, 1.5, "Hey boys..."], [1.8, 2.6, "miss me?"], [3.0, 3.6, "Sike!"], [4.0, 5.8, "Horny TG, I'm not a chick!"]]
+    text = "Hey boys... miss me? Sike! Horny TG, I'm not a chick!"
+    info = hf.build(d / "clip.wav", times, text, text, "", d / "s1", gsap=gsap, font=font, gag={"wig_off": 2.65})
+    page = (d / "s1/compositions/picky.html").read_text()
+    assert info["gag"] and 'id="wig"' in page and "SPECIAL GUEST" in page and 'tl.to("#wig"' in page and "2.650" in page
+    assert "Sike!" in info["captions"] and "chick!" in info["captions"] and "http" not in page
+    assert 'id="linecard"' not in page
+    plain = _build(PREVIEW, "preview")
+    assert 'id="wig"' not in plain["page"] and "#wig" not in plain["page"] and not plain["gag"]
 
 
 if __name__ == "__main__":

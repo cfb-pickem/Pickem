@@ -398,9 +398,10 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     if vclip:
         engine, why = vclip.pop("video_engine", None), vclip.pop("video_why", "")
         tts, tts_why = vclip.pop("voice_engine", None), vclip.pop("voice_why", "")
+        gag = vclip.pop("voice_gag", "")  # the one-shot cold open (voice.cold_open_splice), when one is armed
         item.update(vclip)  # "audio" (.m4a) always, "video" (talking-Picky .mp4) when it rendered in time
         log_event("voice-clip", id=item["id"], kind=kind, key=key, video=bool(vclip.get("video")), engine=engine,
-                  why=why, tts=tts, tts_why=tts_why)
+                  why=why, tts=tts, tts_why=tts_why, **({"gag": gag} if gag else {}))
     _write_private(OUTBOX / f"{int(now.timestamp())}-{item['id']}.json", json.dumps(item))
     mark(key, "queued")
     log_event("queued", id=item["id"], **base)

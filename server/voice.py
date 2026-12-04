@@ -57,6 +57,14 @@ generation); kokoro int8 ~0.5 GB, ~15-20 s.
 v3 (2026-12-02, one ~10 s reveal line): pocket george/bill_boerst 1.0 GB peak, ~13 s; kokoro am_fenrir 0.44 GB,
 ~19 s; then the video 0.24 GB, ~4.7 s (they run one after the other, never together).
 
+Cold open (Charlie, 2026-12-04): a ONE-SHOT gag in front of the next HyperFrames voice video. `voice.py cold-open
+arm` renders it ahead of time, while the box is quiet: Picky in a long blonde wig says `intro` in a Voxtral female
+preset, the wig is yanked off and he says `reveal` in his own voice (GAG_VIDEO), then the flag file COLD_OPEN is
+written. The next voice post whose video HyperFrames made gets GAG_VIDEO spliced in front (one ffmpeg run, capped
+at GAG_SPLICE_TIMEOUT), and both files are deleted the moment it's tried, so it plays once at most. Nothing is
+synthesized or rendered at post time. If the splice fails or the result is too big, the normal video goes as is.
+A classic/no video leaves it armed for the next one. Disarm: `voice.py cold-open off` (or delete the flag file).
+
 Rationed like rare_bits: at most one clip per rare_bits.BITS["voice"] window, only on VOICE_KINDS posts and
 only for a short first text. The budget is spent when a clip is attached to a queued post.
 
@@ -108,6 +116,14 @@ VOXTRAL_ABORT_FREE_PCT = 7        # free memory under this mid-clip: stop Voxtra
 VOXTRAL_CACHE_MB = 256            # MLX buffer-cache cap inside the Voxtral process
 SPEECH_RMS = 0.115                # Voxtral comes out ~9 dB quieter than george: each sentence is brought to george's
 SPEECH_PEAK = 0.89                # speech RMS (0.11-0.12 measured), peak-limited to -1 dBFS
+COLD_OPEN = Path(os.environ.get("PICKY_COLD_OPEN", "/Users/Agent/cfb-pickem-private/picky_cold_open_next.json"))
+GAG_VIDEO = COLD_OPEN.with_suffix(".mp4")  # the pre-rendered cold open the flag points at
+GAG_SPLICE_TIMEOUT = 20           # s for the ffmpeg splice at post time (~2-4 s); past it the normal video goes
+GAG_ARM_TIMEOUT = 120             # s for the arm-time Voxtral run (two short lines, ~12 s measured)
+WIG_LEAD_S = 0.35                 # the wig starts flying this long before the reveal's first word
+FFMPEG = os.environ.get("PICKY_FFMPEG", "/Users/Agent/picky-video/bin/ffmpeg")
+GAG_DEFAULT = {"intro": "Hey boys... miss me? I've been thinking about your picks all week.",
+               "voice": "cheerful_female", "reveal": "Sike! Horny TG, I'm not a chick!"}
 
 
 def enabled() -> bool:
@@ -154,13 +170,14 @@ def synth(text: str, voice: str | None = None, home: Path | None = None, engine:
         return out.read_bytes() if out.exists() and out.stat().st_size else None
 
 
-def _watched(cmd: list[str], log_path: Path) -> str:
+def _watched(cmd: list[str], log_path: Path, timeout: float | None = None) -> str:
     """Run a Voxtral clip in its own process group: "ok" | "live" | "low-memory" | "timeout" | "failed". Checked every
     HF_POLL_S s and stopped past VOXTRAL_TIMEOUT, when a member text comes in or free memory drops under
     VOXTRAL_ABORT_FREE_PCT, so live Picky gets the GPU and the RAM back at once."""
     import time
 
     import live_flag
+    timeout = VOXTRAL_TIMEOUT if timeout is None else timeout
     if live_flag.busy():
         return "live"
     try:
@@ -170,7 +187,7 @@ def _watched(cmd: list[str], log_path: Path) -> str:
         return "failed"
     t0 = time.monotonic()
     while p.poll() is None:
-        why = ("timeout" if time.monotonic() - t0 > VOXTRAL_TIMEOUT else "live" if live_flag.busy()
+        why = ("timeout" if time.monotonic() - t0 > timeout else "live" if live_flag.busy()
                else "low-memory" if _free_pct() < VOXTRAL_ABORT_FREE_PCT else "")
         if why:
             _kill_tree(p)
@@ -270,7 +287,7 @@ def _alive(pid: int) -> bool:
 
 
 def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
-             timeout: float = HF_VIDEO_TIMEOUT) -> tuple[bytes | None, str]:
+             timeout: float = HF_VIDEO_TIMEOUT, gag: dict | None = None) -> tuple[bytes | None, str]:
     """(the HyperFrames MP4 or None, why: "ok" | "no-wav" | "live" | "low-memory" | "timeout" | "failed" |
     "too-big"). Its own process group; checked every HF_POLL_S s and stopped (Chrome too) past `timeout`, when a
     member text comes in or when free memory drops under HF_ABORT_FREE_PCT. Never starts while a member text is in
@@ -289,6 +306,10 @@ def hf_video(keep: Path, text: str, written: str = "", kind: str = "",
            "--written", written or text, "--kind", kind]
     if (keep / "times.json").exists():
         cmd += ["--times", str(keep / "times.json")]
+    if gag:
+        import json
+        (keep / "gag.json").write_text(json.dumps(gag))
+        cmd += ["--gag", str(keep / "gag.json")]
     try:
         with open(keep / "hf.log", "wb") as log:
             p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
@@ -322,6 +343,85 @@ def make_video(keep: Path, text: str, written: str = "", kind: str = "") -> tupl
         return None, "none", why or "live"
     mp4 = video(keep, text)
     return (mp4, "classic", why) if mp4 else (None, "none", why or "classic-failed")
+
+
+def cold_open_armed() -> dict | None:
+    """The armed cold open {"intro", "voice", "reveal"} or None (no flag, one that doesn't parse, or no video)."""
+    import json
+    try:
+        d = json.loads(COLD_OPEN.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not all(isinstance(d.get(k), str) and d[k].strip() for k in GAG_DEFAULT):
+        return None
+    return d if GAG_VIDEO.exists() else None
+
+
+def cold_open_arm(spec: dict) -> str:
+    """Render the cold open now (Voxtral for the two lines, then HyperFrames) and arm it. Run by hand, never by a
+    post; the same live/memory guards as a real clip. Returns a one-line status."""
+    import json
+    if not (HOMES["voxtral"] / "venv/bin/python3").exists():
+        return "no Voxtral install"
+    if _free_pct() < VOXTRAL_MIN_FREE_PCT:
+        return f"memory too low ({_free_pct()}% free), try again when it's quiet"
+    with tempfile.TemporaryDirectory(prefix="picky-gag-") as d:
+        k, home = Path(d), HOMES["voxtral"]
+        lines = [[spec["voice"], spec["intro"]], [DEFAULT_VOICE["voxtral"] if ENGINE != "voxtral" else VOICE,
+                                                  spec["reveal"]]]
+        cmd = [str(home / "venv/bin/python3"), "-I", str(Path(__file__).resolve()), "--out", str(k / "gag.m4a"),
+               "--engine", "voxtral", "--home", str(home), "--wav", str(k / "clip.wav"), "--times",
+               str(k / "times.json"), "--lines", json.dumps(lines), "--", spec["reveal"]]
+        why = _watched(cmd, k / "voxtral.log", timeout=GAG_ARM_TIMEOUT)
+        if why != "ok":
+            return f"voice failed ({why})"
+        times = json.loads((k / "times.json").read_text())
+        n_intro = len(phrases(spec["intro"]) or [1])
+        if len(times) <= n_intro:
+            return "voice failed (no reveal)"
+        gag = {"wig_off": round(max(0.3, times[n_intro][0] - WIG_LEAD_S), 3)}
+        text = " ".join(t for _, t in lines)
+        mp4, why = hf_video(k, text, text, "", timeout=GAG_ARM_TIMEOUT * 4, gag=gag)
+        if not mp4:
+            return f"video failed ({why})"
+        GAG_VIDEO.parent.mkdir(parents=True, exist_ok=True)
+        GAG_VIDEO.write_bytes(mp4)
+    tmp = COLD_OPEN.with_suffix(".tmp")
+    tmp.write_text(json.dumps({k: spec[k] for k in GAG_DEFAULT}, indent=1))
+    os.replace(tmp, COLD_OPEN)  # the flag goes last: armed only once the video is on disk
+    return "armed"
+
+
+def cold_open_splice(mp4: bytes) -> tuple[bytes, str]:
+    """(the video with the armed cold open in front, "played") or (the video untouched, "" when nothing is armed |
+    "dropped-<why>"). Claims the gag first: the flag and its video are gone after this, whatever happens."""
+    import shutil
+    if not mp4 or not cold_open_armed():
+        return mp4, ""
+    with tempfile.TemporaryDirectory(prefix="picky-gag-") as d:
+        k = Path(d)
+        try:
+            shutil.move(str(GAG_VIDEO), k / "gag.mp4")
+            COLD_OPEN.unlink()
+        except OSError:  # another post claimed it a moment ago
+            return mp4, ""
+        (k / "post.mp4").write_bytes(mp4)
+        norm = "fps=24,scale=720:720,setsar=1,format=yuv420p"
+        cmd = [FFMPEG, "-nostdin", "-v", "error", "-y", "-i", str(k / "gag.mp4"), "-i", str(k / "post.mp4"),
+               "-filter_complex", f"[0:v]{norm}[v0];[1:v]{norm}[v1];[0:a]aresample=48000[a0];[1:a]aresample=48000[a1];"
+               "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
+               "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-ac", "1",
+               "-movflags", "+faststart", str(k / "out.mp4")]
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=GAG_SPLICE_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired):
+            return mp4, "dropped-splice"
+        out = k / "out.mp4"
+        if r.returncode != 0 or not out.exists() or not out.stat().st_size:
+            return mp4, "dropped-splice"
+        if out.stat().st_size > VIDEO_MAX_BYTES:
+            return mp4, "dropped-too-big"
+        return out.read_bytes(), "played"
 
 
 def _free_pct() -> int:
@@ -524,7 +624,8 @@ def speakable(text: str, kind: str = "") -> str:
 def maybe_clip(kind: str, texts: list[str]) -> dict | None:
     """{"audio": base64 .m4a, "voice_engine": the TTS that spoke it, "voice_why": why Voxtral didn't (when it
     didn't), "video": base64 .mp4 (when PICKY_VOICE_VIDEO is on and it rendered in time), "video_engine": hyperframes
-    | classic | none, "video_why": why HyperFrames didn't make it (when it didn't)} for this post, or None. Every gate
+    | classic | none, "video_why": why HyperFrames didn't make it (when it didn't), "voice_gag": the cold open's
+    outcome when one is armed (played | dropped-<why> | waiting)} for this post, or None. Every gate
     is cheap and runs before the engine loads. The outbox logs and drops the voice_* and video_* keys."""
     import live_flag
     import rare_bits
@@ -543,6 +644,13 @@ def maybe_clip(kind: str, texts: list[str]) -> dict | None:
             out["voice_why"] = voice_why
         if want_video:
             mp4, engine, why = make_video(Path(d), line, texts[0], kind)
+            gag_why = ""
+            if mp4 and engine == "hyperframes":  # the one-shot cold open rides only on a HyperFrames video
+                mp4, gag_why = cold_open_splice(mp4)
+            elif cold_open_armed():
+                gag_why = "waiting"  # stays armed for the next HyperFrames video
+            if gag_why:
+                out["voice_gag"] = gag_why
             if mp4:
                 out["video"] = base64.b64encode(mp4).decode()
             out["video_engine"] = engine
@@ -567,9 +675,10 @@ def _speak_pieces(pieces: list[str], engine: str, voice: str, speed: float, home
         from mlx_audio.tts.utils import load_model
         mx.set_cache_limit(VOXTRAL_CACHE_MB * 2**20)
         model = load_model(home / "model")
-        for p in pieces:
+        for i, p in enumerate(pieces):
+            v = voice[i] if isinstance(voice, list) else voice  # a list: one preset per piece (the cold open)
             x = np.concatenate([np.asarray(r.audio, np.float32).reshape(-1)
-                                for r in model.generate(text=p, voice=voice, verbose=False)])
+                                for r in model.generate(text=p, voice=v, verbose=False)])
             yield _level(x), model.sample_rate
     elif engine == "pocket":
         os.environ["HF_HOME"] = str(home / "hf")  # pinned revisions, cached; never the network
@@ -607,13 +716,17 @@ def _trim(x, rate: int, thr: float = 0.005):
 
 
 def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: str = "pocket",
-            keep_wav: Path | None = None, times_out: Path | None = None) -> None:
+            keep_wav: Path | None = None, times_out: Path | None = None, lines: list | None = None) -> None:
     import json
     import wave
 
     import numpy as np
 
-    pieces = phrases(text) or [text]
+    if lines:  # [[voice, text], ...]: each line's sentences in its own voice (voxtral only)
+        pairs = [(v, p) for v, t in lines for p in (phrases(t) or [t])]
+        pieces, voice = [p for _, p in pairs], [v for v, _ in pairs]
+    else:
+        pieces = phrases(text) or [text]
     segs, rate, times, at = [], 24000, [], 0
     for piece, (x, rate) in zip(pieces, _speak_pieces(pieces, engine, voice, speed, home)):
         if not segs:
@@ -640,8 +753,30 @@ def _render(text: str, out: Path, voice: str, speed: float, home: Path, engine: 
         wav.unlink()
 
 
+def cold_open_cli(argv: list[str]) -> int:
+    """voice.py cold-open arm [--intro ..] [--voice ..] [--reveal ..] | off | status (run with the server venv)"""
+    import argparse
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # live_flag etc. when run as a script under -I
+    p = argparse.ArgumentParser(prog="voice.py cold-open")
+    p.add_argument("cmd", choices=("arm", "off", "status"))
+    for k, v in GAG_DEFAULT.items():
+        p.add_argument(f"--{k}", default=v)
+    a = p.parse_args(argv)
+    if a.cmd == "arm":
+        print(cold_open_arm({k: getattr(a, k) for k in GAG_DEFAULT}))
+    elif a.cmd == "off":
+        COLD_OPEN.unlink(missing_ok=True)
+        GAG_VIDEO.unlink(missing_ok=True)
+    spec = cold_open_armed()
+    print(f"cold open ARMED for the next HyperFrames voice video: {spec}" if spec else "cold open off")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     import argparse
+    import json
+    if argv[:1] == ["cold-open"]:
+        return cold_open_cli(argv[1:])
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
     p.add_argument("--voice")
@@ -650,10 +785,14 @@ def main(argv: list[str]) -> int:
     p.add_argument("--home")
     p.add_argument("--wav")
     p.add_argument("--times")
+    p.add_argument("--lines", help='JSON [[voice, text], ...] spoken in order (voxtral only); replaces text')
     p.add_argument("text")
     a = p.parse_args(argv)
+    lines = json.loads(a.lines) if a.lines else None
+    if lines and a.engine != "voxtral":
+        p.error("--lines needs --engine voxtral")
     _render(a.text, Path(a.out), a.voice or DEFAULT_VOICE[a.engine], a.speed, Path(a.home or HOMES[a.engine]), a.engine,
-            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None)
+            Path(a.wav) if a.wav else None, Path(a.times) if a.times else None, lines)
     return 0
 
 
