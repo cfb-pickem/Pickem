@@ -260,7 +260,7 @@ def test_synth_runs_the_engine_venv_with_the_engine():
         assert real("Hi.", home=home, engine="pocket", kind="recap") and seen["cmd"][seen["cmd"].index("--kind") + 1] == "recap"
     finally:
         voice.subprocess.run = real_run
-    assert voice.ENGINE == "higgs" and voice.HOMES["higgs"].name == "higgs-voice" and voice.DEFAULT_VOICE["higgs"] == "male"
+    assert voice.ENGINE == "higgs" and voice.HOMES["higgs"].name == "higgs-voice" and voice.DEFAULT_VOICE["higgs"] == "picky"
     assert voice.HOMES["voxtral"].name == "voxtral-voice" and voice.DEFAULT_VOICE["voxtral"] == "casual_male"
     assert voice.HOMES["pocket"].name == "pocket-voice"
     assert voice.FALLBACK == {"higgs": "voxtral", "voxtral": "pocket"}  # Higgs -> Voxtral -> george -> text

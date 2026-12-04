@@ -12,6 +12,8 @@ Engines (PICKY_VOICE_ENGINE):
                     picked it 2026-12-04 from the v7 test clips and made it permanent ("I want him permanently
                     better"). Emotion tags per sentence (voice_higgs.tag_line), one-pass groups, every take checked
                     by Whisper base.en and redone when a word slips. ~3.3-4.6 GB peak, ~25-60 s per clip. voice_higgs.py.
+                    One speaker the whole time (12-04 "his accent changes so much"): voice "picky" = two ex01 takes
+                    from one recording setup, each group continued from the last, every take speaker-checked (ECAPA).
   voxtral           Mistral Voxtral-4B-TTS-2603, 4-bit MLX (mlx-audio 0.6.9, Metal), preset casual_male. The default
                     12-04 07:43 to the Higgs switch, now Higgs's fallback. ~3.4-3.5 GB peak, 18-39 s per clip.
                     Weights CC BY-NC 4.0 (private group, non-commercial). Install: VOXTRAL_HOME.
@@ -110,7 +112,7 @@ HOMES = {"higgs": Path(os.environ.get("PICKY_HIGGS_HOME", "/Users/Agent/higgs-vo
          "kokoro": Path(os.environ.get("PICKY_KOKORO_HOME", "/Users/Agent/kokoro-voice")),
          "voxtral": Path(os.environ.get("PICKY_VOXTRAL_HOME", "/Users/Agent/voxtral-voice"))}
 KOKORO_HOME = HOMES["kokoro"]
-DEFAULT_VOICE = {"pocket": "george", "kokoro": "am_michael", "voxtral": "casual_male", "higgs": "male"}
+DEFAULT_VOICE = {"pocket": "george", "kokoro": "am_michael", "voxtral": "casual_male", "higgs": "picky"}
 FALLBACK = {"higgs": "voxtral", "voxtral": "pocket"}  # engine -> the engine tried when it fails or can't fit
 MLX_ENGINES = ("higgs", "voxtral")  # watched subprocesses (own process group, live_flag / memory / timeout stops)
 VOICE = os.environ.get("PICKY_VOICE_NAME") or DEFAULT_VOICE.get(ENGINE, "george")

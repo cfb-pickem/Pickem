@@ -14,6 +14,14 @@ How a line is spoken (speak()):
     (SENTENCE_TRIES / SHORT_TRIES seeds each, best kept), and voice_mix stitches the pieces smoothly.
   - Sentence times come from Whisper's word timestamps (word counts per sentence), so the captions and the mouth stay
     on the words.
+  - ONE speaker the whole time (Charlie 12-04 on v8: "his accent changes so much"; measured, see voice_spk_check):
+    the voice is cloned from ONE recording setup (refs.json "picky" = Expresso ex01, two takes from the same ex04-ex01
+    sessions: laughing_001 for the energy + narration_001 for clear words; the old 4-take stitch mixed three session
+    pairs and its own parts matched each other at ECAPA 0.10 only), every group after the first is conditioned on the previous
+    accepted group's audio as a second reference (Engine.say prev: the same man carrying on, not a fresh draw), and every
+    take is scored by a speaker-verification model (SpeechBrain ECAPA VoxCeleb, MLX, HOME/spk) against the voice so
+    far (its reference take + the clip's accepted pieces, sim_to). A take under SPK_MIN counts as a slip and is redone
+    like a wrong word.
 The model stops talking but often never emits its end token, so generation is capped (max_steps) and cut at the first
 long silence (cut_tail).
 """
@@ -36,6 +44,17 @@ TEMPERATURE, TOP_P = 0.8, 0.95
 SEED = 11
 CACHE_MB = 256
 STEPS_PER_S = 37.3            # codec steps per second of audio
+SPK_DIR = "spk/ecapa-voxceleb"   # under HOME: SpeechBrain ECAPA VoxCeleb (MLX export, pinned; README/SHA256SUMS there)
+SPK_MIN = 0.35               # a take whose speaker cosine to the voice so far (sim_to) is under this is a slip (redone).
+                             # 12-04 measured: continued takes 0.42-0.65, fresh ones 0.35-0.47, garbled/drifting
+                             # ones 0.05-0.30
+SPK_PENALTY = 0.5            # ... counted like half the words wrong when takes are compared (words still come first)
+CLIP_MEAN = 0.38             # voice_spk_check: a finished clip's mean sentence-to-sentence speaker cosine must reach
+CLIP_MIN = 0.20              # this, and no pair may drop under CLIP_MIN. 12-04, same check: v8 recap 0.34 mean / v8 wig
+                             # reveal 0.15 (fail); v9 0.39-0.61 mean. Real speech by this model: the two reference
+                             # takes' own 1-2 s pieces go down to 0.16, so single pairs are noisy and the mean leads
+CTX_MAX_S = 12.0             # the previous group is a context reference only up to this long ...
+CTX_MAX_WER = 0.25           # ... and only with at most this many words off (its words = what Whisper heard)
 SAME = {"psych": "sike", "goo": "go", "okay": "ok", "oh": "zero"}   # Whisper spellings that are the same word
 FREE = {"a", "the", "to", "and", "of"}  # a dropped/added little word costs nothing ("4-0" = "four to zero")
 
@@ -211,6 +230,29 @@ def max_steps(text: str) -> int:
     return int(STEPS_PER_S * (0.55 * n + 2.0 + 1.2 * text.count("<|sfx:")))
 
 
+def score(e: float, sim: float | None) -> tuple:
+    """How good a take is, lower is better: word errors first (a speaker slip costs SPK_PENALTY), then the speaker
+    match. sim None (no speaker model) = words only."""
+    bad = e + (SPK_PENALTY if sim is not None and sim < SPK_MIN else 0.0)
+    return (round(bad, 3), -(sim if sim is not None else 0.0))
+
+
+def slipped(e: float, sim: float | None) -> bool:
+    """A take to redo: a wrong word, or a different-sounding man (under SPK_MIN)."""
+    return e > 0 or (sim is not None and sim < SPK_MIN)
+
+
+def consistency(embs: list) -> dict:
+    """{"pair_min", "pair_mean"} cosine between every two pieces' unit speaker embeddings (1.0 for one piece)."""
+    import numpy as np
+    if len(embs) < 2:
+        return {"pair_min": 1.0, "pair_mean": 1.0}
+    E = np.stack([np.asarray(e, np.float64) for e in embs])
+    S = E @ E.T
+    iu = np.triu_indices(len(E), 1)
+    return {"pair_min": round(float(S[iu].min()), 3), "pair_mean": round(float(S[iu].mean()), 3)}
+
+
 def refs(home: Path = HOME) -> dict:
     return json.loads((home / "refs" / "refs.json").read_text())
 
@@ -247,6 +289,7 @@ class Engine:
         self.model = load_model(home / "model")
         self.rate = self.model.sample_rate
         self._refs, self._codes, self._asr = refs(home), {}, None
+        self._spk, self._anchors = None, {}
 
     def ref(self, name: str):
         if name not in self._codes:  # pre-encoded once by tools/encode_refs.py (the encoder needs >3 GB more)
@@ -280,15 +323,122 @@ class Engine:
         ws = [(w["word"], float(w["start"]), float(w["end"])) for seg in r.segments for w in seg.get("words", [])]
         return r.text.strip(), ws
 
-    def say(self, ref: str, text: str, seed: int):
-        """One take of `text` (tags inline) in voice `ref`: float32 samples, end silence cut."""
+    def say(self, ref: str, text: str, seed: int, prev=None):
+        """One take of `text` (tags inline) in voice `ref`: (float32 samples with the end silence cut, the take's
+        context for the next group or None). `prev` (from an earlier say()) rides along as a second reference, so the
+        model continues the same performance instead of drawing the voice afresh."""
         import numpy as np
         codes, rtext = self.ref(ref)
-        parts = [np.asarray(g.audio, np.float32).reshape(-1) for g in
-                 self.model.generate(text=text, ref_audio_codes=codes, ref_text=rtext, temperature=TEMPERATURE,
-                                     top_p=TOP_P, seed=seed, max_new_tokens=max_steps(text))]
+        kw = dict(ref_audio_codes=codes, ref_text=rtext) if prev is None else \
+            dict(ref_audio_codes_list=[codes, prev[0]], ref_texts=[rtext, prev[1]])
+        rows: list = []
+        dec = self.model._decode_audio
+        self.model._decode_audio = lambda r: (rows.extend(r), dec(r))[1]  # keep the generated codes
+        try:
+            parts = [np.asarray(g.audio, np.float32).reshape(-1) for g in
+                     self.model.generate(text=text, temperature=TEMPERATURE, top_p=TOP_P, seed=seed,
+                                         max_new_tokens=max_steps(text), **kw)]
+        finally:
+            self.model._decode_audio = dec
         self.mx.clear_cache()
-        return cut_tail(np.concatenate(parts) if parts else np.zeros(1, np.float32), self.rate)
+        x = np.concatenate(parts) if parts else np.zeros(1, np.float32)
+        y = cut_tail(x, self.rate)
+        return y, self._context(rows, len(y) / max(1, len(x)), spoken(text))
+
+    def _context(self, rows: list, keep: float, text: str):
+        """(delayed codes, words) for the kept part of a take, in the reference layout; None if too short/long."""
+        import numpy as np
+        from mlx_audio.tts.models.higgs_audio_v3.model import apply_delay_pattern
+        if not rows:
+            return None
+        d = np.array(self.mx.stack(rows))
+        n = d.shape[1]
+        t = d.shape[0] - n + 1
+        fr = int(round(keep * t))
+        if t <= 0 or fr < 8 or fr > CTX_MAX_S * STEPS_PER_S:
+            return None
+        u = np.stack([d[k:k + t, k] for k in range(n)], 1)[:fr]
+        if (u >= self.model.config.audio_boc_token_id).any():  # an end/begin marker inside: not clean audio codes
+            return None
+        c = self.model.config
+        return apply_delay_pattern(self.mx.array(u), boc_id=c.audio_boc_token_id, eoc_id=c.audio_eoc_token_id), text
+
+    def spk(self):
+        """The speaker-verification model (ECAPA, ~40 MB), or None when it isn't installed (words-only takes)."""
+        if self._spk is None:
+            p = self.home / SPK_DIR / "model.safetensors"
+            if not p.exists():
+                self._spk = False
+            else:
+                from mlx_audio.codec.models.ecapa_tdnn.speaker import EcapaSpeakerEmbeddingExtractor
+                self._spk = EcapaSpeakerEmbeddingExtractor.from_pretrained(p.parent)
+        return self._spk or None
+
+    def embed(self, x, rate: int | None = None):
+        """Unit speaker embedding of a take (np, 192), or None (no model / under 0.5 s)."""
+        import numpy as np
+        m = self.spk()
+        rate = rate or self.rate
+        if m is None or len(x) < rate // 2:
+            return None
+        n = int(len(x) * 16000 / rate)
+        y = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
+        return np.array(m.encode(self.mx.array(y)))
+
+    def anchor(self, name: str):
+        """The voice's speaker anchor: the embedding of its reference take (refs/<name>.spk.npy when pre-made)."""
+        if name not in self._anchors:
+            import numpy as np
+            f = self.home / "refs" / f"{name}.spk.npy"
+            if f.exists():
+                self._anchors[name] = np.load(f)
+            else:
+                import soundfile as sf
+                x, sr = sf.read(self.home / "refs" / self._refs[name]["wav"], dtype="float32")
+                self._anchors[name] = self.embed(x.mean(1) if x.ndim > 1 else x, sr)
+        return self._anchors[name]
+
+    def sim_to(self, ref: str, emb, extra=()):
+        """Speaker cosine of a take's embedding to the voice as heard so far: voice `ref`'s anchor plus the clip's
+        already accepted pieces of it (`extra`), or None without the model. Pieces continued from each other stay
+        close to each other but walk a little away from the reference take, so the clip's own voice counts too."""
+        import numpy as np
+        a = self.anchor(ref)
+        if a is None or emb is None:
+            return None
+        t = a + sum((np.asarray(e) for e in extra if e is not None), np.zeros_like(a))
+        return round(float(emb @ (t / max(1e-9, float(np.linalg.norm(t))))), 3)
+
+
+def check_clip(wav: Path, times: list, home: Path = HOME, first: int = 0, min_s: float = 1.0) -> dict:
+    """The speaker check on a finished clip (voice_spk_check): sentences `first`.. from times.json (runs shorter than
+    `min_s` joined to the next), one ECAPA embedding each; {"n", "pair_min", "pair_mean", "ok"} with ok = pair_mean >=
+    CLIP_MEAN and pair_min >= CLIP_MIN. Loads only the speaker model (no Higgs)."""
+    import numpy as np
+    import soundfile as sf
+    from mlx_audio.codec.models.ecapa_tdnn.speaker import EcapaSpeakerEmbeddingExtractor
+    import mlx.core as mx
+    m = EcapaSpeakerEmbeddingExtractor.from_pretrained(Path(home) / SPK_DIR)
+    x, sr = sf.read(str(wav), dtype="float32")
+    x = x.mean(1) if x.ndim > 1 else x
+    spans, cur = [], None
+    for t0, t1, _ in times[first:]:
+        cur = [t0, t1] if cur is None else [cur[0], t1]
+        if cur[1] - cur[0] >= min_s:
+            spans.append(cur)
+            cur = None
+    if cur is not None:
+        if spans:
+            spans[-1][1] = cur[1]
+        else:
+            spans.append(cur)
+    embs = []
+    for a, b in spans:
+        y = x[int(a * sr):int(b * sr)]
+        y = np.interp(np.linspace(0, len(y) - 1, int(len(y) * 16000 / sr)), np.arange(len(y)), y).astype(np.float32)
+        embs.append(np.array(m.encode(mx.array(y))))
+    c = consistency(embs)
+    return {"n": len(embs), **c, "ok": c["pair_mean"] >= CLIP_MEAN and c["pair_min"] >= CLIP_MIN}
 
 
 def cut_tail(x, rate: int, thr: float = 0.012, stop_s: float = 1.5):
@@ -382,16 +532,39 @@ def groups(sents: list[str], max_words: int = None) -> list[list[str]]:
 
 def speak(eng: "Engine", lines: list[tuple[str, str]], kind: str = "", log=print, budget_s: float = None,
           takes: int | None = None) -> list[dict]:
-    """Pieces for voice_mix: [{"audio", "speaker", "wer", "sents": [[t0, t1, caption], ...] (s, piece-relative)}].
+    """Pieces for voice_mix: [{"audio", "speaker", "wer", "spk", "sents": [[t0, t1, caption], ...] (s, piece-relative)}].
     lines = [(ref name, text)], text plain (tagged by tag_line) or already tagged. Sentences go in one-pass groups
-    (groups()); a group take with a wrong word is redone sentence by sentence. Every take is checked by Whisper
-    and the best kept. Past `budget_s` s no more retries are started (first takes only), so a clip stays inside
-    voice.py's timeout. `takes` overrides the tries per sentence (the pre-rendered cold open can afford more)."""
+    (groups()); a group take that slips (a wrong word or a different-sounding man, slipped()) is redone sentence by
+    sentence. Every take is checked by Whisper and the speaker model and the best (score()) kept; each voice's last
+    accepted piece (<= CTX_MAX_WER off, with what Whisper heard as its words) is the context for its next group
+    (Engine.say prev). Past `budget_s` s no more retries are
+    started (first takes only), so a clip stays inside voice.py's timeout. `takes` overrides the tries per sentence
+    (the pre-rendered cold open can afford more)."""
     import time
     from voice import phrases  # the same sentence split as every other engine
     t_end = time.monotonic() + (BUDGET_S if budget_s is None else budget_s)
     first = True
     pieces: list[dict] = []
+    prev: dict = {}  # voice -> context (codes, heard words) of its last accepted take
+    heard_as: dict = {}  # voice -> speaker embeddings of its accepted pieces (sim_to's "voice so far")
+
+    def take(ref, text, seed, meant, grp, tag, k=0):
+        # retakes alternate: continued from the last piece, then a fresh draw (a short line after a long context can
+        # come out garbled, "Tune to ESPN2." -> "to."); the speaker check holds the fresh ones to the same voice
+        x, ctx = eng.say(ref, text, seed, prev.get(ref) if k % 2 == 0 else None)
+        heard, ws = eng.hear(x, names(grp))
+        emb = eng.embed(x)
+        e, sim = wer(meant, heard), eng.sim_to(ref, emb, heard_as.get(ref, []))
+        ctx = (ctx[0], heard) if ctx is not None and heard else ctx  # the transcript that matches the audio
+        log(f"higgs {ref} {tag} wer={e:.3f} spk={sim} ctx={'y' if ref in prev and k % 2 == 0 else 'n'} heard={heard!r}")
+        return {"e": e, "sim": sim, "x": x, "ws": ws, "ctx": ctx, "emb": emb}
+
+    def keep(ref, t, grp, meant_list):
+        pieces.append(_piece(t["x"], eng.rate, t["ws"], grp, meant_list, ref, t["e"]) | {"spk": t["sim"]})
+        heard_as.setdefault(ref, []).append(t["emb"])
+        if t["e"] <= CTX_MAX_WER and t["ctx"] is not None:
+            prev[ref] = t["ctx"]
+
     for ref, text in lines:
         if TAG.search(text):  # written with tags (the cold open): spoken as written
             sents = _tagged_sentences(text)
@@ -406,16 +579,14 @@ def speak(eng: "Engine", lines: list[tuple[str, str]], kind: str = "", log=print
             for k in range(tries):
                 if k and time.monotonic() > t_end:
                     break
-                x = eng.say(ref, " ".join(grp), SEED + 7 * gi + 100 * k + len(pieces))
-                heard, ws = eng.hear(x, names(grp))
-                e = wer(" ".join(meant), heard)
-                log(f"higgs {ref} g{gi} n={len(grp)} take{k} wer={e:.3f} heard={heard!r}")
-                if best is None or e < best[0]:
-                    best = (e, x, ws)
-                if e == 0:
+                t = take(ref, " ".join(grp), SEED + 7 * gi + 100 * k + len(pieces), " ".join(meant), grp,
+                         f"g{gi} n={len(grp)} take{k}", k)
+                if best is None or score(t["e"], t["sim"]) < score(best["e"], best["sim"]):
+                    best = t
+                if not slipped(t["e"], t["sim"]):
                     break
-            if best[0] == 0 or len(grp) == 1 or time.monotonic() > t_end:
-                pieces.append(_piece(best[1], eng.rate, best[2], grp, meant, ref, best[0]))
+            if not slipped(best["e"], best["sim"]) or len(grp) == 1 or time.monotonic() > t_end:
+                keep(ref, best, grp, meant)
                 continue
             per = []
             for si, s in enumerate(grp):  # the group slipped: each sentence on its own
@@ -424,21 +595,22 @@ def speak(eng: "Engine", lines: list[tuple[str, str]], kind: str = "", log=print
                 for k in range(tries):
                     if k and time.monotonic() > t_end:
                         break
-                    x = eng.say(ref, s, SEED + 31 * si + 100 * k + 7 + len(pieces))
-                    heard, ws = eng.hear(x, names([s]))
-                    e = wer(meant[si], heard)
-                    log(f"higgs {ref} g{gi} s{si} take{k} wer={e:.3f} heard={heard!r}")
-                    if sb is None or e < sb[0]:
-                        sb = (e, x, ws)
-                    if e == 0:
+                    t = take(ref, s, SEED + 31 * si + 100 * k + 7 + len(pieces), meant[si], [s], f"g{gi} s{si} take{k}", k)
+                    if sb is None or score(t["e"], t["sim"]) < score(sb["e"], sb["sim"]):
+                        sb = t
+                    if not slipped(t["e"], t["sim"]):
                         break
                 per.append(sb)
             n = sum(len(words(m)) for m in meant) or 1
-            if best[0] <= sum(p[0] * len(words(m)) for p, m in zip(per, meant)) / n:  # the group take is no worse
-                pieces.append(_piece(best[1], eng.rate, best[2], grp, meant, ref, best[0]))
+            avg = sum(score(p["e"], p["sim"])[0] * len(words(m)) for p, m in zip(per, meant)) / n
+            if score(best["e"], best["sim"])[0] <= avg:  # the group take is no worse
+                keep(ref, best, grp, meant)
                 continue
-            for (e, x, ws), s, m in zip(per, grp, meant):
-                pieces.append(_piece(x, eng.rate, ws, [s], [m], ref, e))
+            for t, s, m in zip(per, grp, meant):
+                keep(ref, t, [s], [m])
+    for ref, embs in heard_as.items():
+        c = consistency([e for e in embs if e is not None])
+        log(f"higgs spk {ref} pieces={len(embs)} pair_min={c['pair_min']} pair_mean={c['pair_mean']}")
     return pieces
 
 
@@ -446,3 +618,14 @@ def _tagged_sentences(text: str) -> list[str]:
     """Split already-tagged text into sentences, keeping each sentence's leading tags with it."""
     parts = re.split(r"(?<=[.!?])\s+(?=(?:<\|[a-z_]+:[a-z_]+\|>)*[A-Z\"'])", text.strip())
     return [p.strip() for p in parts if p.strip()]
+
+
+if __name__ == "__main__":  # voice_spk_check, in the Higgs venv: python -I voice_higgs.py check clip.wav times.json [first]
+    import sys
+    if len(sys.argv) >= 4 and sys.argv[1] == "check":
+        r = check_clip(Path(sys.argv[2]), json.loads(Path(sys.argv[3]).read_text()),
+                       first=int(sys.argv[4]) if len(sys.argv) > 4 else 0)
+        print(json.dumps(r))
+        sys.exit(0 if r["ok"] else 1)
+    print("usage: voice_higgs.py check clip.wav times.json [first_sentence]")
+    sys.exit(2)

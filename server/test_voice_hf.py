@@ -609,7 +609,7 @@ def test_cold_open_arm_renders_both_voices_with_the_yank_then_arms():
     cmd = seen["cmd"]
     lines = json.loads(cmd[cmd.index("--lines") + 1])
     assert seen["engine"] == "higgs" and cmd[cmd.index("--engine") + 1] == "higgs" and "--gag" in cmd
-    assert [v for v, _ in lines] == ["female", "male"] and "<|style:whispering|>" in lines[0][1]
+    assert [v for v, _ in lines] == ["female", "picky"] and "<|style:whispering|>" in lines[0][1]
     assert seen["gag"] == {"wig_off": round(8.4 - voice.WIG_LEAD_S, 3)}  # 4 intro sentences, then the reveal
     assert "<|" not in seen["text"] and seen["text"].startswith("Hey boys")
     assert voice.cold_open_armed() and voice.GAG_VIDEO.read_bytes().endswith(b"gag")
@@ -619,7 +619,7 @@ def test_cold_open_arm_renders_both_voices_with_the_yank_then_arms():
 def test_cold_open_lines_per_engine():
     hg = voice._gag_lines(voice.GAG_DEFAULT, "higgs")
     vx = voice._gag_lines(voice.GAG_DEFAULT, "voxtral")
-    assert hg[0][0] == "female" and hg[1][0] == "male" and hg[1][1] == voice.GAG_DEFAULT["reveal"]
+    assert hg[0][0] == "female" and hg[1][0] == "picky" and hg[1][1] == voice.GAG_DEFAULT["reveal"]
     assert vx[0][0] == "cheerful_female" and "<|" not in vx[0][1] + vx[1][1]  # Voxtral: its preset, no tags
     assert vx[1][1] == "Hahaha! Sike! Horny TG, I'm not a chick!"
     old = dict(voice.GAG_DEFAULT, voice="cheerful_female")  # an old Voxtral-era spec on Higgs: the Higgs wig voice
@@ -642,6 +642,23 @@ def test_cold_open_scene_has_the_wig_only_when_armed():
     assert 'id="linecard"' not in page
     plain = _build(PREVIEW, "preview")
     assert 'id="wig"' not in plain["page"] and "#wig" not in plain["page"] and not plain["gag"]
+    assert 'id="boobs"' not in plain["page"] and "#boobs" not in plain["page"]
+
+
+def test_every_wig_bit_has_the_fake_chest_and_it_comes_off_with_the_wig():
+    """Charlie 12-04: "He doesn't have boobs in the wig bit." Cartoon balloons in a little top, part of the wig
+    template for good: they bounce while the wig voice talks, and fly off in the same shake as the wig."""
+    assert 'id="boobs"' in hf.WIG and 'id="boobL"' in hf.WIG and 'id="boobR"' in hf.WIG and "http" not in hf.WIG
+    js = hf.gag_js(7.09, 12.0)
+    lines = [ln.strip() for ln in js.split("\n")]
+    def at(sel, prop):
+        return [float(re.search(r",(\d+\.\d+)\);$", ln).group(1)) for ln in lines
+                if ln.startswith(f'tl.to("{sel}"') and prop in ln]
+    assert at("#wig", "y:3") == at("#boobs", "y:3") == [7.09]  # the same tug ...
+    assert at("#wig", "rotation:55") == at("#boobs", "rotation:-60") == [7.17]  # ... and the same flight
+    assert 'tl.set("#boobs",{opacity:0},7.740);' in js and 'tl.set("#wig",{opacity:0},7.740);' in js
+    rep = int(re.search(r'tl.fromTo\("#boobs",\{y:0\},\{y:-1.8,duration:.2,yoyo:true,repeat:(\d+)', js).group(1))
+    assert rep % 2 == 1 and 0.8 + 0.2 * (rep + 1) <= 7.09  # bouncing the whole intro, at rest before the yank
 
 
 if __name__ == "__main__":

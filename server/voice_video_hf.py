@@ -372,8 +372,23 @@ def card_html(card: dict, ws: list, end_t: float, dur: float) -> tuple[str, str,
 
 
 # The cold open's wig (Picky's 120x80 viewBox): cap with bangs, two long wavy locks, highlights, a pink bow; then
-# lashes and blush. Inline SVG only, nothing fetched.
-WIG = """<g id="girly">
+# lashes and blush; and (Charlie 12-04: "He doesn't have boobs in the wig bit") a cartoon fake chest: two round pink
+# balloons in a little top with a bow, slapstick and non-graphic, bouncing while he talks and yanked off in the same
+# shake as the wig. Part of every wig bit (anything that renders with --gag gets WIG + gag_js). Inline SVG only.
+WIG = """<g id="boobs">
+          <path d="M44.5 56.5 L39.5 47.5 M75.5 56.5 L80.5 47.5" stroke="#e91e63" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+          <g id="boobL">
+            <circle cx="49.5" cy="62" r="7.4" fill="#ff5fa2" stroke="#c2185b" stroke-width="1.1"/>
+            <ellipse cx="47" cy="59.2" rx="2.5" ry="1.5" fill="#fff" opacity=".6"/>
+          </g>
+          <g id="boobR">
+            <circle cx="70.5" cy="62" r="7.4" fill="#ff5fa2" stroke="#c2185b" stroke-width="1.1"/>
+            <ellipse cx="68" cy="59.2" rx="2.5" ry="1.5" fill="#fff" opacity=".6"/>
+          </g>
+          <path d="M60 60.5 L55.8 57.8 L55.8 63.2 Z M60 60.5 L64.2 57.8 L64.2 63.2 Z" fill="#e91e63" stroke="#c2185b" stroke-width=".6"/>
+          <circle cx="60" cy="60.5" r="1.4" fill="#c2185b"/>
+        </g>
+        <g id="girly">
           <ellipse cx="34" cy="41" rx="6.5" ry="3.4" fill="#ff7aa8" opacity=".6"/>
           <ellipse cx="86" cy="41" rx="6.5" ry="3.4" fill="#ff7aa8" opacity=".6"/>
           <path d="M43 21.5 L40.5 17.5 M47.5 20.3 L47 16 M52 21.5 L54.5 17.8 M68 21.5 L65.5 17.8 M72.5 20.3 L73 16 M77 21.5 L79.5 17.5"
@@ -397,9 +412,19 @@ WIG = """<g id="girly">
 
 
 def gag_js(w: float, dur: float) -> str:
-    """Pink lips until the yank; at `w` the wig tugs down, flies off spinning, the lashes/blush go, Picky shakes it off.
-    At the end he hops out of frame and the header fades, so the post's own drop-in entrance follows on."""
+    """Pink lips until the yank; the chest bounces while the wig voice talks; at `w` the wig AND the chest tug down
+    together and fly off spinning (wig up-right, chest up-left), the lashes/blush go, Picky shakes it off. At the end
+    he hops out of frame and the header fades, so the post's own drop-in entrance follows on."""
+    bounce = max(0, int((w - 0.7) / 0.2) // 2 * 2 - 1)  # odd repeats: back at rest before the yank
     return "\n    ".join([
+        f'tl.fromTo("#boobs",{{y:0}},{{y:-1.8,duration:.2,yoyo:true,repeat:{bounce},ease:"sine.inOut"}},.7);',
+        f'tl.fromTo("#boobL",{{rotation:0}},{{rotation:-6,duration:.2,yoyo:true,repeat:{bounce},ease:"sine.inOut",'
+        f'transformOrigin:"50% 0%"}},.8);',
+        f'tl.fromTo("#boobR",{{rotation:0}},{{rotation:6,duration:.2,yoyo:true,repeat:{bounce},ease:"sine.inOut",'
+        f'transformOrigin:"50% 0%"}},.8);',
+        f'tl.to("#boobs",{{y:3,duration:.08,ease:"power1.in"}},{w:.3f});',
+        f'tl.to("#boobs",{{x:-75,y:-150,rotation:-60,duration:.55,ease:"power2.in",transformOrigin:"50% 50%"}},{w + .08:.3f});',
+        f'tl.set("#boobs",{{opacity:0}},{w + .65:.3f});',
         'tl.set("#mouth-open",{attr:{fill:"#a3164d",stroke:"#a3164d"}},0);',
         'tl.set("#smirk",{attr:{stroke:"#e0457b"}},0);',
         f'tl.to("#wig",{{y:3,duration:.08,ease:"power1.in"}},{w:.3f});',

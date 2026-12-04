@@ -257,6 +257,93 @@ def test_generation_cap_and_tail_cut():
     assert len(H.cut_tail(x, SR)) < 1.6 * SR  # the model's endless silence (and anything after it) cut
 
 
+# --- voice_higgs: one speaker the whole time (Charlie 12-04: "his accent changes so much") ------------------------
+class FakeEngine:
+    """say() returns a tone; hear() what was meant unless told to slip; sim() from a queue (per take)."""
+    rate = SR
+
+    def __init__(self, sims, slip_words=()):
+        self.sims, self.slip, self.calls, self._last = list(sims), set(slip_words), [], ""
+
+    def say(self, ref, text, seed, prev=None):
+        self.calls.append({"ref": ref, "text": H.spoken(text), "prev": prev})
+        self._last = H.spoken(text)
+        return tone(1.0 + 0.1 * len(self._last.split())), ("codes", self._last)
+
+    def hear(self, x, names=""):
+        heard = " ".join("wrong" if w.strip(".,!?").lower() in self.slip else w for w in self._last.split())
+        ws = [(w, 0.1 * i, 0.1 * i + 0.08) for i, w in enumerate(heard.split())]
+        return heard, ws
+
+    def embed(self, x):
+        return np.array([1.0, 0.0])
+
+    def sim_to(self, ref, emb, extra=()):
+        self.extra_seen = len(list(extra))
+        return self.sims.pop(0) if self.sims else 0.8
+
+
+def test_speaker_slip_is_redone_like_a_wrong_word_and_words_still_come_first():
+    assert H.slipped(0.0, H.SPK_MIN - 0.01) and not H.slipped(0.0, H.SPK_MIN) and not H.slipped(0.0, None)
+    assert H.score(0.0, 0.8) < H.score(0.0, 0.5) < H.score(0.0, H.SPK_MIN - 0.1)  # same words: the closer voice
+    assert H.score(0.0, H.SPK_MIN - 0.1) < H.score(0.6, 0.9)  # a different-sounding take beats a garbled one
+    assert H.score(0.1, 0.9) < H.score(0.0, H.SPK_MIN - 0.1)  # ... but one small slip beats a different man
+
+
+def test_consistency_is_the_worst_pair():
+    a, b = np.array([1.0, 0.0]), np.array([0.6, 0.8])
+    assert H.consistency([a, b, a]) == {"pair_min": 0.6, "pair_mean": round((0.6 + 1.0 + 0.6) / 3, 3)}
+    assert H.consistency([a])["pair_min"] == 1.0
+
+
+def test_a_take_that_sounds_like_another_man_is_retaken_and_the_closer_one_kept():
+    eng = FakeEngine(sims=[0.12, 0.71])  # first take: someone else; retake: Picky
+    pieces = H.speak(eng, [("picky", "Hammer it, boys!")], "preview", log=lambda m: None)
+    assert len(eng.calls) == 2 and len(pieces) == 1 and pieces[0]["spk"] == 0.71
+    eng = FakeEngine(sims=[])
+    H.speak(eng, [("picky", "Lock it in, boys. I like the Buckeyes minus three and a half on the road this week.")],
+            "preview", log=lambda m: None)
+    assert eng.extra_seen == 1  # the second group is judged against the reference + the clip's first piece
+
+
+def test_every_group_after_the_first_continues_from_the_last_good_one():
+    text = ("Alright boys, Saturday is here and the board is set for you. I like the Buckeyes minus three and a "
+            "half on the road. Clam, you took Purdue again this week? That is adorable, buddy, truly adorable.")
+    eng = FakeEngine(sims=[])
+    H.speak(eng, [("picky", text)], "preview", log=lambda m: None)
+    assert len(eng.calls) >= 3
+    assert eng.calls[0]["prev"] is None and all(c["prev"] is not None for c in eng.calls[1:])
+    assert eng.calls[1]["prev"][1] == eng.calls[0]["text"]  # the previous group's own words go with its audio
+
+
+def test_a_badly_slipped_take_is_never_the_context_and_context_words_are_what_was_heard():
+    eng = FakeEngine(sims=[], slip_words={"buckeyes", "like"})  # 2 of 4 words wrong: way past CTX_MAX_WER
+    H.speak(eng, [("picky", "Big game today, boys, and I am ready. I like the Buckeyes. Lock it in, fellas.")],
+            "preview", log=lambda m: None)
+    for c in eng.calls:
+        assert c["prev"] is None or "Buckeyes" not in c["prev"][1]
+    eng = FakeEngine(sims=[], slip_words={"ready"})  # one word off in 9: still the same man, carried on as heard
+    H.speak(eng, [("picky", "Big game today, boys, and I am so very ready. Lock it in, fellas, right now.")],
+            "preview", log=lambda m: None)
+    assert eng.calls[-1]["prev"] is not None and "wrong" in eng.calls[-1]["prev"][1]
+
+
+def test_a_retake_after_a_continued_slip_is_a_fresh_draw():
+    eng = FakeEngine(sims=[], slip_words={"espn"})
+    H.speak(eng, [("picky", "Baylor plus five and a half is covering by one and a half. Tune to ESPN.")], "cover",
+            log=lambda m: None)
+    tune = [c for c in eng.calls if c["text"].startswith("Tune")]
+    assert len(tune) == H.SHORT_TRIES and tune[0]["prev"] is not None and tune[1]["prev"] is None
+    assert tune[2]["prev"] is not None
+
+
+def test_each_voice_keeps_its_own_context():
+    eng = FakeEngine(sims=[])
+    H.speak(eng, [("female", "Hey boys... miss me?"), ("picky", "Sike! I'm not a chick!")], "", log=lambda m: None)
+    picky = [c for c in eng.calls if c["ref"] == "picky"]
+    assert picky[0]["prev"] is None  # the wig voice's audio never becomes Picky's
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)]
     failed = 0
