@@ -576,7 +576,7 @@ def night(a) -> int:
         discards = 0
         for rnd in range(1, a.rounds + 1):
             c = calib()
-            reserve = 2 * 2 * c.get("heldout_s", 900) * 1.15 + 300
+            reserve = 2 * c.get("heldout_s", 900) * 1.15 + 300  # one held-out run per arm; 2 if time is left
             screen = c.get("screen_s_per_fixture", 100) * max(1, len(best["failing"]))
             need = DRIVER_EST + screen + c["full_s"] + reserve
             if left(deadline) < need:
@@ -673,7 +673,7 @@ def smoke(a) -> int:
         changed = git("status", "--porcelain").stdout.strip()
         diff = git("diff").stdout
         (run.dir / "smoke-driver.diff").write_text(diff)
-        files = sorted({l[3:] for l in changed.splitlines()})
+        files = sorted({l[3:] for l in git("status", "--porcelain").stdout.splitlines() if l.strip()})
         hits = hack_hits("\n".join(l[1:] for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")), toks)
         git("checkout", "--", ".")
         run.row(round=3, commit="-", status="smoke-driver", delta=f"files={files} hack={hits[:4]}",
@@ -696,7 +696,16 @@ def main(argv=None) -> int:
     ap.add_argument("--max-discards", type=int, default=8)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--skip-heldout", action="store_true", help="smoke: skip the held-out calibration run")
+    ap.add_argument("--detach", action="store_true", help="start in the background (own session) and return")
     a = ap.parse_args(argv)
+    if a.detach:
+        args = [x for x in (argv if argv is not None else sys.argv[1:]) if x != "--detach"]
+        AR.mkdir(parents=True, exist_ok=True)
+        out = open(AR / f"loop-{now():%Y%m%d-%H%M}.out", "w")
+        p = subprocess.Popen([PY, "-I", str(Path(__file__).resolve()), *args], stdin=subprocess.DEVNULL, stdout=out,
+                             stderr=subprocess.STDOUT, start_new_session=True, cwd=str(WT))
+        print(f"started pid {p.pid} at {time.time():.0f}; log {out.name}")
+        return 0
     return smoke(a) if a.smoke else night(a)
 
 
