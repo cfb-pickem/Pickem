@@ -101,8 +101,10 @@ HF_VIDEO_TIMEOUT = 150            # s for the HyperFrames render (~70 s for a 14
 HF_ABORT_FREE_PCT = 10            # free memory under this mid-render: stop it (Chrome and all), classic instead
 HF_POLL_S = 0.5                   # how often the render is checked against the timeout, live_flag and memory
 VOXTRAL_TIMEOUT = 80              # s for a Voxtral clip (18-39 s measured on a busy box); past it pocket george speaks
-VOXTRAL_MIN_FREE_PCT = 25         # free memory under this at the start: pocket george instead (Voxtral peaks ~3.5 GB)
-VOXTRAL_ABORT_FREE_PCT = 8        # free memory under this mid-clip: stop Voxtral, pocket george instead
+VOXTRAL_MIN_FREE_PCT = 21         # free memory under this at the start: pocket george instead (Voxtral peaks ~3.5 GB)
+VOXTRAL_ABORT_FREE_PCT = 7        # free memory under this mid-clip: stop Voxtral, pocket george instead
+# Measured 2026-12-04 07:15 with gemma loaded (a 21 s line): 24 s, free 21% -> 9% at the low point, ~2 GB of idle
+# pages pushed to swap, gemma's RSS 7.6 -> 7.36 GB. The box idles at ~19-22% free with gemma alone.
 VOXTRAL_CACHE_MB = 256            # MLX buffer-cache cap inside the Voxtral process
 SPEECH_RMS = 0.115                # Voxtral comes out ~9 dB quieter than george: each sentence is brought to george's
 SPEECH_PEAK = 0.89                # speech RMS (0.11-0.12 measured), peak-limited to -1 dBFS
