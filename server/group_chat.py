@@ -107,6 +107,7 @@ import member_memory  # noqa: E402  (forget handler, receipt check, Charlie rule
 import nemesis  # noqa: E402  (Ackbar always gets a real-fact jab)
 import beef  # noqa: E402  (TEMP 2026-11-27: Opus-written replies to every text from the beef target)
 import group_voice  # noqa: E402  (how the league group talks: a style rider on group replies only)
+import humanize  # noqa: E402  (AI-tell scrub on every outgoing reply and post; PICKY_HUMANIZE=0 turns it off)
 import answer_first  # noqa: E402  (helpful first: insist follow-ups, tone asks, honest data gaps)
 import dm_memes  # noqa: E402  (per-member meme GIF on 1-on-1 DM replies only, never the group or the site)
 import picky_brain  # noqa: E402
@@ -1834,7 +1835,8 @@ async def group(req: Request):
     log.info("%s reply sender=%s mapped=%s %.1fs chars=%d image=%s lane=%s", out["mode"], handle[-4:] or "?",
              bool(VIEWER.sender(handle).team), time.time() - t0, len(out["reply"] or ""), bool(out["image"]),
              out.get("lane") or "-")
-    res = {"reply": out["reply"] or None, "image": out["image"], "lane": out.get("lane")}
+    res = {"reply": humanize.humanize(out["reply"], "dm" if dm else "group") or None, "image": out["image"],
+           "lane": out.get("lane")}
     if out.get("image_alt"):  # the watcher sends this text if the attachment fails
         res["image_alt"] = out["image_alt"]
     return res
@@ -1932,7 +1934,7 @@ async def beef_reply(handle: str, text: str, chat_id: str, body: dict, b: dict) 
         await save_turn(history_key(chat_id, handle, False), " / ".join(texts), reply, handle, lane=lane)
     log.info("beef reply sender=%s texts=%d %.1fs lane=%s chars=%d", handle[-4:], len(texts), time.time() - t0,
              lane, len(reply or ""))
-    return {"reply": reply or None, "image": None, "lane": lane}
+    return {"reply": humanize.humanize(reply, "beef") or None, "image": None, "lane": lane}
 
 
 DB_DOWN_LINES = [
@@ -2032,7 +2034,7 @@ async def web(req: Request):
     out = out or {}
     log.info("web reply mapped=%s %.1fs chars=%d lane=%s test=%s", bool(s.team), time.time() - t0,
              len(out.get("reply") or ""), out.get("lane") or "-", bool(body.get("test")))
-    return {"reply": out.get("reply") or None, "lane": out.get("lane")}
+    return {"reply": humanize.humanize(out.get("reply"), "web") or None, "lane": out.get("lane")}
 
 
 FLAG_ACK = "Noted."  # DMs only; the group gets nothing back
@@ -2085,10 +2087,12 @@ async def outbox(req: Request):
             group_outbox.IMG_OK_FILE.touch()
         except OSError:
             pass
-    return {"item": group_outbox.next_item(dm_ok=ok and body.get("dm_ok") is True,
-                                           img_ok=ok and body.get("img_ok") is True,
-                                           audio_ok=ok and body.get("audio_ok") is True,
-                                           video_ok=ok and body.get("video_ok") is True),
+    item = group_outbox.next_item(dm_ok=ok and body.get("dm_ok") is True, img_ok=ok and body.get("img_ok") is True,
+                                  audio_ok=ok and body.get("audio_ok") is True,
+                                  video_ok=ok and body.get("video_ok") is True)
+    if item and item.get("texts"):
+        item["texts"] = humanize.texts(item["texts"], "outbox:" + str(item.get("kind") or "-"))
+    return {"item": item,
             "beef_handles": beef.handles()}  # TEMP beef mode: the watcher forwards these handles' group texts
 
 
