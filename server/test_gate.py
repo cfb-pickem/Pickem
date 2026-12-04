@@ -90,12 +90,34 @@ async def test_token():
 
 
 async def test_member_unaffected_when_idle():
+    """An idle gate adds no wait for a member: no wall-clock budget (that tripped under load), instead
+    the member's model stream must start within a few zero-time loop turns (any gate hold, i.e. backoff,
+    polling or waiting on the low slot, needs a timer or an event, so it can't finish in those) and at
+    live priority (a low member collects its whole reply in the low slot behind its own live flag)."""
     reset()
+    seen = {}
+
+    async def watched():
+        seen["low"] = chat.ollama_gate.is_low()
+        async for x in make_stream():
+            yield x
+
     h = chat.GATE.member_in()
-    t0 = time.monotonic()
-    got = await drain(chat._gated(False, h, make_stream))
+    task = asyncio.create_task(drain(chat._gated(False, h, watched)))
+    try:
+        for _ in range(20):
+            if "low" in seen:
+                break
+            await asyncio.sleep(0)
+        assert "low" in seen, "member stream held at the gate"
+        assert seen["low"] is False, "member stream ran at low priority"
+        got = await asyncio.wait_for(task, 30)  # hang guard only: the fake streams for ~2 s
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            chat.GATE.member_out(h)
     assert any(o.get("content") for o in got) and not any(o.get("preempted") for o in got)
-    assert time.monotonic() - t0 < 3.5
     assert chat.GATE.members() == 0
 
 
