@@ -64,3 +64,22 @@ def test_pregame_points_check_catches_drift():
     except AssertionError:
         return
     raise AssertionError("drift not caught")
+
+
+def test_group_skip_games_go_to_dm_only():
+    import types
+    saved = sys.modules.get("group_outbox"), pl.charlie_dm_chat
+    sys.modules["group_outbox"] = types.SimpleNamespace(config=lambda: {"group_guid": "any;+;group123456"})
+    pl.charlie_dm_chat = lambda: "any;-;+15550001111"
+    try:
+        both = pl.send(Path("x.png"), "t", {}, dry=True)
+        dm_only = pl.send(Path("x.png"), "t", {}, dry=True, to_group=False)
+    finally:
+        pl.charlie_dm_chat = saved[1]
+        if saved[0] is None:
+            sys.modules.pop("group_outbox")
+        else:
+            sys.modules["group_outbox"] = saved[0]
+    assert set(both) == {"group", "dm", "text"} and set(dm_only) == {"dm", "text"}
+    assert "401869534" in pl.GROUP_SKIP  # UCLA at Indiana, the 12-05 night game: no group post
+    assert not {"401858318", "401869545"} & pl.GROUP_SKIP  # Miami and Georgia finals still post to the group

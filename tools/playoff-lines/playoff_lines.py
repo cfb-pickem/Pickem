@@ -3,7 +3,8 @@ how the open playoff spots resolve depending on who covers. Plain code, no LLM.
 
   playoff_lines.py render [--out PNG]   pull the live state, check it, render the chart, print the hand-check table
   playoff_lines.py run [--dry-run]      the LaunchAgent (com.pickem.playoff-lines, every 2 min): when a pool game goes
-                                        final, render and have Picky post the chart to the league group + Charlie's DM.
+                                        final, render and have Picky post the chart to the league group + Charlie's DM
+                                        (DM only for games in GROUP_SKIP).
                                         Once per final (state file), unloads itself once every pool game is posted.
 
 Data (read-only): Supabase with the service key (graded games, the week's pool picks once the site reveals them at
@@ -49,6 +50,9 @@ ESPN = "https://site.api.espn.com/apis/site/v2/sports/football/college-football/
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 LABEL = "com.pickem.playoff-lines"
 CHARLIE_TEAM = "Chuck P"
+# Pool games whose final gets the chart in Charlie's DM only, not the league group. Charlie 12-05: group post
+# after the Miami and Georgia games, not after the UCLA at Indiana night game.
+GROUP_SKIP = {"401869534"}
 SPOTS = engine.SPOTS
 
 
@@ -630,20 +634,23 @@ def charlie_dm_chat() -> str:
     raise RuntimeError("no handle for Charlie in the members map")
 
 
-def send(png: Path, text: str, st: dict, dry: bool) -> dict:
-    """Picky posts the chart to the league group and Charlie's DM through the outbox (watcher drains it)."""
+def send(png: Path, text: str, st: dict, dry: bool, to_group: bool = True) -> dict:
+    """Picky posts the chart to the league group (unless to_group is False) and Charlie's DM through the outbox
+    (watcher drains it)."""
     import group_outbox as go
     group, dm = go.config().get("group_guid"), charlie_dm_chat()
+    targets = (("group", group), ("dm", dm)) if to_group else (("dm", dm),)
     if dry:
-        return {"group": f"dry-run ...{(group or '')[-6:]}", "dm": f"dry-run ...{dm[-4:]}", "text": text}
-    for f in st.get("queued_files", []):  # an older chart still sitting undelivered must not land after this one
-        old = go.OUTBOX / f
-        if old.exists():
-            old.unlink()
-            log(f"removed undelivered older chart {f}")
+        return {n: f"dry-run ...{(c or '')[-6:]}" for n, c in targets} | {"text": text}
+    if to_group:  # an older chart still sitting undelivered must not land after this one (a DM-only send keeps it)
+        for f in st.get("queued_files", []):
+            old = go.OUTBOX / f
+            if old.exists():
+                old.unlink()
+                log(f"removed undelivered older chart {f}")
     b64 = base64.b64encode(png.read_bytes()).decode()
-    res, files = {}, []
-    for name, chat in (("group", group), ("dm", dm)):
+    res, files = {}, ([] if to_group else list(st.get("queued_files", [])))
+    for name, chat in targets:
         before = set(os.listdir(go.OUTBOX)) if go.OUTBOX.exists() else set()
         res[name] = go.post_picture(chat, text, b64, expires_s=4 * 3600, fallback=text)
         files += sorted(set(os.listdir(go.OUTBOX)) - before)
@@ -685,7 +692,7 @@ def run(dry: bool = False, now: dt.datetime | None = None) -> int:
         screenshot(build_html(C, now), out)
         text = caption(C, new, st.get("last_players"))
         log("\n" + hand_check(C))
-        res = send(out, text, st, dry)
+        res = send(out, text, st, dry, to_group=any(str(g["id"]) not in GROUP_SKIP for g in new))
     except Exception as e:  # noqa: BLE001 - a wrong chart is worse than a late one: no post, alert once
         log(f"ERROR rendering/sending after {[g['id'] for g in new]}: {e!r}")
         if not dry:
