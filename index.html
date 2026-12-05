@@ -2993,10 +2993,16 @@
       revealBanner.classList.toggle('is-imminent', ms <= 5  * 60 * 1000);
       if (eyebrow) eyebrow.hidden = !isOpener;
 
+      // "Lock" wording only when the reveal IS the lock. A tiebreaker that kicks
+      // before the first pool game locks the week earlier (12-04: 5 PM lock,
+      // 7 PM reveal), and "Picks lock in" over that gap was wrong.
+      const weekTb = (seasonCache?.tbGames || []).filter(g => Number(g.week) === Number(currentWeek));
+      const lockTs = earliestKickoffMs([...lastGames, ...weekTb]);
+      const revealIsLock = lockTs == null || lockTs >= ts;
       if (label){
         label.textContent =
-            ms <= 5 * 60 * 1000  ? (isOpener ? 'Football is back in' : 'Locking now')
-          : ms <= 60 * 60 * 1000 ? (isOpener ? 'First kick in'       : 'Picks lock in')
+            ms <= 5 * 60 * 1000  ? (isOpener ? 'Football is back in' : revealIsLock ? 'Locking now' : 'Revealing now')
+          : ms <= 60 * 60 * 1000 ? (isOpener ? 'First kick in'       : revealIsLock ? 'Picks lock in' : 'Picks reveal in')
           : isOpener             ? 'Season kicks off in'
           :                        'Picks reveal in';
       }
