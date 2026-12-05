@@ -65,6 +65,16 @@ def test_fix_job_respects_cooldown():
     assert "fix_delegate" not in acts
 
 
+def test_no_session_tries_lock_login_every_pass_capped():
+    st, logins = {}, 0
+    for i in range(10):
+        acts, st = w.decide(obs(session=False, hb=None), st, 1000.0 + i * 600)
+        logins += "lock_login" in acts
+    assert logins == w.LOGIN_MAX, logins
+    _, st = w.decide(obs(), st, 9000.0)
+    assert "logins" not in st  # recovery resets the cap for the next outage
+
+
 def test_charlie_text_names_one_time_fix_when_acl_missing():
     st = {"down_since": 0.0}
     acts, _ = w.decide(obs(session=False, hb=None, acl=False), st, w.TELL_CHARLIE + 1)

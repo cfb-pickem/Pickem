@@ -7,8 +7,12 @@ Checks, in order:
      /health. Down and still loaded -> launchctl kickstart. Not loaded means
      someone booted it out on purpose -> leave it alone.
   2. Picky's GUI session exists (a loginwindow owned by `picky`). macOS
-     auto-logs in only Agent, so after a reboot picky's session is gone. There
-     is no no-sudo way to open it from a shell, BUT once `picky` is in the
+     auto-logs in only Agent, so after a reboot picky's session is gone. First
+     fix (lock_login, since 2026-12-05): lockscreen/login.sh, run inside
+     Terminal.app (Agent's Accessibility grant), fast-user-switches from Agent's
+     locked console to picky: AX-press "show all users" -> "User: Picky", then
+     types the keychain password. Every pass, capped at LOGIN_MAX per outage.
+     Fallback: once `picky` is in the
      com.apple.access_screensharing ACL (a one-time setting: enable Screen
      Sharing for the picky user), a loginwindow-less virtual session can be
      opened by connecting Screen Sharing to 127.0.0.1 as picky. So when the
@@ -79,6 +83,9 @@ BOOT_GRACE = 300       # s after boot to let launchd bring things up before judg
 TELL_CHARLIE = 6 * 3600   # session still down this long with no automated recovery -> one text to Charlie
 FIX_COOLDOWN = 1800    # s between automated session-fix jobs (don't spawn opus every pass)
 FIX_MAX_JOBS = 3       # cap automated fix jobs per outage; after that wait for the Charlie text
+LOGIN_MAX = 6          # lock-screen fast-user-switch login attempts per outage (one per pass)
+LOGIN_SCRIPT = Path(__file__).resolve().parent / "lockscreen" / "login.sh"
+LOGIN_DIR = Path.home() / "Library/Caches/picky-lockscreen"
 # claude -p fix job: a full agent that logs picky in (Screen Sharing loopback virtual session, which needs
 # picky in the com.apple.access_screensharing ACL) and bootstraps his watcher. Output to a log, NOT the
 # delegate DB, so it never auto-texts Charlie. The prompt forbids osascript/SendHelper, password changes,
@@ -213,7 +220,7 @@ def observe(now: float) -> dict:
 
 
 def decide(obs: dict, state: dict, now: float) -> tuple[list[str], dict]:
-    """Pure: what to do this pass. Actions: kick:<label>, kick_watcher, fix_delegate, alert:<key>:<text>,
+    """Pure: what to do this pass. Actions: kick:<label>, kick_watcher, lock_login, fix_delegate, alert:<key>:<text>,
     tell_charlie:<text>, recovered. Returns (actions, new_state)."""
     st = dict(state)
     acts = [f"kick:{lbl}" for lbl, ok in obs["services"].items() if not ok]
@@ -224,7 +231,7 @@ def decide(obs: dict, state: dict, now: float) -> tuple[list[str], dict]:
         if "down_since" in st:
             acts.append("recovered")
         bad_rc = obs["automation_rc"] not in (None, 0)
-        for k in ("down_since", "told_charlie", "kicks", "last_fix", "fix_jobs"):
+        for k in ("down_since", "told_charlie", "kicks", "last_fix", "fix_jobs", "logins"):
             st.pop(k, None)
         st["alerted"] = ["automation"] if bad_rc and "automation" in st.get("alerted", []) else []
         if bad_rc:
@@ -239,7 +246,11 @@ def decide(obs: dict, state: dict, now: float) -> tuple[list[str], dict]:
     if not obs["session"]:
         acts.append("alert:session:Picky's Mac session is not running (probably a reboot or power loss); "
                     "his iMessage is offline until the session is reopened")
-        # Self-heal: an automated claude -p job logs picky in (Screen Sharing loopback virtual session) and
+        # Self-heal 1: fast-user-switch login from Agent's lock screen (lockscreen/login.sh), no ACL needed.
+        if st.get("logins", 0) < LOGIN_MAX:
+            st["logins"] = st.get("logins", 0) + 1
+            acts.append("lock_login")
+        # Self-heal 2: an automated claude -p job logs picky in (Screen Sharing loopback virtual session) and
         # bootstraps his watcher. Only possible once picky is in the screensharing ACL. Rate-limited + capped
         # so we never spawn opus every pass.
         if acl and (now - st.get("last_fix", 0) >= FIX_COOLDOWN) and st.get("fix_jobs", 0) < FIX_MAX_JOBS:
@@ -255,7 +266,7 @@ def decide(obs: dict, state: dict, now: float) -> tuple[list[str], dict]:
     # Last resort only: Charlie hears nothing until the outage is long AND the automated path couldn't fix it.
     if down_for >= TELL_CHARLIE and not st.get("told_charlie"):
         if not obs["session"] and not acl:
-            why = ("I can't open his Mac session unattended. One-time fix: System Settings > General > "
+            why = ("my lock-screen login didn't work (see ~/Library/Logs/picky-watchdog.log). Fallback one-time fix: System Settings > General > "
                    "Sharing > turn on Screen Sharing and allow the 'picky' user (or run once: "
                    "sudo dseditgroup -o edit -a picky -t user com.apple.access_screensharing). After that "
                    "I self-heal on every reboot")
@@ -354,6 +365,26 @@ def spawn_fix_job(state: dict) -> None:
     log(f"spawned claude -p session fix job pid={proc.pid} (log {FIX_LOG})")
 
 
+def lock_login() -> None:
+    """Run lockscreen/login.sh inside Terminal.app (the only process holding Agent's Accessibility grant) and
+    wait for it. Its exit code + last line land in the watchdog log."""
+    LOGIN_DIR.mkdir(parents=True, exist_ok=True)
+    done, out, cmd = LOGIN_DIR / "login.done", LOGIN_DIR / "login.out", LOGIN_DIR / "login.command"
+    done.unlink(missing_ok=True)
+    cmd.write_text(f"#!/bin/zsh\n/bin/zsh {LOGIN_SCRIPT} > {out} 2>&1\necho $? > {done}\n"
+                   "(sleep 1; osascript -e 'tell application \"Terminal\" to close (every window whose name "
+                   "contains \"login.command\")') >/dev/null 2>&1 &\nexit\n")
+    cmd.chmod(0o755)
+    sh("/usr/bin/open", "-a", "Terminal", str(cmd))
+    for _ in range(120):
+        if done.exists():
+            break
+        time.sleep(1)
+    rc = done.read_text().strip() if done.exists() else "timeout"
+    last = (out.read_text(errors="replace").strip().splitlines() or [""])[-1] if out.exists() else ""
+    log(f"lock_login rc={rc} {last}")
+
+
 def kick_agent(label: str) -> None:
     dom = f"gui/{os.getuid()}"
     if sh("/bin/launchctl", "print", f"{dom}/{label}").returncode != 0:
@@ -404,6 +435,8 @@ def main(argv: list[str]) -> int:
             kick_agent(a[5:])
         elif a == "kick_watcher":
             kick_watcher()
+        elif a == "lock_login":
+            lock_login()
         elif a == "fix_delegate":
             spawn_fix_job(new)
         elif a.startswith("alert:"):
