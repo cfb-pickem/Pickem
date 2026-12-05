@@ -1312,6 +1312,8 @@ async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str,
     if not picky_coach.sample_hit(picky_claude.live_sample()):
         return draft
     side, t0, review, why = ("group" if mode == "group" else "dm"), time.time(), None, ""
+    if route.lane == "fact" and route.kind == "tb_slots":  # graded tiebreaker picks in code; the coach's facts have
+        return draft  # none and read "slots" as the casino (flub rg-20261205-1: "you're 3-1 on slots this year")
     try:
         facts = await (facts_task if facts_task is not None else _raw_facts())
         facts = facts + _coach_rules(q) + chat.indy_facts(q) if facts else facts

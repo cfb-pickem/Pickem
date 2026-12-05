@@ -17,7 +17,7 @@ league line like pool picks), then Army v Navy, chips, the Celebration Bowl, win
 until then; other members' tiebreaker picks only ever come from games that have kicked off.
 
   note(ctx, q)    -> a facts block for chat.py's prompt (and so the fact pack), '' when the question isn't about these
-  intent(q)       -> 'tb_list' | 'tb_lock' | 'tb_cut' | None   (router fact lanes, answered verbatim)
+  intent(q)       -> 'tb_list' | 'tb_lock' | 'tb_cut' | 'tb_slots' | None   (router fact lanes, answered verbatim)
   answer(kind, ctx, q) -> the lane's reply text, or None (the full brain answers instead)
   bundle_lines(ctx) -> one compact line per title game, for the fact pack's league bundle
 """
@@ -58,6 +58,16 @@ CUT_TIE = re.compile(r"\b(tie|tied|ties|tying)\b[^?.!]{0,25}\b(4th|fourth|cut|cu
 LOCK_WORD = re.compile(r"\b(lock|locks|locked|locking|due|deadline|close|closes|cutoff|hidden|reveal\w*|see|visible|"
                        r"change)\b", re.I)
 LIST_WORD = re.compile(r"\b(what|which|who|list|name|games?|matchups?|slate|lines?|spreads?|when|schedule)\b", re.I)
+# 'what are the odds of me going 5 for 5 so far on slots?' (Blinkstradamus 2026-12-05, flub rg-20261205-1: answered
+# with a casino slots record). In the pick'em "slots" is the tiebreaker picks (he'd let the slots decide all six), so
+# a slots record / odds ask is the tb_slots lane unless it's clearly the casino or the jackpot.
+SLOTS_WORD = re.compile(r"\bslots?\b", re.I)
+TB_SLOTS = re.compile(r"\b(tie ?-?breakers?|tiebreak|tb)\s+slots?\b|\bslots?\b[^?.!]{0,20}\b(tie ?-?breakers?|tb)\b", re.I)
+SLOTS_CASINO = re.compile(r"\b(casino|chips?|pit|blackjack|jackpot|football|pulls?|pulled|pulling|lever|spins?|"
+                          r"machines?|vegas|bankroll|dealer|pops?|popped|progressive)\b|\bslot machine", re.I)
+SLOTS_RECORD = re.compile(r"\b(odds|chances?|likel\w*|probab\w*|percent|going|go|gone|went|perfect|sweep|clean|so far|"
+                          r"record|how many|right|correct|wrong|hitting|doing|undefeated|unbeaten|streak|graded)\b"
+                          r"|\b\d+\s*(for|of|-|/)\s*\d+\b|\bhow('?s| is| are| am)\b", re.I)
 
 
 # --- loading -------------------------------------------------------------------------------------------------
@@ -497,8 +507,18 @@ def named_team_games(q: str, gs: list[dict]) -> list[dict]:
     return [g for g in gs if any(f" {_norm(s['name'])} " in t for s in (g["away"], g["home"]))]
 
 
+def slots_ask(t: str) -> bool:
+    """'how am I doing on my tiebreaker slots', 'odds I go 5 for 5 on slots': the tiebreaker picks, not the casino.
+    Outside title week the lane has no tiebreaker games and misses to the full brain (not the slots rules blurb)."""
+    if not SLOTS_WORD.search(t) or SLOTS_CASINO.search(t):
+        return False
+    return bool(TB_SLOTS.search(t) or SLOTS_RECORD.search(t))
+
+
 def intent(q: str) -> str | None:
     t = (q or "").replace("’", "'")
+    if slots_ask(t):
+        return "tb_slots"
     if CUT_TIE.search(t) and not re.search(r"\b(cfp|college football playoff|committee)\b", t, re.I):
         return "tb_cut"
     if TB_WORD.search(t):
@@ -565,6 +585,8 @@ def answer(kind: str, ctx: dict | None, q: str, d: dict | None = None, now: floa
         return lock_answer(ctx, d, now, now_naive)
     if kind == "tb_cut":
         return cut_answer(ctx, now_naive)
+    if kind == "tb_slots":
+        return slots_answer(ctx, q, d, now, now_naive)
     return None
 
 
@@ -589,6 +611,73 @@ def lock_answer(ctx: dict, d: dict | None = None, now: float | None = None,
         open_ = [r for r in tb if not _locked(r, now_naive) and r["id"] not in mine]
         s += f" You've got {sum(1 for r in tb if r['id'] in mine)} of {len(tb)} in" + (
             f"; still need {', '.join(_tag(r, gs) for r in open_)}." if open_ else ".")
+    return s
+
+
+def _odds(k: int) -> str:
+    """k coin flips all landing: '1 in 4 (25%)'."""
+    p = 100 / 2 ** k
+    return f"1 in {2 ** k} ({p:.0f}%)" if p >= 5 else f"1 in {2 ** k} (about {p:.1f}%)"
+
+
+def slots_answer(ctx: dict, q: str, d: dict | None = None, now: float | None = None,
+                 now_naive: dt.datetime | None = None) -> str | None:
+    """The tiebreaker 'slots' record: graded tiebreaker picks right / graded, what's left, and the odds of a clean
+    sweep as coin flips (graded against the locked line, and the sides still to play stay hidden till kickoff, so
+    no line edge applies). Graded picks only: every one of those games has kicked off, so nothing hidden shows."""
+    import chat
+    now_naive = now_naive or _now_ct_naive()
+    tb = sorted(ctx.get("tiebreaker_games") or [], key=lambda r: str(r.get("start") or ""))
+    if not tb:
+        return None
+    me = (ctx.get("you") or {}).get("team_name") if (ctx.get("you") or {}).get("team_id") else None
+    named = [r["team"] for r in ctx.get("standings_ytd") or []
+             if r.get("team") and re.search(rf"(?<!\w){re.escape(r['team'])}(?!\w)", q or "", re.I)]
+    who = next((t for t in named if t != me), None) or me
+    if not who:
+        return None
+    graded = [r for r in tb if r.get("winner")]
+    vis = visible_tb_picks(ctx, now_naive).get(who) or {}
+    right = sum(1 for r in graded if chat.same_team(vis.get(r["id"]), r["winner"]))
+    hits = [r["winner"] for r in graded if chat.same_team(vis.get(r["id"]), r["winner"])]
+    left = [r for r in tb if not r.get("winner")]
+    n, total = len(graded), len(tb)
+    you, your = ("you're", "your") if who == me else (f"{who}'s", f"{who}'s")
+    if not n:
+        s = f"None of the {total} tiebreaker games are graded yet, so {your} tiebreaker slots are 0 for 0."
+    else:
+        s = f"Tiebreaker slots: {you} {right} for {n} so far"
+        if hits and right == n and n <= 4:
+            s += f" ({', '.join(hits)} all covered)"
+        s += "."
+    if left:
+        gs = games(ctx, d, now)
+        today = now_naive.date()
+        bits = []
+        for r in left:
+            try:
+                k = dt.datetime.fromisoformat(str(r.get("start")))
+                when = (k.strftime("%-I:%M %p").replace(":00 ", " ") if k.date() == today else _short_kick(r.get("start")))
+            except (TypeError, ValueError):
+                when = "time TBD"
+            bits.append(f"{_tag(r, gs)} {'in progress' if _locked(r, now_naive) else when}")
+        day = " today" if all(str(r.get("start") or "")[:10] == today.isoformat() for r in left) else ""
+        s += f" {len(left)} left{day}: {', '.join(bits)}."
+        if right == n:
+            m = re.search(r"\b(\d+)\s*(?:for|of|/)\s*(\d+)\b", q or "")
+            want = int(m.group(1)) if m and m.group(1) == m.group(2) else None
+            odds = []
+            if want and n < want < total:
+                odds.append(f"{want} for {want} is {_odds(want - n)}")
+            odds.append(f"running the table to {total} for {total} is {_odds(len(left))} from here")
+            if n:
+                odds.append(f"{n} for {n} so far was {_odds(n)} to begin with")
+            s += (" Against the spread each one's a coin flip (no line edge: the sides left stay hidden till "
+                  "kickoff): " + "; ".join(odds) + ".")
+        else:
+            s += f" Clean sweep's gone; best case is {right + len(left)} for {total}."
+    elif n:
+        s += f" That's all {total} graded."
     return s
 
 
@@ -712,3 +801,7 @@ def answer_lock(ctx: dict | None, q: str) -> str | None:
 
 def answer_cut(ctx: dict | None, q: str) -> str | None:
     return answer("tb_cut", ctx, q)
+
+
+def answer_slots(ctx: dict | None, q: str) -> str | None:
+    return answer("tb_slots", ctx, q)

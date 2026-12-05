@@ -254,6 +254,65 @@ def test_card_knows_the_title_game_itself():
     assert not pick_brief.title_game({"Texas": dict(s), "Georgia": {**s, "conf": "Big 12"}})
 
 
+
+# --- tiebreaker "slots" (flub rg-20261205-1) ---------------------------------------------------------------------
+
+SLOTS_Q = "what are the odds of me going 5 for 5 so far on slots?"
+
+
+def _slots_ctx():
+    g = lambda i, a, h, start, w: {"id": i, "start": start, "away": a, "home": h, "line": -3.5,  # noqa: E731
+                                   "status": "final" if w else "", "winner": w, "tiebreaker": True}
+    return ctx(tiebreaker_games=[g(1005, "Jacksonville State", "Liberty", "2026-12-04T17:00:00", "Jacksonville State"),
+                                 g(1006, "Louisiana Tech", "Georgia Southern", "2026-12-04T18:00:00", "Georgia Southern"),
+                                 g(1007, "San Diego State", "Boise State", "2026-12-04T19:00:00", "San Diego State"),
+                                 g(1008, "North Dakota State", "New Mexico", "2026-12-04T20:00:00", "North Dakota State"),
+                                 g(1001, "Toledo", "Buffalo", "2026-12-05T11:00:00", None),
+                                 g(1009, "North Texas", "UTSA", "2026-12-05T19:00:00", None)],
+               tiebreaker_picks={"Echo": [{"game_id": i, "pick": p} for i, p in (
+                                     (1005, "Jacksonville State"), (1006, "Georgia Southern"), (1007, "San Diego State"),
+                                     (1008, "North Dakota State"), (1001, "Toledo"))],
+                                 "Delta": [{"game_id": 1005, "pick": "Liberty"}, {"game_id": 1006, "pick": "Georgia Southern"},
+                                           {"game_id": 1007, "pick": "Boise State"}, {"game_id": 1008, "pick": "New Mexico"},
+                                           {"game_id": 1001, "pick": "Buffalo"}]})
+
+
+def test_slots_intents():
+    for q in (SLOTS_Q, "odds I go 6 for 6 on slots", "how am I doing on slots", "am I perfect on slots so far",
+              "how am I doing on my tiebreaker slots", "tb slots record?"):
+        assert TG.intent(q) == "tb_slots", q
+        assert router.classify(q).label() == "fact:tb_slots", (q, router.classify(q).label())
+    for q in ("what are the slots", "is the slots jackpot about to hit", "how many slots pulls have I done",
+              "whats my slots record in the pit", "how many chips did I win on slots", "slot machine odds",
+              "whats the jackpot thing"):
+        assert TG.intent(q) != "tb_slots", q
+    assert router.classify("what are the slots").label() == "fact:rules2"   # the how-it-works ask keeps the rules
+
+
+def test_slots_answer_record_left_and_odds():
+    with Env():
+        a = TG.answer("tb_slots", _slots_ctx(), SLOTS_Q, FEED, dt.datetime(2026, 12, 5, 9, 6).replace(tzinfo=CT).timestamp())
+    assert "you're 4 for 4 so far" in a and "2 left today" in a and "MAC 11 AM" in a, a
+    assert "5 for 5 is 1 in 2 (50%)" in a and "6 for 6 is 1 in 4 (25%)" in a and "coin flip" in a, a
+    assert "Toledo" not in a and "Buffalo" not in a, a   # his MAC pick hasn't kicked off: never shown
+    assert len(a) <= 480, len(a)
+
+
+def test_slots_answer_other_member_and_broken_sweep():
+    with Env():
+        a = TG.answer("tb_slots", _slots_ctx(), "odds Delta sweeps the tiebreaker slots", FEED,
+                      dt.datetime(2026, 12, 5, 9, 6).replace(tzinfo=CT).timestamp())
+    assert "Delta's 1 for 4 so far" in a and "Clean sweep's gone; best case is 3 for 6" in a, a
+    assert "Buffalo" not in a, a
+
+
+def test_slots_answer_teamless_or_no_games():
+    with Env():
+        assert TG.answer("tb_slots", ctx(you={"team_id": None, "team_name": "(you)"}, tiebreaker_games=_slots_ctx()[
+            "tiebreaker_games"]), SLOTS_Q, FEED, NOW) is None
+        assert TG.answer("tb_slots", ctx(tiebreaker_games=[]), SLOTS_Q, FEED, NOW) is None
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

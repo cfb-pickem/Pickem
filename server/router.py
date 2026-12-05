@@ -4401,6 +4401,7 @@ def _fact_answer(kind: str, ctx: dict | None, q: str) -> str | None:
               "cfp_bracket": big_picture.cfp_bracket_text,
               "other_side": other_side_text, "change_mind": change_mind_text,
               "tb_list": title_games.answer_list, "tb_lock": title_games.answer_lock, "tb_cut": title_games.answer_cut,
+              "tb_slots": title_games.answer_slots,
               "sched": data_lane.sched_answer,
               "leaders": data_lane.leaders_answer,
               "team_season": data_lane.team_season_answer,
