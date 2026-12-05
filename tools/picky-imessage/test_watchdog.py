@@ -10,9 +10,10 @@ import watchdog as w  # noqa: E402
 UP = {"com.pickem.picky-group": True, "com.pickem.chat": True}
 
 
-def obs(session=True, hb=10.0, services=UP, rc=0):
+def obs(session=True, hb=10.0, services=UP, rc=0, acl=False):
     return {"services": dict(services), "session": session, "watcher_proc": True,
-            "messages_proc": True, "heartbeat_age": hb, "automation_rc": rc}
+            "messages_proc": True, "heartbeat_age": hb, "automation_rc": rc,
+            "screenshare_acl": acl}
 
 
 def test_healthy_does_nothing():
@@ -39,6 +40,36 @@ def test_no_session_alerts_and_never_kicks():
     assert "kick_watcher" not in acts
     assert any(a.startswith("alert:session:") for a in acts)
     assert not any(a.startswith("tell_charlie:") for a in acts)
+
+
+def test_no_session_without_acl_does_not_spawn_fix_job():
+    # ACL not set -> no automated path, so no claude -p job; just alert, wait for the 6h Charlie text
+    acts, _ = w.decide(obs(session=False, hb=None, acl=False), {}, 1000.0)
+    assert "fix_delegate" not in acts
+
+
+def test_no_session_with_acl_spawns_fix_job_rate_limited_and_capped():
+    st, now = {}, 1000.0
+    spawns = 0
+    for i in range(12):  # 12 passes, one every FIX_COOLDOWN
+        acts, st = w.decide(obs(session=False, hb=None, acl=True), st, now + i * w.FIX_COOLDOWN)
+        spawns += "fix_delegate" in acts
+    assert spawns == w.FIX_MAX_JOBS, spawns
+
+
+def test_fix_job_respects_cooldown():
+    st, t = {}, 1_700_000_000.0  # realistic epoch so the first down pass is past the cooldown
+    acts, st = w.decide(obs(session=False, hb=None, acl=True), st, t)
+    assert "fix_delegate" in acts
+    acts, st = w.decide(obs(session=False, hb=None, acl=True), st, t + 60)  # too soon
+    assert "fix_delegate" not in acts
+
+
+def test_charlie_text_names_one_time_fix_when_acl_missing():
+    st = {"down_since": 0.0}
+    acts, _ = w.decide(obs(session=False, hb=None, acl=False), st, w.TELL_CHARLIE + 1)
+    tc = [a for a in acts if a.startswith("tell_charlie:")]
+    assert tc and "Screen Sharing" in tc[0]
 
 
 def test_tells_charlie_once_after_24h():

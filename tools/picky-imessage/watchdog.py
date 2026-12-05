@@ -6,11 +6,18 @@ Checks, in order:
   1. Agent side: the group sidecar (:8768) and chat backend (:8766) answer
      /health. Down and still loaded -> launchctl kickstart. Not loaded means
      someone booted it out on purpose -> leave it alone.
-  2. Picky's GUI session exists (a loginwindow owned by `picky`). macOS only
-     auto-logs in one user (Agent), and there's no supported way to open a
-     second GUI session unattended, so after a reboot this alerts until
-     someone logs into Picky once (at the Mac or over Chrome Remote Desktop).
-     The moment he's logged in, his watcher LaunchAgent starts on its own.
+  2. Picky's GUI session exists (a loginwindow owned by `picky`). macOS
+     auto-logs in only Agent, so after a reboot picky's session is gone. There
+     is no no-sudo way to open it from a shell, BUT once `picky` is in the
+     com.apple.access_screensharing ACL (a one-time setting: enable Screen
+     Sharing for the picky user), a loginwindow-less virtual session can be
+     opened by connecting Screen Sharing to 127.0.0.1 as picky. So when the
+     session is down and that ACL is set, this fires an automated `claude -p`
+     fix job (spawn_fix_job) that does exactly that and bootstraps the watcher
+     -- rate-limited (FIX_COOLDOWN) and capped (FIX_MAX_JOBS). Charlie is NOT
+     texted for this; the fix job is quiet. If the ACL isn't set yet, or the
+     fix jobs can't recover it within TELL_CHARLIE (6h), ONE text goes to
+     Charlie as a last resort (with the one-time Screen-Sharing instruction).
   3. The watcher's pulse: the sidecar touches cfb-pickem-private/
      picky_watcher_heartbeat on every /outbox poll (every 20 s). Stale while
      the sidecar is up -> restart the watcher inside Picky's session, as
@@ -28,7 +35,8 @@ Checks, in order:
 
 Alerts go to the coordinator side, not Charlie: ~/Library/Logs/picky-watchdog.log
 plus one line appended to the cfb-pickem project memory per problem. Only when
-Picky has been down 24h+ and can't be fixed from here does it send ONE text to
+Picky has been down TELL_CHARLIE (6h)+ and the automated fix jobs couldn't bring
+him back (or the one-time Screen-Sharing ACL isn't set) does it send ONE text to
 Charlie, through the coordinator's own background-job sender (the delegate
 watchdog's Messages path, which only ever texts Charlie; never the league).
 
@@ -68,7 +76,40 @@ MEMBERS = PRIVATE / "picky_group_members.json"
 FAIL_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}) \w+ delivery failed handle=\.\.\.(\S*) error=(-?\d+)")
 STALE = 300            # s without a watcher poll before we call it dead
 BOOT_GRACE = 300       # s after boot to let launchd bring things up before judging
-TELL_CHARLIE = 24 * 3600
+TELL_CHARLIE = 6 * 3600   # session still down this long with no automated recovery -> one text to Charlie
+FIX_COOLDOWN = 1800    # s between automated session-fix jobs (don't spawn opus every pass)
+FIX_MAX_JOBS = 3       # cap automated fix jobs per outage; after that wait for the Charlie text
+# claude -p fix job: a full agent that logs picky in (Screen Sharing loopback virtual session, which needs
+# picky in the com.apple.access_screensharing ACL) and bootstraps his watcher. Output to a log, NOT the
+# delegate DB, so it never auto-texts Charlie. The prompt forbids osascript/SendHelper, password changes,
+# and coordinator-guard workarounds.
+CLAUDE_BIN = Path(os.environ.get("PICKY_CLAUDE_BIN", "/opt/homebrew/bin/claude"))
+FIX_CWD = Path("/Users/Agent/.imessage-claude/delegate-cwd")
+FIX_LOG = Path.home() / "Library/Logs/picky-watchdog-fix.log"
+FIX_PROMPT = """Picky's macOS GUI session (local user `picky`, uid 503) is down, almost certainly after a \
+reboot: the Mac auto-logs in only the `Agent` account, so Messages.app and Picky's iMessage watcher \
+(LaunchAgent com.pickem.picky-imessage in picky's session) are offline. Bring that session back.
+
+Authorization on file from Charlie: you may log in as macOS user `picky` using the password in Agent's \
+login keychain (`security find-generic-password -s CFB_PICKEM__PICKY_MAC_USER_PASSWORD -a drake -w`). \
+NEVER print, text, or change that password.
+
+Method: open a headless GUI session for `picky` by connecting Screen Sharing to 127.0.0.1 as `picky` \
+(this works once `picky` is in the com.apple.access_screensharing ACL; verify with \
+`dseditgroup -o checkmember -m picky com.apple.access_screensharing`). macOS opens a virtual-display Aqua \
+session; the watcher LaunchAgent (gui/503/com.pickem.picky-imessage) then bootstraps and its first Apple \
+event relaunches Messages. If the session exists but the watcher is not polling, kick it as picky \
+(`launchctl kickstart -k gui/503/com.pickem.picky-imessage`, bootstrap the plist if needed).
+
+Verify success: /Users/Agent/cfb-pickem-private/picky_watcher_heartbeat is touched within the last 300s \
+(the sidecar touches it on every /outbox poll). On success write "RESTORED" and the heartbeat age to your \
+output and exit. On failure write the exact blocker (e.g. "picky not in screensharing ACL - Charlie must \
+enable Screen Sharing for the picky user once") and exit.
+
+Hard limits: do NOT text Charlie or anyone. Do NOT send iMessages via osascript or SendHelper. Do NOT \
+change the picky password. Do NOT touch the Time Machine SSD. If the coordinator-guard hook blocks a step, \
+stop and report it; do not work around it.
+"""
 
 # Every su step runs as picky against Picky's own launchd domain (gui/<uid>).
 SU_EXPECT = r'''
@@ -146,6 +187,14 @@ def automation_rc() -> int | None:
     return None
 
 
+def screenshare_allowed() -> bool:
+    """True when `picky` may accept a Screen Sharing connection (in the com.apple.access_screensharing ACL),
+    which is what makes an unattended loopback virtual-session login possible. False until Charlie enables
+    Screen Sharing for the picky user once."""
+    r = sh("/usr/sbin/dseditgroup", "-o", "checkmember", "-m", "picky", "com.apple.access_screensharing")
+    return r.returncode == 0
+
+
 def observe(now: float) -> dict:
     procs = picky_procs()
     try:
@@ -159,11 +208,12 @@ def observe(now: float) -> dict:
         "messages_proc": "/Messages.app/Contents/MacOS/Messages" in procs,
         "heartbeat_age": hb_age,
         "automation_rc": automation_rc(),
+        "screenshare_acl": screenshare_allowed(),
     }
 
 
 def decide(obs: dict, state: dict, now: float) -> tuple[list[str], dict]:
-    """Pure: what to do this pass. Actions: kick:<label>, kick_watcher, alert:<key>:<text>,
+    """Pure: what to do this pass. Actions: kick:<label>, kick_watcher, fix_delegate, alert:<key>:<text>,
     tell_charlie:<text>, recovered. Returns (actions, new_state)."""
     st = dict(state)
     acts = [f"kick:{lbl}" for lbl, ok in obs["services"].items() if not ok]
@@ -174,7 +224,7 @@ def decide(obs: dict, state: dict, now: float) -> tuple[list[str], dict]:
         if "down_since" in st:
             acts.append("recovered")
         bad_rc = obs["automation_rc"] not in (None, 0)
-        for k in ("down_since", "told_charlie", "kicks"):
+        for k in ("down_since", "told_charlie", "kicks", "last_fix", "fix_jobs"):
             st.pop(k, None)
         st["alerted"] = ["automation"] if bad_rc and "automation" in st.get("alerted", []) else []
         if bad_rc:
@@ -185,22 +235,35 @@ def decide(obs: dict, state: dict, now: float) -> tuple[list[str], dict]:
         return acts, st
     st.setdefault("down_since", now)
     down_for = now - st["down_since"]
+    acl = obs.get("screenshare_acl", False)
     if not obs["session"]:
         acts.append("alert:session:Picky's Mac session is not running (probably a reboot or power loss); "
-                    "his iMessage is offline until someone logs into Picky once (at the Mac, or over Chrome "
-                    "Remote Desktop: Apple menu > Picky > his password); everything else comes back on its own")
+                    "his iMessage is offline until the session is reopened")
+        # Self-heal: an automated claude -p job logs picky in (Screen Sharing loopback virtual session) and
+        # bootstraps his watcher. Only possible once picky is in the screensharing ACL. Rate-limited + capped
+        # so we never spawn opus every pass.
+        if acl and (now - st.get("last_fix", 0) >= FIX_COOLDOWN) and st.get("fix_jobs", 0) < FIX_MAX_JOBS:
+            st["last_fix"] = now
+            st["fix_jobs"] = st.get("fix_jobs", 0) + 1
+            acts.append("fix_delegate")
     else:
         st["kicks"] = st.get("kicks", 0) + 1
         acts.append("kick_watcher")
         if st["kicks"] >= 3:
             acts.append("alert:watcher:Picky's watcher keeps going quiet after restarts "
                         "(no /outbox poll for %d min)" % ((hb or down_for) // 60))
+    # Last resort only: Charlie hears nothing until the outage is long AND the automated path couldn't fix it.
     if down_for >= TELL_CHARLIE and not st.get("told_charlie"):
-        why = ("his Mac session isn't running, so someone has to log into Picky once "
-               "(at the Mac or over Chrome Remote Desktop)"
-               if not obs["session"] else "his watcher won't stay up and restarts didn't fix it")
-        acts.append(f"tell_charlie:Heads up: Text Picky has been offline for {int(down_for // 3600)}h and "
-                    f"I can't bring him back on my own; {why}.")
+        if not obs["session"] and not acl:
+            why = ("I can't open his Mac session unattended. One-time fix: System Settings > General > "
+                   "Sharing > turn on Screen Sharing and allow the 'picky' user (or run once: "
+                   "sudo dseditgroup -o edit -a picky -t user com.apple.access_screensharing). After that "
+                   "I self-heal on every reboot")
+        elif not obs["session"]:
+            why = "my automated login+watcher fix hasn't brought his session back"
+        else:
+            why = "his watcher won't stay up and restarts didn't fix it"
+        acts.append(f"tell_charlie:Heads up: Text Picky has been offline for {int(down_for // 3600)}h; {why}.")
     return acts, st
 
 
@@ -254,6 +317,43 @@ def kick_watcher() -> bool:
     return r.returncode == 0
 
 
+def fix_job_running(state: dict) -> bool:
+    pid = state.get("fix_pid")
+    if not pid:
+        return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def spawn_fix_job(state: dict) -> None:
+    """Detach a `claude -p` agent that logs picky back in and bootstraps his watcher. Writes to FIX_LOG,
+    never the delegate DB, so it stays quiet (no text to Charlie). One at a time."""
+    if fix_job_running(state):
+        log("fix job already running; not spawning another")
+        return
+    if not CLAUDE_BIN.exists():
+        log(f"fix job skipped: {CLAUDE_BIN} not found")
+        return
+    FIX_CWD.mkdir(parents=True, exist_ok=True)
+    stamp = f"{dt.datetime.now():%Y-%m-%d %H:%M:%S}"
+    with FIX_LOG.open("a") as out:
+        out.write(f"\n===== picky session fix job {stamp} =====\n")
+        out.flush()
+        proc = subprocess.Popen(
+            [str(CLAUDE_BIN), "-p", "--model", "opus", "--effort", "high",
+             "--dangerously-skip-permissions", "--output-format", "text"],
+            stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT,
+            start_new_session=True, cwd=str(FIX_CWD), text=True,
+        )
+    proc.stdin.write(FIX_PROMPT)
+    proc.stdin.close()
+    state["fix_pid"] = proc.pid
+    log(f"spawned claude -p session fix job pid={proc.pid} (log {FIX_LOG})")
+
+
 def kick_agent(label: str) -> None:
     dom = f"gui/{os.getuid()}"
     if sh("/bin/launchctl", "print", f"{dom}/{label}").returncode != 0:
@@ -304,6 +404,8 @@ def main(argv: list[str]) -> int:
             kick_agent(a[5:])
         elif a == "kick_watcher":
             kick_watcher()
+        elif a == "fix_delegate":
+            spawn_fix_job(new)
         elif a.startswith("alert:"):
             _, key, text = a.split(":", 2)
             log(f"ALERT {text}")
