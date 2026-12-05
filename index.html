@@ -2863,10 +2863,39 @@
     // a SECURITY DEFINER function that answers "has this team submitted?" with a
     // boolean and never returns a pick value, so the panel keeps working without
     // reopening the hole.
+    //
+    // pick_progress() (20261205050000) goes one better: counts, so a team with
+    // 2 of 4 saved is "Not Yet · 2/4" instead of "Made Picks", and the playoff
+    // board can say which seeds have picked the games still open. Still never a
+    // pick value. Falls back to submission_status if it isn't there.
     async function renderWeeklySubmissions(teams, pickMap){
       setWeeklySubmissionsVisible(true);
       const made = [];
       const notYet = [];
+
+      const badge = name =>
+        `<span class="badge badge-sched inline-fix rounded-full">${escapeHtml(name)}</span>`;
+      const week = Number(currentWeek);
+      if (isPlayoffView || Number.isFinite(week)) {
+        const { data, error } = await supabase.rpc('pick_progress', {
+          p_season: currentSeason, p_week: isPlayoffView ? null : week
+        });
+        if (!error && Array.isArray(data)) {
+          const byId = new Map(data.map(r => [Number(r.team_id), r]));
+          const total = data.length ? Number(data[0].total) : 0;
+          // Playoffs with nothing left to pick: the panel has nothing to say.
+          if (isPlayoffView && total === 0){ setWeeklySubmissionsVisible(false); return; }
+          teams.forEach(t => {
+            const r = byId.get(Number(t.team_id));
+            const n = Number(r?.picked || 0);
+            if (total > 0 && n >= total) made.push(badge(t.team_name));
+            else notYet.push(badge(n > 0 ? `${t.team_name} · ${n}/${total}` : t.team_name));
+          });
+          wsMade.innerHTML = made.join('') || `<span class="text-gray-400">—</span>`;
+          wsNot.innerHTML = notYet.join('') || `<span class="text-gray-400">—</span>`;
+          return;
+        }
+      }
 
       let status = null;
       if (!isPlayoffView && Number.isFinite(Number(currentWeek))) {

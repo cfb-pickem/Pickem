@@ -742,6 +742,9 @@
       </div>
     </div>
 
+    <!-- Lock countdown + how many of your picks are in (audit 2026-12-04, item 5) -->
+    <div id="pick-clock" class="hidden scoreboard-wrap mb-3 px-4 py-2 md:px-6 text-sm" role="status" aria-live="off"></div>
+
     <div id="auth-gate" class="cfp-card callout gold-shadow p-4 md:p-6 hidden">
       <h2 class="font-['Oswald',_sans-serif] text-xl md:text-2xl text-[var(--cfp-ivory)] mb-2">Sign in required</h2>
       <p class="text-sm text-gray-200">
@@ -1039,6 +1042,69 @@
           ? 'Week picks are locked. Tiebreaker picks stay open until each game’s scheduled start.'
           : 'Picks are locked — this week’s first game has reached its scheduled start.');
       }
+    }
+
+    // ---- Lock countdown + "You've picked 2/4" (audit 2026-12-04, item 5) ----
+    // Before this the page said nothing about the lock until it had happened.
+    // Regular week: counts down to the week's lock (first kickoff of any picked
+    // or tiebreaker game, the same isWeekLocked rule as everything else here)
+    // and counts your SAVED pool picks. Week locked with a tiebreaker still
+    // open: counts down to that tiebreaker. Playoffs (seeds only): the next open
+    // game's kickoff, and your saved picks on the games still open. Numbers
+    // and team names only; textContent throughout.
+    const pickClock = document.getElementById('pick-clock');
+    let pickClockTimer = null;
+
+    function untilWords(ms){
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60), sec = s % 60;
+      const p2 = n => String(n).padStart(2, '0');
+      if (d > 0) return `${d}d ${h}h ${p2(m)}m`;
+      if (h > 0) return `${h}h ${p2(m)}m`;
+      return `${m}m ${p2(sec)}s`;
+    }
+
+    function hasSavedPick(g){
+      const v = existingPicks.get(String(g.game_id));
+      return v != null && String(v).trim() !== '';
+    }
+
+    function paintPickClock(){
+      if (!pickClock) return;
+      const now = Date.now();
+      const kickOf = g => ctTimestampFromStart(g.start);
+      const soonest = gs => gs.reduce((best, g) => {
+        const k = kickOf(g);
+        return (k != null && k > now && (!best || k < kickOf(best))) ? g : best;
+      }, null);
+      let text = '';
+      if (selectedTeamId != null && isPlayoffMode && userInPlayoffs) {
+        const open = getAllGames().filter(g => { const k = kickOf(g); return k != null && k > now; });
+        const next = soonest(open);
+        if (next) {
+          const n = open.filter(hasSavedPick).length;
+          text = `Next game locks in ${untilWords(kickOf(next) - now)}: ${next.away} @ ${next.home}`
+               + ` · You've picked ${n}/${open.length} open game${open.length === 1 ? '' : 's'}`;
+        }
+      } else if (selectedTeamId != null && !isPlayoffMode && regularGames.length) {
+        if (!isLocked && earliestKickoff != null && earliestKickoff > now) {
+          const n = regularGames.filter(hasSavedPick).length;
+          text = `Week ${currentWeek} picks lock in ${untilWords(earliestKickoff - now)} (${kickoffFmt(earliestKickoffStr)})`
+               + ` · You've picked ${n}/${regularGames.length}`;
+        } else {
+          const next = soonest(tiebreakerGames);
+          if (next) text = `Next tiebreaker locks in ${untilWords(kickOf(next) - now)}: ${next.away} @ ${next.home}`;
+        }
+      }
+      pickClock.textContent = text;
+      pickClock.classList.toggle('hidden', !text);
+    }
+
+    function startPickClock(){
+      if (pickClockTimer) clearInterval(pickClockTimer);
+      paintPickClock();
+      pickClockTimer = setInterval(paintPickClock, 1000);
     }
 
     // Per-game lock helper for tiebreakers in regular season
@@ -1501,6 +1567,7 @@
           applyPerGameLocks();
           refreshSaveState();
         }, 60_000);
+        startPickClock();
 
         return;
       }
@@ -1549,6 +1616,7 @@
         applyLockUI();
         refreshSaveState();
       }, 60_000);
+      startPickClock();
 
       if (gamesLoading) gamesLoading.classList.add('hidden');
       setStatus(`Loaded week ${currentWeek} (Season ${currentSeason}).`);

@@ -226,6 +226,21 @@ class League:
         rows = self.db.rpc("submission_status", {"p_season": self.season, "p_week": w})
         return {self.tid[r["team_id"]]: bool(r["submitted"]) for r in rows if r["team_id"] in self.tid}
 
+    def playoff_missing(self) -> dict[str, tuple[dt.datetime, list[str]]]:
+        """The playoff seeds who still owe a pick: {team: (kickoff of their first open playoff game with no pick,
+        ['Away @ Home' for every playoff game at that kickoff])}. From pick_progress() (20261205050000): counts and
+        a time per team, never a pick. Used by straggler_nudges' playoff reminders."""
+        seeds = {r["team_id"] for r in self.db.get(f"playoffs?select=team_id&season=eq.{self.season}")}
+        out = {}
+        for r in self.db.rpc("pick_progress", {"p_season": self.season, "p_week": None}) or []:
+            if r["team_id"] not in seeds or r["team_id"] not in self.tid or not r.get("first_missing_at"):
+                continue
+            at = dt.datetime.fromisoformat(str(r["first_missing_at"])).replace(tzinfo=CT)
+            games = [f'{g["Away"]} @ {g["Home"]}' for g in self.games
+                     if g.get("picked") and (g.get("week") or 0) > pr.LAST_REGULAR_WEEK and kick(g) == at]
+            out[self.tid[r["team_id"]]] = (at, games)
+        return out
+
     def game_lock(self, g: dict, w: int) -> dt.datetime | None:
         """When members lose the ability to pick game g, the site's rule (picks_open_for_game(), mirrored
         by picky_picks.lock_utc): regular season, the week's first kickoff; playoffs, g's own kickoff."""

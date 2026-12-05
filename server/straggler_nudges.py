@@ -16,6 +16,11 @@ lock still names the stragglers in the group (unchanged). These DMs come after i
 to the people still missing at ~9:00, then ~10:30. Weekday locks: group_posts' own
 reminder slots are untouched; the DMs key off the lock the same way.
 
+Playoffs (audit 2026-12-04, item 5; Charlie "5 do"): every playoff game locks at its own kickoff, so the
+four seeds get the same two DMs (~2 h, ~30 min) before the kickoff of their first open playoff game they
+haven't picked (group_posts.League.playoff_missing, from the pick_progress RPC: a time, never a pick).
+Seeds only, mapped handles only, once per seed per lock time per slot, quiet hours as above.
+
 Hooked from group_posts.tick (every 5 min). DMs ride the same outbox
 (group_outbox.post_dm); the watcher sends them as 1-on-1 texts.
 CLI: straggler_nudges.py preview [--as-of ISO] | selftest --to <Picky's own handle>
@@ -85,6 +90,41 @@ def nudge_text(name: str, week: int, lock: dt.datetime, now: dt.datetime, slot: 
     return _variant(opts, key)
 
 
+def playoff_nudge_text(name: str, games: list[str], lock: dt.datetime, now: dt.datetime, slot: str, key: str) -> str:
+    at, left = lock_words(lock), left_words(lock, now)
+    what = f"{games[0]}" if len(games) == 1 else "your next playoff game"
+    if slot == "second":
+        opts = [f"{name}, still no pick from you on {what}. It locks at {at}, {left} from now. Playoff points don't grow back.",
+                f"Last call, {name}: {what} locks at {at} ({left}) and you haven't picked it."]
+    else:
+        opts = [f"{name}, you're in the playoffs and you haven't picked {what} yet. It locks at {at}, so you've got {left}.",
+                f"Playoff reminder, {name}: no pick from you on {what}. Locks at {at} ({left}). Don't hand it away.",
+                f"{name}. {what} kicks at {at}, {left} from now, and your pick is blank. Go."]
+    return _variant(opts, key)
+
+
+def playoff_tick(lg, now: dt.datetime, dry_run: bool | None = None, echo=print) -> dict:
+    """The seeds' reminders: ~2 h and ~30 min before the first open playoff game each hasn't picked."""
+    if ob.in_quiet_hours(now):
+        return {}
+    handles: dict[str, str] = {}
+    for h, team in ob.member_handles().items():
+        handles.setdefault(team, h)
+    names = ob.member_names()
+    out = {}
+    for team, (lock, games) in sorted(lg.playoff_missing().items()):
+        slot = due_slot(lock, now)
+        if not slot or team not in handles:
+            continue
+        key = f"nudge:{lg.season}:po:{lock:%Y%m%d%H%M}:{slot}:{team}"
+        if ob.done(key):
+            continue
+        txt = playoff_nudge_text(names.get(team) or team, games, lock, now, slot, key)
+        out[team] = ob.post_dm(team, handles[team], [txt], key, now=now, dry_run=dry_run, echo=echo,
+                               expires_s=int(max(60, (lock - STOP_BEFORE - now).total_seconds())))
+    return out
+
+
 def stragglers(sub: dict[str, bool], active: set[str]) -> list[tuple[str, str, str]]:
     """[(team, what the group calls them, handle)] for active members with no picks in and a
     mapped handle. Exhibition teams aren't in `active` (group_posts.League.tid) or the map."""
@@ -101,7 +141,7 @@ def tick(lg, week: int | None, now: dt.datetime, dry_run: bool | None = None, ec
         return {}
     import playoff_race as pr
     if week > pr.LAST_REGULAR_WEEK:
-        return {}  # playoffs lock per game; not this
+        return playoff_tick(lg, now, dry_run=dry_run, echo=echo)  # playoffs lock per game
     lock = lg.lock_time(week)
     slot = due_slot(lock, now)
     if not slot or ob.in_quiet_hours(now):

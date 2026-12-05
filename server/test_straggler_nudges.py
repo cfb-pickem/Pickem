@@ -53,6 +53,9 @@ class Lg:
     def submission(self, w):
         return self.sub
 
+    def playoff_missing(self):
+        return {}
+
 
 def setup():
     ob.MEMBERS_FILE.write_text(json.dumps(MEMBERS))
@@ -124,7 +127,39 @@ def test_quiet_hours_pause_and_playoffs():
         assert set(sn.tick(Lg(), 12, t("2026-11-21T09:00"), echo=lambda *a: None).values()) == {"paused"}
     finally:
         ob.PAUSE_FILE.unlink()
-    assert sn.tick(Lg(), 16, t("2026-11-21T09:00"), echo=lambda *a: None) == {}  # playoffs: per-game locks
+    assert sn.tick(Lg(), 16, t("2026-11-21T09:00"), echo=lambda *a: None) == {}  # playoffs: nobody owes a pick
+
+
+def test_playoff_seed_reminders():
+    """Playoffs: the seeds who haven't picked their next open game get the two DMs before ITS kickoff."""
+    setup()
+    bowl = dt.datetime(2026, 12, 19, 11, 0, tzinfo=CT)
+    later = dt.datetime(2026, 12, 19, 18, 30, tzinfo=CT)
+
+    class Po(Lg):
+        # League.playoff_missing(): seeds only (TG and Liam aren't seeds; Chuck has picked everything open)
+        def __init__(self, missing=None):
+            super().__init__()
+            self.missing = {"Ackbar": (bowl, ["Tulane @ Ole Miss"]), "Rettino": (later, ["A @ B", "C @ D"])} \
+                if missing is None else missing
+
+        def playoff_missing(self):
+            return self.missing
+    q = lambda: [x for x in queued() if x["kind"] == "dm"]
+    assert sn.tick(Po(), 16, t("2026-12-19T08:59"), echo=lambda *a: None) == {}
+    res = sn.tick(Po(), 16, t("2026-12-19T09:00"), echo=lambda *a: None)
+    assert res == {"Ackbar": "queued"}, res            # Rettino has no mapped handle; his lock is later anyway
+    txt = q()[0]["texts"][0]
+    assert "Tulane @ Ole Miss" in txt and "11" in txt and "2 hours" in txt, txt
+    assert sn.tick(Po(), 16, t("2026-12-19T09:20"), echo=lambda *a: None) == {}   # once per slot
+    assert sn.tick(Po(), 16, t("2026-12-19T10:31"), echo=lambda *a: None) == {"Ackbar": "queued"}
+    assert sn.tick(Po({}), 16, t("2026-12-19T10:35"), echo=lambda *a: None) == {}  # picked: nothing more
+    assert len(q()) == 2
+    # several games at one kickoff: no single matchup named
+    assert "next playoff game" in sn.playoff_nudge_text("R", ["A @ B", "C @ D"], later, t("2026-12-19T16:30"), "first", "k")
+    # quiet hours
+    early = dt.datetime(2026, 12, 20, 9, 0, tzinfo=CT)
+    assert sn.tick(Po({"Ackbar": (early, ["X @ Y"])}), 16, t("2026-12-20T07:00"), echo=lambda *a: None) == {}
 
 
 def test_dm_items_only_go_to_a_dm_capable_watcher():
