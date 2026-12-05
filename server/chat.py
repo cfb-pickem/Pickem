@@ -1009,17 +1009,20 @@ def filter_visible_picks(
     caller_team_id: int | None,
     now_ct_naive: dt.datetime,
     whole_week: bool = False,
+    force_open: bool = False,
 ) -> list[dict]:
     """Return picks the caller is allowed to see:
       - all of the caller's own picks
       - other users' picks only for games that are locked: per game, or with
         `whole_week` (regular season) every game once any game has kicked off,
         exactly when the site's leaderboard reveals them
+      - `force_open` (a passed commissioner reveal, reveal_override_open): every
+        game of the week, the same moment the site's board shows them
     """
     locked_ids = {
         g["GameId"] for g in week_games if _game_is_locked(g, now_ct_naive)
     }
-    if whole_week and locked_ids:
+    if (whole_week and locked_ids) or force_open:
         locked_ids = {g["GameId"] for g in week_games}
     out = []
     for p in picks:
@@ -1028,6 +1031,24 @@ def filter_visible_picks(
         elif p["game_id"] in locked_ids:
             out.append(p)
     return out
+
+
+def reveal_override_open(rows, week_games: list[dict], tb_games: list[dict], now_ct_naive: dt.datetime,
+                         whole_week: bool) -> bool:
+    """The commissioner's "reveal now" (public.reveal_overrides, migration 20261204233000; index.html
+    commissionerRevealActive): a regular week's pool picks show before the first pool kickoff once the week's row
+    has passed, but never before the week has locked in the database (any pool or tiebreaker game kicked off;
+    before that picks are still editable). Tiebreaker picks are untouched: they keep their per-game gate."""
+    if not whole_week or not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        return False
+    if not any(_game_is_locked({"Start (CT)": g.get("Start (CT)")}, now_ct_naive) for g in week_games + tb_games):
+        return False
+    try:
+        at = dt.datetime.fromisoformat(str(rows[0].get("reveal_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    at = at.astimezone(CT).replace(tzinfo=None) if at.tzinfo else at
+    return at <= now_ct_naive
 
 
 # -----------------------------------------------------------------------------
@@ -1284,8 +1305,11 @@ async def _build_context(
         f"&order=\"Start (CT)\".asc",
         jwt,
     )
-    week_games, season_games, seeds, autopilot, tb_games = await asyncio.gather(
-        week_games_t, season_games_t, seeds_t, autopilot_t, tb_games_t, return_exceptions=True)
+    # the commissioner's reveal-now row for this week (public read; reveal_override_open)
+    reveal_t = _rest_get(client, f"reveal_overrides?select=reveal_at&cfb_season=eq.{season}&week=eq.{current_week}",
+                         jwt)
+    week_games, season_games, seeds, autopilot, tb_games, reveal_rows = await asyncio.gather(
+        week_games_t, season_games_t, seeds_t, autopilot_t, tb_games_t, reveal_t, return_exceptions=True)
     for x in (week_games, season_games):
         if isinstance(x, BaseException):
             raise x
@@ -1347,9 +1371,10 @@ async def _build_context(
     # gets unrevealed picks in his context. Caller's own picks always pass.
     now_ct = _now_ct_naive()
     whole_week = week_locks_together(current_week)
-    visible_week = filter_visible_picks(picks_week, week_games, me_team_id, now_ct, whole_week)
+    override = reveal_override_open(reveal_rows, week_games, tb_games, now_ct, whole_week)
+    visible_week = filter_visible_picks(picks_week, week_games, me_team_id, now_ct, whole_week, force_open=override)
     open_ids = {g["GameId"] for g in week_games if _game_is_locked(g, now_ct)}
-    if whole_week and open_ids:
+    if (whole_week and open_ids) or override:
         open_ids = {g["GameId"] for g in week_games}
     # Tiebreaker picks lock and show one game at a time at each game's own kickoff (migration 20261201120000):
     # the caller's own always, anyone else's only once that game has kicked off.
@@ -1411,6 +1436,9 @@ async def _build_context(
         "you_have_picks_this_week": you_have_picks,
         # games whose picks everyone can see now (the site shows them too)
         "revealed_game_ids": sorted(open_ids),
+        # regular season: every pool pick of the week is public on the site (first pool kickoff, or a passed
+        # commissioner reveal): router.scenario_text plays them out
+        "pool_picks_revealed": bool(whole_week and week_games and open_ids >= {g["GameId"] for g in week_games}),
         # regular season: every hidden pool pick unlocks at the week's first kickoff of ANY game, tiebreaker games
         # included (picks_open_for_game; 2026 week 14 = Fri 5 PM, Jax St-Liberty, 2 h before the first pool game)
         "week_unlock": (min((g.get("Start (CT)") for g in week_games + tb_games if g.get("Start (CT)")), default=None)

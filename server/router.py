@@ -29,6 +29,7 @@ holds the per-chat thread state (pile-ons, spirals).
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import json
 import os
 import re
@@ -47,6 +48,7 @@ import pick_strategy
 import situational
 import slate_cards
 import playoff_race
+import race_engine  # the weekend-preview engine: revealed pool picks played out (scenario lane)
 import title_games
 import season  # date-derived season state: offseason answers (zero maintenance)
 import why_lane
@@ -594,6 +596,12 @@ SELF_PLACE = re.compile(r"^\W*(where am i|where('?s| does| did) (that|this) (put
 CHASE_ASK = re.compile(r"\bwho'?s (chasing|behind|catching|closest to|close to|right behind|on) (me|my tail|us)\b"
                        r"|\bwhos (chasing|behind|catching|closest to) me\b|\bwho can catch me\b|\bwho'?s closest to me\b", re.I)
 SCENARIO_ASK = re.compile(r"\bif (i|we) (go|went|end up) ([0-4])-([0-4])\b", re.I)
+# 'Show me the standings after this week if TTU, Wake, Texas, and UCLA all cover' (Brian 2026-12-04, got only "you'd
+# finish with 33"): a what-if board, played out with the revealed picks (scenario_text)
+SCENARIO_COVER = re.compile(r"\b(standings|leaderboard|board|table|top (4|four)|playoffs?|cut ?line|where (would|do|does|will|am)"
+                            r"|finish|end up|make it|get in)\b[^?!]{0,60}\bif\b[^?!]{0,80}\bcover(s|ed)?\b"
+                            r"|\bif\b[^?!]{0,80}\bcover(s|ed)?\b[^?!]{0,60}\b(standings|leaderboard|board|table|top (4|four)"
+                            r"|playoffs?|cut ?line|where (would|do|does|will|am)|finish|end up|make it|get in)\b", re.I)
 
 
 def chase_text(ctx: dict, q: str) -> str | None:
@@ -619,16 +627,213 @@ def chase_text(ctx: dict, q: str) -> str | None:
     return f"Closest to you ({row['w']}-{row['l']}): " + "; ".join(parts) + "."
 
 
+def _side_of(p: dict, g: dict) -> str | None:
+    if p.get("jackpot"):
+        return "any"  # a popped football scores either way
+    if playoff_race.same(p.get("pick"), g.get("home")):
+        return "home"
+    if playoff_race.same(p.get("pick"), g.get("away")):
+        return "away"
+    return None
+
+
+def revealed_board(ctx: dict) -> tuple[dict, list[dict]] | None:
+    """(season points, this week's undecided pool games with every member's revealed side) once the site shows the
+    week's pool picks (ctx pool_picks_revealed: the first pool kickoff, or a passed commissioner reveal_overrides
+    row). None before that: a hidden pick never feeds a scenario. Tiebreaker games never score, so they're never
+    here (their picks stay hidden till each one kicks off)."""
+    if not ctx.get("pool_picks_revealed"):
+        return None
+    st = ctx.get("standings_ytd") or []
+    opened = set(ctx.get("revealed_game_ids") or [])
+    pool = [g for g in ctx.get("games_this_week") or [] if not g.get("tiebreaker")]
+    if not st or not pool or not all(g["id"] in opened for g in pool):
+        return None
+    points = {r["team"]: r["w"] for r in st}
+    picks = ctx.get("revealed_picks_this_week") or {}
+    games = []
+    for g in pool:
+        if g.get("winner") or g.get("status") == "final" or g.get("line") is None:
+            continue  # graded: already in standings_ytd
+        sides = {}
+        for team, plist in picks.items():
+            p = next((x for x in plist if x.get("game_id") == g["id"]), None)
+            if team in points and p:
+                sides[team] = _side_of(p, g)
+        games.append({"id": g["id"], "home": g["home"], "away": g["away"], "league_line": float(g["line"]),
+                      "p_home": 0.5, "picks": sides})
+    return points, games
+
+
+def _cover_lit(g: dict, side: str) -> str:
+    team = g["home"] if side == "home" else g["away"]
+    line = g["league_line"] if side == "home" else -g["league_line"]
+    return f"{team} {line:+g}"
+
+
+def _covers_named(q: str, games: list[dict]) -> dict[int, str] | None:
+    """{game index: side} for the teams a 'what if X, Y and Z cover' names; None if a named team isn't on the slate."""
+    text = f" {chat._match_key(q)} "
+    for short, full in chat._TEAM_SHORT.items():
+        text = text.replace(f" {short} ", f" {full} ")
+    keys = {}
+    for i, g in enumerate(games):
+        for side in ("home", "away"):
+            keys[chat._match_key(g[side])] = (i, side)
+    firsts = {}
+    for k, v in list(keys.items()):  # 'wake' = Wake Forest, unless another slate team starts with it ('texas')
+        w = k.split()[0]
+        if " " in k and not any(o != k and (o == w or o.split()[0] == w) for o in keys):
+            firsts[w] = v
+    out = {}
+    for k in sorted(keys, key=len, reverse=True) + sorted(firsts, key=len, reverse=True):
+        if f" {k} " in text:
+            i, side = keys.get(k) or firsts[k]
+            if out.get(i, side) != side:
+                return None  # both sides of one game
+            out[i] = side
+            text = text.replace(f" {k} ", " | ")
+    return out
+
+
+def _cut_line(final: dict) -> tuple[list[str], list[str], int]:
+    """(in outright, level at the cut, cut points) for one final board."""
+    order = sorted(final, key=lambda t: (-final[t], t))
+    cut = final[order[playoff_race.SPOTS - 1]]
+    above = [t for t in order if final[t] > cut]
+    level = [t for t in order if final[t] == cut]
+    return above, level, cut
+
+
+def _tb_note(level: list[str], cut: int, spots_left: int) -> str:
+    who = _and(level)
+    spot = "the last spot" if spots_left == 1 else f"the last {spots_left} spots"
+    return (f"{who} tie at {cut} for {spot}, so the tiebreaker picks decide it (those stay hidden till each "
+            f"tiebreaker game kicks off).")
+
+
+def _scenario_revealed(ctx: dict, me: str, row: dict, w: int, l: int) -> str | None:
+    """'if I go 4-0': every way the undecided pool games can go with his record fixed, everyone's revealed picks
+    played out (race_engine)."""
+    board = revealed_board(ctx)
+    if not board:
+        return None
+    points, games = board
+    mine = [(i, g["picks"].get(me)) for i, g in enumerate(games) if g["picks"].get(me)]
+    jack = sum(1 for _, sd in mine if sd == "any")
+    live = [(i, sd) for i, sd in mine if sd != "any"]
+    week = {p["game_id"]: p for p in (ctx.get("revealed_picks_this_week") or {}).get(me, [])}
+    done_w = done_l = 0
+    for g in ctx.get("games_this_week") or []:
+        p = week.get(g["id"])
+        if g.get("tiebreaker") or not p or not (g.get("winner") or g.get("status") == "final"):
+            continue
+        if p.get("jackpot") or playoff_race.same(p.get("pick"), g.get("winner")):
+            done_w += 1
+        else:
+            done_l += 1
+    need_w, need_l = w - done_w - jack, l - done_l
+    if need_w < 0 or need_l < 0:
+        return f"You're already {done_w + jack}-{done_l} this week, so {w}-{l} is off the table."
+    if need_w + need_l != len(live):
+        return None  # he didn't pick every game: the plain answer
+    pts = row["w"] + need_w + jack
+    outs = [o for o in race_engine.enumerate_outcomes(points, games)
+            if sum(1 for i, sd in live if o["outcome"][i] == sd) == need_w]
+    if not outs:
+        return None
+    fixed_all = len(outs) == 1
+    if fixed_all:
+        o = outs[0]
+        above, level, cut = _cut_line(o["final"])
+        lits = [_cover_lit(games[i], sd) for i, sd in live] if need_w == len(live) else (
+            [_cover_lit(games[i], "home" if sd == "away" else "away") for i, sd in live] if need_w == 0 else [])
+        head = (f"Go {w}-{l} and you're at {pts}" + (f": that needs {_and(lits)} {'all ' if len(lits) > 1 else ''}"
+                f"to cover" if lits else "") + ".")
+        if me in above:
+            return head + f" With everybody's picks, that board has you in the top {playoff_race.SPOTS} outright."
+        if me in level:
+            others = [t for t in level if t != me]
+            spots_left = playoff_race.SPOTS - len(above)
+            if len(level) <= spots_left:
+                return head + f" With everybody's picks, that board has you in the top {playoff_race.SPOTS}."
+            return (head + f" With everybody's picks, that board has you tied with {_and(others)} at {cut} for "
+                    + ("the last spot" if spots_left == 1 else f"the last {spots_left} spots")
+                    + ", so the tiebreaker picks decide it (those stay hidden till each tiebreaker game kicks off).")
+        return head + f" With everybody's picks that's not enough: the cut would be {cut} ({_and(above + level)})."
+    n = len(outs)
+    n_in = sum(1 for o in outs if o["share"][me] == 1)
+    n_tie = sum(1 for o in outs if 0 < o["share"][me] < 1)
+    head = f"Go {w}-{l} and you're at {pts}."
+    if n_in == n:
+        return head + " With everybody's picks, that gets you in no matter how the rest go."
+    if n_in == 0 and n_tie == 0:
+        return head + f" With everybody's picks, that's not enough in any of the {n} ways the rest can go."
+    in_set = {o["outcome"] for o in outs if o["share"][me] == 1}
+    tie_set = {o["outcome"] for o in outs if 0 < o["share"][me] < 1}
+    rest = set(itertools.product(("home", "away"), repeat=len(games))) - {o["outcome"] for o in outs}
+    out = head + f" With everybody's picks: in outright {n_in} of the {n} ways it can go"
+    out += f", tied at the cut (tiebreaker picks decide it) in {n_tie}" if n_tie else ""
+    out += "."
+    if in_set:
+        out += f" You're in if {race_engine.dnf_text(race_engine.minimal_dnf(in_set, len(games), rest), games)}."
+    elif tie_set:
+        out += (f" You get to the tiebreaker if "
+                f"{race_engine.dnf_text(race_engine.minimal_dnf(tie_set, len(games), rest), games)}.")
+    return out
+
+
+def scenario_cover_text(ctx: dict, q: str) -> str | None:
+    """'standings after this week if TTU, Wake, Texas and UCLA all cover': the what-if board with everyone's revealed
+    picks. Before the site reveals them: say so (never a guess at anyone's picks)."""
+    board = revealed_board(ctx)
+    if not board:
+        if ctx.get("standings_ytd") and not ctx.get("pool_picks_revealed"):
+            return ("Can't build that board yet: everybody's picks stay hidden till the site shows them at the first "
+                    "pool kickoff, me included.")
+        return None
+    points, games = board
+    named = _covers_named(q, games)
+    if not named:
+        return None
+    outs = [o for o in race_engine.enumerate_outcomes(points, games)
+            if all(o["outcome"][i] == sd for i, sd in named.items())]
+    lits = [_cover_lit(games[i], sd) for i, sd in sorted(named.items())]
+    head = f"If {_and(lits)} {'all ' if len(lits) > 2 else 'both ' if len(lits) == 2 else ''}cover{'s' if len(lits) == 1 else ''}"
+    if len(outs) == 1:
+        f = outs[0]["final"]
+        order = sorted(f, key=lambda t: (-f[t], t))
+        above, level, cut = _cut_line(f)
+        board_s = ", ".join(f"{t} {f[t]}" for t in order)
+        tail = ""
+        spots_left = playoff_race.SPOTS - len(above)
+        if len(level) > spots_left:
+            tail = " " + _tb_note(level, cut, spots_left)
+        return f"{head}, with everybody's picks the final board is: {board_s}.{tail}"
+    lo = {t: min(o["final"][t] for o in outs) for t in points}
+    hi = {t: max(o["final"][t] for o in outs) for t in points}
+    order = sorted(points, key=lambda t: (-hi[t], -lo[t], t))
+    left = [g for i, g in enumerate(games) if i not in named]
+    board_s = ", ".join(f"{t} {lo[t]}" + (f"-{hi[t]}" if hi[t] != lo[t] else "") for t in order)
+    return (f"{head}, with everybody's picks: {board_s} (ranges ride on "
+            f"{_and([g['away'] + '-' + g['home'] for g in left])}).")
+
+
 def scenario_text(ctx: dict, q: str) -> str | None:
-    m = SCENARIO_ASK.search(q or "")
     st = ctx.get("standings_ytd") or []
     me = (ctx.get("you") or {}).get("team_name")
+    m = SCENARIO_ASK.search(q or "")
+    if not m:
+        return scenario_cover_text(ctx, q) if SCENARIO_COVER.search(q or "") else None
     row = next((r for r in st if r["team"] == me), None)
-    if not m or not row:
+    if not row:
         return None
     w, l = int(m.group(3)), int(m.group(4))
     if w + l != 4:
         return None
+    exact = _scenario_revealed(ctx, me, row, w, l)
+    if exact:
+        return exact
     pts = row["w"] + w
     out = f"Go {w}-{l} and you're at {pts}."
     passers = [r["team"] for r in st if r["team"] != me and r["w"] <= row["w"] and r["w"] + 4 > pts]
@@ -700,7 +905,7 @@ PAYOUT_FOLLOW = re.compile(r"^\W*(and |so |what about |ok )?(1st|2nd|3rd|first|s
 
 
 def hidden_text(ctx: dict, q: str) -> str | None:
-    if chat.week_started(ctx):
+    if chat.week_started(ctx) or ctx.get("pool_picks_revealed"):  # incl. a commissioner reveal before the kickoff
         return None  # picks are out: the full brain has them
     if "Hidden, even from me" in (q or "").partition(" ||| ")[2]:  # asked again in the same thread: short
         return "Same answer: nobody's picks show till the first kickoff, me included."
@@ -2762,6 +2967,8 @@ def fact_intent(q: str) -> tuple[str, str] | None:
         return "chase", "CHASE_ASK"
     if SCENARIO_ASK.search(t):
         return "scenario", "SCENARIO_ASK"
+    if SCENARIO_COVER.search(t):
+        return "scenario", "SCENARIO_COVER"
     if COMPARE_ASK.search(t) and not re.search(r"\b(picky|you|u|ur|your)\b", t, re.I):
         return "compare", "COMPARE_ASK"
     if HIDDEN_ASK.search(t) and not re.search(r"\blast (week|wk)\b|\bweek \d+\b|\b(picky|you|u|ya|i|me)\b(?= (pick|take|took|have|on)\b)", t, re.I):

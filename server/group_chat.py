@@ -1309,6 +1309,9 @@ async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str,
     import picky_claude
     if not draft or (route.lane == "fact" and route.kind == "cfp_bracket"):  # the code bracket goes out verbatim
         return draft
+    if route.lane == "fact" and route.kind == "scenario" and ((CTX_BOX.get() or {}).get("ctx") or {}).get(
+            "pool_picks_revealed"):  # played out with everyone's revealed picks; the coach's facts have none (12-04:
+        return draft  # it rewrote the scenarios into "their sheets never made it to me")
     if not picky_coach.sample_hit(picky_claude.live_sample()):
         return draft
     side, t0, review, why = ("group" if mode == "group" else "dm"), time.time(), None, ""
@@ -1394,6 +1397,18 @@ async def answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         out["reply_en"] = out["reply"]
         out["reply"] = await picky_zh.to_chinese(out["reply"], zh, picky_brain.LAST_PREFIX["text"])
     return out
+
+
+def scenario_carry(q: str, prior: list[str]) -> str | None:
+    """'they already picked, you should be able to figure this out' right after a what-if: his last scenario ask,
+    re-asked (the scenario lane plays out the revealed picks). None = answer `q` as it is."""
+    if not answer_first.picks_out(q) or router.fact_intent(q):
+        return None
+    for p in reversed(prior[-3:]):
+        fi = router.fact_intent(p)
+        if fi and fi[0] == "scenario":
+            return p
+    return None
 
 
 def picture_reply(s: Sender, q: str, chat_id: str, handle: str) -> str:
@@ -1540,6 +1555,7 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         prior = [str(m["content"]) for m in (web["history"] if web else load_history(key, sender=who))
                  if m.get("role") == "user"]
         again = answer_first.carry(q, prior, lambda p: router.classify(p).lane in ("banter", "ignore", "jailbreak"))
+        again = again or scenario_carry(q, prior)
         if again:  # 'I won't just give me the numbers' (Brian 11-18, got "Yep."): answer the question he asked
             log.info("insist follow-up: re-asking %r", again[:80])
             q = again

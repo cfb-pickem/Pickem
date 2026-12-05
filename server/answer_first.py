@@ -118,6 +118,17 @@ def carry(q: str, prior_user: list[str], is_chatter) -> str | None:
     return None
 
 
+# 'The guys above me already picked. You should be able to figure this out already' (Brian 2026-12-04, after a
+# scenario answer; the full brain said "their sheets never made it to me"): re-ask his scenario (group_chat)
+PICKS_OUT = re.compile(r"\b(already|all) (picked|locked( in)?|submitted)\b|\bpicks (are|were) (all )?(in|out|locked|revealed|up)\b"
+                       r"|\byou should (be able to )?(figure|work|game|see|know)\b|\b(figure|work|game) (this|it|that) out\b",
+                       re.I)
+
+
+def picks_out(q: str) -> bool:
+    return bool(PICKS_OUT.search((q or "").replace("\u2019", "'"))) and len((q or "").split()) <= 25
+
+
 # --- 3. 'are you coded to be nicer to me?' ----------------------------------------------------------------------
 
 TONE_ASK = re.compile(

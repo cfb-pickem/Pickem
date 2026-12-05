@@ -34,7 +34,8 @@ actually picked; an unlocked week leaves every undecided pool game; a week
 with no slate yet counts GAMES_PER_WEEK. Tiebreaker games never score.
 
 load(db) reads the live league with the service key (final games only for
-points, so no unrevealed pick is ever read) and returns (results, meta).
+points; an open week's picks only once the site has revealed them, site_revealed)
+and returns (results, meta).
 """
 
 from __future__ import annotations
@@ -326,6 +327,26 @@ def week_locked(games: list[dict], now: dt.datetime) -> bool:
     return bool(ks) and min(ks) <= now
 
 
+def site_revealed(games: list[dict], now: dt.datetime, override_at: dt.datetime | None = None) -> bool:
+    """The moment the site's board shows a regular week's pool picks (index.html): the first POOL game's kickoff,
+    or a passed commissioner reveal_overrides row once the week has locked in the database (week_locked). Before
+    that nothing here reads the week's picks (between the DB lock and the reveal they're fixed but not public)."""
+    ks = [k for g in games if g.get("picked") and not g.get("tiebreaker") and (k := _kick(g))]
+    if ks and min(ks) <= now:
+        return True
+    return override_at is not None and override_at <= now and week_locked(games, now)
+
+
+def _overrides(db, season) -> dict[int, dt.datetime]:
+    """{week: reveal_at} from public.reveal_overrides (migration 20261204233000); {} if it can't be read."""
+    try:
+        rows = db.get(f"reveal_overrides?select=week,reveal_at&cfb_season=eq.{season}")
+        return {int(r["week"]): dt.datetime.fromisoformat(str(r["reveal_at"]).replace("Z", "+00:00"))
+                for r in rows or [] if r.get("reveal_at")}
+    except Exception:  # noqa: BLE001 - no override = the kickoff rule only (hides more)
+        return {}
+
+
 def load(db, now: dt.datetime | None = None) -> tuple[dict, dict]:
     now = now or dt.datetime.now(CT)
     season = db.get("all_games?select=cfb_season&order=cfb_season.desc&limit=1")[0]["cfb_season"]
@@ -350,11 +371,12 @@ def load(db, now: dt.datetime | None = None) -> tuple[dict, dict]:
     done_weeks = [g["week"] for g in games if g.get("week") is not None and g.get("picked")]
     first = open_weeks[0] if open_weeks else (max(done_weeks) + 1 if done_weeks else 0)
     slates, known = {}, {}
+    ovr = _overrides(db, season) if open_weeks else {}
     for w in open_weeks:
         wg = [g for g in games if g["week"] == w]
-        locked = week_locked(wg, now)
+        locked = site_revealed(wg, now, ovr.get(w))  # locked-but-unrevealed counts as open: every game left
         picks = {}
-        if locked:  # revealed at lock, same moment the site shows them
+        if locked:  # read only once the site shows them (site_revealed)
             gids = ",".join(str(g["GameId"]) for g in wg)
             for p in db.get_all(f"picks?select=team_id,game_id,pick,jackpot&game_id=in.({gids})&order=id.asc"):
                 if tid.get(p["team_id"]):
