@@ -905,6 +905,21 @@ def _auth_headers(jwt: str) -> dict:
     return {"apikey": SUPABASE_ANON, "Authorization": f"Bearer {jwt}"}
 
 
+async def _require_member(client: httpx.AsyncClient, jwt: str, uid: str) -> None:
+    """Web Picky is for league members only (audit 2026-12-04, item 2; Charlie "2 yes"): signups are open, so a
+    valid login isn't enough. The caller must own a (non-exhibition) team, else 403. Fails closed."""
+    try:
+        r = await client.get(f"{SUPABASE_URL}/rest/v1/teams",
+                             params={"select": "team_id", "user_id": f"eq.{uid}", "is_exhibition": "eq.false",
+                                     "limit": "1"},
+                             headers=_auth_headers(jwt), timeout=5.0)
+    except httpx.HTTPError as e:
+        log.warning("member check unreachable: %s", e)
+        raise HTTPException(status_code=502, detail="auth_unreachable")
+    if r.status_code != 200 or not r.json():
+        raise HTTPException(status_code=403, detail="members_only")
+
+
 async def _rest_get(
     client: httpx.AsyncClient, path: str, jwt: str
 ) -> list[dict] | dict:
@@ -7647,6 +7662,7 @@ async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
 
     async with httpx.AsyncClient() as client:
         user_id = await _verify_jwt(client, jwt)
+        await _require_member(client, jwt, user_id)
         if not SKIP_RATE.get():
             _rate_check(user_id)
         opener = land_ack_for(user_id, messages)

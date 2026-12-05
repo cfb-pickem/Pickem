@@ -35,6 +35,28 @@ def test_web_rider_only_on_web():
     assert "WEB CHAT" in gc.WEB_RIDER and "iMessage" in gc.DM_RIDER
 
 
+def test_web_picky_is_members_only():
+    """/chat refuses a valid login that owns no team (403), lets a member through, fails closed on errors."""
+    import asyncio
+    import httpx
+    import chat
+    from fastapi import HTTPException
+
+    def client(rows, status=200):
+        return httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(status, json=rows)))
+
+    async def check(rows, status=200):
+        async with client(rows, status) as c:
+            try:
+                await chat._require_member(c, "jwt", "u-1")
+                return 200
+            except HTTPException as e:
+                return e.status_code
+    assert asyncio.run(check([{"team_id": 7}])) == 200
+    assert asyncio.run(check([])) == 403
+    assert asyncio.run(check({"message": "boom"}, 500)) == 403
+
+
 if __name__ == "__main__":
     n = 0
     for name, fn in list(globals().items()):

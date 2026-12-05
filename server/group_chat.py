@@ -2021,6 +2021,8 @@ async def web(req: Request):
         uid = await _orig_verify_jwt(c, jwt)
         await VIEWER.session(c)
     s = web_sender(uid)
+    if not s.team:  # league members only (chat.py /chat checks first; this is the second lock)
+        raise HTTPException(status_code=403, detail="members_only")
     text = str(msgs[-1].get("content") or "")[:2000]
     t0 = time.time()
     REQ_T0.set(t0)

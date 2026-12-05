@@ -153,6 +153,7 @@ async function streamBody(messages, jwt, bubble, history, mode, rivalPreds) {
     bubble.textContent =
       r.status === 429 ? "Ten questions a minute, max. Slow the fuck down and ask a better one." :
       r.status === 401 ? "Session kicked. Refresh and sign back in, genius." :
+      r.status === 403 ? "Picky only talks to league members. Claim your team first." :
       r.status === 502 ? "My brain's not answering. Give me a damn minute." :
                          "Shit went sideways. Try again.";
     return;
