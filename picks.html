@@ -1154,7 +1154,7 @@
           '<label class="pick-label pick-side" style="--tc:' + escapeHtml(colour) + '">' +
             '<input type="radio" name="' + name + '" value="' + escapeHtml(team) + '">' +
             (logo
-              ? '<img class="pick-logo" src="' + escapeHtml(logo) + '" alt="" loading="lazy" draggable="false">'
+              ? '<img class="pick-logo" src="' + escapeHtml(logo) + '" alt="" loading="lazy" draggable="false" onerror="this.outerHTML=\'<span class=&quot;pick-logo pick-logo-fallback&quot; aria-hidden=&quot;true&quot;></span>\'">'
               : '<span class="pick-logo pick-logo-fallback" aria-hidden="true"></span>') +
             '<span class="pick-side-name">' + escapeHtml(team) + '</span>' +
             (spread !== null ? '<span class="pick-spread">' + escapeHtml(spread) + '</span>' : '') +
