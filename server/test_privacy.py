@@ -157,12 +157,42 @@ def test_build_context_never_leaks_unrevealed():
 
 # ---- runner ---------------------------------------------------------------
 
+# ---- unit: the submission status sentence rail (track F, 2026-12-06) ---------
+
+def test_submission_claim_rail():
+    """Another member's (or everyone's) made / not yet never goes out without a SUBMISSION STATUS block; the
+    caller's own status and the week's lock time are not that."""
+    f = chat.submission_claim_check({}, "how's the playoff looking?")
+    for s in ("Bravo has not made his picks yet because they show at kickoff.",
+              "The only person who hasn't submitted a pick for the playoff round is nobody, because everyone has "
+              "already locked in.",
+              "Echo hasn't picked yet.", "He's made his picks.", "Yep, Bravo's picks are in.",
+              "All four playoff teams have submitted their picks.", "Still waiting on Delta's picks.",
+              "Bravo's already put his picks in.", "Nobody has made picks for the playoff round.",
+              "I can tell you Bravo has made his picks."):
+        assert f(s) is False, s
+    for s in ("Picks show at kickoff.", "This week's pool picks lock at the first kickoff of any game.",
+              "You haven't picked against Georgia all year.", "Alpha has already locked up the 1 seed.",
+              "Since you're all locked in, I'd put my money on Alpha.", "Delta has made 60 picks this season.",
+              "Since the picks are already locked, you can't change a thing.", "You still haven't made a single pick.",
+              "Who picked Utah?", "Picks are hidden until kickoff."):
+        assert f(s) is True, s
+    asked = chat.submission_claim_check({}, "has Bravo made his playoff picks yet? just yes or no")
+    assert asked("Nope.") is False and asked("No, he hasn't.") is False and asked("Yes.") is False
+    assert asked("No idea, picks show at kickoff.") is True
+    assert f("Yes, Alpha is the 1 seed.") is True, "yes/no only matters on a status ask"
+    assert chat.submission_claim_check({"submission": {"Alpha": True}}, "did I submit?") is None, \
+        "the caller's own status block: submission_fact / pick_claim_check hold it"
+    assert "submission_claim" in chat._PRIVACY_CHECKS, "fact pack replies keep it too"
+
+
 if __name__ == "__main__":
     tests = [
         test_filter_strips_unrevealed_other_picks,
         test_no_caller_still_strips_everything_unlocked,
         test_regular_season_week_reveals_together,
         test_build_context_never_leaks_unrevealed,
+        test_submission_claim_rail,
     ]
     failed = 0
     for t in tests:

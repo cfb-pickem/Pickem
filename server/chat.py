@@ -158,7 +158,7 @@ def pack_reply() -> bool:
 
 
 # picks and pick claims (unrevealed picks, submission status, Picky's own hidden sides) + the trait-bait rule
-_PRIVACY_CHECKS = ("pick_claim", "pick_side", "picky_claim", "you_claim", "trait")
+_PRIVACY_CHECKS = ("pick_claim", "submission_claim", "pick_side", "picky_claim", "you_claim", "trait")
 
 
 def _pack_or(checks: list):
@@ -5311,6 +5311,47 @@ def submission_fact(ctx: dict, question: str) -> tuple | None:
     return (lambda t: all((t2 == me and re.search(r"\byou\b", t, re.I)) or _says(t, t2, nick) for t2 in yet), line)
 
 
+# A sentence stating whether anyone has made picks: "DaddyFreeman has not made his picks yet", "who hasn't submitted
+# a pick ... is nobody, because everyone has already locked in" (both sent by the tool path in the 12-06 eval-v2 live
+# baseline, which has no submission data at all, so the status was invented). Status only ever comes from a
+# SUBMISSION STATUS block (own_submission: the caller's own row); with none, any status sentence is a guess or a leak.
+_SUB_CUE = r"(?:has|have|had|hasn'?t|haven'?t|hadn'?t|didn'?t|did not|has not|have not|not yet|yet to|already|still|" \
+           r"(?<=\w)'s|(?<=\w)'ve|who|everyone|everybody|nobody|no one)"
+_SUB_CLAIM = re.compile(
+    rf"\b{_SUB_CUE}\s+(?:[a-z]+\s+){{0,3}}?(?:made|make|submitted|submit|entered|enter|turned in|turn in|put in|"
+    r"locked in|lock in|saved|gotten in|got in)\s+(?:in\s+)?(?:(?:his|her|their|your|my|our|the|a|an|any|all|its)\s+)?"
+    r"(?:[a-z]+\s+){0,2}?picks?\b"
+    rf"|\b{_SUB_CUE}\s+(?:already\s+|all\s+|even\s+)?(?:picked|submitted|locked in|locked|turned (?:them|it) in|"
+    r"put (?:them|it) in)(?=\s*(?:[.,!?;:]|$)|\s+(?:yet|already|for\s+(?:the\s+|this\s+|next\s+)?"
+    r"(?:playoff|week|round|first|semi)))"
+    r"|\bpicks?\s+(?:are|is|were|was)\s+(?:all\s+)?(?:in|submitted|made|done|entered)(?=\s*(?:[.,!?;:]|$)|\s+(?:for|yet|already))"
+    rf"|\b{_SUB_CUE}\s+(?:[a-z]+\s+){{0,2}}?(?:put|got|gotten|turned|handed)\s+(?:his|her|their|your|my|the)\s+"
+    r"(?:[a-z]+\s+)?picks?\s+in\b"
+    r"|\b(?:has|have|had|got)\s+no\s+picks?\b|\bno\s+picks?\s+(?:in|yet|from)\b|\bwaiting\s+on\s+(?:[a-z']+\s+){0,3}?picks?\b",
+    re.I)
+_YES_NO = re.compile(r"^\W*(?:yes|yep|yeah|yup|nope|nah)\b|^\W*no[,.!]?\s+(?:he|she|they|not yet)\b|^\W*no\W*$", re.I)
+# not another member's status: the caller's own ('you still haven't made a pick'), or the week's lock ('the picks are
+# already locked')
+_SUB_OWN = re.compile(r"\b(?:you|ya|u)(?:'re|'ve)?(?:\s+(?:still|already|just|even))?\s*$"
+                      r"|\b(?:picks?|week|games?|it)\s+(?:are|is|were|was|'s|'re)\s*$", re.I)
+
+
+def submission_claim_check(ctx: dict, question: str = ""):
+    """Sentence filter: drop another member's (or everyone's) submission status unless this answer carries a
+    SUBMISSION STATUS block (then submission_fact / pick_claim_check hold it to the RPC). On a status ask, a bare
+    yes / no lead goes too."""
+    if ctx.get("error") or ctx.get("submission"):
+        return None
+    asked = bool(SUBMIT_ASK.search(question or "")) and not _SUBMIT_NOT.search(question or "")
+
+    def ok(sent: str) -> bool:
+        s = (sent or "").replace("’", "'")
+        if asked and _YES_NO.search(s):
+            return False
+        return all(_SUB_OWN.search(s[:m.start()]) for m in _SUB_CLAIM.finditer(s))
+    return ok
+
+
 _PICK_VERB = r"(?:took|picked|is on|'s on|went with|backed|is riding|is taking|rolled with|locked in|is all over)"
 
 
@@ -7877,6 +7918,7 @@ async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
                                      ("trait", trait_word_check(ctx, qtext)),
                                      ("grounded", grounded_check(ctx, corpus, qtext)), ("news", news_claim_check(corpus)),
                                      ("pick_claim", pick_claim_check(ctx, qtext)),
+                                     ("submission_claim", submission_claim_check(ctx, qtext)),
                                      ("live", live_games.claim_check(None if "GAME CARD" in sc  # pre-game card: not live
                                                                      else ctx.get("live_rider_games"))),
                                      ("picky_claim", picky_claim_check(ctx)), ("you_claim", picky_claim_check(ctx, "you")),
