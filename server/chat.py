@@ -2740,7 +2740,7 @@ def _match_key(name) -> str:
 _TEAM_SHORT = {"tenn": "tennessee", "vols": "tennessee", "nw": "northwestern", "nu": "northwestern",
                "minn": "minnesota", "gophers": "minnesota", "ill": "illinois", "illini": "illinois",
                "hawkeyes": "iowa", "bama": "alabama", "uga": "georgia", "osu": "ohio state", "ttu": "texas tech",
-               "nd": "notre dame", "psu": "penn state", "fsu": "florida state", "mich": "michigan",
+               "nd": "notre dame", "iu": "indiana", "psu": "penn state", "fsu": "florida state", "mich": "michigan",
                "zona": "arizona", "wisky": "wisconsin", "sc": "south carolina", "ole miss": "ole miss",
                "aggies": "texas a and m", "a and m": "texas a and m", "tamu": "texas a and m", "cuse": "syracuse"}
 

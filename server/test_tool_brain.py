@@ -1,0 +1,282 @@
+"""
+tool_brain (PICKY_ARCH=tools, 2026-12-05): shortlist sizes, banter -> no tools, schema validation with one error
+round, number check in code + one repair, fallback (None) on bad calls / no tool result, byte-stable prefix,
+never `format` with `tools`, the live num_ctx. Fake model, no network.
+
+Run:  ./.venv/bin/python3 -I test_tool_brain.py
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("PICKY_LANE_CLF", "0")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import chat  # noqa: E402
+import router  # noqa: E402
+import tool_brain as B  # noqa: E402
+from test_picky_tools import league  # noqa: E402
+
+
+def call(name, **args):
+    return {"function": {"name": name, "arguments": args}}
+
+
+class Fake:
+    """Scripted model: each turn returns the next message; records every request."""
+
+    def __init__(self, *turns):
+        self.turns = list(turns)
+        self.reqs = []
+
+    async def __call__(self, messages, tools, think, num_predict):
+        self.reqs.append({"messages": json.loads(json.dumps(messages)), "tools": tools, "think": think})
+        m = self.turns.pop(0) if self.turns else {"content": "(out of script)"}
+        return {"message": m}
+
+
+def run(q, fake, who="Delta", history=None):
+    route = router.classify(q)
+    return asyncio.run(B.answer(league(), q=q, sender=who, recent="", history=history or [], route=route, dm=False,
+                                chat_fn=fake, today="Sat Dec 5, 2026, 9:00 PM"))
+
+
+def test_shortlist_sizes():
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    for q in ("how many tiebreaker slots are left?", "if Indiana wins 27-13 is that a push?", "who went 4-0 in week 13?",
+              "what's the buy-in?", "what does Delta need to make the playoff?", "who's in first?"):
+        s = B.shortlist(q, "", router.classify(q))
+        assert 3 <= len(s) <= 6, (q, s)
+        assert s == [t for t in B.picky_tools.ORDER if t in s], "canonical order"
+    for q in ("picky you suck", "lol", "good morning picky"):
+        assert B.shortlist(q, "", router.classify(q)) == [], q
+    assert "get_tiebreakers" in B.shortlist("what are the odds I go 5 for 5 on slots?", "", router.classify("slots"))
+
+
+def test_banter_no_tool_returns_none():
+    f = Fake()
+    assert run("picky you suck", f) is None and not f.reqs, "banter never reaches the tool model"
+
+
+def test_happy_path_and_label():
+    f = Fake({"content": "", "tool_calls": [call("check_cover", game="Indiana", away_score="13", home_score="27",
+                                                 home_line="none", total_guesses="none")]},
+             {"content": "No push. 27-13 means Indiana covers by 0.5 on the -13.5. Half-point lines, no pushes."})
+    out = run("if Indiana wins 27-13 is that a push?", f)
+    assert out and out[1] == "fact:cover" and "0.5" in out[0], out
+    r0 = f.reqs[0]
+    assert r0["think"] is True and r0["tools"] and 3 <= len(r0["tools"]) <= 6
+    assert any(m["role"] == "tool" and "Indiana covers by 0.5" in m["content"] for m in f.reqs[1]["messages"])
+
+
+def test_number_check_repair_then_fallback():
+    turns = [{"content": "", "tool_calls": [call("get_tiebreakers", member="Delta")]},
+             {"content": "You're 3 for 4 on slots, champ."},  # invented numbers
+             {"content": "You're 1 for 1 on slots, champ."}]  # repaired from the tool
+    out = run("what's my record on slots?", Fake(*turns))
+    assert out and "1 for 1" in out[0], out
+    turns = [{"content": "", "tool_calls": [call("get_tiebreakers", member="Delta")]},
+             {"content": "You're 3 for 4 on slots."}, {"content": "Still 3 for 4."}]
+    assert run("what's my record on slots?", Fake(*turns)) is None, "a reply still failing the check -> classic"
+
+
+def test_invalid_calls_get_one_error_round():
+    bad = {"content": "", "tool_calls": [call("get_member", member="OSU", week=0)]}
+    f = Fake(bad, {"content": "", "tool_calls": [call("get_member", member="Delta", week=0)]},
+             {"content": "Delta took UCLA and Georgia; Georgia hit."})
+    out = run("what did Delta pick this week?", f)
+    assert out, "a fixed second call goes through"
+    err = [m for m in f.reqs[1]["messages"] if m["role"] == "tool"][0]["content"]
+    assert "valid" in err and "Delta" in err, err
+    assert run("what did Delta pick this week?", Fake(bad, bad, bad)) is None, "two bad turns -> classic"
+
+
+def test_fanout_capped_and_repeats_refused():
+    fan = {"content": "", "tool_calls": [call("get_member", member=m, week=13) for m in ("Alpha", "Bravo", "Delta",
+                                                                                         "Echo", "Foxtrot", "Delta")]}
+    f = Fake(fan, {"content": "", "tool_calls": [call("get_member", member="Alpha", week=13)]},
+             {"content": "Echo went 1-0 in week 13."})
+    out = run("who went 4-0 in week 13?", f)
+    tools2 = [m for m in f.reqs[1]["messages"] if m["role"] == "tool"]
+    assert len(tools2) == 6 and sum("at most" in m["content"] for m in tools2) == 2, tools2
+    tools3 = [m for m in f.reqs[2]["messages"] if m["role"] == "tool"][6:]
+    assert "already answered" in tools3[0]["content"], tools3
+
+
+def test_no_tool_result_on_data_ask_is_none():
+    assert run("who's in first?", Fake({"content": "Alpha, obviously, 41-18."})) is None
+
+
+def test_prefix_byte_stable_and_request_shape():
+    f1 = Fake({"content": "", "tool_calls": [call("get_standings", member="none")]}, {"content": "Alpha leads at 40-19."})
+    f2 = Fake({"content": "", "tool_calls": [call("get_standings", member="none")]}, {"content": "Alpha, 40 points."})
+    run("who's in first?", f1, who="Delta")
+    run("who is in first place right now?", f2, who="Echo")
+    assert f1.reqs[0]["messages"][0] == f2.reqs[0]["messages"][0], "system text must be byte-identical"
+    assert json.dumps(f1.reqs[0]["tools"]) == json.dumps(f2.reqs[0]["tools"]), "same shortlist -> same tool bytes"
+    assert "9:00" not in f1.reqs[0]["messages"][0]["content"], "no clock in the system text"
+
+
+def test_real_request_body(monkey=None):
+    seen = {}
+
+    async def fake_call(make):
+        class R:
+            status_code = 200
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"message": {"content": "ok"}}
+
+        class C:
+            def __init__(self, *a, **k):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                pass
+
+            async def post(self, url, json):
+                seen.update(json)
+                return R()
+        orig = B.httpx.AsyncClient
+        B.httpx.AsyncClient = C
+        try:
+            return await make()
+        finally:
+            B.httpx.AsyncClient = orig
+    orig = B.ollama_gate.call
+    B.ollama_gate.call = fake_call
+    try:
+        asyncio.run(B._chat([{"role": "user", "content": "x"}], [{"type": "function"}], True, 100))
+    finally:
+        B.ollama_gate.call = orig
+    assert seen["stream"] is False and "format" not in seen and seen["tools"]
+    assert seen["options"]["num_ctx"] == chat.OLLAMA_OPTIONS["num_ctx"], "the live num_ctx (no model reload)"
+    assert seen["options"]["temperature"] <= 0.3 and seen["think"] is True
+    assert seen["keep_alive"] == chat.OLLAMA_KEEP_ALIVE
+
+
+def test_bad_numbers():
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    corpus = ("UCLA 14, Indiana 17 (Halftime; Indiana leads 17-14); line Indiana -13.5 / UCLA +13.5; Delta 1 for 1; "
+              "Buy-in is $75")
+    assert B.bad_numbers("UCLA's covering, Indiana up 17-14 on a 13.5 line, buy-in $75.", corpus) == []
+    assert "21-14" in B.bad_numbers("Indiana up 21-14", corpus)
+    assert B.bad_numbers("you're 1 for 1", corpus) == []
+
+
+def test_number_check_whole_tokens():
+    """12-06 eval catch: '1-1' passed as a substring of '21-14' / '11-1'. Pairs, spreads, money and plain numbers
+    are whole tokens now."""
+    corpus = "Texas Tech 33, Utah 34 (Final; Utah won 34-33) ... Delta 21-14 | Echo 11-1 | tie at -1 | 1 point left"
+    assert B.bad_numbers("Texas Tech 1-1", corpus), "1-1 inside 21-14 / 11-1 / '1 ... -1' is not a match"
+    assert B.bad_numbers("Delta is 1-1", corpus)
+    assert B.bad_numbers("Indiana -3.5", "line Indiana -13.5") == ["-3.5"]
+    assert B.bad_numbers("$7 buy-in", "Buy-in is $75") == ["$7"]
+    assert B.bad_numbers("Utah won 34-33", corpus) == []
+    assert B.bad_numbers("Utah won it 33-34", corpus) == [], "a reversed SCORE is the same score"
+    assert B.bad_numbers("Echo is 1-11", corpus), "a reversed W-L record is a different record"
+
+
+def test_wl_pair_needs_that_name():
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    corpus = "Records in week 14: Delta 1-1, Echo 2-0"
+    assert B.bad_numbers("Delta went 1-1", corpus) == []
+    assert B.bad_numbers("Echo went 1-1 this week", corpus) == ["Echo 1-1"], "a record no result gave Echo"
+
+
+def test_regression_slate_ats_invented_records():
+    """rg-20261119-1/-2: 'all 8 pool teams' ATS records this season'. The tool path went through get_week_games
+    and invented 'Texas Tech 1-1, Utah 1-1 ...'; classic's slate_ats lane has the real CFBD records."""
+    q = "what are the ATS records this season for all 8 teams we're picking this week?"
+    route = router.classify(q)
+    assert route.lane == "fact" and route.kind == "slate_ats", route.label()
+    os.environ.pop("PICKY_TOOLS_SCOPE", None)
+    import unittest.mock as um
+    with um.patch.object(router, "fact_answer", return_value="Texas Tech 8-4 ATS, Utah 6-6 ATS ..."):
+        assert B.code_first(route, {"x": 1}, q), "a fact lane with a code answer -> classic, never the tool path"
+        os.environ["PICKY_TOOLS_SCOPE"] = "all"
+        assert B.code_first(route, {"x": 1}, q) is None, "scope 'all' = the old behaviour"
+        os.environ.pop("PICKY_TOOLS_SCOPE")
+    with um.patch.object(router, "fact_answer", return_value=None):
+        assert B.code_first(route, {"x": 1}, q) is None, "no code answer -> the tool path may try"
+    rules = router.Route("fact", "rules")
+    with um.patch.object(router, "fact_answer", return_value="RULES dump"):
+        assert B.code_first(rules, {"x": 1}, "what happens on a push") is None, "weak catch-all kinds: tools first"
+    assert B.in_scope(router.Route("full")) and not B.in_scope(router.Route("banter", "insult"))
+    # and if it ever reaches the loop, the invented records die at the number check (repair, then None)
+    turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+             {"content": "Indiana 1-1, UCLA 1-1, Texas 1-1, Georgia 1-1."},
+             {"content": "Indiana 1-1 and UCLA 1-1."}]
+    assert run(q, Fake(*turns)) is None
+
+
+def test_off_by_default():
+    os.environ.pop("PICKY_ARCH", None)
+    assert not B.on()
+    os.environ["PICKY_ARCH"] = "tools"
+    assert B.on()
+    os.environ.pop("PICKY_ARCH")
+
+
+def _gc_run(text, tool_out, route):
+    """group_chat._answer with PICKY_ARCH=tools: the tool reply is used, or the classic brain on None / error."""
+    from unittest.mock import patch
+    import group_chat as gc
+    seen = {"classic": 0}
+
+    async def nothing(*a, **k):
+        return None
+
+    async def brain(draft, **k):
+        seen["classic"] += 1
+        return "Classic answer here.", None
+
+    async def tool_reply(**k):
+        if isinstance(tool_out, Exception):
+            raise tool_out
+        return tool_out
+
+    os.environ["PICKY_ARCH"] = "tools"
+    try:
+        with patch.object(gc.VIEWER, "session", nothing), \
+                patch.object(gc.VIEWER, "sender", return_value=gc.Sender(handle="+1", team="Delta", user_id="u")), \
+                patch.object(gc, "save_turn", nothing), patch.object(gc, "load_history", return_value=[]), \
+                patch.object(gc, "THREAD_RULES", False), patch.object(gc, "coach_on", lambda *a: False), \
+                patch.object(gc, "hidden_sides", nothing), patch.object(gc, "extra_group", lambda c: None), \
+                patch.object(gc, "race_data", nothing), \
+                patch.object(gc.router, "classify", return_value=route), \
+                patch.object(gc.picky_brain, "run", brain), patch.object(gc.tool_brain, "reply", tool_reply):
+            out = asyncio.run(gc._answer("+1", text, "league-guid"))
+    finally:
+        os.environ.pop("PICKY_ARCH", None)
+    return out, seen["classic"]
+
+
+def test_group_chat_wiring():
+    fact = router.Route("fact", "tb_slots")
+    out, classic = _gc_run("Picky how many tiebreaker slots are left", ("Zero slots left, all 6 locked.", "fact:tb_slots"), fact)
+    assert classic == 0 and out["reply"].startswith("Zero slots left") and out["lane"] == "fact:tb_slots", out
+    out, classic = _gc_run("Picky how many tiebreaker slots are left", None, fact)
+    assert classic == 1 and out["reply"].startswith("Classic answer"), out
+    out, classic = _gc_run("Picky how many tiebreaker slots are left", RuntimeError("ollama down"), fact)
+    assert classic == 1 and out["reply"].startswith("Classic answer"), "an error falls back to classic"
+
+
+if __name__ == "__main__":
+    n = 0
+    for k, fn in list(globals().items()):
+        if k.startswith("test_") and callable(fn):
+            fn()
+            n += 1
+            print("ok", k)
+    print(f"{n} tests ok")

@@ -1441,6 +1441,8 @@ def reroll_ok(elapsed: float, draft_secs: float, texts: list[str], cut_facts: bo
 
 
 REACTIONS = ["Fair.", "Can't argue with that.", "Yep.", "Ha. Fair enough.", "Tough to argue.", "That's about right."]
+GREET_LINES = ["Hey. What do you need: a pick, the standings or a roast?", "Yo. Ask me something I can be right about.",
+               "What's up. I'm here, the picks are where they are.", "Hey hey. Standings, picks or trash talk?"]
 _DODGE = re.compile(r"^\s*(i do picks, not paperwork\.\s*)?next question\.?\s*$", re.I)
 
 
@@ -1546,7 +1548,10 @@ async def run(draft, *, q: str, sender: str = "", team: str | None = None, recen
                     text = banter_fallback(st, text) or text  # 'Goat?', 'Just one game?': an echo, not a comeback (k1d)
                 if _DODGE.match(text or ""):  # 'Next question.' reads as a brush-off (keeper k1d): a book line, else react
                     claim = "?" in q or re.search(r"\b(right|correct|true|isn'?t it|isnt it|yeah)\b", q, re.I)
-                    text = banter_fallback(st, text) or (text if claim else REACTIONS[sum(map(ord, q)) % len(REACTIONS)])
+                    if route.kind == "greet":  # 'Hey Picky' got 'Tough to argue.' (flub rg-20261122-4): a hello back
+                        text = banter_fallback(st, text) or GREET_LINES[sum(map(ord, q)) % len(GREET_LINES)]
+                    else:
+                        text = banter_fallback(st, text) or (text if claim else REACTIONS[sum(map(ord, q)) % len(REACTIONS)])
                 text = fresh_jab(st, text, recent_picky or [])
                 import no_repeat
                 if no_repeat.banned_tic(text):  # one-line banter keeps its tic past debot ('...go to your head')

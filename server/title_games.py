@@ -61,6 +61,9 @@ LIST_WORD = re.compile(r"\b(what|which|who|list|name|games?|matchups?|slate|line
 # 'what are the odds of me going 5 for 5 so far on slots?' (Blinkstradamus 2026-12-05, flub rg-20261205-1: answered
 # with a casino slots record). In the pick'em "slots" is the tiebreaker picks (he'd let the slots decide all six), so
 # a slots record / odds ask is the tb_slots lane unless it's clearly the casino or the jackpot.
+# 'how many tiebreakers are left today' / 'any tiebreaker picks still open' (went to the full rules block)
+TB_LEFT = re.compile(r"\b(how many|any|which)\b[^?.!]{0,30}\b(left|remaining|still open|open still|to go|still to pick|"
+                     r"not locked|unlocked)\b|\b(left|remaining|still open)\b[^?.!]{0,6}$", re.I)
 SLOTS_WORD = re.compile(r"\bslots?\b", re.I)
 TB_SLOTS = re.compile(r"\b(tie ?-?breakers?|tiebreak|tb)\s+slots?\b|\bslots?\b[^?.!]{0,20}\b(tie ?-?breakers?|tb)\b", re.I)
 SLOTS_CASINO = re.compile(r"\b(casino|chips?|pit|blackjack|jackpot|football|pulls?|pulled|pulling|lever|spins?|"
@@ -538,6 +541,8 @@ def intent(q: str) -> str | None:
     if TB_WORD.search(t):
         if re.search(r"\b(army|navy|celebration|chips?|pit|blackjack|playoffs? tiebreak\w*)\b", t, re.I):
             return None  # the other tiebreakers keep their own lanes / the rules
+        if TB_LEFT.search(t):
+            return "tb_lock"  # 'how many tiebreakers are left today': which are still open, with the count
         if re.search(r"\b(mean|means|matter|matters|affect|affects|help|hurt|decide|decides)\b", t, re.I) and \
                 re.search(r"\b(me|my|us|we|standings|playoffs?|cut|4th|fourth|race)\b", t, re.I):
             return "tb_cut"
@@ -596,7 +601,7 @@ def answer(kind: str, ctx: dict | None, q: str, d: dict | None = None, now: floa
             return None
         return ("This week's tiebreaker games (league lines; no points, each locks at its kickoff): " + short_list(tb) + ".")
     if kind == "tb_lock":
-        return lock_answer(ctx, d, now, now_naive)
+        return lock_answer(ctx, d, now, now_naive, q=q)
     if kind == "tb_cut":
         return cut_answer(ctx, now_naive)
     if kind == "tb_slots":
@@ -605,7 +610,7 @@ def answer(kind: str, ctx: dict | None, q: str, d: dict | None = None, now: floa
 
 
 def lock_answer(ctx: dict, d: dict | None = None, now: float | None = None,
-                now_naive: dt.datetime | None = None) -> str | None:
+                now_naive: dt.datetime | None = None, q: str = "") -> str | None:
     """The tiebreaker-lock lane, short (group cap): per-game locks by conference, the pool lock, own status."""
     now_naive = now_naive or _now_ct_naive()
     import chat
@@ -615,6 +620,11 @@ def lock_answer(ctx: dict, d: dict | None = None, now: float | None = None,
     gs = games(ctx, d, now)
     bits = [f"{_tag(r, gs)} {_short_kick(r.get('start'))}" + (" (locked)" if _locked(r, now_naive) else "") for r in tb]
     s = "Each tiebreaker pick locks, and shows, at its own kickoff: " + ", ".join(bits) + "."
+    if q and TB_LEFT.search(q):  # 'how many tiebreakers are left': the count first, in code
+        open_all = [r for r in tb if not _locked(r, now_naive)]
+        s = (f"{len(open_all)} of {len(tb)} tiebreaker picks still open" +
+             (f": {', '.join(_tag(r, gs) + ' ' + _short_kick(r.get('start')) for r in open_all)}." if open_all else
+              ", they've all locked.") + " " + s)
     first = ctx.get("week_unlock")
     if first and chat.week_locks_together(ctx.get("current_week")):
         done = str(first) <= now_naive.isoformat()
