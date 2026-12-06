@@ -319,10 +319,25 @@ def _keychain(service: str) -> str:
                           capture_output=True, text=True).stdout.strip()
 
 
-def _relock(argv: list[str]) -> int:
-    """Re-run this command inside the shared exam lock (waits up to 4 h for it)."""
+LOCK_WAIT_MAX = 14400
+# measured 12-04/12-05 nights: 45-68 s of model time per fixture per pass (74-79 fixtures, 56-90 min a pass)
+PASS_SECS_PER_FIXTURE = 60
+
+
+def lock_wait(deadline: float, n_fixtures: int, now: float | None = None) -> int:
+    """Seconds to wait for the exam lock: 4 h, or (with a deadline) only as long as one full pass still fits after
+    it. 0 = no time for even one pass. picky-night 12-05 queued behind another job's eval for 90 min, then ran out
+    of night mid-pass."""
+    if not deadline:
+        return LOCK_WAIT_MAX
+    now = time.time() if now is None else now
+    return max(0, min(LOCK_WAIT_MAX, int(deadline - now - n_fixtures * PASS_SECS_PER_FIXTURE)))
+
+
+def _relock(argv: list[str], wait: int = LOCK_WAIT_MAX) -> int:
+    """Re-run this command inside the shared exam lock (waits up to `wait` s for it; lockf exits 75 on timeout)."""
     env = dict(os.environ, **{LOCK_ENV: "1"})
-    return subprocess.call(["/usr/bin/lockf", "-t", "14400", LOCK, PY, "-I", str(Path(__file__).resolve())] + argv,
+    return subprocess.call(["/usr/bin/lockf", "-t", str(wait), LOCK, PY, "-I", str(Path(__file__).resolve())] + argv,
                            env=env)
 
 
@@ -504,11 +519,20 @@ def vote(statuses: list[str]) -> tuple[str, bool]:
     return (real[0] if real else bad[0] if bad else "ERROR"), flipped
 
 
-def replay_votes(fixtures: list[dict], truth, ref: str, port: int, runs: int) -> tuple[dict, dict[str, list[str]], str]:
-    """Every fixture `runs` times (a fresh side sidecar each run): (first run's report, {id: [status per run]}, sha)."""
+def replay_votes(fixtures: list[dict], truth, ref: str, port: int, runs: int,
+                 deadline: float = 0) -> tuple[dict, dict[str, list[str]], str]:
+    """Every fixture `runs` times (a fresh side sidecar each run): (first run's report, {id: [status per run]}, sha).
+    With a deadline, a run after the first starts only if the last run's length says it ends in time (votes then
+    hold fewer runs; settle_votes/vote take any count)."""
     rep, votes, sha = None, {f["id"]: [] for f in fixtures}, ""
+    last = 0.0
     for n in range(max(1, runs)):
+        if n and deadline and time.time() + last > deadline:
+            print(f"replay: out of time after {n}/{runs} runs (a run takes ~{round(last / 60)} min)", flush=True)
+            break
+        t0 = time.time()
         answers, sha = replay(fixtures, ref, port)
+        last = time.time() - t0
         r = grade_all(fixtures, answers, truth, "replay", sha)
         for row in r["rows"]:
             votes[row["id"]].append(row["status"])
@@ -554,7 +578,7 @@ def update_quarantine(date: str, flaky: list[str], votes: dict[str, list[str]]) 
         q[fid] = {"since": (q.get(fid) or {}).get("since", date), "last_flip": date, "clean": 0,
                   "votes": "".join("P" if v in PASSING else "F" for v in votes.get(fid) or [])}
     for fid in list(q):
-        if fid in flaky or fid not in votes:
+        if fid in flaky or len(votes.get(fid) or []) < 2:  # one run (out of time) can't show a unanimous verdict
             continue
         if q[fid].get("counted") != date:
             q[fid]["clean"] = int(q[fid].get("clean") or 0) + 1
@@ -586,9 +610,13 @@ def cmd_run(a, argv: list[str]) -> dict | None:
         rep = grade_all(fixtures, answers, truth, "original")
     else:
         if os.environ.get(LOCK_ENV) != "1":
-            raise SystemExit(_relock(argv))
+            wait = lock_wait(a.deadline, len(fixtures))
+            if not wait:
+                print("no time left for one replay pass before the deadline", file=sys.stderr)
+                return None
+            raise SystemExit(_relock(argv, wait))
         if a.runs > 1:  # N runs, majority verdict per fixture (flub fix gate, picky_night)
-            rep, votes, sha = replay_votes(fixtures, truth, a.ref, a.port, a.runs)
+            rep, votes, sha = replay_votes(fixtures, truth, a.ref, a.port, a.runs, a.deadline)
             rep["status_by_id"], rep["flaky"] = settle_votes(rep, votes)
         else:
             answers, sha = replay(fixtures, a.ref, a.port)
@@ -691,9 +719,15 @@ def already_queued(fid: str) -> bool:
 
 
 def cmd_nightly(a, argv: list[str]) -> int:
-    if os.environ.get(LOCK_ENV) != "1":
-        return _relock(argv)
     date = a.date or dt.datetime.now(CT).date().isoformat()
+    if os.environ.get(LOCK_ENV) != "1":
+        wait = lock_wait(a.deadline, len(load_fixtures()))
+        rc = _relock(argv, wait) if wait else 75
+        if rc == 75:  # lockf timed out (or no time to try): say so instead of leaving no summary at all
+            write_private(FLUB_DIR / f"replay-{date}.json", json.dumps(
+                {"date": date, "status": "error", "error": "out of time: the exam lock stayed busy (another job's "
+                 "eval) until there was no room left for one pass"}, indent=1))
+        return rc
     fixtures = load_fixtures()
     summary = {"date": date, "status": "ok"}
     try:
@@ -704,13 +738,14 @@ def cmd_nightly(a, argv: list[str]) -> int:
         truth = asyncio.run(_truth())
         # every fixture a.runs times on main, majority verdict (2026-11-30: 2-run confirms still let dice rolls
         # through: 5 items "regressed" on unchanged main 11-22, 3 on 11-23); disagreeing runs = quarantine
-        rep, votes, sha = replay_votes(fixtures, truth, a.ref, a.port, a.runs)  # picky_night passes origin/main
+        rep, votes, sha = replay_votes(fixtures, truth, a.ref, a.port, a.runs, a.deadline)  # picky_night: origin/main
         status, flaky = settle_votes(rep, votes)
+        settled = max(map(len, votes.values()), default=0) >= 2  # one run (out of time): report only, no marks
         quar = update_quarantine(date, flaky, votes)
         qset = set(quar["quarantined"])
         by_id = {f["id"]: f for f in fixtures}
-        broke = [r for r in newly_broken(prev, rep) if r["id"] not in qset]
-        marks = mark_flubs(date, status, qset)
+        broke = [r for r in newly_broken(prev, rep) if r["id"] not in qset] if settled else []
+        marks = mark_flubs(date, status if settled else {}, qset)
         rep["status_by_id"] = status
         rep["flaky"], rep["quarantine"] = flaky, quar
         rep["newly_broken"] = [r["id"] for r in broke]
@@ -723,7 +758,7 @@ def cmd_nightly(a, argv: list[str]) -> int:
         path = save_report(rep)
         summary.update({"report": str(path), "sha": sha, **rep["summary"], "newly_broken": rep["newly_broken"],
                         "flipped": rep["flipped"], "queued": rep["queued"], "status_by_id": status,
-                        "runs": a.runs, "flaky": flaky, "quarantine": quar,
+                        "runs": max(map(len, votes.values()), default=0), "flaky": flaky, "quarantine": quar,
                         "votes": {r["id"]: r.get("votes") for r in rep["rows"]},
                         "failed": failed_checks(rep["rows"]), **marks})
         print(markdown(rep))
@@ -750,6 +785,8 @@ def main(argv=None) -> int:
     ap.add_argument("--confirm", action="store_true", help="re-run failures once (FLAKY if they pass)")
     ap.add_argument("--runs", type=int, default=0, help="runs per fixture, majority verdict (nightly default RUNS=3)")
     ap.add_argument("--out", default="", help="write {status_by_id, summary} here")
+    ap.add_argument("--deadline", type=float, default=0,
+                    help="epoch secs: wait for the lock only while one pass still fits, start no run that won't end by it")
     a = ap.parse_args(argv)
     a.runs = a.runs or (RUNS if a.cmd == "nightly" else 1)
     if a.cmd == "post":  # one post fixture (JSON on stdin) -> {"reply": ...} on the last stdout line

@@ -206,6 +206,71 @@ rr.update_quarantine("2026-12-04", ["a"], {"a": ["PASS", "FAIL", "PASS"]})
 rr.update_quarantine("2026-12-05", [], {"a": ["PASS"] * 3})
 q4 = rr.update_quarantine("2026-12-06", ["a"], {"a": ["FAIL", "PASS", "PASS"]})
 check(rr.load_quarantine()["a"]["clean"] == 0 and q4["quarantined"] == ["a"], "a new flip resets the clean streak")
+# ---- a time budget (picky-night 12-04/12-05: 79 fixtures at ~65-90 min a pass, 3 passes ran past the 3 h cap) ---
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def time(self):
+        return self.t
+
+
+_clock, _real_time, _real_replay, _real_grade = FakeClock(), rr.time, rr.replay, rr.grade_all
+rr.time = _clock
+
+
+def _one_pass(fixtures, ref, port):
+    _clock.t += 1000  # one pass = 1000 s
+    return {f["id"]: {"reply": "x"} for f in fixtures}, "abc"
+
+
+rr.replay = _one_pass
+rr.grade_all = lambda fixtures, answers, truth, mode, sha="": {
+    "rows": [{"id": f["id"], "status": "PASS"} for f in fixtures], "summary": {"by_status": {"PASS": len(fixtures)}}}
+try:
+    _, v0, _ = rr.replay_votes([{"id": "a"}], None, "HEAD", 1, 3)
+    check(len(v0["a"]) == 3, "no deadline: every run")
+    _clock.t = 0
+    _, v1, _ = rr.replay_votes([{"id": "a"}], None, "HEAD", 1, 3, deadline=2500)
+    check(len(v1["a"]) == 2, f"deadline: no run starts that the last run's length says won't end in time ({v1})")
+    _clock.t = 0
+    _, v2, _ = rr.replay_votes([{"id": "a"}], None, "HEAD", 1, 3, deadline=500)
+    check(len(v2["a"]) == 1, "deadline: the first run always goes (the lock wait is what gets cut)")
+finally:
+    rr.time, rr.replay, rr.grade_all = _real_time, _real_replay, _real_grade
+check(rr.lock_wait(0, 79, now=100) == 14400, "lock wait: 4 h without a deadline")
+check(rr.lock_wait(10000, 79, now=0) == 10000 - 79 * rr.PASS_SECS_PER_FIXTURE,
+      "lock wait: stops early enough for one full pass before the deadline")
+check(rr.lock_wait(3000, 79, now=0) == 0, "lock wait: 0 = no time for even one pass")
+rr.update_quarantine("2026-12-07", ["z"], {"z": ["PASS", "FAIL", "PASS"]})
+for d in ("2026-12-08", "2026-12-09", "2026-12-10"):
+    q5 = rr.update_quarantine(d, [], {"z": ["PASS"]})
+check("z" in q5["quarantined"] and rr.load_quarantine()["z"]["clean"] == 0,
+      "a one-run night (out of time) can't count as a clean night for a quarantined fixture")
+# a one-run night (out of time) is report only: no fixture is marked fixed on one lucky pass
+rr.write_private(rr.FLUB_FIXTURES, json.dumps([{"id": "f1run", "src": "flub", "q": "q7",
+                                                  "expect": {"expected_fail": "f1run"}}]))
+
+
+async def _no_truth():
+    return None
+
+
+_saved = rr._truth, rr.replay_votes, rr.save_report, os.environ.get(rr.LOCK_ENV)
+rr._truth = _no_truth
+os.environ[rr.LOCK_ENV] = "1"
+rr.save_report = lambda rep: TMP / "r1.json"
+for runs, want in ((["XPASS"], False), (["XPASS", "XPASS"], True)):
+    rr.replay_votes = lambda fixtures, truth, ref, port, n, deadline=0, runs=runs: (
+        {"rows": [{"id": f["id"], "q": "q7", "team": "T", "status": runs[0], "reply": "", "lane": "", "secs": 1, "checks": []} for f in fixtures],
+         "summary": {}, "stamp": "20261208-000000", "mode": "replay", "sha": "abc"}, {f["id"]: list(runs) for f in fixtures}, "abc")
+    rr.main(["nightly", "--date", "2026-12-08", "--deadline", "1"])
+    fixed = "fixed_on" in json.loads(rr.FLUB_FIXTURES.read_text())[0]["expect"]
+    summ = json.loads((rr.FLUB_DIR / "replay-2026-12-08.json").read_text())
+    check(fixed == want and summ["runs"] == len(runs) and summ["status"] == "ok",
+          f"nightly with {len(runs)} run(s): fixed mark {'made' if want else 'held'} ({summ.get('runs')}, {summ.get('status')})")
+rr._truth, rr.replay_votes, rr.save_report = _saved[:3]
+os.environ.pop(rr.LOCK_ENV) if _saved[3] is None else os.environ.update({rr.LOCK_ENV: _saved[3]})
 rr.write_private(rr.FLUB_FIXTURES, json.dumps([{"id": "fq", "src": "flub", "q": "q9", "expect": {"fixed_on": "2026-11-18"}}]))
 mq = rr.mark_flubs("2026-11-30", {"fq": "FAIL"}, {"fq"})
 check(mq["repeats"] == [] and "regressed_on" not in json.loads(rr.FLUB_FIXTURES.read_text())[0]["expect"],
@@ -226,6 +291,13 @@ lab = LT.classify("who's in first?").label()
 r1 = LT.check_rows([{"q": "who's in first?", "ok": [], "not": [lab]}, {"q": "who's in first?", "ok": [], "not": ["zzz:none"]},
                     {"q": "who's in first?", "ok": [], "not": [lab], "xfail": "rg-9"}])
 check([x["status"] for x in r1] == ["FAIL", "PASS", "XFAIL"], f"lane table: 'not' lanes (any 'ok' when empty) {r1}")
+# genius asks are pre-game DMs pinned before kickoff: once a game they name has kicked off the router reads a
+# played game (live score, no upcoming matchup), so the row is stale, the exam's own rule (validity.pregame)
+gi = [{"turns": ["Can Texas run on Georgia?"], "games": [1]}, {"turns": ["Who wins MAC?"], "games": [2]},
+      {"turns": ["Should I go against the field?"], "games": []}, {"turns": ["Unknown game ask"], "games": [9]}]
+st_ = LT.stale_genius(gi, {"1": "post", "2": "pre"})
+check(st_ == {LT.norm("Can Texas run on Georgia?")},
+      f"lane table: genius rows whose game kicked off are stale; pre-game, no-game and unknown-game rows still count {st_}")
 fake_dir = TMP / "lt"
 fake_dir.mkdir()
 (fake_dir / "fixtures-flubs.json").write_text(json.dumps([

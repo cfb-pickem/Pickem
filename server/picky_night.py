@@ -13,8 +13,8 @@ PHASE A, code only (no Claude), every night:
   harvest   real member chats since the cursor, every mode (flub_loop.harvest)
   review    ONE short Opus pass over those chats, only when there were any (flub_loop.classify; code signals
             when Claude is off), then confirmed flubs become permanent never-twice fixtures (flub_loop.items)
-  replay    every never-twice fixture 3x on origin/main, majority verdict; fixtures whose runs disagree go into
-            quarantine (listed, never a veto) (real_replay.py nightly)
+  replay    every never-twice fixture 3x on origin/main, majority verdict (only the runs that end before the night's
+            deadline); fixtures whose runs disagree go into quarantine (listed, never a veto) (real_replay.py nightly)
   suite     main's model-free suite on a fresh worktree of origin/main (red since when: state.json)
   genius    is the football quiz valid tonight: only pre-game questions whose keys need data Picky has
             (eval/genius/run.py --validity); under 10 valid = no quiz work
@@ -71,7 +71,11 @@ RELEASES = PRIVATE / "releases.jsonl"
 CAP = float(os.environ.get("PICKY_NIGHT_CAP", "10800"))  # the wrapper kills the job at 3 h
 MARGIN = 600
 # measured 11-30: one replay pass over ~40 fixtures ~15 min (Phase A does 3), a text exam ~40, a quiz run ~20 + judge
-EST = {"alltests": 900, "replay": 1200, "text_exam": 2400, "genius_run": 1200, "release": 1800}
+# replay re-measured 12-04/12-05: one pass over 74-79 fixtures took 56-90 min (the fix gate's pass + suspects)
+EST = {"alltests": 900, "replay": 4800, "text_exam": 2400, "genius_run": 1200, "release": 1800}
+# main's replay stops this long before the cap: the suite failures' reruns, the quiz check and the text still need
+# it (12-04/12-05: 74-79 fixtures at 56-90 min a pass, 3 passes + a 90-min lock wait hit the 3 h kill, no text)
+REPLAY_RESERVE = 900
 OPUS_MIN, OPUS_MAX, OPUS_MAX_GENIUS = 900, 5400, 2700  # a quiz round leaves room for 3+3 quiz runs the same night
 GENIUS_RUNS = 3
 GENIUS_PORT_MAIN, GENIUS_PORT_FIX = 8792, 8793
@@ -235,10 +239,12 @@ def review(n: Night) -> dict:
 def replay(n: Night) -> dict:
     if freeze.no_exams():
         return {"status": "skipped", "why": "game day: no exams Sat 10:00-24:00 CT"}
+    # real_replay waits for the exam lock only while one pass still fits, and starts no run that won't end by then
+    deadline, hard = str(int(time.time() + n.left() - REPLAY_RESERVE)), max(60.0, n.left())
     if n.dry:  # same 3 runs, no fixture marks / quarantine writes
         out = OUT / f"dry-replay-{n.date}.json"
         p = sh([PY, "-I", str(HERE / "real_replay.py"), "run", "--ref", "origin/main", "--runs", "3", "--port", "8807",
-                "--out", str(out)], timeout=4 * 3600)
+                "--out", str(out), "--deadline", deadline], timeout=hard)
         js = read_json(out, {}) or {}
         if p.returncode or not js:
             return {"status": "error", "error": f"replay rc {p.returncode}: {(p.stderr or p.stdout)[-200:]}"}
@@ -246,7 +252,8 @@ def replay(n: Night) -> dict:
         return {"status": "ok (dry)", **js["summary"], "status_by_id": js["status_by_id"], "flaky": js.get("flaky") or [],
                 "quarantine": {"quarantined": sorted(set(q) | set(js.get("flaky") or [])), "added": [], "released": []},
                 "newly_broken": [], "fixed": [], "repeats": [], "votes": js.get("votes") or {}}
-    p = sh([PY, "-I", str(HERE / "real_replay.py"), "nightly", "--date", n.date, "--ref", "origin/main"], timeout=4 * 3600)
+    p = sh([PY, "-I", str(HERE / "real_replay.py"), "nightly", "--date", n.date, "--ref", "origin/main",
+            "--deadline", deadline], timeout=hard)
     js = read_json(fl.FLUB_DIR / f"replay-{n.date}.json", {}) or {}
     if p.returncode or js.get("status") != "ok":
         return {"status": "error", "error": f"replay rc {p.returncode}: {js.get('error') or (p.stderr or p.stdout)[-200:]}"}

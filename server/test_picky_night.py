@@ -101,6 +101,25 @@ check(g["status_by_id"]["a"] == "PASS" and "a" in g["flaky"] and g["status_by_id
       and pn.replay_breaks({"status_by_id": {"a": "PASS", "e": "PASS"}}, g, set()) == ["e"],
       "a suspect that passes 2 of 3 is not a break (flaky); one failing 3 of 3 is")
 
+# main's replay fits the night (12-04/12-05: 3 passes of ~70 min plus a 90-min wait for the exam lock ran into the
+# wrapper's 3 h kill): it gets a deadline that leaves room for the rest of the night, and a timeout inside the cap
+seen = []
+
+
+def fake_sh(cmd, cwd=None, timeout=600, check=False):
+    seen.append((cmd, timeout))
+    return subprocess.CompletedProcess(cmd, 1, "", "")
+
+
+with patch.object(pn, "sh", fake_sh), patch.object(pn.freeze, "no_exams", lambda *a: False):
+    t_start = time.time() - 3600  # an hour into the night
+    pn.replay(pn.Night("2026-12-06", False, t_start))
+    pn.replay(pn.Night("2026-12-06", True, t_start))
+for cmd_, to_ in seen:
+    dl = float(cmd_[cmd_.index("--deadline") + 1]) if "--deadline" in cmd_ else 0
+    check(0 < dl <= t_start + pn.CAP - pn.MARGIN - pn.REPLAY_RESERVE + 1 and to_ <= pn.CAP - 3600,
+          f"replay ({cmd_[3]}): deadline leaves the rest of the night room, timeout inside the cap ({dl - t_start:.0f}, {to_:.0f})")
+
 with patch.object(pn, "rerun_test", lambda wt, t: t == "test_live_flag.py"):
     still, flaky_t = pn.confirm_fails(TMP, {"test_live_flag.py", "test_lane_table.py"})
 check(still == {"test_lane_table.py"} and flaky_t == ["test_live_flag.py"],
