@@ -222,6 +222,17 @@ def get_standings(D, member: str = "none") -> dict:
     return out
 
 
+def first_kickoff(D) -> str | None:
+    """'Fri Dec 4 5:00 PM CT (Jacksonville State at Liberty, a tiebreaker game)': the week's pool lock."""
+    c = _ctx(D)
+    gs = [g for g in (c.get("games_this_week") or []) + (c.get("tiebreaker_games") or []) if g.get("start")]
+    if not gs:
+        return None
+    g = min(gs, key=lambda x: str(x["start"]))
+    return (f"{_clock(g['start'])} ({g['away']} at {g['home']}"
+            f"{', a tiebreaker game' if g.get('tiebreaker') else ''})")
+
+
 def get_week_games(D, week: int | str = 0) -> dict:
     c = _ctx(D)
     try:
@@ -264,7 +275,8 @@ def get_week_games(D, week: int | str = 0) -> dict:
                      + (f". Perfect {graded}-0: {_names(perfect)}" if graded else ""))
     note = None
     if w == c.get("current_week") and c.get("week_unlock"):
-        note = f"This week's pool picks locked at the week's first kickoff of any game: {_clock(c['week_unlock'])}."
+        note = ("This week's pool picks lock at the week's first kickoff of ANY game, tiebreaker games included: "
+                f"{first_kickoff(D) or _clock(c['week_unlock'])}.")
     return {"answer": f"Week {w} pool games: " + " || ".join(lines), "note": note}
 
 
@@ -363,9 +375,15 @@ def get_playoff_race(D, member: str = "none") -> dict:
           for k in ("clinched", "alive", "tiebreaker", "eliminated")}
     ans = (f"Top 4 make the league playoff; {meta.get('points_left')} pool point(s) left. Clinched: {_names(by['clinched'])}. "
            f"Still alive: {_names(by['alive'] + by['tiebreaker'])}. Eliminated: {_names(by['eliminated'])}.")
+    try:
+        verdict = race_verdict(D)
+    except Exception:  # noqa: BLE001
+        verdict = None
+    if verdict:
+        ans = "VERDICT: " + verdict + " " + ans
     out = {"answer": ans}
     pv = (_ctx(D).get("playoff_preview") or {})
-    if pv:
+    if pv and not verdict:  # the site's preview is a snapshot; the verdict already plays every outcome out
         out["site_preview"] = {k: pv.get(k) for k in ("qualifiers", "cut_tie", "holds") if pv.get(k)}
     if not _blank(member):
         t = _member(D, member)
@@ -376,8 +394,16 @@ def get_playoff_race(D, member: str = "none") -> dict:
             need = playoff_race.need_answer(t, t, res, meta, you=False)
         except Exception:  # noqa: BLE001
             need = None
-        out["answer"] = (f"{t}: {r['points']} pts, max possible {r['max']}, status {r['status']}. "
-                         + (need or "") + " " + ans).strip()
+        try:
+            mv = member_verdict(D, t)
+        except Exception:  # noqa: BLE001
+            mv = None
+        above = sorted(x for x, rr in res.items() if rr["points"] > r["max"])
+        head = (f"{len(above)} member{'s are' if len(above) != 1 else ' is'} already above {t}'s max of {r['max']}"
+                f"{': ' + _names(above) if above else ''}. ")
+        out["answer"] = ((("VERDICT: " + mv + " ") if mv else "")
+                         + f"{t}: {r['points']} pts, max possible {r['max']}, status {r['status']}. " + head
+                         + ("" if mv else (need or "")) + " " + ans).strip()
     return out
 
 
@@ -444,6 +470,97 @@ def _pick_team(spec: str, g: dict) -> str | None:
     return None
 
 
+def _outcomes(D) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+    """(revealed undecided pool games, hidden ones, undecided tiebreaker games, every full outcome
+    {pool: {id: cover}, tb: {id: cover}, made: frozenset, note})."""
+    pool = _undecided_pool(D)
+    hidden = [g for g in pool if not g["picks"]]
+    pool = [g for g in pool if g["picks"]]
+    tbu = [g for g in _tb_games(D).values() if not g.get("winner")]
+    outs = []
+    for combo in itertools.product(*[[g["home"], g["away"]] for g in pool]):
+        cov = {g["id"]: c for g, c in zip(pool, combo)}
+        for tbc in itertools.product(*[[g["home"], g["away"]] for g in tbu]):
+            tb = {g["id"]: c for g, c in zip(tbu, tbc)}
+            ft = _final_table(D, cov, tb)
+            outs.append({"pool": cov, "tb": tb, "made": frozenset(ft["playoff_teams"]), "note": ft["note"],
+                         "pts": ft["final_points"]})
+    return pool, hidden, tbu, outs
+
+
+def _cond(pool: list[dict], cov: dict, inf: bool = False) -> str:
+    return " and ".join(f"{cov[g['id']]} {'to cover' if inf else 'covers'}" for g in pool) or "nothing changes"
+
+
+def _tbcond(tbu: list[dict], tb: dict) -> str:
+    return " and ".join(f"{tb[g['id']]} covers {g['away']} at {g['home']}" for g in tbu)
+
+
+def race_verdict(D) -> str | None:
+    """The finished playoff verdict over every remaining outcome, in code."""
+    pool, hidden, tbu, outs = _outcomes(D)
+    if not outs or (not pool and not tbu):
+        return None
+    lock = frozenset.intersection(*[o["made"] for o in outs])
+    by: dict = {}
+    for o in outs:
+        by.setdefault(tuple(sorted(o["pool"].items())), []).append(o)
+    tb_matters = any(len({o["made"] for o in grp}) > 1 for grp in by.values())
+    parts = []
+    for key, grp in by.items():
+        cov = dict(key)
+        if len({o["made"] for o in grp}) == 1:
+            new = sorted(grp[0]["made"] - lock)
+            tie = any(o["note"] for o in grp)
+            parts.append(f"{_cond(pool, cov)} -> {_names(new) if new else 'no change'} in"
+                         + ("" if tie else ", no tie at the cut"))
+        else:
+            sub = []
+            for o in grp:
+                new = sorted(o["made"] - lock)
+                sub.append(f"{_tbcond(tbu, o['tb'])}: {_names(new) if new else 'nobody new'} in")
+            parts.append(f"{_cond(pool, cov)} -> it goes to the tiebreaker ({'; '.join(sub)})")
+    head = f"Locked in no matter what: {_names(sorted(lock))}. " if lock else ""
+    tbs = _names(f"{g['away']} at {g['home']}" for g in tbu)
+    if tbu and not tb_matters:
+        head += f"The {tbs} tiebreaker can't change the playoff. "
+    elif tbu:
+        head += f"The {tbs} tiebreaker can decide it. "
+    cav = (f" (picks in {_names(g['away'] + ' at ' + g['home'] for g in hidden)} are hidden until kickoff, so that game "
+           "is left out)") if hidden else ""
+    return (head + "; ".join(parts) + "." + cav).strip()
+
+
+def member_verdict(D, t: str) -> str | None:
+    """What one member needs, over every remaining outcome, in code."""
+    pool, hidden, tbu, outs = _outcomes(D)
+    if not outs or (not pool and not tbu):
+        return None
+    ins = [o for o in outs if t in o["made"]]
+    if len(ins) == len(outs):
+        return f"{t} is in the playoff no matter what happens."
+    if not ins:
+        return f"{t} can't make the playoff: no remaining result gets {t} in."
+    by: dict = {}
+    for o in outs:
+        by.setdefault(tuple(sorted(o["pool"].items())), []).append(o)
+    full, partial = [], []
+    for key, grp in by.items():
+        n_in = sum(1 for o in grp if t in o["made"])
+        if n_in == len(grp):
+            full.append(_cond(pool, dict(key), inf=True))
+        elif n_in:
+            partial.append(f"{_cond(pool, dict(key), inf=True)} plus "
+                           + " or ".join(_tbcond(tbu, o["tb"]) for o in grp if t in o["made"]))
+    bits = []
+    if full:
+        bits.append(f"{t} needs {' or '.join(full)}; then {t} is in outright")
+    if partial:
+        bits.append(("otherwise " if full else f"{t} needs ") + "; or ".join(partial) + " (tiebreaker)")
+    cav = " (a game with hidden picks is left out until kickoff)" if hidden else ""
+    return ". ".join(bits) + "." + cav
+
+
 def playoff_scenarios(D, pool_covers: str = "none", tiebreaker_winners: str = "none") -> dict:
     pool = _undecided_pool(D)
     tg = _tb_games(D)
@@ -481,7 +598,8 @@ def playoff_scenarios(D, pool_covers: str = "none", tiebreaker_winners: str = "n
                 break
     caveat = (f" (NOTE: picks in {_names(g['away'] + ' at ' + g['home'] for g in hidden)} are hidden until kickoff, "
               "so these outcomes leave that game out)") if hidden else ""
-    return {"answer": " || ".join(outs) + caveat,
+    v = race_verdict(D) if _blank(pool_covers) and _blank(tiebreaker_winners) else None
+    return {"answer": (("VERDICT: " + v + " || DETAIL: ") if v else "") + " || ".join(outs) + caveat,
             "undecided_pool_games": [f"{g['away']} at {g['home']}, league line {g['home']} {float(g['line']):+g}; picks: "
                                      + "; ".join(f"{t}: {p}" for t, p in g["picks"].items()) for g in pool],
             "undecided_tiebreaker_games": [f"{g['away']} at {g['home']}" for g in tbu]}
@@ -618,6 +736,13 @@ def league_info(D, topic: str, question: str) -> dict:
                 r["payout_rules"] = " ".join(math)[:700]
             return r
         return {"answer": " ".join(pay)[:800]} if pay else r
+    if topic == "lock" and _ctx(D).get("week_unlock") and first_kickoff(D):
+        fk = first_kickoff(D)
+        when = "locked" if dt.datetime.fromisoformat(str(_ctx(D)["week_unlock"]).replace("Z", "")) <= _now(D) else "lock"
+        tb = [g for g in _ctx(D).get("tiebreaker_games") or []]
+        extra = (" Each tiebreaker pick locks at its own game's kickoff." if tb else "")
+        return {"answer": f"This week's pool picks {when} at the first kickoff of any game, tiebreaker games included: "
+                          f"{fk}.{extra}"}
     return _wrap(D, LEAGUE_TOPICS[topic], question)
 
 

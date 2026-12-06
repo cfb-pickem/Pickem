@@ -159,6 +159,23 @@ def test_scenarios_and_race():
     assert "eliminated" in r["answer"]
 
 
+def test_finished_verdicts():
+    """12-05 regrade: both models said the 4th spot goes to the title tiebreakers when one pool game decides it
+    outright. The verdict is computed over every outcome in code."""
+    D = league()
+    v = T.race_verdict(D)
+    assert "Indiana covers -> Echo in, no tie at the cut" in v and "UCLA covers -> Delta in" in v, v
+    assert "tiebreaker can't change the playoff" in v, v
+    assert "hidden until kickoff" in v, "the hidden Army-Navy game is called out, not silently played"
+    assert T.member_verdict(D, "Delta").startswith("Delta needs UCLA to cover; then Delta is in outright"), T.member_verdict(D, "Delta")
+    assert "can't make the playoff" in T.member_verdict(D, "Foxtrot")
+    assert "no matter what" in T.member_verdict(D, "Alpha")
+    ok, r = call(D, "get_playoff_race", member="Foxtrot")
+    assert r["answer"].startswith("VERDICT: Foxtrot can't make the playoff") and "already above Foxtrot's max" in r["answer"], r
+    ok, r = call(D, "league_info", topic="lock", question="when did picks lock")
+    assert "San Diego State at Boise State, a tiebreaker game" in r["answer"], r
+
+
 def test_league_and_search():
     D = league()
     ok, r = call(D, "league_info", topic="payout", question="buy in?")
