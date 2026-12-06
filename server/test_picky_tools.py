@@ -186,6 +186,54 @@ def test_league_and_search():
     assert err and "use one of" in err
 
 
+def test_final_rows_without_scores():
+    """12-06 live bug: ctx rows carry status+winner but no score, and the title feed only has Saturday's games, so a
+    played Friday game read 'kicks Fri 7:00 PM ... pending' and tiebreakers printed 'final X None, Y None ()'. A final
+    row takes its score from season_games and its cover from the row's winner; no score anywhere = said plainly."""
+    D = league()
+    c = D["ctx"]
+    c["games_this_week"].append({"id": 4, "start": "2026-12-04T19:00:00", "away": "Texas Tech", "home": "Utah",
+                                 "line": -2.5, "status": "final", "winner": "Texas Tech", "tiebreaker": False})
+    c["revealed_game_ids"].append(4)
+    c["revealed_picks_this_week"]["Delta"].append({"game_id": 4, "pick": "Texas Tech"})
+    c["revealed_picks_this_week"]["Echo"].append({"game_id": 4, "pick": "Utah"})
+    D["season_games"].append({"GameId": 4, "Away": "Texas Tech", "Home": "Utah", "AwayPts": 33, "HomePts": 34,
+                              "winner": "Texas Tech", "line": -2.5, "week": 14, "tiebreaker": False})
+    # a final tiebreaker with no score in any source
+    c["tiebreaker_games"].append({"id": 12, "start": "2026-12-04T17:00:00", "away": "Jacksonville State",
+                                  "home": "Liberty", "line": -13.5, "status": "final", "winner": "Jacksonville State",
+                                  "tiebreaker": True})
+    _, wg = call(D, "get_week_games", week=0)
+    a = wg["answer"]
+    assert "None" not in a and "kicks Fri Dec 4" not in a, a
+    assert "Texas Tech 33, Utah 34" in a and "Utah won 34-33" in a and "Texas Tech covered" in a, a
+    assert "(2 graded games): Delta 2-0, Echo 0-2" in a, a  # the Friday final counts, like weekly_records
+    _, m = call(D, "get_member", member="Delta", week=0)
+    assert "Texas Tech at Utah: took Texas Tech -> hit" in m["answer"], m  # was '-> pending' (UCLA is truly live)
+    _, tb = call(D, "get_tiebreakers", member="none")
+    blob = json.dumps(tb)
+    assert "None" not in blob and "()" not in blob, blob
+    assert any("Jacksonville State at Liberty" in g and "score not in my data" in g
+               and "correct pick (covered): Jacksonville State" in g for g in tb["games"]), tb["games"]
+    _, cc = call(D, "check_cover", game="Utah", away_score="none", home_score="none", home_line="none",
+                 total_guesses="none")
+    assert "Texas Tech covers by 1.5 final Texas Tech 33, Utah 34" in cc["answer"], cc
+    _, cj = call(D, "check_cover", game="Jacksonville State", away_score="none", home_score="none",
+                 home_line="none", total_guesses="none")
+    assert "no score yet" not in cj["answer"] and "Jacksonville State covered" in cj["answer"], cj
+    # tiebreaker finals in season_games (tool_brain reads them too): the score shows
+    D["season_games"].append({"GameId": 12, "Away": "Jacksonville State", "Home": "Liberty", "AwayPts": 24,
+                              "HomePts": 31, "winner": "Jacksonville State", "line": -13.5, "week": 14,
+                              "tiebreaker": True})
+    _, tb = call(D, "get_tiebreakers", member="none")
+    assert any("final Jacksonville State 24, Liberty 31 (Liberty won 31-24)" in g for g in tb["games"]), tb["games"]
+    # a not-final row never takes a season_games score (live overlay may have un-finaled a premature final)
+    D["season_games"].append({"GameId": 2, "Away": "Army", "Home": "Navy", "AwayPts": 7, "HomePts": 3,
+                              "winner": "Army", "line": -6.5, "week": 14, "tiebreaker": False})
+    _, wg = call(D, "get_week_games", week=0)
+    assert "Army at Navy (Navy -6.5 / Army +6.5): kicks" in wg["answer"], wg
+
+
 if __name__ == "__main__":
     n = 0
     for k, f in list(globals().items()):

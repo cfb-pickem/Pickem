@@ -487,9 +487,11 @@ async def load_data(jwt: str, q: str, prev_q: str = "", race: tuple | None = Non
         season = ctx.get("season")
         hit = _cache.get(("season", season))
         if not hit or time.time() - hit[0] > SEASON_TTL:
+            # tiebreaker games are picked=false: read their finals too (scores for get_tiebreakers / check_cover)
             games = await chat._rest_get(
                 c, f"all_games?select=GameId,Away,Home,AwayPts,HomePts,winner,line,week,tiebreaker"
-                   f"&cfb_season=eq.{season}&picked=eq.true&Status=eq.final&order=week.asc", jwt)
+                   f"&cfb_season=eq.{season}&or=(picked.eq.true,tiebreaker.eq.true)&Status=eq.final&order=week.asc",
+                jwt)
             fids = [g["GameId"] for g in games]
             picks = await chat._rest_get_all(
                 c, f"picks?select=team_id,game_id,pick,jackpot&game_id=in.{chat._in_ids(fids)}&order=id.asc",

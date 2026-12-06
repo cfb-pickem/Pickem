@@ -84,12 +84,22 @@ def _live(D, gid) -> dict:
             "detail": f.get("detail"), "note": f.get("note")}
 
 
+def _final(g) -> bool:
+    """Graded: status final or a winner set (the row's winner is the ATS cover side that feeds standings/records)."""
+    return (g.get("status") or "").lower() == "final" or bool(g.get("winner"))
+
+
 def _game_pts(D, g) -> tuple[int | None, int | None, str | None]:
-    """(away, home, detail) from the game row's own live overlay or the title feed."""
+    """(away, home, detail) from the game row's own live overlay, the title feed, or (final rows only) the graded
+    all_games row in season_games. ctx rows carry no score and the feed only has Saturday's games (12-06)."""
     a, h = g.get("away_pts", g.get("away_score")), g.get("home_pts", g.get("home_score"))
     if a is not None and h is not None:
         return int(float(a)), int(float(h)), g.get("detail")
     lv = _live(D, g["id"])
+    if (lv["away_pts"] is None or lv["home_pts"] is None) and _final(g):
+        s = next((x for x in D.get("season_games") or [] if str(x.get("GameId")) == str(g["id"])), None)
+        if s and s.get("AwayPts") is not None and s.get("HomePts") is not None:
+            return int(float(s["AwayPts"])), int(float(s["HomePts"])), "final"
     return lv["away_pts"], lv["home_pts"], lv["detail"]
 
 
@@ -176,17 +186,20 @@ def _week_rows(D, week: int) -> list[dict]:
             if g.get("tiebreaker"):
                 continue
             ap, hp, det = _game_pts(D, g)
+            fin = _final(g)
             picks = {t: p["pick"] + (" (slots)" if p.get("by_slots") else "") for t, ps in rp.items()
                      for p in ps if p["game_id"] == g["id"]}
             row = {"game": f"{g['away']} at {g['home']}", "league_line": _line_txt(g["home"], g["away"], g["line"]),
-                   "kickoff": _clock(g.get("start")), "status": g.get("status"),
+                   "kickoff": _clock(g.get("start")), "status": "final" if fin else g.get("status"),
                    "score": (f"{g['away']} {ap}, {g['home']} {hp} ({det or g.get('status')}; "
-                             f"{_score_pair(g['away'], g['home'], ap, hp, (g.get('status') or '').lower() == 'final')})"
-                             if ap is not None else None),
+                             f"{_score_pair(g['away'], g['home'], ap, hp, fin)})"
+                             if ap is not None and hp is not None else None),
                    "picks": picks if picks else "hidden until kickoff" if not _kicked(D, g) else {}}
-            if ap is not None and g.get("line") is not None:
+            if fin and g.get("winner"):
+                row["covered"] = g["winner"]
+            elif ap is not None and hp is not None and g.get("line") is not None:
                 cv = _cover(g["line"], ap, hp, g["away"], g["home"])
-                if (g.get("status") or "").lower() == "final":
+                if fin:
                     row["covered"] = cv["covering"]
                 else:
                     row["covering_right_now"] = cv["covering"]
@@ -264,6 +277,8 @@ def get_week_games(D, week: int | str = 0) -> dict:
         elif r.get("score"):
             bit += f": {r['score']}" + (f", {r['covered']} covered" if r.get("covered") else
                                          f", {r.get('cover_detail')}" if r.get("cover_detail") else "")
+        elif r.get("status") == "final":
+            bit += ": final (score not in my data)" + (f", {r['covered']} covered" if r.get("covered") else "")
         else:
             bit += f": kicks {r['kickoff']}"
         if isinstance(r.get("picks"), dict) and r["picks"]:
@@ -347,9 +362,10 @@ def get_tiebreakers(D, member: str = "none") -> dict:
         conf = (_live(D, g["id"])["note"] or "").replace(" Championship", "")
         s = f"{g['away']} at {g['home']}{' (' + conf + ')' if conf else ''}, line {_line_txt(g['home'], g['away'], g.get('line'))}"
         if g.get("winner"):
-            s += (f": final {g['away']} {ap}, {g['home']} {hp} ({_score_pair(g['away'], g['home'], ap, hp, True)}); "
-                  f"correct pick (covered): {g['winner']}")
-        elif ap is not None:
+            s += ((f": final {g['away']} {ap}, {g['home']} {hp} ({_score_pair(g['away'], g['home'], ap, hp, True)})"
+                   if ap is not None and hp is not None else ": final (score not in my data)")
+                  + f"; correct pick (covered): {g['winner']}")
+        elif ap is not None and hp is not None:
             s += (f": {g['away']} {ap}, {g['home']} {hp} ({det or 'in progress'}; "
                   f"{_score_pair(g['away'], g['home'], ap, hp, False)})")
         else:
@@ -627,12 +643,12 @@ def _all_games(D) -> list[dict]:
     for g in (c.get("games_this_week") or []) + (c.get("tiebreaker_games") or []):
         ap, hp, _ = _game_pts(D, g)
         cands.append({"away": g["away"], "home": g["home"], "line": g.get("line"), "id": g["id"],
-                      "week": c.get("current_week"), "status": g.get("status"), "away_pts": ap, "home_pts": hp,
-                      "tiebreaker": bool(g.get("tiebreaker"))})
+                      "week": c.get("current_week"), "status": "final" if _final(g) else g.get("status"),
+                      "away_pts": ap, "home_pts": hp, "tiebreaker": bool(g.get("tiebreaker")), "winner": g.get("winner")})
     for g in reversed(D.get("season_games") or []):
         cands.append({"away": g["Away"], "home": g["Home"], "line": g["line"], "id": g["GameId"], "week": g["week"],
                       "status": "final", "away_pts": g["AwayPts"], "home_pts": g["HomePts"],
-                      "tiebreaker": bool(g.get("tiebreaker"))})
+                      "tiebreaker": bool(g.get("tiebreaker")), "winner": g.get("winner")})
     return cands
 
 
@@ -676,6 +692,9 @@ def check_cover(D, game: str, away_score: int | str = "none", home_score: int | 
     line_txt = _line_txt(g["home"], g["away"], ln) + ("" if l_in is None else " (hypothetical line)")
     if ln is None:
         return {"error": f"{g['away']} at {g['home']} has no league line"}
+    if (a is None or h is None) and g["status"] == "final":
+        return {"answer": f"{g['away']} at {g['home']}, line {line_txt}: final, score not in my data"
+                          + (f"; {g['winner']} covered." if g.get("winner") else ".") + tb}
     if a is None or h is None:
         return {"answer": f"{g['away']} at {g['home']}, line {line_txt}: no score yet.{tb} Home covers if home score + "
                           "line > away score; half-point lines mean no pushes."}
