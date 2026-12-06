@@ -186,6 +186,222 @@ def test_league_and_search():
     assert err and "use one of" in err
 
 
+# ---------------------------------------------------------------- postseason (12-06)
+def _fg(gid, start, note, away, home, ar=None, hr=None, *, season_type=3, venue=None, city=None, fav=None, line=None,
+        total=None, final=False, a_pts=None, h_pts=None, state="pre", tv=None):
+    return {"id": str(gid), "start": start, "time_tbd": False, "season_type": season_type, "week": 1, "note": note,
+            "away": {"name": away, "abbr": away[:4].upper(), "rank": ar, "record": None, "score": a_pts,
+                     "winner": final and a_pts is not None and a_pts > h_pts},
+            "home": {"name": home, "abbr": home[:4].upper(), "rank": hr, "record": None, "score": h_pts,
+                     "winner": final and h_pts is not None and h_pts > a_pts},
+            "neutral": False, "venue": venue, "city": city, "tv": tv or [], "fav": fav, "line": line, "total": total,
+            "line_by": None, "state": "post" if final else state, "detail": "Final" if final else None, "final": final}
+
+
+FR = "College Football Playoff First Round Game"
+
+
+def schedule(announced: bool) -> dict:
+    t = (lambda n: n) if announced else (lambda n: "TBD")
+    r = (lambda k: k) if announced else (lambda k: None)
+    g = [_fg(500, "2026-12-12T20:00Z", "", "Navy", "Army", season_type=2, venue="MetLife Stadium",
+             city="East Rutherford, NJ", fav="home", line=-1.5, total=38.5, tv=["CBS"]),
+         _fg(701, "2026-12-18T18:00Z", "Union Home Mortgage Gasparilla Bowl", "Tulane", "Toledo",
+             venue="Raymond James Stadium", city="Tampa, FL", fav="away", line=-3.5, total=50.5),
+         _fg(601, "2026-12-19T01:00Z", FR, t("Miami"), t("Oregon"), r(12), r(5), venue="Autzen Stadium",
+             city="Eugene, OR", fav="home" if announced else None, line=-6.5 if announced else None),
+         _fg(602, "2026-12-19T17:00Z", FR, t("Tulane FR"), t("Texas Tech"), r(11), r(6)),
+         _fg(603, "2026-12-19T20:30Z", FR, t("BYU"), t("Notre Dame"), r(10), r(7)),
+         _fg(604, "2026-12-20T00:30Z", FR, t("Ole Miss"), t("Georgia"), r(9), r(8)),
+         _fg(611, "2027-01-01T00:30Z", "College Football Playoff Quarterfinal at the Vrbo Fiesta Bowl", "TBD",
+             t("Indiana"), None, r(1), venue="State Farm Stadium", city="Glendale, AZ"),
+         _fg(612, "2027-01-01T05:00Z", "College Football Playoff Quarterfinal at the Rose Bowl Presented by Prudential",
+             "TBD", t("Ohio State"), None, r(2), venue="Rose Bowl", city="Pasadena, CA"),
+         _fg(613, "2027-01-01T05:00Z", "College Football Playoff Quarterfinal at the Goodyear Cotton Bowl Classic",
+             "TBD", t("Texas A&M"), None, r(3)),
+         _fg(614, "2027-01-01T05:00Z", "College Football Playoff Quarterfinal at the Chick-fil-A Peach Bowl", "TBD",
+             t("Alabama"), None, r(4)),
+         _fg(621, "2027-01-15T00:30Z", "College Football Playoff Semifinal at the Capital One Orange Bowl", "TBD", "TBD"),
+         _fg(622, "2027-01-16T00:30Z", "College Football Playoff Semifinal at the Allstate Sugar Bowl", "TBD", "TBD"),
+         _fg(631, "2027-01-26T00:30Z", "College Football Playoff National Championship Presented by AT&T", "TBD", "TBD",
+             venue="Allegiant Stadium", city="Las Vegas, NV")]
+    return {"v": 1, "games": g}
+
+
+def post_league(now=dt.datetime(2026, 12, 6, 12, 0), announced=False, board=None, post=None, picks=None) -> dict:
+    D = league()
+    c = D["ctx"]
+    c["standings_ytd"][4]["w"], c["standings_ytd"][4]["rank"] = 32, 5  # Echo: no tie at the cut
+    c["teams"] = [r["team"] for r in c["standings_ytd"]]
+    c["playoff_board"] = board or [{"seed": 1, "team": "Alpha", "w": 0, "l": 0, "rank": 1},
+                                   {"seed": 2, "team": "Bravo", "w": 0, "l": 0, "rank": 1},
+                                   {"seed": 3, "team": "Charlie Team", "w": 0, "l": 0, "rank": 1},
+                                   {"seed": 4, "team": "Delta", "w": 0, "l": 0, "rank": 1}]
+    D["now"] = now
+    D["schedule"] = schedule(announced)
+    D["post_games"] = post if post is not None else [
+        {"id": 500, "start": "2026-12-12T14:00:00", "away": "Navy", "home": "Army", "line": -1.5,
+         "status": "scheduled", "winner": None, "week": 15, "tiebreaker": True, "picked": False}]
+    D["post_picks"] = picks if picks is not None else {
+        500: {"Alpha": "SECRET-ARMY", "Delta": "SECRET-NAVY"}, 601: {"Bravo": "SECRET-MIAMI"}}
+    return D
+
+
+def test_army_navy_before_kickoff_hides_picks():
+    D = post_league()
+    ok, r = call(D, "get_army_navy", member="none")
+    a = r["answer"]
+    assert ok and "Navy vs Army" in a and "Sat Dec 12 2:00 PM CT" in a and "MetLife Stadium" in a, a
+    assert "Army -1.5 / Navy +1.5" in a and "hidden until kickoff" in a, a
+    assert "first tiebreaker" in a and "not a points game" in a, a
+    assert "SECRET" not in json.dumps(r)
+    ok, r = call(D, "get_army_navy", member="Echo")
+    assert r["answer"].startswith("Echo isn't in the league playoff"), r
+    ok, r = call(D, "get_army_navy", member="Delta")
+    assert r["answer"].startswith("Delta is the No. 4 seed") and "SECRET" not in r["answer"], r
+
+
+def test_army_navy_after_final_shows_picks():
+    post = [{"id": 500, "start": "2026-12-12T14:00:00", "away": "Navy", "home": "Army", "line": -1.5, "status": "final",
+             "winner": "Navy", "week": 15, "tiebreaker": True, "picked": False, "away_pts": 17, "home_pts": 14}]
+    D = post_league(now=dt.datetime(2026, 12, 12, 18, 0), post=post,
+                    picks={500: {"Alpha": "Army", "Delta": "Navy", "Bravo": "Navy"}})
+    ok, r = call(D, "get_army_navy", member="Delta")
+    a = r["answer"]
+    assert "Navy won 17-14" in a and "Navy covered" in a and "Navy: Bravo and Delta (2)" in a, a
+    assert "Delta took Navy and got it right" in a, a
+
+
+def test_payouts_before_playoff_games():
+    D = post_league()
+    ok, r = call(D, "get_payouts", member="none")
+    a = r["answer"]
+    assert ok and "1st: $275, 2nd: $100, 3rd: $75" in a and "$450 pot = 6 players x $75" in a, a
+    assert "nobody has a playoff point yet (11 games left)" in a, a
+    assert "1st Alpha (No. 1 seed) 0-0 ($275)" in a, "regular season points break an all-0 tie"
+    ok, r = call(D, "get_payouts", member="Delta")
+    assert r["answer"].startswith("VERDICT: Delta can finish anywhere from 1st to 4th"), r
+    ok, r = call(D, "get_payouts", member="Echo")
+    assert r["answer"].startswith("Echo didn't make the league playoff: Echo finished 32-26 (32 pts), 1 point behind "
+                                  "the last playoff spot (Delta at 33)"), r
+    assert "Only the 4 seeds can make playoff picks" in r["answer"] and "Just missed: Echo at 32" in r["answer"]
+    ok, r = call(league(), "get_payouts", member="none")  # no seeds yet
+    assert "isn't set yet" in r["answer"] and "$100" in r["answer"], r
+
+
+def test_seed_tie_explained():
+    D = post_league()
+    D["ctx"]["standings_ytd"][2]["w"] = 33  # Charlie Team 33 = Delta 33: seeds 3/4 went by the tiebreakers
+    D["ctx"]["playoff_preview"] = {"qualifiers": [{"seed": 3, "team": "Charlie Team", "decided_by": "conference championship game wins"},
+                                                  {"seed": 4, "team": "Delta", "decided_by": "regular season points"}]}
+    ok, r = call(D, "get_playoff_race", member="none")
+    assert ("Charlie Team and Delta both finished with 33 regular season points, so their seeds went by conference "
+            "championship game wins: Charlie Team No. 3 seed, Delta No. 4 seed.") in r["answer"], r
+
+
+def test_payouts_clinch_math():
+    board = [{"seed": 1, "team": "Alpha", "w": 8, "l": 2, "rank": 1}, {"seed": 2, "team": "Bravo", "w": 6, "l": 4, "rank": 2},
+             {"seed": 3, "team": "Charlie Team", "w": 5, "l": 5, "rank": 3}, {"seed": 4, "team": "Delta", "w": 4, "l": 6, "rank": 4}]
+    D = post_league(now=dt.datetime(2027, 1, 20, 12, 0), board=board)
+    del D["post_games"]  # graded count from the board: 10 of 11 -> 1 left
+    ok, r = call(D, "get_payouts", member="Alpha")
+    assert r["answer"].startswith("VERDICT: Alpha has clinched 1st ($275)"), r
+    ok, r = call(D, "get_payouts", member="Bravo")  # a 6-6 tie with Charlie goes to regular season points (35 vs 34)
+    assert r["answer"].startswith("VERDICT: Bravo is locked into 2nd ($100)"), r
+    ok, r = call(D, "get_payouts", member="Delta")
+    assert r["answer"].startswith("VERDICT: Delta is locked into 4th"), r
+    assert "after 10 of 11 CFP games (1 left)" in r["answer"], r
+
+
+def test_payouts_play_out_revealed_game():
+    board = [{"seed": 1, "team": "Alpha", "w": 7, "l": 3, "rank": 1}, {"seed": 2, "team": "Bravo", "w": 6, "l": 4, "rank": 2},
+             {"seed": 3, "team": "Charlie Team", "w": 6, "l": 4, "rank": 2}, {"seed": 4, "team": "Delta", "w": 2, "l": 8, "rank": 4}]
+    post = [{"id": 631, "start": "2027-01-25T18:30:00", "away": "Indiana", "home": "Oregon", "line": -3.5,
+             "status": "in_progress", "winner": None, "week": 21, "tiebreaker": False, "picked": True}]
+    post += [{"id": 900 + i, "start": "2026-12-20T11:00:00", "away": "A", "home": "B", "line": -1.5, "status": "final",
+              "winner": "A", "week": 17, "tiebreaker": False, "picked": True} for i in range(10)]
+    D = post_league(now=dt.datetime(2027, 1, 25, 20, 0), board=board, post=post,
+                    picks={631: {"Alpha": "Oregon", "Bravo": "Indiana", "Charlie Team": "Oregon"}})
+    ok, r = call(D, "get_payouts", member="Bravo")
+    # Indiana covers: Bravo 7 = Alpha 7, regular season points 40 vs 35 -> Alpha; Oregon: Alpha 8 -> Bravo 2nd or 3rd
+    assert r["answer"].startswith("VERDICT: Bravo can finish anywhere from 2nd to 3rd"), r
+    assert "hidden" not in r["answer"].split(" League playoff")[0], "no hidden games left: exact, no caveat"
+    ok, r = call(D, "get_payouts", member="Alpha")
+    assert r["answer"].startswith("VERDICT: Alpha has clinched 1st"), r
+
+
+def test_cfp_bracket_not_announced():
+    D = post_league()
+    ok, r = call(D, "get_cfp_bracket", team="none")
+    a = r["answer"]
+    assert ok and a.startswith("The CFP field isn't announced yet") and "today (Selection Day)" in a, a
+    assert "5 vs 12" in a and "Fiesta Bowl" in a and "Rose Bowl" in a and "Las Vegas" in a, a
+    ok, r = call(D, "get_cfp_bracket", team="Oregon")
+    assert r["answer"].startswith("No seeds yet, so Oregon"), r
+
+
+def test_cfp_bracket_announced():
+    D = post_league(announced=True)
+    ok, r = call(D, "get_cfp_bracket", team="none")
+    a = r["answer"]
+    assert "Byes: No. 1 seed Indiana, No. 2 seed Ohio State, No. 3 seed Texas A&M, No. 4 seed Alabama" in a, a
+    assert "First round: No. 12 seed Miami at No. 5 seed Oregon" in a, a
+    assert "Quarterfinal (Rose Bowl): No. 2 seed Ohio State vs the winner of No. 7 seed Notre Dame / No. 10 seed BYU" in a, a
+    assert "none of the CFP games are on the league board yet" in a, a
+    ok, r = call(D, "get_cfp_bracket", team="Ohio State")
+    assert r["answer"].startswith("Ohio State is the No. 2 seed with a first-round bye; its quarterfinal is the Rose Bowl"), r
+    ok, r = call(D, "get_cfp_bracket", team="Oregon")
+    assert r["answer"].startswith("Oregon is the No. 5 seed: first round at home vs No. 12 seed Miami"), r
+    ok, r = call(D, "get_cfp_bracket", team="Vanderbilt")
+    assert r["answer"].startswith("Vanderbilt isn't in the 12-team CFP field"), r
+
+
+def test_postseason_board_and_bowls():
+    D = post_league(announced=True)
+    D["post_games"].append({"id": 601, "start": "2026-12-18T19:00:00", "away": "Miami", "home": "Oregon", "line": -6.5,
+                            "status": "scheduled", "winner": None, "week": 16, "tiebreaker": False, "picked": True})
+    ok, r = call(D, "get_postseason", game="none")
+    a = r["answer"]
+    assert ok and "Army-Navy: Navy at Army (tiebreaker pick" in a and "picks hidden until kickoff" in a, a
+    assert "Oregon -6.5 / Miami +6.5" in a and "pool game" in a, a
+    assert "SECRET" not in json.dumps(r)
+    ok, r = call(D, "get_postseason", game="Gasparilla Bowl")
+    assert "Not a league pool game" in r["answer"] and "Tulane -3.5 / Toledo +3.5" in r["answer"], r
+    ok, r = call(D, "get_postseason", game="Rose Bowl")
+    assert "A CFP game" in r["answer"], r
+    ok, r = call(D, "get_postseason", game="Hogwarts Bowl")
+    assert not ok and "give a bowl name" in r["error"], r
+    D = post_league(post=[])
+    ok, r = call(D, "get_postseason", game="none")
+    assert r["answer"].startswith("Nothing is on the league board yet"), r
+
+
+def test_playoff_mode_race_and_standings():
+    D = post_league()
+    ok, r = call(D, "get_playoff_race", member="none")
+    assert r["answer"].startswith("The regular season is over and the playoff field is set. League playoff:"), r
+    ok, r = call(D, "get_standings", member="none")
+    assert r["answer"].startswith("Final regular season:") and "League playoff" in r["league_playoff"], r
+
+
+def test_postseason_privacy_sweep():
+    """Every tool, before any postseason kickoff: no hidden Army-Navy / CFP pick ever leaves picky_tools."""
+    for D in (post_league(), post_league(announced=True)):
+        D["post_games"].append({"id": 601, "start": "2026-12-18T19:00:00", "away": "Miami", "home": "Oregon",
+                                "line": -6.5, "status": "scheduled", "winner": None, "week": 16, "tiebreaker": False,
+                                "picked": True})
+        for name in T.ORDER:
+            args = {"get_member": {"member": "Bravo"}, "check_cover": {"game": "Army"},
+                    "league_info": {"topic": "payout", "question": "x"}, "get_postseason": {"game": "Army"},
+                    "team_info": {"topic": "sched", "team": "Army", "question": "x"}, "get_cfp_bracket": {"team": "Oregon"},
+                    "search_facts": {"query": "Army picks"}}.get(name, {"member": "Alpha"} if "member" in
+                                                                    T.schemas(D)[name]["function"]["parameters"]["properties"] else {})
+            a, err = T.validate(name, args, T.schemas(D))
+            assert not err, (name, err)
+            ok, out = T.run(D, name, a)
+            assert "SECRET" not in out, f"{name} leaked a hidden postseason pick: {out}"
+
+
 if __name__ == "__main__":
     n = 0
     for k, f in list(globals().items()):
