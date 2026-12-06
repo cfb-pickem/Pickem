@@ -1649,11 +1649,17 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         tool_done = None
         if tool_brain.on() and tool_brain.in_scope(route):
             # agentic tool path (PICKY_ARCH=tools): shortlisted tools + gemma; None/error/budget -> classic below
+            chat.CTX_REUSE.set({})  # a code-lane ask handed back to classic brings its ctx (no second read)
             try:
                 tool_done = await asyncio.wait_for(tool_brain.reply(
                     q=q, sender=f"{s.name or s.team} (team \"{s.team}\")" if s.team else (s.name or ""), jwt=jwt,
                     recent=RECENT.get(), history=messages[:-1], route=route, dm=mode != "group", charlie=charlie,
-                    race=await race_data()), timeout=tool_brain.budget_s())
+                    race=race_data), timeout=tool_brain.budget_s())
+            except HTTPException as e:  # Supabase unreachable: the DB-down line now, not classic re-reading it
+                if e.status_code in (502, 503, 504):
+                    raise
+                log.warning("tool path failed (%r): classic answers", e)
+                tool_done = None
             except Exception as e:  # noqa: BLE001  (incl. the budget timeout): today's classic brain answers
                 log.warning("tool path failed (%r): classic answers", e)
                 tool_done = None
