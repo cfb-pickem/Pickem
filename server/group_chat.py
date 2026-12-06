@@ -111,6 +111,7 @@ import humanize  # noqa: E402  (AI-tell scrub on every outgoing reply and post; 
 import answer_first  # noqa: E402  (helpful first: insist follow-ups, tone asks, honest data gaps)
 import dm_memes  # noqa: E402  (per-member meme GIF on 1-on-1 DM replies only, never the group or the site)
 import picky_brain  # noqa: E402
+import tool_brain  # noqa: E402  (agentic tool path; OFF unless PICKY_ARCH=tools)
 import picky_coach  # noqa: E402  (Opus coach mode: review prompt, checks, lessons; the call is _coach below)
 import freeze  # noqa: E402
 import pictures  # noqa: E402
@@ -1645,38 +1646,56 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                 return {"reply": reply, "image": None, "mode": mode, "lane": route.label()}
             route.lane, route.kind, route.why = "full", "", "recall: nothing callable in this chat"
         messages = (web["history"] if web else load_history(key, sender=who)) + [{"role": "user", "content": q}]
-        body = json.dumps({"messages": messages, "supabase_jwt": jwt, "mode": "leaderboard"}).encode()
-        coach = coach_on(web)
-        facts_task = asyncio.create_task(_raw_facts()) if coach else None  # the coach's facts load while Picky drafts
-
-        async def receive():
-            return {"type": "http.request", "body": body, "more_body": False}
-
-        def shape(raw: str) -> str:
-            return group_trim(drop_echo(raw, q)) if mode == "group" else dm_trim(raw)
-
-        async def draft() -> tuple[str, int, str | None]:
-            drops = []
-            dtok = DROPS.set(drops)
+        tool_done = None
+        if tool_brain.on() and route.lane not in ("banter", "ignore", "jailbreak"):
+            # agentic tool path (PICKY_ARCH=tools): shortlisted tools + gemma; None/error/budget -> classic below
             try:
-                req = StarletteRequest({"type": "http", "method": "POST", "path": "/chat", "headers": [],
-                                        "query_string": b""}, receive)
-                raw, image = await _collect(await chat.chat(req))
-                st = picky_brain.STATE.get(None)
-                if st is not None:  # the reroll budget looks at what got cut (picky_brain.fact_cut)
-                    st["drop_texts"] = list(drops)
-                return shape(raw), len(drops), image
-            finally:
-                DROPS.reset(dtok)
+                tool_done = await asyncio.wait_for(tool_brain.reply(
+                    q=q, sender=f"{s.name or s.team} (team \"{s.team}\")" if s.team else (s.name or ""), jwt=jwt,
+                    recent=RECENT.get(), history=messages[:-1], route=route, dm=mode != "group", charlie=charlie,
+                    race=await race_data()), timeout=tool_brain.budget_s())
+            except Exception as e:  # noqa: BLE001  (incl. the budget timeout): today's classic brain answers
+                log.warning("tool path failed (%r): classic answers", e)
+                tool_done = None
+        if tool_done is not None:
+            reply = group_trim(drop_echo(tool_done[0], q)) if mode == "group" else dm_trim(tool_done[0])
+            route.lane, _, route.kind = tool_done[1].partition(":")
+            route.why = f"tools ({route.why})"
+            image, coach, facts_task = None, False, None
+            past = [m["content"] for m in messages[:-1] if m["role"] == "assistant"]
+        else:
+            body = json.dumps({"messages": messages, "supabase_jwt": jwt, "mode": "leaderboard"}).encode()
+            coach = coach_on(web)
+            facts_task = asyncio.create_task(_raw_facts()) if coach else None  # the coach's facts load while Picky drafts
 
-        past = [m["content"] for m in messages[:-1] if m["role"] == "assistant"]
-        mine = [str(m.get("text") or "") for m in recent or [] if isinstance(m, dict) and m.get("from_me")]
-        reply, image = await picky_brain.run(
-            draft, q=q, sender=f"{s.name or s.team} (team \"{s.team}\")" if s.team else (s.name or ""),
-            team=s.team, recent=RECENT.get(), last_reply=past[-1] if past else "", recent_picky=past[-3:] + mine[-3:],
-            route=route, chat_id=key or chat_id,
-            prior_q=" ".join(str(m["content"]) for m in messages[:-1] if m["role"] == "user")[-400:],
-            dm=mode != "group", charlie=charlie)
+            async def receive():
+                return {"type": "http.request", "body": body, "more_body": False}
+
+            def shape(raw: str) -> str:
+                return group_trim(drop_echo(raw, q)) if mode == "group" else dm_trim(raw)
+
+            async def draft() -> tuple[str, int, str | None]:
+                drops = []
+                dtok = DROPS.set(drops)
+                try:
+                    req = StarletteRequest({"type": "http", "method": "POST", "path": "/chat", "headers": [],
+                                            "query_string": b""}, receive)
+                    raw, image = await _collect(await chat.chat(req))
+                    st = picky_brain.STATE.get(None)
+                    if st is not None:  # the reroll budget looks at what got cut (picky_brain.fact_cut)
+                        st["drop_texts"] = list(drops)
+                    return shape(raw), len(drops), image
+                finally:
+                    DROPS.reset(dtok)
+
+            past = [m["content"] for m in messages[:-1] if m["role"] == "assistant"]
+            mine = [str(m.get("text") or "") for m in recent or [] if isinstance(m, dict) and m.get("from_me")]
+            reply, image = await picky_brain.run(
+                draft, q=q, sender=f"{s.name or s.team} (team \"{s.team}\")" if s.team else (s.name or ""),
+                team=s.team, recent=RECENT.get(), last_reply=past[-1] if past else "", recent_picky=past[-3:] + mine[-3:],
+                route=route, chat_id=key or chat_id,
+                prior_q=" ".join(str(m["content"]) for m in messages[:-1] if m["role"] == "user")[-400:],
+                dm=mode != "group", charlie=charlie)
         if route.lane == "fact" and route.kind == "cfp_bracket" and not web and not image and not TEST_REQ.get():
             reply = bracket_picture(reply, chat_id) or reply  # the bracket as a PNG + one-line take, else text
         if not image:

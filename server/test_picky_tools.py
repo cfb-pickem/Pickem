@@ -1,0 +1,179 @@
+"""
+picky_tools (the agentic path's task-shaped tools, 2026-12-05): finished answers, math in code, strict schemas,
+privacy (only revealed picks), errors that say how to fix the call. Synthetic league, no network, no model.
+
+Run:  ./.venv/bin/python3 -I test_picky_tools.py
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("PICKY_LANE_CLF", "0")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import picky_tools as T  # noqa: E402
+
+NOW = dt.datetime(2026, 12, 5, 21, 0)
+
+
+def league() -> dict:
+    ctx = {
+        "season": 2026, "current_week": 14,
+        "standings_ytd": [{"rank": 1, "team": "Alpha", "w": 40, "l": 19}, {"rank": 2, "team": "Bravo", "w": 35, "l": 24},
+                          {"rank": 3, "team": "Charlie Team", "w": 34, "l": 25}, {"rank": 4, "team": "Delta", "w": 33, "l": 26},
+                          {"rank": 4, "team": "Echo", "w": 33, "l": 26}, {"rank": 6, "team": "Foxtrot", "w": 30, "l": 29}],
+        "games_this_week": [
+            {"id": 1, "start": "2026-12-05T19:00:00", "away": "UCLA", "home": "Indiana", "line": -13.5, "status": "in",
+             "winner": None, "tiebreaker": False},
+            {"id": 2, "start": "2026-12-06T11:00:00", "away": "Army", "home": "Navy", "line": -6.5, "status": "scheduled",
+             "winner": None, "tiebreaker": False},
+            {"id": 3, "start": "2026-12-04T19:00:00", "away": "Texas", "home": "Georgia", "line": -9.5, "status": "final",
+             "winner": "Georgia", "tiebreaker": False, "away_pts": 17, "home_pts": 34}],
+        "revealed_game_ids": [1, 3],
+        "revealed_picks_this_week": {
+            "Delta": [{"game_id": 1, "pick": "UCLA"}, {"game_id": 3, "pick": "Georgia"}],
+            "Echo": [{"game_id": 1, "pick": "Indiana"}, {"game_id": 3, "pick": "Texas"},
+                     {"game_id": 2, "pick": "SECRET-NAVY"}],  # the caller's own hidden pick: must never leak
+        },
+        "tiebreaker_games": [
+            {"id": 10, "start": "2026-12-04T18:00:00", "away": "San Diego State", "home": "Boise State", "line": -16.5,
+             "status": "final", "winner": "San Diego State", "tiebreaker": True},
+            {"id": 11, "start": "2026-12-06T15:00:00", "away": "North Texas", "home": "UTSA", "line": -3.5,
+             "status": "scheduled", "winner": None, "tiebreaker": True}],
+        "tiebreaker_picks": {"Delta": [{"game_id": 10, "pick": "San Diego State"}, {"game_id": 11, "pick": "SECRET-UTSA"}],
+                             "Echo": [{"game_id": 10, "pick": "Boise State"}]},
+        "week_unlock": "2026-12-04T18:00:00", "weekly_records": {"Delta": {"14": [1, 0]}},
+    }
+    feed = [{"id": "1", "away": {"score": 14}, "home": {"score": 17}, "detail": "Halftime", "note": None},
+            {"id": "10", "away": {"score": 17}, "home": {"score": 28}, "detail": "Final", "note": "Mountain West Championship"}]
+    race = {t: {"points": r["w"], "max": r["w"] + 1, "status": "clinched" if r["w"] >= 34 else "alive" if r["w"] == 33
+                else "eliminated", "left": 1, "magic": 1} for t, r in ((x["team"], x) for x in ctx["standings_ytd"])}
+    return {"ctx": ctx, "race": race, "race_meta": {"points_left": 1, "weeks_left": 1}, "feed": feed,
+            "facts": "The Pit: Delta has 900 chips after 2 hands.\nLeague lore: Echo once picked Army six weeks running.",
+            "season_games": [{"GameId": 99, "Away": "Wake Forest", "Home": "Miami", "AwayPts": 34, "HomePts": 31,
+                              "winner": "Wake Forest", "line": -3.5, "week": 13, "tiebreaker": False}],
+            "season_picks": [{"team_id": 1, "game_id": 99, "pick": "Miami", "jackpot": False},
+                             {"team_id": 2, "game_id": 99, "pick": "Wake Forest", "jackpot": False}],
+            "teams": [{"team_id": 1, "team_name": "Delta"}, {"team_id": 2, "team_name": "Echo"}],
+            "rules": "Buy-in is $75. 2nd place gets the buy-in back plus $25.", "now": NOW,
+            "fact_answer": lambda k, q: {"lock": "Picks locked Fri 5:00 PM CT.", "payout": "2nd gets $100."}.get(k)}
+
+
+def call(D, name, **args):
+    a, err = T.validate(name, args, T.schemas(D))
+    assert not err, err
+    ok, out = T.run(D, name, a)
+    return ok, json.loads(out)
+
+
+def test_schemas_strict():
+    D = league()
+    for name, s in T.schemas(D).items():
+        p = s["function"]["parameters"]
+        assert p["additionalProperties"] is False, name
+        assert set(p["required"]) == set(p["properties"]), f"{name}: every field required"
+        assert not ({"type", "description"} & set(p["properties"])), f"{name}: Gemma 4 renderer bug names"
+    assert list(T.schemas(D)) == T.ORDER
+    a = json.dumps(T.schemas(D), sort_keys=False)
+    assert a == json.dumps(T.schemas(league()), sort_keys=False), "schemas must be byte-stable"
+
+
+def test_validate_errors_say_how_to_fix():
+    D = league()
+    sch = T.schemas(D)
+    _, err = T.validate("get_member", {"member": "OSU", "week": 0}, sch)
+    assert "valid" in err and "Delta" in err, err
+    _, err = T.validate("get_member", {"member": "Delta", "colour": "x"}, sch)
+    assert "unknown argument" in err
+    _, err = T.validate("nope", {}, sch)
+    assert "available" in err
+    a, err = T.validate("get_standings", {}, sch)  # missing optional -> sentinel filled
+    assert a == {"member": "none"} and not err
+    a, err = T.validate("get_member", {"member": "delta", "week": "13"}, sch)
+    assert a == {"member": "Delta", "week": 13}, a
+
+
+def test_cover_math_in_code():
+    D = league()
+    ok, r = call(D, "check_cover", game="Indiana", away_score="13", home_score="27")
+    assert ok and "Indiana covers by 0.5" in r["answer"] and "no push" in r["answer"], r
+    ok, r = call(D, "check_cover", game="Indiana", away_score="13", home_score="26")
+    assert "UCLA covers by 0.5" in r["answer"], r
+    ok, r = call(D, "check_cover", game="Indiana")  # live 14-17 at the half
+    assert "UCLA covering by 10.5" in r["answer"] and "11 more" in r["answer"], r
+    ok, r = call(D, "check_cover", game="Boise State")  # tiebreaker graded vs the line: SDSU right though it lost
+    assert "San Diego State covers by 5.5" in r["answer"] and "tiebreaker" in r["answer"], r
+    ok, r = call(D, "check_cover", game="Georgia", total_guesses="Kevin 55, Clam 50, Bub 52, TG 49")
+    assert r["answer"].startswith("total 51: Clam wins at 50"), r
+    ok, r = call(D, "check_cover", game="Wake Forest")
+    assert "Wake Forest covers by 6.5" in r["answer"], r
+    ok, r = call(D, "check_cover", game="Oregon")
+    assert not ok and "try a team name" in r["error"]
+
+
+def test_tiebreakers_slots():
+    D = league()
+    ok, r = call(D, "get_tiebreakers", member="Delta")
+    assert "1 tiebreaker slot still open of 2" in r["answer"], r
+    assert "Delta's tiebreakers ('slots'): 1 for 1 graded" in r["answer"], r
+    assert "SECRET" not in json.dumps(r), "an unlocked tiebreaker pick leaked"
+
+
+def test_privacy_only_revealed():
+    D = league()
+    for name in T.ORDER:
+        args = {"member": "Echo"} if name in ("get_member",) else {}
+        if name == "check_cover":
+            args = {"game": "Navy"}
+        if name in ("league_info",):
+            args = {"topic": "lock", "question": "x"}
+        if name == "team_info":
+            args = {"topic": "sched", "team": "Navy", "question": "x"}
+        if name == "search_facts":
+            args = {"query": "Army picks"}
+        a, err = T.validate(name, args, T.schemas(D))
+        assert not err, (name, err)
+        ok, out = T.run(D, name, a)
+        assert "SECRET" not in out, f"{name} leaked an unrevealed pick: {out}"
+    ok, r = call(D, "get_week_games", week=0)
+    assert "Army at Navy" in r["answer"] and "SECRET" not in r["answer"]
+
+
+def test_week_records_and_member():
+    D = league()
+    ok, r = call(D, "get_week_games", week=13)
+    assert "Wake Forest covered" in r["answer"] and "Echo 1-0" in r["answer"] and "Perfect 1-0: Echo" in r["answer"], r
+    ok, r = call(D, "get_member", member="Delta", week=0)
+    assert "took UCLA -> pending, covering right now: UCLA" in r["answer"], r
+    assert "took Georgia -> hit" in r["answer"]
+
+
+def test_scenarios_and_race():
+    D = league()
+    ok, r = call(D, "playoff_scenarios", pool_covers="UCLA covers", tiebreaker_winners="none")
+    assert ok and "IF UCLA covers" in r["answer"] and "Delta 34" in r["answer"], r
+    ok, r = call(D, "get_playoff_race", member="Foxtrot")
+    assert "eliminated" in r["answer"]
+
+
+def test_league_and_search():
+    D = league()
+    ok, r = call(D, "league_info", topic="payout", question="buy in?")
+    assert ok and "$100" in r["answer"] and "$75" in r.get("payout_rules", ""), r
+    ok, r = call(D, "search_facts", query="Pit chips")
+    assert "900 chips" in r["answer"]
+    a, err = T.validate("league_info", {"topic": "taxes", "question": "x"}, T.schemas(D))
+    assert err and "use one of" in err
+
+
+if __name__ == "__main__":
+    n = 0
+    for k, f in list(globals().items()):
+        if k.startswith("test_") and callable(f):
+            f()
+            n += 1
+            print("ok", k)
+    print(f"{n} tests ok")

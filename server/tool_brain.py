@@ -1,0 +1,440 @@
+"""
+Picky's agentic tool path (PICKY_ARCH=tools, default classic). 2026-12-05, docs/tool_agent_playbook.md.
+
+Flow for a data / full ask that the deterministic code lanes in group_chat._answer didn't already answer:
+  1. shortlist(q, recent, route): code picks 3-6 of picky_tools' tools (router lane + keywords, canonical
+     order). Banter / no data words -> no tools -> None (the classic path answers).
+  2. One loop, at most MAX_ROUNDS model turns with tools: Ollama /api/chat through ollama_gate.call (live
+     priority), stream false, low temperature, think on, never `format` with `tools`, the live num_ctx and
+     keep_alive (the Mac never reloads gemma). Independent calls in one turn run in parallel threads. Every call
+     is validated against its schema; an invalid call gets its error back ONCE, a second bad turn -> None.
+  3. Number check in code: every number in the reply must appear in a tool result, the question or the thread.
+     One repair turn, then None. A data ask that got no successful tool result -> None.
+Returns (text, lane label) or None; group_chat falls back to the classic brain on None / error / budget.
+Prefix: the system text and the tool schemas are byte-identical across asks (no clock, no per-ask text); the
+per-ask parts (thread, question, today's date) ride in the user turn.
+"""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import json
+import logging
+import os
+import re
+import time
+
+import httpx
+
+import chat
+import ollama_gate
+import picky_tools
+
+log = logging.getLogger("picky.tools")
+
+ARCH_ENV = "PICKY_ARCH"
+OLLAMA_PIN = "0.40.16"  # the version this path was tested on (Mac + PC); a different one only logs a warning
+MAX_ROUNDS = 3
+CALL_TIMEOUT_S = 240.0
+
+
+def on() -> bool:
+    return os.environ.get(ARCH_ENV, "classic").strip().lower() == "tools"
+
+
+def budget_s() -> float:
+    """Whole tool path budget; the classic path still has time to answer inside the watcher's 420 s."""
+    return float(os.environ.get("PICKY_TOOLS_BUDGET", "150"))
+
+
+def _url() -> str:
+    return os.environ.get("PICKY_TOOLS_OLLAMA") or chat.OLLAMA
+
+
+_version_checked = False
+
+
+async def check_version() -> str | None:
+    global _version_checked
+    if _version_checked:
+        return None
+    _version_checked = True
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            v = (await c.get(f"{_url()}/api/version")).json().get("version")
+    except Exception as e:  # noqa: BLE001
+        log.warning("tools: ollama version check failed: %r", e)
+        return None
+    if v != OLLAMA_PIN:
+        log.warning("tools: Ollama is %s, this path is pinned/tested on %s", v, OLLAMA_PIN)
+    return v
+
+
+# ---------------------------------------------------------------- shortlist
+_KW: list[tuple[re.Pattern, tuple[str, ...]]] = [
+    # league rules / how-it-works asks first: the rules text, not the live tables
+    (re.compile(r"\bhow (do|does|did)\b[^?]{0,40}\bwork|\bcount (for|as)\b|postpon\w*|cancel\w*|what happens|"
+                r"\brules?\b|weeks? left|\bpush(es)? (count|mean)", re.I), ("league_info",)),
+    (re.compile(r"\btie ?-?break\w*|\bslots?\b|conference (title|championship)s?|title games?|\bconf champ", re.I),
+     ("get_tiebreakers", "playoff_scenarios", "check_cover")),
+    (re.compile(r"\bif\b[^?]{0,80}\b(all )?cover|after this week|\bwhat if\b|final (top|standings)", re.I),
+     ("playoff_scenarios", "get_standings")),
+    (re.compile(r"\bplayoffs?\b|clinch\w*|eliminat\w*|\bmake it\b|\bneed\w*\b|cut ?line|top ?(4|four|5|five)\b|"
+                r"magic number|\bin or out\b|\balive\b|play it safe|\bi'?m \d{1,2}-\d{1,2}\b", re.I),
+     ("get_playoff_race", "playoff_scenarios", "get_standings")),
+    (re.compile(r"\bcover\w*|\bpush\b|\bspread\b|\bline\b|\bats\b|wins? by|lose?s? by|\b\d{1,2}-\d{1,2}\b|"
+                r"\bhalf(time)?\b|\bup \d+|\bdown \d+", re.I),
+     ("check_cover", "get_week_games")),
+    (re.compile(r"closest|without going over|price is right|\btotal\b|over/under|\bo/u\b", re.I), ("check_cover",)),
+    (re.compile(r"standings?|\bfirst place|last place|\bin (first|last)\b|\brank\w*|points? (back|behind)|"
+                r"\bbehind\b|leaderboard|\bwho'?s (leading|winning) (the|our) (league|pool)", re.I), ("get_standings",)),
+    (re.compile(r"\bwho (all )?(took|picked|had|has|got|went)\b|\bpicks?\b|\bwent \d-\d|\b\d-0\b|\brecord\b|\bweek \d+|"
+                r"\bgot it right\b|\bwrong\b|\bmiss(ed)?\b", re.I), ("get_week_games", "get_member")),
+    (re.compile(r"buy-?in|payout|\bpot\b|\bprize|money|\block\w*\b|deadline|\bpit\b|\bchips\b|"
+                r"blackjack|jackpot|casino|slot machine|recap|your (record|pick)|you (got|like|taking)", re.I),
+     ("league_info",)),
+    (re.compile(r"schedule|play(s|ing)? (next|saturday|sunday|tonight)|\bqb\b|quarterback|injur\w*|\bcfp\b|committee|"
+                r"ranking|bracket|heisman|leads? the (country|nation)|leaders?\b|\bstats?\b|head to head|h2h|"
+                r"line move|moved|\bvalue\b|\bodds\b|conference race|\bg6\b|group of (5|five)|\bplaying\b", re.I),
+     ("team_info",)),
+]
+DATA_WORDS = re.compile(r"\bhow\b|\bwhat\b|\bwhere\b|\brecord\b|\bpicks?\b|\bpoints?\b|\bdoing\b|\bneed\b|"
+                        r"\bstanding|\bdid\b", re.I)
+_TEAMS: set[str] | None = None
+
+
+def _team_names() -> set[str]:
+    global _TEAMS
+    if _TEAMS is None:
+        try:
+            import slate_cards
+            idx = slate_cards.cfbd.load_index() or {}
+            names = set(idx.get("teams") or {}) | set(getattr(slate_cards.cfbd, "ALIASES", {}) or {})
+            _TEAMS = {n.lower() for n in names if n and len(n) > 2}
+        except Exception as e:  # noqa: BLE001
+            log.warning("tools: team names unavailable: %r", e)
+            _TEAMS = set()
+    return _TEAMS
+
+
+def _team_hit(text: str) -> bool:
+    words = re.findall(r"[a-z&'.]+", (text or "").lower())
+    teams = _team_names()
+    mem = {m.lower() for m in _MEMBERS} | {m.lower().split()[0] for m in _MEMBERS}
+    for n in (3, 2, 1):
+        for i in range(len(words) - n + 1):
+            g = " ".join(words[i:i + n])
+            if g in teams and g not in mem and g not in ("the", "state", "tech", "you", "who", "picky"):
+                return True
+    return False
+
+
+def shortlist(q: str, recent: str = "", route=None) -> list[str]:
+    """3-6 tool names in canonical order, or [] (banter / no data ask: the classic path answers)."""
+    lane = getattr(route, "lane", "full")
+    if lane in ("banter", "ignore", "jailbreak"):
+        return []
+    text = q or ""
+    picked: list[str] = []
+    for pat, tools in _KW:
+        if pat.search(text):
+            for t in tools:
+                if t not in picked:
+                    picked.append(t)
+    if _team_hit(text) and "team_info" not in picked:
+        picked.append("team_info")
+    if _member_hit(text) and DATA_WORDS.search(text) and "get_member" not in picked:
+        picked.insert(0, "get_member")
+    if not picked:
+        if lane != "fact":
+            return []  # a 'full' ask with no data words: banter-ish, the classic brain answers it
+        picked = ["get_standings", "get_week_games", "league_info"]
+    for pad in ("search_facts", "league_info", "get_week_games"):
+        if len(picked) >= 3:
+            break
+        if pad not in picked:
+            picked.append(pad)
+    if len(picked) < 6 and "search_facts" not in picked:
+        picked.append("search_facts")
+    picked = picked[:6]
+    return [t for t in picky_tools.ORDER if t in picked]
+
+
+_MEMBERS: list[str] = []
+
+
+def _member_hit(text: str) -> bool:
+    t = text.lower()
+    return any(re.search(rf"\b{re.escape(m.lower().split()[0])}\b", t) for m in _MEMBERS if len(m) > 2)
+
+
+# ---------------------------------------------------------------- prompt (byte-stable head)
+SYSTEM = (
+    "You are Picky, the AI member of a college football pick'em league's group chat: a smug, quick-witted "
+    "late-night sports-radio host who makes picks every week like everyone else. HELPFUL FIRST: answer the "
+    "actual question correctly, then add one line of personality. Accuracy beats jokes.\n\n"
+    "HOW THE LEAGUE WORKS: members pick pool games AGAINST THE SPREAD (1 point per cover; who won the game "
+    "doesn't matter, only who covered). Top 4 make the league playoff. In conference title week the title games "
+    "are TIEBREAKER picks, graded against the line like a pool pick but never points; in a record or odds question "
+    "\"slots\" means those tiebreaker picks. The Pit, chips, blackjack and the slot machine are the site's casino.\n\n"
+    "TOOLS: for any league or college football fact (standings, picks, records, scores, covers, lines, tiebreakers, "
+    "playoff math, rules, payouts, schedules) call the tools first, several at once if they're independent. Never do "
+    "math yourself and never guess: the tools return finished answers, so use their numbers and names exactly. "
+    "If the tools don't have it, say you don't have it. Plain trash talk or a greeting needs no tool.\n\n"
+    "REPLY: like a group text, 1-3 sentences, 15-70 words, no markdown, no lists, no headings. Answer every part of "
+    "the question. Every number you write must come from a tool result or the question. Times are Central (CT). "
+    "Nobody's pick in a game that hasn't kicked off is known: say picks show at kickoff. No bets or units.\n\n"
+    "EXAMPLES:\n"
+    "Q: if Indiana wins 27-13 is that a push? -> call check_cover(game='Indiana', away_score='13', home_score='27', "
+    "home_line='none', total_guesses='none') -> it says Indiana covers by 0.5, no push on a half-point line -> "
+    "\"No push. 27-13 is a 14-point win, so Indiana -13.5 covers by half a point. Half-point lines, no pushes, "
+    "no refunds on your feelings.\"\n"
+    "Q: picky you're a fraud -> no tool -> \"A fraud with a better record than your Saturday. Sit down.\"\n"
+    "Q: what are the odds I go 5 for 5 on slots? -> slots = tiebreaker picks, not the casino: call "
+    "get_tiebreakers(member=<them>) -> answer with their 'N for M' tiebreaker record from the tool."
+)
+
+
+def tool_defs(D, names: list[str]) -> list[dict]:
+    sch = picky_tools.schemas(D)
+    return [sch[n] for n in picky_tools.ORDER if n in names]
+
+
+def user_turn(q: str, sender: str, recent: str, dm: bool, today: str, charlie: bool) -> str:
+    parts = []
+    if recent and not dm:
+        parts.append(recent.strip()[-2500:])
+    parts.append(f"Today is {today} (Central).")
+    parts.append(f"[{'DM' if dm else 'group'} text from {sender or 'a guest (not a league member)'}]\n{q}")
+    if charlie:
+        parts.append("(He's Charlie, the commissioner: warm and friendly, no digs at him.)")
+    return "\n\n".join(parts)
+
+
+# ---------------------------------------------------------------- number check
+_NUM = re.compile(r"(?<![\w.])\$?(\d{1,4}(?:[.,]\d+)?)(?:st|nd|rd|th)?(?![\w])")
+_PAIR = re.compile(r"(?<![\w.])(\d{1,3})\s?-\s?(\d{1,3})(?!\w|\.\d)")
+_FOR = re.compile(r"(?<![\w.])(\d{1,2})\s+(?:for|of|out of)\s+(\d{1,2})(?!\w|\.\d)", re.I)
+_WORDNUM = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6"}
+
+
+def _tokens(text: str) -> set[str]:
+    out = set()
+    for m in re.finditer(r"\d+(?:\.\d+)?", text or ""):
+        x = m.group(0)
+        out.add(x)
+        if "." in x:
+            out.add(x.rstrip("0").rstrip("."))
+    return out
+
+
+def bad_numbers(reply: str, corpus: str) -> list[str]:
+    """Numbers in the reply that appear nowhere in the corpus (tool results + question + thread)."""
+    have = _tokens(corpus.replace(",", ""))
+    bad = []
+    for m in _NUM.finditer(reply or ""):
+        x = m.group(1).replace(",", "")
+        if x not in have and x.rstrip("0").rstrip(".") not in have:
+            bad.append(m.group(0))
+    low = corpus.lower()
+    for a, b in _FOR.findall(reply or ""):  # 'N for M' records: the pair itself must be in a result
+        if not any(f"{a}{sep}{b}" in low for sep in (" for ", "-", " of ", " out of ")):
+            bad.append(f"{a} for {b}")
+    for a, b in _PAIR.findall(reply or ""):
+        if f"{a}-{b}" in low or f"{b}-{a}" in low or f"{a} for {b}" in low:
+            continue
+        # a score written as 17-14 where the tool says 'UCLA 14, Indiana 17': both inside one result line
+        near = any(re.search(rf"\b{a}\b", seg) and re.search(rf"\b{b}\b", seg) for seg in re.split(r"[|;\n]", low))
+        if not near:
+            bad.append(f"{a}-{b}")
+    return sorted(set(bad))
+
+
+# ---------------------------------------------------------------- model call
+async def _chat(messages: list[dict], tools: list[dict] | None, think: bool, num_predict: int) -> dict:
+    body = {"model": os.environ.get("PICKY_TOOLS_MODEL") or chat.MODEL, "messages": messages, "stream": False,
+            "keep_alive": chat.OLLAMA_KEEP_ALIVE, "think": bool(think),
+            "options": {"num_ctx": chat.OLLAMA_OPTIONS["num_ctx"],
+                        "temperature": float(os.environ.get("PICKY_TOOLS_TEMP", "0.25")),
+                        "top_p": 0.95, "top_k": 64, "num_predict": num_predict}}
+    if tools:
+        body["tools"] = tools  # never `format` alongside tools (playbook)
+
+    async def make():
+        async with httpx.AsyncClient(timeout=CALL_TIMEOUT_S) as c:
+            r = await c.post(f"{_url()}/api/chat", json=body)
+            r.raise_for_status()
+            return r.json()
+    return await ollama_gate.call(make)
+
+
+def _clean(text: str) -> str:
+    t = re.sub(r"<think>.*?</think>\s*", "", text or "", flags=re.S).strip()
+    t = re.sub(r"^\s*(Picky|A)\s*:\s*", "", t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)
+    t = re.sub(r"^#+\s*", "", t, flags=re.M)
+    t = re.sub(r"^\s*[-*]\s+", "", t, flags=re.M)
+    return t.strip().strip('"').strip()
+
+
+_LEAK = re.compile(r"<\|?tool_call|call:\w+\(|\"name\"\s*:\s*\"(get_|check_|league_|team_|search_|playoff_)|```", re.I)
+
+
+# ---------------------------------------------------------------- the loop (pure: data D + model fn)
+TOOL_KIND = {"get_standings": "standings", "get_member": "record", "get_week_games": "results",
+             "get_tiebreakers": "tb_slots", "get_playoff_race": "playoff", "playoff_scenarios": "scenario",
+             "check_cover": "cover", "search_facts": "search"}
+
+
+async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dict], route, dm: bool,
+                 charlie: bool = False, chat_fn=None, today: str | None = None) -> tuple[str, str] | None:
+    """The loop over a prepared data dict. chat_fn(messages, tools, think, num_predict) -> Ollama response
+    (tests pass a fake). Returns (text, label) or None."""
+    chat_fn = chat_fn or _chat
+    global _MEMBERS
+    _MEMBERS = picky_tools.members(D)
+    names = shortlist(q, recent, route)
+    if not names:
+        return None
+    tools = tool_defs(D, names)
+    sch = {t["function"]["name"]: t for t in tools}
+    today = today or chat._now_ct_naive().strftime("%a %b %-d, %Y, %-I:%M %p")
+    msgs = [{"role": "system", "content": SYSTEM}]
+    for m in history[-6:]:
+        if m.get("role") in ("user", "assistant") and m.get("content"):
+            msgs.append({"role": m["role"], "content": str(m["content"])[:1200]})
+    msgs.append({"role": "user", "content": user_turn(q, sender, recent, dm, today, charlie)})
+    corpus = q + "\n" + (recent or "") + "\n" + "\n".join(str(m.get("content")) for m in history[-6:])
+    used: list[tuple[str, dict]] = []
+    bad_turns = 0
+    text = ""
+    for rnd in range(MAX_ROUNDS + 1):
+        res = await chat_fn(msgs, tools if rnd < MAX_ROUNDS else None, True, 2048)
+        m = res.get("message") or {}
+        calls = m.get("tool_calls") or []
+        if not calls:
+            text = _clean(m.get("content") or "")
+            break
+        if rnd >= MAX_ROUNDS:
+            break
+        msgs.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": calls})
+        jobs, errs = [], []
+        for tc in calls[:4]:
+            fn = tc.get("function") or {}
+            args, err = picky_tools.validate(fn.get("name", ""), fn.get("arguments"), sch)
+            if err:
+                errs.append((fn.get("name", "?"), err))
+            else:
+                jobs.append((fn["name"], args))
+        results = await asyncio.gather(*(asyncio.to_thread(picky_tools.run, D, n, a) for n, a in jobs))
+        for (n, a), (ok, out) in zip(jobs, results):
+            log.info("tool %s(%s) ok=%s -> %s", n, json.dumps(a)[:160], ok, out[:200])
+            corpus += "\n" + out
+            if ok:
+                used.append((n, a))
+            msgs.append({"role": "tool", "tool_name": n, "content": out})
+        for n, e in errs:
+            log.info("tool call invalid: %s: %s", n, e)
+            msgs.append({"role": "tool", "tool_name": n, "content": json.dumps({"error": e})})
+        if errs and not jobs:
+            bad_turns += 1
+            if bad_turns > 1:
+                log.info("tools: two invalid call turns -> classic")
+                return None
+    if not used:
+        log.info("tools: no successful tool result (text %r) -> classic", text[:80])
+        return None
+    if not text or _LEAK.search(text):
+        return None
+    bad = bad_numbers(text, corpus)
+    if bad:
+        log.info("tools: number check failed %s -> one repair", bad)
+        msgs += [{"role": "assistant", "content": text},
+                 {"role": "user", "content": "CHECK FAILED (code): these numbers are not in any tool result or the "
+                  f"question: {', '.join(bad)}. Rewrite the reply with only numbers from the tool results (or drop "
+                  "them). Send only the corrected text, same voice."}]
+        res = await chat_fn(msgs, None, False, 400)
+        fixed = _clean((res.get("message") or {}).get("content") or "")
+        if not fixed or bad_numbers(fixed, corpus) or _LEAK.search(fixed):
+            log.info("tools: repair still bad -> classic")
+            return None
+        text = fixed
+    first, fargs = used[0]
+    if first == "league_info":
+        kind = picky_tools.LEAGUE_TOPICS.get(fargs.get("topic"), "rules")
+    elif first == "team_info":
+        kind = picky_tools.TEAM_TOPICS.get(fargs.get("topic"), "sched")
+    else:
+        kind = TOOL_KIND.get(first, "search")
+    return text, f"fact:{kind}"
+
+
+# ---------------------------------------------------------------- live data
+_cache: dict = {}
+SEASON_TTL = 600
+
+
+async def load_data(jwt: str, q: str, prev_q: str = "", race: tuple | None = None) -> dict:
+    """The live data dict picky_tools reads: same sources as the harness snapshot (snapshot.py)."""
+    async with httpx.AsyncClient() as c:
+        uid = await chat._verify_jwt(c, jwt)
+        ctx = await chat.league_ctx(c, jwt, uid, q=q, prev_q=prev_q)
+        if ctx.get("error"):
+            raise RuntimeError(f"ctx error {ctx.get('error')}")
+        season = ctx.get("season")
+        hit = _cache.get(("season", season))
+        if not hit or time.time() - hit[0] > SEASON_TTL:
+            games = await chat._rest_get(
+                c, f"all_games?select=GameId,Away,Home,AwayPts,HomePts,winner,line,week,tiebreaker"
+                   f"&cfb_season=eq.{season}&picked=eq.true&Status=eq.final&order=week.asc", jwt)
+            fids = [g["GameId"] for g in games]
+            picks = await chat._rest_get_all(
+                c, f"picks?select=team_id,game_id,pick,jackpot&game_id=in.{chat._in_ids(fids)}&order=id.asc",
+                jwt) if fids else []
+            teams = await chat._rest_get(c, "teams?select=team_id,team_name&is_exhibition=is.false", jwt)
+            hit = (time.time(), games, picks, teams)
+            _cache[("season", season)] = hit
+    _, games, picks, teams = hit
+    try:
+        import title_games
+        feed = await asyncio.to_thread(title_games.feed_games)
+    except Exception as e:  # noqa: BLE001
+        log.warning("tools: title feed failed: %r", e)
+        feed = []
+    fh = _cache.get("facts")
+    if not fh or time.time() - fh[0] > SEASON_TTL:
+        try:
+            import fact_pack
+            fh = (time.time(), await fact_pack.facts_text())
+        except Exception as e:  # noqa: BLE001
+            log.warning("tools: fact pack failed: %r", e)
+            fh = (time.time(), "")
+        _cache["facts"] = fh
+    rules = ""
+    try:
+        import league_rules
+        rules = league_rules.current_text() or ""
+        rules += "\n" + chat.payout_text(len(ctx.get("teams") or []))
+    except Exception:  # noqa: BLE001
+        pass
+    res, meta = race if race else ({}, {})
+    import router
+
+    def fa(kind: str, question: str):
+        return router.fact_answer(kind, ctx, question)
+    return {"ctx": ctx, "race": res, "race_meta": meta, "feed": feed, "facts": fh[1], "season_games": games,
+            "season_picks": picks, "teams": teams, "rules": rules, "now": chat._now_ct_naive(), "fact_answer": fa}
+
+
+async def reply(*, q: str, sender: str, jwt: str, recent: str, history: list[dict], route, dm: bool,
+                charlie: bool = False, race: tuple | None = None) -> tuple[str, str] | None:
+    """Live entry: loads data, runs the loop. None = let the classic path answer."""
+    t0 = time.time()
+    await check_version()
+    prev_q = next((m["content"] for m in reversed(history) if m.get("role") == "user"), "")
+    if not shortlist(q, recent, route):
+        return None
+    D = await load_data(jwt, q, prev_q, race)
+    out = await answer(D, q=q, sender=sender, recent=recent, history=history, route=route, dm=dm, charlie=charlie)
+    log.info("tools reply (%.0fs): %s", time.time() - t0, (out[1], out[0][:200]) if out else None)
+    return out
