@@ -613,8 +613,9 @@ def league_info(D, topic: str, question: str) -> dict:
         r = _wrap(D, "payout", question)
         pay = [ln.strip() for ln in D["rules"].splitlines() if re.search(r"payout|buy-?in|\$\d", ln, re.I)]
         if "error" not in r:
-            if pay and not re.search(r"buy-?in[^.]*\$\d", r["answer"], re.I):
-                r["payout_rules"] = " ".join(pay)[:600]
+            math = [ln for ln in pay if ln.startswith(("PAYOUT MATH", "- Buy-in"))]
+            if math:
+                r["payout_rules"] = " ".join(math)[:700]
             return r
         return {"answer": " ".join(pay)[:800]} if pay else r
     return _wrap(D, LEAGUE_TOPICS[topic], question)

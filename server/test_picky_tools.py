@@ -58,7 +58,7 @@ def league() -> dict:
             "season_picks": [{"team_id": 1, "game_id": 99, "pick": "Miami", "jackpot": False},
                              {"team_id": 2, "game_id": 99, "pick": "Wake Forest", "jackpot": False}],
             "teams": [{"team_id": 1, "team_name": "Delta"}, {"team_id": 2, "team_name": "Echo"}],
-            "rules": "Buy-in is $75. 2nd place gets the buy-in back plus $25.", "now": NOW,
+            "rules": "- Buy-in: $75 per player.\nPAYOUT MATH: 2nd: $100 ($75 back + $25).", "now": NOW,
             "fact_answer": lambda k, q: {"lock": "Picks locked Fri 5:00 PM CT.", "payout": "2nd gets $100."}.get(k)}
 
 
