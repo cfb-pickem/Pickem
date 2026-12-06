@@ -122,7 +122,8 @@ _KW: list[tuple[re.Pattern, tuple[str, ...]]] = [
      ("get_tiebreakers", "playoff_scenarios", "check_cover")),
     (re.compile(r"\bif\b[^?]{0,80}\b(all )?cover|after this week|\bwhat if\b|final (top|standings)", re.I),
      ("playoff_scenarios", "get_standings")),
-    (re.compile(r"\bplayoffs?\b|clinch\w*|eliminat\w*|\bmake it\b|\bneed\w*\b|cut ?line|top ?(4|four|5|five)\b|"
+    (re.compile(r"\bplayoffs?\b|just missed|missed (the )?(cut|playoffs?)|first (team|ones?|two|three) out|\bbubble\b|"
+                r"clinch\w*|eliminat\w*|\bmake it\b|\bneed\w*\b|cut ?line|top ?(4|four|5|five)\b|"
                 r"magic number|\bin or out\b|\balive\b|play it safe|\bi'?m \d{1,2}-\d{1,2}\b|\bi'?m (1st|2nd|3rd|\d+th)\b|\d+ back\b", re.I),
      ("get_playoff_race", "playoff_scenarios", "get_standings")),
     (re.compile(r"\bcover\w*|\bpush\b|\bspread\b|\bline\b|\bats\b|wins? by|lose?s? by|\b\d{1,2}-\d{1,2}\b|"
