@@ -168,6 +168,50 @@ def test_off_by_default():
     os.environ.pop("PICKY_ARCH")
 
 
+def _gc_run(text, tool_out, route):
+    """group_chat._answer with PICKY_ARCH=tools: the tool reply is used, or the classic brain on None / error."""
+    from unittest.mock import patch
+    import group_chat as gc
+    seen = {"classic": 0}
+
+    async def nothing(*a, **k):
+        return None
+
+    async def brain(draft, **k):
+        seen["classic"] += 1
+        return "Classic answer here.", None
+
+    async def tool_reply(**k):
+        if isinstance(tool_out, Exception):
+            raise tool_out
+        return tool_out
+
+    os.environ["PICKY_ARCH"] = "tools"
+    try:
+        with patch.object(gc.VIEWER, "session", nothing), \
+                patch.object(gc.VIEWER, "sender", return_value=gc.Sender(handle="+1", team="Delta", user_id="u")), \
+                patch.object(gc, "save_turn", nothing), patch.object(gc, "load_history", return_value=[]), \
+                patch.object(gc, "THREAD_RULES", False), patch.object(gc, "coach_on", lambda *a: False), \
+                patch.object(gc, "hidden_sides", nothing), patch.object(gc, "extra_group", lambda c: None), \
+                patch.object(gc, "race_data", nothing), \
+                patch.object(gc.router, "classify", return_value=route), \
+                patch.object(gc.picky_brain, "run", brain), patch.object(gc.tool_brain, "reply", tool_reply):
+            out = asyncio.run(gc._answer("+1", text, "league-guid"))
+    finally:
+        os.environ.pop("PICKY_ARCH", None)
+    return out, seen["classic"]
+
+
+def test_group_chat_wiring():
+    fact = router.Route("fact", "tb_slots")
+    out, classic = _gc_run("Picky how many tiebreaker slots are left", ("Zero slots left, all 6 locked.", "fact:tb_slots"), fact)
+    assert classic == 0 and out["reply"].startswith("Zero slots left") and out["lane"] == "fact:tb_slots", out
+    out, classic = _gc_run("Picky how many tiebreaker slots are left", None, fact)
+    assert classic == 1 and out["reply"].startswith("Classic answer"), out
+    out, classic = _gc_run("Picky how many tiebreaker slots are left", RuntimeError("ollama down"), fact)
+    assert classic == 1 and out["reply"].startswith("Classic answer"), "an error falls back to classic"
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):
