@@ -211,6 +211,18 @@ def test_router_lanes():
     assert "MAC Toledo -7.5 vs Buffalo Sat 11 AM" in a and len(a) <= 400, a
 
 
+def test_race_lane_off_once_the_title_game_is_final():
+    # 12-06: past the 36 h window a played title game fell back to the race lane (pre-game standings, 'this week'
+    # games); its answer is empty by then, so the ask belongs to the full brain like any other post-race question
+    played = {**FEED, "games": [dict(FEED["games"][0], start="2026-11-01T17:00Z", state="post", final=True)]}
+    with Env(), patch("data_feed.load", lambda path=None: played):
+        for q in ("mac championship", "who's leading the MAC", "Toledo is out for the MAC title game, right?"):
+            assert router.classify(q).label() != "fact:conf_race", (q, router.classify(q).label())
+        assert router.classify("who's leading the SEC").label() == "fact:conf_race"  # SEC game not in this feed
+    with Env():  # not played yet: race asks keep the race lane
+        assert router.classify("who's leading the MAC").label() == "fact:conf_race"
+
+
 def test_lock_lane_short_and_own_status():
     with Env():
         a = TG.answer("tb_lock", ctx(), "when does my tiebreaker pick lock", FEED, NOW)

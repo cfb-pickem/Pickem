@@ -13,6 +13,7 @@ import router  # noqa: E402
 import contextlib  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
+from unittest import mock  # noqa: E402
 
 
 @contextlib.contextmanager
@@ -38,8 +39,9 @@ def test_keynum_routes():
 
 
 def test_conf_and_lookahead_routes():
-    for q in ["What's the Big 12 title game picture?", "who leads the SEC", "big ten race"]:
-        assert router.classify(q).kind == "conf_race", q
+    with mock.patch.object(router.title_games, "played_games", lambda d=None: []):  # before the title games
+        for q in ["What's the Big 12 title game picture?", "who leads the SEC", "big ten race"]:
+            assert router.classify(q).kind == "conf_race", q
     assert router.classify("Any lookahead or letdown spots this week?").kind == "lookahead_slate"
     assert router.classify("what's the CFP picture").kind != "conf_race"
 

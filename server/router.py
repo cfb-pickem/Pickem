@@ -2830,6 +2830,15 @@ def _title_game_set(t: str) -> bool:
         return False
 
 
+def _race_over(t: str) -> bool:
+    """The text names a conference whose title game is final: the race lane has nothing left to say (its standings
+    and 'this week' games are pre-title), so the ask goes to the full brain (12-06)."""
+    try:
+        return title_games.race_over(t)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _title_take(t: str) -> bool:
     """A take / pick / breakdown ask about a set conference title game that isn't one of our pool games (the pool
     games' lanes read their cards; this one has no card): the pick lane answered with the pool slate (12-03)."""
@@ -2897,7 +2906,8 @@ def fact_intent(q: str) -> tuple[str, str] | None:
         return "qb_status", "QB_STATUS_ASK"  # 'who's starting at QB for Tennessee': the sourced intel note, verbatim
     if CONF_RACE_ASK.search(t) and not re.search(r"\b(cfp|playoff|my|our|league)\b", t, re.I) \
             and not (LOOKAHEAD_GAME.search(t) and factstore.teams_named(t)) \
-            and not _title_game_set(t):  # 'title game next week, lookahead spot?' / a matchup that's already set
+            and not _title_game_set(t) and not _race_over(t):  # 'title game next week, lookahead spot?' / a
+        # matchup that's already set / a title game that's already been played
         return "conf_race", "CONF_RACE_ASK"  # 'what's the Big 12 title game picture': CFBD conference records
     if LOOKAHEAD_SLATE.search(t) and len(slate_cards.cfbd.other_teams_named(t, [], slate_cards.cfbd.load_index() or {"teams": {}})
                                          if slate_cards.cfbd.load_index() else []) == 0:

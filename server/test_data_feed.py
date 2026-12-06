@@ -225,6 +225,10 @@ ROUTES = [  # the 2026-11-30 probes + real asks that went wrong, and member asks
     ("Where do this week's pool teams sit in the CFP rankings, and what does the top four get?", None),
     ("any injuries that matter for Houston vs Baylor?", None),
     ("best cereal?", None),
+    # 'who plays faster' compares the two teams (unit lane), it isn't 'who plays in it' (12-06: Army-Navy went to sched)
+    ("Navy-Army: is this a shootout? Who plays faster?", None),
+    ("who plays better defense in army navy", None),
+    ("Who plays in Army-Navy?", "sched"),
 ]
 
 

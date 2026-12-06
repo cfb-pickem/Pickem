@@ -52,7 +52,9 @@ ASK_WHEN = re.compile(r"\b(when|what time|what day|what date|kick ?off|start|sta
 ASK_TV = re.compile(r"\b(channel|tv|network|watch|stream|broadcast|televised)\b", re.I)
 ASK_WHERE = re.compile(r"\bwhere\b|\b(stadium|venue|location|city)\b", re.I)
 ASK_LINE = re.compile(r"\b(spread|line|lines|odds|favou?red|favorite|underdog|dog|over.?under|o/u|total|vegas)\b", re.I)
+# 'who plays faster / better D' compares the teams (unit lane), it doesn't ask who's in the game
 ASK_WHO = re.compile(r"\bwho('?s| is| are)?\b[^?.!]{0,12}\b(playing|plays|in it|in the|facing|face|play|matchup)\b"
+                     r"(?!\s+(faster|slower|better|worse|harder|tougher|more|less)\b)"
                      r"|\bmatch-?ups?\b|\bopponents?\b|\bwho (is|are|'?s) in\b|\bteams?\b", re.I)
 ASK_RESULT = re.compile(r"\bwho won\b|\bfinal score\b|\bscore\b|\bresult\b|\bhow did\b", re.I)
 ANALYSIS = re.compile(r"\b(who covers|cover\w*|pick|picks|lean|like|take|taking|value|edge|why|think|thoughts?|"

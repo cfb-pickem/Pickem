@@ -141,6 +141,20 @@ def games(ctx: dict | None = None, d: dict | None = None, now: float | None = No
     return [{**g, "conf": conference(g), "league": _league_row(g, rows)} for g in feed_games(d, now)]
 
 
+def played_games(d: dict | None = None) -> list[dict]:
+    """Every conference title game ESPN has as final, no window: once it's played that race is over."""
+    import data_feed as DF
+    d = DF.load() if d is None else d
+    return [{**g, "conf": conference(g)} for g in (d or {}).get("games") or []
+            if g.get("season_type") == 2 and conference(g) and g.get("final")]
+
+
+def race_over(q: str, d: dict | None = None) -> bool:
+    """The text names a conference (any wording, not just '<conf> title game') whose title game is final."""
+    done = {g["conf"] for g in played_games(d)}
+    return any(c in done and re.search(rf"\b({words})\b", q or "", re.I) for words, c in _CONF_WORDS)
+
+
 def tiebreaker_games(ctx: dict | None = None, d: dict | None = None, now: float | None = None) -> list[dict]:
     return [g for g in games(ctx, d, now) if (g.get("league") or {}).get("role") == "tiebreaker"]
 

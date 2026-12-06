@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, ".")
 import factstore as FS  # noqa: E402
@@ -141,7 +142,9 @@ def test_routing():
     try:
         assert router.fact_intent("Duke -13.5 vs Clemson with the ACC title game next week, lookahead spot?")[0] \
             == "lookahead_game"
-        assert router.fact_intent("what's the ACC title game picture?")[0] == "conf_race"
+        # a race ask before the title game is played (once it's final the race lane is off: test_title_games)
+        with patch.object(router.title_games, "played_games", lambda d=None: []):
+            assert router.fact_intent("what's the ACC title game picture?")[0] == "conf_race"
     finally:
         FS.use(None, None)
 
