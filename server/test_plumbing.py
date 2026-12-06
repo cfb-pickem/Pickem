@@ -168,6 +168,13 @@ def test_tiebreakers_left_count():
     assert a.startswith("1 of 3 tiebreaker picks still open: UCLA-Indiana"), a
 
 
+def test_greeting_fallback_is_a_hello():
+    import picky_brain
+    assert picky_brain.GREET_LINES and not set(picky_brain.GREET_LINES) & set(picky_brain.REACTIONS)
+    assert all("argue" not in x.lower() for x in picky_brain.GREET_LINES)
+    assert router.classify("Hey Picky").kind == "greet"
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):
