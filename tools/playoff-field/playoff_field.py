@@ -317,7 +317,7 @@ def run(dry: bool = False, now: dt.datetime | None = None, espn=pl.espn_game, db
         return 0
     sp = state_path(f["season"], f["week"])
     st = load_state(sp)
-    if st.get("group") and st.get("dm"):
+    if st.get("group"):
         print("already sent")
         return 0
     r, text = compose(f)
@@ -339,7 +339,8 @@ def run(dry: bool = False, now: dt.datetime | None = None, espn=pl.espn_game, db
         return 0
     assert group, "no league group guid in picky_group_config.json"
     st["text"] = text
-    for name, chat, body in (("group", group, text), ("dm", dm, "Just posted to the league group: " + text)):
+    # Charlie 2026-12-05: "Picky doesnt need to text me first every time": no DM copy
+    for name, chat, body in (("group", group, text),):
         if st.get(name):
             continue
         res = go.post_picture(chat, body, None, expires_s=6 * 3600)  # text only, Picky's watcher sends it

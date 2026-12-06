@@ -639,7 +639,8 @@ def send(png: Path, text: str, st: dict, dry: bool, to_group: bool = True) -> di
     (watcher drains it)."""
     import group_outbox as go
     group, dm = go.config().get("group_guid"), charlie_dm_chat()
-    targets = (("group", group), ("dm", dm)) if to_group else (("dm", dm),)
+    # Charlie 2026-12-05: "Picky doesnt need to text me first every time": group only, no DM copy
+    targets = (("group", group),) if to_group else ()
     if dry:
         return {n: f"dry-run ...{(c or '')[-6:]}" for n, c in targets} | {"text": text}
     if to_group:  # an older chart still sitting undelivered must not land after this one (a DM-only send keeps it)
