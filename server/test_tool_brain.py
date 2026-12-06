@@ -331,6 +331,149 @@ def test_group_chat_wiring():
     assert classic == 1 and out["reply"].startswith("Classic answer"), "an error falls back to classic"
 
 
+def _private_asks() -> list[str]:
+    """The lane table + flub fixture asks (private, read in place when present; never copied here)."""
+    qs = []
+    try:
+        import lane_table as LT
+        if LT.PRIVATE_TABLE.exists():
+            qs += [r["q"] for r in LT.load(LT.PRIVATE_TABLE)]
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import real_replay
+        if real_replay.FLUB_FIXTURES.exists():
+            qs += [f["q"] for f in json.loads(real_replay.FLUB_FIXTURES.read_text())]
+    except Exception:  # noqa: BLE001
+        pass
+    return qs
+
+
+def _fake_code(kind, ctx, q):
+    """Deterministic stand-in for router.fact_answer: none / an on-target answer / a 'gap+' miss shape."""
+    h = sum(map(ord, q + kind)) % 4
+    return [None, "Chuck P had the best week, 4-0.", "You're 2-1 in week 14.", "Miami -3.5 did not cover."][h]
+
+
+def test_precheck_routing_identical():
+    """Track E 12-06 rewrite of reply() (ctx handed to classic, lazy race, DB errors raise): the tools/classic
+    decision for every lane table + flub ask (synthetic asks when the private files are absent) is exactly the
+    pre-rewrite sequence in_scope -> shortlist -> code_first."""
+    from unittest.mock import patch
+    qs = _private_asks() or ["who went 4-0 in week 13?", "what was the Wake-Miami line and who covered?",
+                             "how many tiebreaker slots are left?", "who's in first?", "picky you suck",
+                             "sun belt championship", "what's the buy-in?", "did Utah cover?"]
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+
+    async def fake_ctx(jwt, q, prev_q="", keep=None):
+        if keep is not None:
+            keep["key"] = ("k", q)
+        return {"x": 1}
+
+    async def fake_data(*a, **k):
+        return {}
+
+    async def fake_answer(D, **k):
+        return ("TOOLS", "fact:x")
+
+    async def race():
+        raise AssertionError("race read only when the tool path runs")
+    n_tools = 0
+    with patch.object(router, "fact_answer", _fake_code), patch.object(B, "load_ctx", fake_ctx), \
+            patch.object(B, "load_data", fake_data), patch.object(B, "answer", fake_answer), \
+            patch.object(B, "check_version", fake_data):
+        for q in qs:
+            route = router.classify(q)
+            old = bool(B.in_scope(route) and B.shortlist(q, "", route) and not B.code_first(route, {"x": 1}, q))
+
+            async def go():
+                try:
+                    return await B.reply(q=q, sender="Delta", jwt="j", recent="", history=[], route=route,
+                                         dm=False, race=race)
+                except AssertionError:
+                    return ("TOOLS", "race")  # reached the tool path (the race read)
+            new = asyncio.run(go()) is not None
+            assert new == old, (q, route.label(), old, new)
+            n_tools += new
+    assert len(qs) < 20 or 0 < n_tools < len(qs), "both outcomes exercised"
+
+
+def test_ctx_reuse_once_and_only_on_classic_handoff():
+    from unittest.mock import patch
+    route = router.Route("fact", "standings")
+    built = {"n": 0}
+
+    async def build(client, jwt, user_id, mode="leaderboard", rival_predictions=None):
+        built["n"] += 1
+        return {"error": None, "games_this_week": [], "n": built["n"]}
+
+    async def verify(c, jwt):
+        return "u1"
+
+    async def nothing(*a, **k):
+        return None
+
+    async def go(code, q="who's in first?"):
+        slot = {}
+        chat.CTX_REUSE.set(slot)
+        with patch.object(chat, "_build_context", build), patch.object(chat, "_verify_jwt", verify), \
+                patch.object(chat, "picky_player_facts", nothing), patch.object(chat, "load_live", nothing), \
+                patch.object(chat.live_games, "apply_to_ctx", lambda *a: None), \
+                patch.object(chat.espn, "game_notes", nothing), patch.object(chat, "_cfbd_index", lambda: None), \
+                patch.object(router, "fact_answer", return_value=code), \
+                patch.object(B, "load_data", nothing), patch.object(B, "answer", nothing), \
+                patch.object(B, "check_version", nothing):
+            await B.reply(q=q, sender="Delta", jwt="j", recent="", history=[], route=route, dm=False)
+            n_tool = built["n"]
+            same = await chat.league_ctx(None, "j", "u1", q=q, prev_q="")  # classic's call for the same ask
+            again = await chat.league_ctx(None, "j", "u1", q=q, prev_q="")  # a reroll: reads again
+            return n_tool, same, again
+
+    n_tool, same, again = asyncio.run(go("You are in first at 39-20."))
+    assert same["n"] == n_tool and again["n"] == n_tool + 1, (n_tool, same, again)
+    built["n"] = 0
+    n_tool, same, _ = asyncio.run(go(None))  # the tool path ran: nothing handed over
+    assert same["n"] == n_tool + 1
+    built["n"] = 0
+
+    async def other_q():
+        slot = {"ctx": (chat.ctx_reuse_key("j", "u1", q="who's in first?"), {"n": -1})}
+        chat.CTX_REUSE.set(slot)
+        with patch.object(chat, "_build_context", build), \
+                patch.object(chat, "picky_player_facts", nothing), patch.object(chat, "load_live", nothing), \
+                patch.object(chat.live_games, "apply_to_ctx", lambda *a: None), \
+                patch.object(chat.espn, "game_notes", nothing), patch.object(chat, "_cfbd_index", lambda: None):
+            return await chat.league_ctx(None, "j", "u1", q="a different ask", prev_q="")
+    assert asyncio.run(other_q())["n"] == 1, "a ctx for another ask is never reused"
+
+
+def test_db_error_raises_not_classic():
+    """A Supabase failure inside the tool path: HTTPException(502) up to the DB-down line, not a classic retry."""
+    import httpx
+    from unittest.mock import patch
+
+    async def down(*a, **k):
+        raise httpx.ConnectError("ssl handshake timeout")
+
+    async def nothing(*a, **k):
+        return None
+    with patch.object(B, "load_ctx", down), patch.object(B, "check_version", nothing):
+        try:
+            asyncio.run(B.reply(q="who went 4-0 in week 13?", sender="Delta", jwt="j", recent="", history=[],
+                                route=router.Route("fact", "results"), dm=False))
+            raise AssertionError("no raise")
+        except chat.HTTPException as e:
+            assert e.status_code == 502
+    fact = router.Route("fact", "tb_slots")
+    try:
+        _gc_run("Picky how many tiebreaker slots are left", chat.HTTPException(502, "supabase_unreachable"), fact)
+        raise AssertionError("no raise")
+    except chat.HTTPException as e:
+        assert e.status_code == 502, "group_chat's DB-down handler answers it"
+    out, classic = _gc_run("Picky how many tiebreaker slots are left", chat.HTTPException(400, "x"), fact)
+    assert classic == 1, "any other HTTP error: classic"
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):

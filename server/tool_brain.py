@@ -17,6 +17,7 @@ per-ask parts (thread, question, today's date) ride in the user turn.
 from __future__ import annotations
 
 import asyncio
+import copy
 import datetime as dt
 import json
 import logging
@@ -513,12 +514,15 @@ _cache: dict = {}
 SEASON_TTL = 600
 
 
-async def load_ctx(jwt: str, q: str, prev_q: str = "") -> dict:
+async def load_ctx(jwt: str, q: str, prev_q: str = "", keep: dict | None = None) -> dict:
+    """keep: gets 'key' = this call's chat.ctx_reuse_key (so classic can reuse the ctx for the same ask)."""
     async with httpx.AsyncClient() as c:
         uid = await chat._verify_jwt(c, jwt)
         ctx = await chat.league_ctx(c, jwt, uid, q=q, prev_q=prev_q)
     if ctx.get("error"):
         raise RuntimeError(f"ctx error {ctx.get('error')}")
+    if keep is not None:
+        keep["key"] = chat.ctx_reuse_key(jwt, uid, q=q, prev_q=prev_q)
     return ctx
 
 
@@ -573,19 +577,39 @@ async def load_data(jwt: str, q: str, prev_q: str = "", race: tuple | None = Non
 
 
 async def reply(*, q: str, sender: str, jwt: str, recent: str, history: list[dict], route, dm: bool,
-                charlie: bool = False, race: tuple | None = None) -> tuple[str, str] | None:
-    """Live entry: loads data, runs the loop. None = let the classic path answer."""
+                charlie: bool = False, race=None) -> tuple[str, str] | None:
+    """Live entry: loads data, runs the loop. None = let the classic path answer. race: (results, meta), or an
+    async callable for it (awaited only when the tool path really runs). A Supabase failure raises
+    HTTPException(502) (the caller's DB-down line), never a classic retry of the same reads."""
     t0 = time.time()
     await check_version()
     prev_q = next((m["content"] for m in reversed(history) if m.get("role") == "user"), "")
     if not in_scope(route) or not shortlist(q, recent, route):
         return None
-    ctx = await load_ctx(jwt, q, prev_q)
+    keep: dict = {}
+    try:
+        ctx = await load_ctx(jwt, q, prev_q, keep=keep)
+    except httpx.HTTPError as e:
+        raise chat.HTTPException(status_code=502, detail="supabase_unreachable") from e
+    slot = chat.CTX_REUSE.get()
+    snap = None
+    if slot is not None:
+        try:
+            snap = copy.deepcopy(ctx)  # before code_first can touch it
+        except Exception as e:  # noqa: BLE001  an uncopyable ctx: classic just reads it again
+            log.warning("tools: ctx not reusable: %r", e)
     code = await asyncio.to_thread(code_first, route, ctx, q)
     if code:
         log.info("tools: %s has a code answer -> classic (scope %s)", route.label(), scope())
+        if snap is not None:
+            slot["ctx"] = (keep["key"], snap)  # classic's league_ctx for this same ask: no second Supabase read
         return None
-    D = await load_data(jwt, q, prev_q, race, ctx=ctx)
+    if callable(race):
+        race = await race()
+    try:
+        D = await load_data(jwt, q, prev_q, race, ctx=ctx)
+    except httpx.HTTPError as e:
+        raise chat.HTTPException(status_code=502, detail="supabase_unreachable") from e
     out = await answer(D, q=q, sender=sender, recent=recent, history=history, route=route, dm=dm, charlie=charlie)
     log.info("tools reply (%.0fs): %s", time.time() - t0, (out[1], out[0][:200]) if out else None)
     return out

@@ -134,6 +134,16 @@ MILK_OK: contextvars.ContextVar[bool] = contextvars.ContextVar("picky_milk_ok", 
 # rerolls included: in a burst the 11th call in a minute raised 429 and that ask got no reply. The
 # watcher caps group replies itself (10 s gap, 60/h); site asks are still counted once at /chat.
 SKIP_RATE: contextvars.ContextVar[bool] = contextvars.ContextVar("picky_skip_rate", default=False)
+# Set by the group sidecar per ask (group_chat._answer): a dict the tool path's scope check (tool_brain.reply) fills
+# with the league ctx it just built when it hands the ask to classic, so classic's first league_ctx call for the same
+# ask reuses it instead of reading Supabase again (track E 12-06: 1-3 s per code-lane fact ask). Used once.
+CTX_REUSE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("picky_ctx_reuse", default=None)
+
+
+def ctx_reuse_key(jwt: str, user_id: str, mode: str = "leaderboard", rival_predictions: dict | None = None,
+                  q: str | None = None, prev_q: str = "", live_refresh: bool = True) -> tuple:
+    """league_ctx's arguments: a CTX_REUSE entry only stands in for a call with exactly these."""
+    return (jwt, user_id, mode, json.dumps(rival_predictions, sort_keys=True), q, prev_q, live_refresh)
 # TEMP beef mode (group_chat / beef.py, 2026-11-27): the egg-on rider when Opus couldn't write the beef reply
 BEEF_RIDER: contextvars.ContextVar[str] = contextvars.ContextVar("picky_beef_rider", default="")
 
@@ -7576,6 +7586,10 @@ async def league_ctx(client: httpx.AsyncClient, jwt: str, user_id: str, mode: st
     ESPN notes, the CFBD index). chat() builds it here for each request, and the group sidecar's
     keep-warm builds it here with q="" to prime the same prompt_prefix the next text will use, so the
     two can't drift. q=None: no question (no live overlay, as before)."""
+    slot = CTX_REUSE.get()
+    hit = slot.pop("ctx", None) if slot is not None else None
+    if hit and hit[0] == ctx_reuse_key(jwt, user_id, mode, rival_predictions, q, prev_q, live_refresh):
+        return hit[1]
     try:
         ctx = await _build_context(client, jwt, user_id, mode=mode, rival_predictions=rival_predictions)
     except httpx.HTTPError as e:
