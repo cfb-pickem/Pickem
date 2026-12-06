@@ -41,3 +41,13 @@ EnvironmentVariables in `~/Library/LaunchAgents/com.pickem.picky-group.plist` an
 repo copy of picky-group carries them too). This is the scorecard's arm H (12.3% vs 8.9%, p95 +35%).
 `PICKY_FACT_CHECK` (LettuceDetect) and `PICKY_FACT_RERANK` (FlashRank) stay off. To turn it off: delete the three
 keys from both plists and reload both services (bootout + bootstrap), or re-run release.sh.
+
+## agentic tool path ON in live (2026-12-06, Charlie: "Make it live")
+
+APPLIED on the live box: `PICKY_ARCH=tools` in EnvironmentVariables of `~/Library/LaunchAgents/com.pickem.picky-group.plist`
+(repo copy too). Only group_chat.py reads it, and only the picky-group sidecar runs group_chat for live asks
+(group, DMs, and web asks forwarded by chat.py to /web). It is deliberately NOT in `com.pickem.chat.plist`: group_chat
+and eval/run.py copy that plist's env into tests, side sidecars and the nightly replay, which would put the suite and
+picky-night's replay (already ~1 h a pass) on the tool path. Scope stays the code default `PICKY_TOOLS_SCOPE=gap`;
+any miss/error/budget falls back to the classic brain. To turn it off: delete the key and reload
+(`launchctl bootout gui/$(id -u)/com.pickem.picky-group; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.pickem.picky-group.plist`).

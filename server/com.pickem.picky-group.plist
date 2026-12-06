@@ -13,6 +13,8 @@
 	<dict>
 		<key>PATH</key>
 		<string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+		<key>PICKY_ARCH</key>
+		<string>tools</string>
 		<key>PICKY_FACT_BM25</key>
 		<string>1</string>
 		<key>PICKY_FACT_EMBED</key>
