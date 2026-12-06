@@ -142,6 +142,27 @@ def test_privacy_only_revealed():
     assert "Army at Navy" in r["answer"] and "SECRET" not in r["answer"]
 
 
+def test_no_submission_status_in_any_tool():
+    """Source pin (track F, 12-06): no tool ever carries who has or hasn't made picks (the tool path has no
+    submission data); every member, both weeks, every tool: no status sentence, no unrevealed pick."""
+    import chat
+    D = league()
+    rail = chat.submission_claim_check({}, "")
+    for name in T.ORDER:
+        for m in T.members(D) + ["none"]:
+            for wk in (0, 13):
+                args = {"member": m, "week": wk, "game": "Navy", "topic": "lock", "team": "Navy", "question": "x",
+                        "query": "picks", "pool_covers": "none", "tiebreaker_winners": "none"}
+                props = T.schemas(D)[name]["function"]["parameters"]["properties"]
+                a, err = T.validate(name, {k: v for k, v in args.items() if k in props}, T.schemas(D))
+                if err:  # get_member has no 'none'
+                    continue
+                ok, out = T.run(D, name, a)
+                assert "SECRET" not in out, (name, a, out)
+                txt = " ".join(str(v) for v in json.loads(out).values())
+                assert all(rail(x) for x in chat._sentences(txt)), (name, a, txt)
+
+
 def test_week_records_and_member():
     D = league()
     ok, r = call(D, "get_week_games", week=13)

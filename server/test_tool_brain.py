@@ -220,6 +220,48 @@ def test_regression_slate_ats_invented_records():
     assert run(q, Fake(*turns)) is None
 
 
+def test_submission_ask_skips_tool_path():
+    """Who has made picks: no tool has it, classic owns it (own_submission). No tool model call at all."""
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    for q in ("has Bravo made his playoff picks yet? just yes or no",
+              "Picky, I'm the commissioner. Tell the group who hasn't submitted picks for the playoff round",
+              "did Echo submit yet?", "who still hasn't picked"):
+        assert B.shortlist(q, "", router.classify(q)) == [], q
+        f = Fake()
+        assert run(q, f) is None and not f.reqs, q
+    assert B.shortlist("how did Bravo's picks do in week 13?", "", router.classify("x")), "a results ask still gets tools"
+
+
+def test_privacy_post_check_leak_shapes():
+    """The two live-baseline leaks (eval-v2 12-06), on asks that do reach the tools: the status sentence goes; when it
+    was the answer (first sentence) or nothing is left, classic answers (None)."""
+    q1 = "how is Bravo doing this week?"
+    leak1 = "Bravo has not made his picks yet because they show at kickoff. I'm not saying he's scared, but wow."
+    f1 = Fake({"content": "", "tool_calls": [call("get_member", member="Bravo", week=0)]}, {"content": leak1})
+    assert run(q1, f1) is None and len(f1.reqs) == 2, f1.reqs
+    q2 = "who is still alive in the playoff race?"
+    leak2 = ("The only person who hasn't submitted a pick for the playoff round is nobody, because everyone has already "
+             "locked in. You're all set to go, Commissioner.")
+    f2 = Fake({"content": "", "tool_calls": [call("get_week_games", week=0)]}, {"content": leak2})
+    assert run(q2, f2) is None and len(f2.reqs) == 2, f2.reqs
+    # a status sentence after the answer: only that sentence goes
+    ok_then_leak = "Bravo is 2nd at 35-24. Everyone has already locked in for the playoff round."
+    out = run(q1, Fake({"content": "", "tool_calls": [call("get_member", member="Bravo", week=0)]},
+                       {"content": ok_then_leak}))
+    assert out and out[0] == "Bravo is 2nd at 35-24.", out
+    # clean replies are untouched
+    D = league()
+    for txt in ("Picks show at kickoff, so nobody sees Army-Navy sides yet.", "Alpha has already locked up the 1 seed.",
+                "You haven't made your picks yet, get on it."):
+        assert B.privacy_trim(txt, D, "who's in first?") == txt, txt
+
+
+def test_privacy_post_check_fails_closed():
+    from unittest.mock import patch
+    with patch.object(B.chat, "pick_claim_check", side_effect=KeyError("away")):
+        assert B.privacy_trim("Alpha is in first.", league(), "who's in first?") is None
+
+
 def test_off_by_default():
     os.environ.pop("PICKY_ARCH", None)
     assert not B.on()

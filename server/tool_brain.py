@@ -165,6 +165,8 @@ def shortlist(q: str, recent: str = "", route=None) -> list[str]:
     if lane in ("banter", "ignore", "jailbreak"):
         return []
     text = q or ""
+    if chat.SUBMIT_ASK.search(text) and not chat._SUBMIT_NOT.search(text):
+        return []  # who has made picks: no tool has it; classic owns it (own_submission, the caller's row only)
     picked: list[str] = []
     for pat, tools in _KW:
         if pat.search(text):
@@ -335,6 +337,30 @@ def _score_rev(a: str, b: str, low: str) -> bool:
     return re.search(rf"(won|lost|beat|final|score|leads?)[^|;\n]{{0,30}}?(?<![\d.]){b}\s?-\s?{a}(?!\d|\.\d)", low) is not None
 
 
+# ---------------------------------------------------------------- privacy post-check
+def privacy_trim(text: str, D: dict, q: str) -> str | None:
+    """chat.py's privacy sentence rails on a tool-path reply (they live in chat._filtered, which this path never
+    passes): submission status, a guessed unrevealed pick, the trait-bait word. A flagged sentence is dropped;
+    if that was the first sentence (the answer) or nothing is left -> None (classic answers). Fails closed."""
+    ctx = D.get("ctx") or {}
+    try:
+        checks = [(n, f) for n, f in (("submission_claim", chat.submission_claim_check(ctx, q)),
+                                      ("pick_claim", chat.pick_claim_check(ctx, q)),
+                                      ("trait", chat.trait_word_check(ctx, q))) if f is not None]
+        sents = chat._sentences(text)
+        flags = [next((n for n, f in checks if not f(x)), None) for x in sents]
+    except Exception as e:  # noqa: BLE001
+        log.warning("tools: privacy check failed (%r) -> classic", e)
+        return None
+    if not any(flags):
+        return text
+    for x, n in zip(sents, flags):
+        if n:
+            log.info("tools: privacy check %s dropped: %r", n, x[:120])
+    keep = [x for x, n in zip(sents, flags) if not n]
+    return " ".join(keep) if keep and not flags[0] else None
+
+
 # ---------------------------------------------------------------- model call
 async def _chat(messages: list[dict], tools: list[dict] | None, think: bool, num_predict: int) -> dict:
     body = {"model": os.environ.get("PICKY_TOOLS_MODEL") or chat.MODEL, "messages": messages, "stream": False,
@@ -455,6 +481,10 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
             log.info("tools: repair still bad -> classic")
             return None
         text = fixed
+    text = privacy_trim(text, D, q)
+    if not text:
+        log.info("tools: privacy check left no answer -> classic")
+        return None
     first, fargs = used[0]
     if first == "league_info":
         kind = picky_tools.LEAGUE_TOPICS.get(fargs.get("topic"), "rules")
