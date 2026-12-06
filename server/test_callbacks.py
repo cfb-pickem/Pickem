@@ -394,9 +394,12 @@ check(all(b["scope"] == "group" and b["id"].startswith("burn:") for b in bs) and
 check(cb.burn_sheet("Nobody", LORE) == [] and cb.burn_sheet("Ackbar", {}) == [], "no lore: empty sheet")
 
 # --- exam rider (PICKY_CALLBACK_RIDER=1) -----------------------------------------------
+# rider() reads the wall clock (no `now`): pin it to the fixture week, or the 11-14 shot ages past SHOT_FRESH_DAYS
+# and these go red on their own (they did on 2026-12-05)
+AT_MON = patch.object(cb, "time", types.SimpleNamespace(time=lambda: mon))
 graded_ackbar()
 check(cb.rider("you suck", "insult") == "", "rider off by default")
-with patch.dict(os.environ, {"PICKY_CALLBACK_RIDER": "1", "PICKY_CALLBACK_EVERY": "1"}):
+with patch.dict(os.environ, {"PICKY_CALLBACK_RIDER": "1", "PICKY_CALLBACK_EVERY": "1"}), AT_MON:
     check(cb.rider("you suck", "insult") == "", "rider on but no chat context: nothing")
     tok = cb.CHAT.set((GROUP, "Ackbar", False))
     try:
@@ -474,7 +477,7 @@ else:
         graded_ackbar()
         with patch.object(pb, "_orig_ollama_stream", fake_orig), patch.object(pb, "understand", fake_understand), \
                 patch.object(pb, "compute_stance", lambda *a, **k: None), \
-                patch.dict(os.environ, {"PICKY_CALLBACK_RIDER": rider_env, "PICKY_CALLBACK_EVERY": "1"}):
+                patch.dict(os.environ, {"PICKY_CALLBACK_RIDER": rider_env, "PICKY_CALLBACK_EVERY": "1"}), AT_MON:
             asyncio.run(go())
         return got["user"]
     u = draft_prompt("1")

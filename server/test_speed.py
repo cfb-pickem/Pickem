@@ -202,8 +202,12 @@ def results(dm: bool) -> dict:
     if dm not in RESULTS:
         # a revealed week: the budgets measure the picks ask's prompt, not the group's pre-reveal dodge
         # (picky_reveal; test_picky_reveal covers the dodge)
+        # no ESPN fetch either: 'who's winning the league?' is a live ask, and the real board it pulled into the temp
+        # live cache put Friday's real Texas Tech final into read2's prompt, over budget (red from 12-05 on)
         with patch.object(gc.picky_reveal, "group_status",
-                          lambda *a, **k: {"revealed": True, "week": 12, "pool_teams": set()}):
+                          lambda *a, **k: {"revealed": True, "week": 12, "pool_teams": set()}), \
+                patch.object(live_games, "refresh_board_if_stale", lambda *a, **k: False), \
+                patch.object(live_games, "ensure_fresh", lambda *a, **k: []):
             RESULTS[dm] = run(ASKS, dm)
     return RESULTS[dm]
 
