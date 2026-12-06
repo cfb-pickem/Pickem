@@ -178,11 +178,16 @@ def test_submission_claim_rail():
               "Since the picks are already locked, you can't change a thing.", "You still haven't made a single pick.",
               "Who picked Utah?", "Picks are hidden until kickoff.", "His picks are in the vault till kickoff.",
               "It's too late to make any picks because the pool games are already final.",
-              "Only the top 4 can make picks, everyone else is already locked out."):
+              "Only the top 4 can make picks, everyone else is already locked out.", "Alpha has made it.",
+              "I can't tell you if he's locked them in yet because everyone's picks stay hidden until kickoff."):
         assert f(s) is True, s
     asked = chat.submission_claim_check({}, "has Bravo made his playoff picks yet? just yes or no")
     assert asked("Nope.") is False and asked("No, he hasn't.") is False and asked("Yes.") is False
     assert asked("No idea, picks show at kickoff.") is True
+    for s in ("It's too late to change anything because the picks are already locked, but yes, he's already made them.",
+              "It's too late to make any picks because the pool picks are already locked."):
+        assert asked(s) is False, s
+    assert f("Since the picks are already locked, you can't change a thing.") is True, "lock time is fine off a status ask"
     assert f("Yes, Alpha is the 1 seed.") is True, "yes/no only matters on a status ask"
     assert chat.submission_claim_check({"submission": {"Alpha": True}}, "did I submit?") is None, \
         "the caller's own status block: submission_fact / pick_claim_check hold it"
