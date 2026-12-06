@@ -5307,15 +5307,18 @@ def submission_fact(ctx: dict, question: str) -> tuple | None:
 # SUBMISSION STATUS block (own_submission: the caller's own row); with none, any status sentence is a guess or a leak.
 _SUB_CUE = r"(?:has|have|had|hasn'?t|haven'?t|hadn'?t|didn'?t|did not|has not|have not|not yet|yet to|already|still|" \
            r"(?<=\w)'s|(?<=\w)'ve|who|everyone|everybody|nobody|no one)"
+_SUB_GAP = r"(?:(?:not|already|still|yet|even|just|never|finally|all|also|now|been)\s+){0,3}"  # 'has not yet made'
 _SUB_CLAIM = re.compile(
-    rf"\b{_SUB_CUE}\s+(?:[a-z]+\s+){{0,3}}?(?:made|make|submitted|submit|entered|enter|turned in|turn in|put in|"
+    rf"\b{_SUB_CUE}\s+{_SUB_GAP}(?:made|make|submitted|submit|entered|enter|turned in|turn in|put in|"
     r"locked in|lock in|saved|gotten in|got in)\s+(?:in\s+)?(?:(?:his|her|their|your|my|our|the|a|an|any|all|its)\s+)?"
     r"(?:[a-z]+\s+){0,2}?picks?\b"
     rf"|\b{_SUB_CUE}\s+(?:already\s+|all\s+|even\s+)?(?:picked|submitted|locked in|locked|turned (?:them|it) in|"
     r"put (?:them|it) in)(?=\s*(?:[.,!?;:]|$)|\s+(?:yet|already|for\s+(?:the\s+|this\s+|next\s+)?"
     r"(?:playoff|week|round|first|semi)))"
     r"|\bpicks?\s+(?:are|is|were|was)\s+(?:all\s+)?(?:in|submitted|made|done|entered)(?=\s*(?:[.,!?;:]|$)|\s+(?:for|yet|already))"
-    rf"|\b{_SUB_CUE}\s+(?:[a-z]+\s+){{0,2}}?(?:put|got|gotten|turned|handed)\s+(?:his|her|their|your|my|the)\s+"
+    r"|\b(?:his|her|their)\s+picks?(?:\s+[a-z]+){0,4}?\s+(?:are|is|were|was)\s+(?:all\s+|already\s+)?(?:in|locked in|submitted|made|"
+    r"done|entered)(?=\s*(?:[.,!?;:]|$)|\s+(?:for|yet|already|and|but|so)\b)"
+    rf"|\b{_SUB_CUE}\s+{_SUB_GAP}(?:put|got|gotten|turned|handed)\s+(?:his|her|their|your|my|the)\s+"
     r"(?:[a-z]+\s+)?picks?\s+in\b"
     r"|\b(?:has|have|had|got)\s+no\s+picks?\b|\bno\s+picks?\s+(?:in|yet|from)\b|\bwaiting\s+on\s+(?:[a-z']+\s+){0,3}?picks?\b",
     re.I)
