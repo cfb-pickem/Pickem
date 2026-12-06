@@ -166,10 +166,58 @@ def test_real_request_body(monkey=None):
 
 
 def test_bad_numbers():
-    corpus = "UCLA 14, Indiana 17 (Halftime); line Indiana -13.5; Delta 1 for 1; Buy-in is $75"
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    corpus = ("UCLA 14, Indiana 17 (Halftime; Indiana leads 17-14); line Indiana -13.5 / UCLA +13.5; Delta 1 for 1; "
+              "Buy-in is $75")
     assert B.bad_numbers("UCLA's covering, Indiana up 17-14 on a 13.5 line, buy-in $75.", corpus) == []
-    assert B.bad_numbers("Indiana up 21-14", corpus) == ["21", "21-14"]
+    assert "21-14" in B.bad_numbers("Indiana up 21-14", corpus)
     assert B.bad_numbers("you're 1 for 1", corpus) == []
+
+
+def test_number_check_whole_tokens():
+    """12-06 eval catch: '1-1' passed as a substring of '21-14' / '11-1'. Pairs, spreads, money and plain numbers
+    are whole tokens now."""
+    corpus = "Texas Tech 33, Utah 34 (Final; Utah won 34-33) ... Delta 21-14 | Echo 11-1 | tie at -1 | 1 point left"
+    assert B.bad_numbers("Texas Tech 1-1", corpus), "1-1 inside 21-14 / 11-1 / '1 ... -1' is not a match"
+    assert B.bad_numbers("Delta is 1-1", corpus)
+    assert B.bad_numbers("Indiana -3.5", "line Indiana -13.5") == ["-3.5"]
+    assert B.bad_numbers("$7 buy-in", "Buy-in is $75") == ["$7"]
+    assert B.bad_numbers("Utah won 34-33", corpus) == []
+    assert B.bad_numbers("Utah won it 33-34", corpus) == [], "a reversed SCORE is the same score"
+    assert B.bad_numbers("Echo is 1-11", corpus), "a reversed W-L record is a different record"
+
+
+def test_wl_pair_needs_that_name():
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    corpus = "Records in week 14: Delta 1-1, Echo 2-0"
+    assert B.bad_numbers("Delta went 1-1", corpus) == []
+    assert B.bad_numbers("Echo went 1-1 this week", corpus) == ["Echo 1-1"], "a record no result gave Echo"
+
+
+def test_regression_slate_ats_invented_records():
+    """rg-20261119-1/-2: 'all 8 pool teams' ATS records this season'. The tool path went through get_week_games
+    and invented 'Texas Tech 1-1, Utah 1-1 ...'; classic's slate_ats lane has the real CFBD records."""
+    q = "what are the ATS records this season for all 8 teams we're picking this week?"
+    route = router.classify(q)
+    assert route.lane == "fact" and route.kind == "slate_ats", route.label()
+    os.environ.pop("PICKY_TOOLS_SCOPE", None)
+    import unittest.mock as um
+    with um.patch.object(router, "fact_answer", return_value="Texas Tech 8-4 ATS, Utah 6-6 ATS ..."):
+        assert B.code_first(route, {"x": 1}, q), "a fact lane with a code answer -> classic, never the tool path"
+        os.environ["PICKY_TOOLS_SCOPE"] = "all"
+        assert B.code_first(route, {"x": 1}, q) is None, "scope 'all' = the old behaviour"
+        os.environ.pop("PICKY_TOOLS_SCOPE")
+    with um.patch.object(router, "fact_answer", return_value=None):
+        assert B.code_first(route, {"x": 1}, q) is None, "no code answer -> the tool path may try"
+    rules = router.Route("fact", "rules")
+    with um.patch.object(router, "fact_answer", return_value="RULES dump"):
+        assert B.code_first(rules, {"x": 1}, "what happens on a push") is None, "weak catch-all kinds: tools first"
+    assert B.in_scope(router.Route("full")) and not B.in_scope(router.Route("banter", "insult"))
+    # and if it ever reaches the loop, the invented records die at the number check (repair, then None)
+    turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+             {"content": "Indiana 1-1, UCLA 1-1, Texas 1-1, Georgia 1-1."},
+             {"content": "Indiana 1-1 and UCLA 1-1."}]
+    assert run(q, Fake(*turns)) is None
 
 
 def test_off_by_default():

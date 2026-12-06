@@ -1647,7 +1647,7 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             route.lane, route.kind, route.why = "full", "", "recall: nothing callable in this chat"
         messages = (web["history"] if web else load_history(key, sender=who)) + [{"role": "user", "content": q}]
         tool_done = None
-        if tool_brain.on() and route.lane not in ("banter", "ignore", "jailbreak"):
+        if tool_brain.on() and tool_brain.in_scope(route):
             # agentic tool path (PICKY_ARCH=tools): shortlisted tools + gemma; None/error/budget -> classic below
             try:
                 tool_done = await asyncio.wait_for(tool_brain.reply(

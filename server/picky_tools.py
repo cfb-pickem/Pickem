@@ -93,6 +93,16 @@ def _game_pts(D, g) -> tuple[int | None, int | None, str | None]:
     return lv["away_pts"], lv["home_pts"], lv["detail"]
 
 
+def _score_pair(away, home, ap, hp, final: bool) -> str:
+    """'Wake Forest won 34-31' / 'Indiana leads 17-14': the score as one token the number check can match."""
+    if ap is None or hp is None:
+        return ""
+    if ap == hp:
+        return f"tied {ap}-{hp}"
+    w = home if hp > ap else away
+    return f"{w} {'won' if final else 'leads'} {max(ap, hp)}-{min(ap, hp)}"
+
+
 def _line_txt(home, away, line) -> str:
     if line is None:
         return "no league line"
@@ -170,7 +180,9 @@ def _week_rows(D, week: int) -> list[dict]:
                      for p in ps if p["game_id"] == g["id"]}
             row = {"game": f"{g['away']} at {g['home']}", "league_line": _line_txt(g["home"], g["away"], g["line"]),
                    "kickoff": _clock(g.get("start")), "status": g.get("status"),
-                   "score": f"{g['away']} {ap}, {g['home']} {hp} ({det or g.get('status')})" if ap is not None else None,
+                   "score": (f"{g['away']} {ap}, {g['home']} {hp} ({det or g.get('status')}; "
+                             f"{_score_pair(g['away'], g['home'], ap, hp, (g.get('status') or '').lower() == 'final')})"
+                             if ap is not None else None),
                    "picks": picks if picks else "hidden until kickoff" if not _kicked(D, g) else {}}
             if ap is not None and g.get("line") is not None:
                 cv = _cover(g["line"], ap, hp, g["away"], g["home"])
@@ -192,7 +204,9 @@ def _week_rows(D, week: int) -> list[dict]:
         if g.get("week") != week or g.get("tiebreaker"):
             continue
         out.append({"game": f"{g['Away']} at {g['Home']}", "league_line": _line_txt(g["Home"], g["Away"], g["line"]),
-                    "final": f"{g['Away']} {g['AwayPts']}, {g['Home']} {g['HomePts']}", "covered": g["winner"],
+                    "final": f"{g['Away']} {g['AwayPts']}, {g['Home']} {g['HomePts']} "
+                             f"({_score_pair(g['Away'], g['Home'], g['AwayPts'], g['HomePts'], True)})",
+                    "covered": g["winner"],
                     "picks": pk.get(g["GameId"], {})})
     return out
 
@@ -333,9 +347,11 @@ def get_tiebreakers(D, member: str = "none") -> dict:
         conf = (_live(D, g["id"])["note"] or "").replace(" Championship", "")
         s = f"{g['away']} at {g['home']}{' (' + conf + ')' if conf else ''}, line {_line_txt(g['home'], g['away'], g.get('line'))}"
         if g.get("winner"):
-            s += f": final {g['away']} {ap}, {g['home']} {hp}; correct pick (covered): {g['winner']}"
+            s += (f": final {g['away']} {ap}, {g['home']} {hp} ({_score_pair(g['away'], g['home'], ap, hp, True)}); "
+                  f"correct pick (covered): {g['winner']}")
         elif ap is not None:
-            s += f": {g['away']} {ap}, {g['home']} {hp} ({det or 'in progress'})"
+            s += (f": {g['away']} {ap}, {g['home']} {hp} ({det or 'in progress'}; "
+                  f"{_score_pair(g['away'], g['home'], ap, hp, False)})")
         else:
             s += f": locks at kickoff {_clock(g.get('start'))}"
         games.append(s)
@@ -667,8 +683,9 @@ def check_cover(D, game: str, away_score: int | str = "none", home_score: int | 
     su = g["home"] if h > a else g["away"] if a > h else "nobody (tie)"
     margin = abs(h - a)
     when = ("at a hypothetical" if hypo_score else "final" if (g["status"] or "").lower() == "final" else "right now at")
-    won = (f"{su} won by {margin}" if when != "right now at" else
-           f"{su} leads by {margin}" if margin else "tied")
+    hi, lo = max(a, h), min(a, h)
+    won = (f"{su} won {hi}-{lo}, by {margin}" if when != "right now at" else
+           f"{su} leads {hi}-{lo}, by {margin}" if margin else f"tied {hi}-{lo}")
     push = ""
     if float(ln) == int(float(ln)):
         push = " (whole-number line: landing exactly on it goes to the away side under league rules)"

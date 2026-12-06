@@ -43,6 +43,33 @@ def on() -> bool:
     return os.environ.get(ARCH_ENV, "classic").strip().lower() == "tools"
 
 
+WEAK_KINDS = {"rules", "rules2"}  # catch-all fact kinds whose code answer is a rules dump: tools go first
+
+
+def scope() -> str:
+    """'gap' (default): the tool path only answers what the code lanes can't (lane full, a fact lane with no code
+    answer, the weak catch-all kinds); 'all': every data/full ask (the 12-05 first cut)."""
+    return os.environ.get("PICKY_TOOLS_SCOPE", "gap").strip().lower()
+
+
+def in_scope(route) -> bool:
+    """Cheap, pure pre-check for group_chat (no I/O): could this ask use the tool path at all?"""
+    lane = getattr(route, "lane", "full")
+    return lane in ("full", "fact")
+
+
+def code_first(route, ctx: dict | None, q: str) -> str | None:
+    """In 'gap' scope: the classic code answer for this fact lane, if there is one (then classic answers)."""
+    if scope() == "all" or getattr(route, "lane", "") != "fact" or getattr(route, "kind", "") in WEAK_KINDS:
+        return None
+    import router
+    try:
+        return router.fact_answer(route.kind, ctx, q) or None
+    except Exception as e:  # noqa: BLE001  a broken code lane: let the tool path try
+        log.warning("tools: code_first %s failed: %r", route.kind, e)
+        return None
+
+
 def budget_s() -> float:
     """Whole tool path budget; the classic path still has time to answer inside the watcher's 420 s."""
     return float(os.environ.get("PICKY_TOOLS_BUDGET", "150"))
@@ -215,42 +242,97 @@ def user_turn(q: str, sender: str, recent: str, dm: bool, today: str, charlie: b
 
 
 # ---------------------------------------------------------------- number check
-_NUM = re.compile(r"(?<![\w.])\$?(\d{1,4}(?:[.,]\d+)?)(?:st|nd|rd|th)?(?![\w])")
 _PAIR = re.compile(r"(?<![\w.])(\d{1,3})\s?-\s?(\d{1,3})(?!\w|\.\d)")
 _FOR = re.compile(r"(?<![\w.])(\d{1,2})\s+(?:for|of|out of)\s+(\d{1,2})(?!\w|\.\d)", re.I)
 _WORDNUM = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6"}
 
 
-def _tokens(text: str) -> set[str]:
-    out = set()
-    for m in re.finditer(r"\d+(?:\.\d+)?", text or ""):
-        x = m.group(0)
-        out.add(x)
-        if "." in x:
-            out.add(x.rstrip("0").rstrip("."))
-    return out
+def _has(token: str, corpus: str) -> bool:
+    """The same token, whole, in the corpus: '1-1' never matches inside '21-14', '11-1' or '1 ... -1'."""
+    t = re.escape(token).replace(r"\-", r"\s?-\s?")
+    return re.search(rf"(?<![\d.]){t}(?!\d|\.\d)", corpus) is not None
+
+
+_MONEY = re.compile(r"\$\d[\d,]*(?:\.\d+)?")
+_TIME = re.compile(r"(?<![\d:])\d{1,2}:\d{2}(?![\d:])")
+_SPREAD = re.compile(r"(?<![\w.\d-])[+-]\d{1,2}(?:\.\d)?(?![\d.]|\.\d)")
+_PLAIN = re.compile(r"(?<![\w.$:-])(\d{1,4}(?:\.\d+)?)(?:st|nd|rd|th)?(?![\w:]|\.\d|-\d)")
+
+
+def _names_in(text: str) -> list[str]:
+    """Member and team names in a short span (longest first)."""
+    low = text.lower()
+    found = [m for m in _MEMBERS if re.search(rf"\b{re.escape(m.lower())}\b", low)]
+    words = re.findall(r"[a-z&.]+", re.sub(r"['’]s\b", "", low))
+    teams = _team_names()
+    for n in (3, 2, 1):
+        for i in range(len(words) - n + 1):
+            g = " ".join(words[i:i + n])
+            if g in teams and g not in ("the", "state", "tech", "you", "who", "picky") and not any(g in f.lower() for f in found):
+                found.append(g)
+    return sorted(found, key=len, reverse=True)
 
 
 def bad_numbers(reply: str, corpus: str) -> list[str]:
-    """Numbers in the reply that appear nowhere in the corpus (tool results + question + thread)."""
-    have = _tokens(corpus.replace(",", ""))
+    """Numbers in the reply that the corpus (tool results + question + thread) doesn't carry as the SAME token.
+    Pairs (W-L records, scores, 'N for M') are whole tokens, and a pair stuck to a team/member name needs a result
+    that has that name with that pair."""
+    r = (reply or "").replace("’", "'")
+    c = (corpus or "").replace(",", "")
+    low = c.lower()
     bad = []
-    for m in _NUM.finditer(reply or ""):
-        x = m.group(1).replace(",", "")
-        if x not in have and x.rstrip("0").rstrip(".") not in have:
+    spans = []
+
+    def take(m):
+        spans.append(m.span())
+
+    for m in _MONEY.finditer(r):
+        take(m)
+        tok = m.group(0).replace(",", "")
+        if not _has(tok[1:], c):  # '$75' needs a whole 75 (with or without the $) in a result or the question
             bad.append(m.group(0))
-    low = corpus.lower()
-    for a, b in _FOR.findall(reply or ""):  # 'N for M' records: the pair itself must be in a result
-        if not any(f"{a}{sep}{b}" in low for sep in (" for ", "-", " of ", " out of ")):
+    for m in _TIME.finditer(r):
+        take(m)
+        if not _has(m.group(0), c):
+            bad.append(m.group(0))
+    for m in _FOR.finditer(r):  # 'N for M' records
+        take(m)
+        a, b = m.groups()
+        if not any(re.search(rf"(?<![\d.]){a}{sep}{b}(?!\d|\.\d)", low) for sep in (" for ", r"\s?-\s?", " of ", " out of ")):
             bad.append(f"{a} for {b}")
-    for a, b in _PAIR.findall(reply or ""):
-        if f"{a}-{b}" in low or f"{b}-{a}" in low or f"{a} for {b}" in low:
+    for m in _PAIR.finditer(r):
+        take(m)
+        a, b = m.groups()
+        tok = f"{a}-{b}"
+        if not (_has(tok, low) or _score_rev(a, b, low)):
+            bad.append(tok)
             continue
-        # a score written as 17-14 where the tool says 'UCLA 14, Indiana 17': both inside one result line
-        near = any(re.search(rf"\b{a}\b", seg) and re.search(rf"\b{b}\b", seg) for seg in re.split(r"[|;\n]", low))
-        if not near:
-            bad.append(f"{a}-{b}")
+        # a pair stuck to a name ('Texas Tech 1-1'): a result must carry that name with that pair
+        names = _names_in(r[max(0, m.start() - 32):m.start()])
+        if names:
+            nm = names[0].lower()
+            pat = rf"{re.escape(nm)}[^|;\n]{{0,48}}?(?<![\d.])({a}\s?-\s?{b}|{b}\s?-\s?{a})(?!\d|\.\d)"
+            if not re.search(pat, low):
+                bad.append(f"{names[0]} {tok}")
+    for m in _SPREAD.finditer(r):
+        if any(x <= m.start() < y for x, y in spans):
+            continue
+        take(m)
+        if not _has(m.group(0), c):
+            bad.append(m.group(0))
+    for m in _PLAIN.finditer(r):
+        if any(x <= m.start() < y for x, y in spans):
+            continue
+        x = m.group(1)
+        if not (_has(x, c) or ("." in x and _has(x.rstrip("0").rstrip("."), c))):
+            bad.append(m.group(0))
     return sorted(set(bad))
+
+
+def _score_rev(a: str, b: str, low: str) -> bool:
+    """A reversed pair is only the same thing for a score ('Wake Forest 34-31' vs '31-34'), never a W-L record:
+    accept it only when the corpus writes that reversed pair as a game score (a 'won/lost/final/score' word near it)."""
+    return re.search(rf"(won|lost|beat|final|score|leads?)[^|;\n]{{0,30}}?(?<![\d.]){b}\s?-\s?{a}(?!\d|\.\d)", low) is not None
 
 
 # ---------------------------------------------------------------- model call
@@ -388,13 +470,20 @@ _cache: dict = {}
 SEASON_TTL = 600
 
 
-async def load_data(jwt: str, q: str, prev_q: str = "", race: tuple | None = None) -> dict:
-    """The live data dict picky_tools reads: same sources as the harness snapshot (snapshot.py)."""
+async def load_ctx(jwt: str, q: str, prev_q: str = "") -> dict:
     async with httpx.AsyncClient() as c:
         uid = await chat._verify_jwt(c, jwt)
         ctx = await chat.league_ctx(c, jwt, uid, q=q, prev_q=prev_q)
-        if ctx.get("error"):
-            raise RuntimeError(f"ctx error {ctx.get('error')}")
+    if ctx.get("error"):
+        raise RuntimeError(f"ctx error {ctx.get('error')}")
+    return ctx
+
+
+async def load_data(jwt: str, q: str, prev_q: str = "", race: tuple | None = None, ctx: dict | None = None) -> dict:
+    """The live data dict picky_tools reads: same sources as the harness snapshot (snapshot.py)."""
+    if ctx is None:
+        ctx = await load_ctx(jwt, q, prev_q)
+    async with httpx.AsyncClient() as c:
         season = ctx.get("season")
         hit = _cache.get(("season", season))
         if not hit or time.time() - hit[0] > SEASON_TTL:
@@ -446,9 +535,14 @@ async def reply(*, q: str, sender: str, jwt: str, recent: str, history: list[dic
     t0 = time.time()
     await check_version()
     prev_q = next((m["content"] for m in reversed(history) if m.get("role") == "user"), "")
-    if not shortlist(q, recent, route):
+    if not in_scope(route) or not shortlist(q, recent, route):
         return None
-    D = await load_data(jwt, q, prev_q, race)
+    ctx = await load_ctx(jwt, q, prev_q)
+    code = await asyncio.to_thread(code_first, route, ctx, q)
+    if code:
+        log.info("tools: %s has a code answer -> classic (scope %s)", route.label(), scope())
+        return None
+    D = await load_data(jwt, q, prev_q, race, ctx=ctx)
     out = await answer(D, q=q, sender=sender, recent=recent, history=history, route=route, dm=dm, charlie=charlie)
     log.info("tools reply (%.0fs): %s", time.time() - t0, (out[1], out[0][:200]) if out else None)
     return out
