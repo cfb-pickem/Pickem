@@ -139,9 +139,9 @@ def exam_asks() -> list[str]:
     return qs
 
 
-def genius_asks() -> list[str]:
-    """Every genius exam item's first text: the week's questions (genius/run.py's questions_file rule: the repo
-    file unless the weekly refresh wrote a newer week privately) plus the private game-theory items. 75 today."""
+def genius_items() -> list[dict]:
+    """Every genius exam item: the week's questions (genius/run.py's questions_file rule: the repo file unless the
+    weekly refresh wrote a newer week privately) plus the private game-theory items."""
     repo = HERE / "genius" / "questions.json"
     qf, week = repo, (load(repo) or {}).get("week") or 0
     for p in (PRIVATE / "genius").glob("questions-w*.json"):
@@ -150,7 +150,30 @@ def genius_asks() -> list[str]:
             qf, week = p, int(w)
     items = (load(qf) or {}).get("items") or []
     items += (load(PRIVATE / "genius" / "items-private.json") or {}).get("items") or []
-    return [i["turns"][0] for i in items if i.get("turns")]
+    return [i for i in items if i.get("turns")]
+
+
+def genius_asks() -> list[str]:
+    """Every genius exam item's first text. 75 today."""
+    return [i["turns"][0] for i in genius_items()]
+
+
+def stale_genius(items: list[dict], states: dict[str, str]) -> set[str]:
+    """norm(ask) of genius items naming a game that has kicked off ({espn id: 'pre'|'in'|'post'}). The asks are
+    pre-game DMs pinned before kickoff; after it the router reads a played game (live score, no upcoming matchup),
+    so the pin no longer means anything: the exam's own pre-game rule (genius/validity.pregame). A game the feed
+    doesn't know keeps the row (no data = check it as before). 12-06: week 14's asks went red once it was played."""
+    return {norm(i["turns"][0]) for i in items
+            if any(states.get(str(g), "pre") != "pre" for g in i.get("games") or [])}
+
+
+def game_states() -> dict[str, str]:
+    """{espn id: state} from the data desk's cached ESPN schedule (no network); {} without one."""
+    try:
+        import data_feed
+        return {str(g["id"]): g.get("state") or "pre" for g in (data_feed.load() or {}).get("games") or []}
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def hand_labels() -> dict[str, dict]:
@@ -205,10 +228,14 @@ def build() -> dict:
 def check(synthetic_only: bool = False, quiet: bool = False) -> int:
     tables = [("synthetic", load(SYNTHETIC))] + ([] if synthetic_only else [("private", load(PRIVATE_TABLE))])
     bad = 0
+    stale = set() if synthetic_only else stale_genius(genius_items(), game_states())
     for name, rows in tables:
+        n_all = len(rows)
+        rows = [r for r in rows if not (r.get("src") == "genius" and norm(r["q"]) in stale)]
         res = check_rows(rows)
         counts = {s: sum(r["status"] == s for r in res) for s in ("PASS", "FAIL", "XFAIL", "XPASS")}
-        print(f"{name}: {len(res)} rows " + " ".join(f"{k}={v}" for k, v in counts.items()))
+        print(f"{name}: {len(res)} rows " + " ".join(f"{k}={v}" for k, v in counts.items())
+              + (f" (+{n_all - len(rows)} genius rows skipped: their game kicked off)" if n_all > len(rows) else ""))
         for r in res:
             if r["status"] == "FAIL" or (not quiet and r["status"] in ("XFAIL", "XPASS")):
                 q = r["q"] if name == "synthetic" else f"<{name} row, {len(r['q'])} chars>"
