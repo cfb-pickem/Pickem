@@ -74,21 +74,23 @@ async def check_version() -> str | None:
 _KW: list[tuple[re.Pattern, tuple[str, ...]]] = [
     # league rules / how-it-works asks first: the rules text, not the live tables
     (re.compile(r"\bhow (do|does|did)\b[^?]{0,40}\bwork|\bcount (for|as)\b|postpon\w*|cancel\w*|what happens|"
-                r"\brules?\b|weeks? left|\bpush(es)? (count|mean)", re.I), ("league_info",)),
+                r"\brules?\b|weeks? left|\bpush(es)? (count|mean)|non.?playoff|if i don'?t make|can i still|"
+                r"tie ?-?breaker (after|order)|what breaks (a|the) tie|you'?re \d{1,2}-\d{1,2}|your record", re.I),
+     ("league_info",)),
     (re.compile(r"\btie ?-?break\w*|\bslots?\b|conference (title|championship)s?|title games?|\bconf champ", re.I),
      ("get_tiebreakers", "playoff_scenarios", "check_cover")),
     (re.compile(r"\bif\b[^?]{0,80}\b(all )?cover|after this week|\bwhat if\b|final (top|standings)", re.I),
      ("playoff_scenarios", "get_standings")),
     (re.compile(r"\bplayoffs?\b|clinch\w*|eliminat\w*|\bmake it\b|\bneed\w*\b|cut ?line|top ?(4|four|5|five)\b|"
-                r"magic number|\bin or out\b|\balive\b|play it safe|\bi'?m \d{1,2}-\d{1,2}\b", re.I),
+                r"magic number|\bin or out\b|\balive\b|play it safe|\bi'?m \d{1,2}-\d{1,2}\b|\bi'?m (1st|2nd|3rd|\d+th)\b|\d+ back\b", re.I),
      ("get_playoff_race", "playoff_scenarios", "get_standings")),
     (re.compile(r"\bcover\w*|\bpush\b|\bspread\b|\bline\b|\bats\b|wins? by|lose?s? by|\b\d{1,2}-\d{1,2}\b|"
                 r"\bhalf(time)?\b|\bup \d+|\bdown \d+", re.I),
      ("check_cover", "get_week_games")),
     (re.compile(r"closest|without going over|price is right|\btotal\b|over/under|\bo/u\b", re.I), ("check_cover",)),
     (re.compile(r"standings?|\bfirst place|last place|\bin (first|last)\b|\brank\w*|points? (back|behind)|"
-                r"\bbehind\b|leaderboard|\bwho'?s (leading|winning) (the|our) (league|pool)", re.I), ("get_standings",)),
-    (re.compile(r"\bwho (all )?(took|picked|had|has|got|went)\b|\bpicks?\b|\bwent \d-\d|\b\d-0\b|\brecord\b|\bweek \d+|"
+                r"\bbehind\b|leaderboard|what place|\bplace is\b|\bwho'?s (leading|winning) (the|our) (league|pool)", re.I), ("get_standings",)),
+    (re.compile(r"\bwho (all )?(took|picked|had|has|got|went)\b|\bwho did \w+ (take|pick)|\btake in\b|\bpicks?\b|\bwent \d-\d|\b\d-0\b|\brecord\b|\bweek \d+|"
                 r"\bgot it right\b|\bwrong\b|\bmiss(ed)?\b", re.I), ("get_week_games", "get_member")),
     (re.compile(r"buy-?in|payout|\bpot\b|\bprize|money|\block\w*\b|deadline|\bpit\b|\bchips\b|"
                 r"blackjack|jackpot|casino|slot machine|recap|your (record|pick)|you (got|like|taking)", re.I),
@@ -118,7 +120,7 @@ def _team_names() -> set[str]:
 
 
 def _team_hit(text: str) -> bool:
-    words = re.findall(r"[a-z&'.]+", (text or "").lower())
+    words = re.findall(r"[a-z&.]+", re.sub(r"['’]s\b", "", (text or "").lower()))
     teams = _team_names()
     mem = {m.lower() for m in _MEMBERS} | {m.lower().split()[0] for m in _MEMBERS}
     for n in (3, 2, 1):
