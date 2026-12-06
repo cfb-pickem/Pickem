@@ -95,6 +95,18 @@ def test_invalid_calls_get_one_error_round():
     assert run("what did Delta pick this week?", Fake(bad, bad, bad)) is None, "two bad turns -> classic"
 
 
+def test_fanout_capped_and_repeats_refused():
+    fan = {"content": "", "tool_calls": [call("get_member", member=m, week=13) for m in ("Alpha", "Bravo", "Delta",
+                                                                                         "Echo", "Foxtrot", "Delta")]}
+    f = Fake(fan, {"content": "", "tool_calls": [call("get_member", member="Alpha", week=13)]},
+             {"content": "Echo went 1-0 in week 13."})
+    out = run("who went 4-0 in week 13?", f)
+    tools2 = [m for m in f.reqs[1]["messages"] if m["role"] == "tool"]
+    assert len(tools2) == 6 and sum("at most" in m["content"] for m in tools2) == 2, tools2
+    tools3 = [m for m in f.reqs[2]["messages"] if m["role"] == "tool"][6:]
+    assert "already answered" in tools3[0]["content"], tools3
+
+
 def test_no_tool_result_on_data_ask_is_none():
     assert run("who's in first?", Fake({"content": "Alpha, obviously, 41-18."})) is None
 

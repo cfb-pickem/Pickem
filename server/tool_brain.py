@@ -35,6 +35,7 @@ log = logging.getLogger("picky.tools")
 ARCH_ENV = "PICKY_ARCH"
 OLLAMA_PIN = "0.40.16"  # the version this path was tested on (Mac + PC); a different one only logs a warning
 MAX_ROUNDS = 3
+MAX_CALLS = 4  # per turn
 CALL_TIMEOUT_S = 240.0
 
 
@@ -308,6 +309,7 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
     msgs.append({"role": "user", "content": user_turn(q, sender, recent, dm, today, charlie)})
     corpus = q + "\n" + (recent or "") + "\n" + "\n".join(str(m.get("content")) for m in history[-6:])
     used: list[tuple[str, dict]] = []
+    seen_calls: set = set()
     bad_turns = 0
     text = ""
     for rnd in range(MAX_ROUNDS + 1):
@@ -320,14 +322,24 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
         if rnd >= MAX_ROUNDS:
             break
         msgs.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": calls})
-        jobs, errs = [], []
-        for tc in calls[:4]:
+        jobs, errs, dup = [], [], []
+        for i, tc in enumerate(calls):
             fn = tc.get("function") or {}
+            if i >= MAX_CALLS:  # a fan-out over every member: one table tool answers it
+                errs.append((fn.get("name", "?"), f"at most {MAX_CALLS} calls per turn; for every member at once "
+                             "use get_week_games (weekly records) or get_standings"))
+                continue
             args, err = picky_tools.validate(fn.get("name", ""), fn.get("arguments"), sch)
             if err:
                 errs.append((fn.get("name", "?"), err))
+            elif (fn["name"], json.dumps(args, sort_keys=True)) in seen_calls:
+                dup.append(fn["name"])
             else:
+                seen_calls.add((fn["name"], json.dumps(args, sort_keys=True)))
                 jobs.append((fn["name"], args))
+        for n in dup:
+            msgs.append({"role": "tool", "tool_name": n, "content": json.dumps(
+                {"error": "same call already answered above; use that result and reply now"})})
         results = await asyncio.gather(*(asyncio.to_thread(picky_tools.run, D, n, a) for n, a in jobs))
         for (n, a), (ok, out) in zip(jobs, results):
             log.info("tool %s(%s) ok=%s -> %s", n, json.dumps(a)[:160], ok, out[:200])
@@ -338,7 +350,7 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
         for n, e in errs:
             log.info("tool call invalid: %s: %s", n, e)
             msgs.append({"role": "tool", "tool_name": n, "content": json.dumps({"error": e})})
-        if errs and not jobs:
+        if (errs or dup) and not jobs:
             bad_turns += 1
             if bad_turns > 1:
                 log.info("tools: two invalid call turns -> classic")

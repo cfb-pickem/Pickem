@@ -794,10 +794,12 @@ def schemas(D) -> dict[str, dict]:
     P = {
         "get_standings": ("Season standings: everyone's rank, record, points and points back; or one member's place.",
                           {"member": mem(False)}),
-        "get_member": ("One member's rank and record plus their picks and results for a week (this week = revealed "
-                       "picks only), and their tiebreaker record.", {"member": mem(True), "week": wk}),
+        "get_member": ("ONE member's rank and record plus their picks and results for a week (this week = revealed "
+                       "picks only), and their tiebreaker record. For everyone at once use get_week_games.",
+                       {"member": mem(True), "week": wk}),
         "get_week_games": ("A week's pool games: league line, kickoff, live/final score, who covered or is covering "
-                           "right now, and who picked each side.", {"week": wk}),
+                           "right now, who picked each side, and EVERY member's record that week (who went 4-0).",
+                           {"week": wk}),
         "get_tiebreakers": ("Tiebreaker picks (conference title games, called 'slots' in a record/odds ask): how many "
                             "are still open, lock times, results graded vs the line, each member's 'N for M' record, "
                             "and the tiebreaker order.", {"member": mem(False)}),
