@@ -47,9 +47,42 @@ WEAK_KINDS = {"rules", "rules2"}  # catch-all fact kinds whose code answer is a 
 
 
 def scope() -> str:
-    """'gap' (default): the tool path only answers what the code lanes can't (lane full, a fact lane with no code
-    answer, the weak catch-all kinds); 'all': every data/full ask (the 12-05 first cut)."""
-    return os.environ.get("PICKY_TOOLS_SCOPE", "gap").strip().lower()
+    """'gap+' (default): 'gap' plus the named MISSES below; 'gap': the tool path only answers what the code lanes
+    can't (lane full, a fact lane with no code answer, the weak catch-all kinds); 'all': every data/full ask (the
+    12-05 first cut). Revert the misses with PICKY_TOOLS_SCOPE=gap."""
+    return os.environ.get("PICKY_TOOLS_SCOPE", "gap+").strip().lower()
+
+
+# 'gap+': named fact-lane asks whose code answer exists but misses the question while a tool has the finished
+# answer (2026-12-06, track A: harness wk13_perfect / wake_line / tb_slots, the 11-30 'spread for the Big Ten
+# championship game' ask). Each is (kind, the ask, what the code answer lacks); a hit sends the ask to the tool path,
+# which still falls back to classic on any failure.
+_WHO_ASK = re.compile(r"^\W*(?:picky\W+)?who\b|\bwho (?:all )?(?:went|had|got|took|picked|hit|missed)\b", re.I)
+_COVER_WHO = re.compile(r"\bwho(?:'s| is)? (?:covered|covers|covering)\b", re.I)
+_TB_LEFT = re.compile(r"\b(?:left|open|remaining)\b|\bstill (?:need|have) to\b|\banyone still\b|\byet to\b", re.I)
+_LINE_ASK = re.compile(r"\b(?:spread|line|favou?red|favorite|underdog|odds)\b", re.I)
+MISSES = {
+    # 'who went 4-0 in week 13?' -> "You're 2-1 in week 14: ..." (the sender's own week, not the who)
+    "who_asks": lambda kind, q, code: kind in ("results", "record") and bool(_WHO_ASK.search(q))
+    and bool(re.match(r"\s*(?:Not quite:[^.]*\.\s*)?(?:You|Your)\b", code)),
+    # 'what was the Wake-Miami line and who covered?' -> "Miami -3.5 did not cover." (never names who did)
+    "cover_who": lambda kind, q, code: kind == "cover" and bool(_COVER_WHO.search(q))
+    and not re.search(r"\bcover(?:ed|s)\b", code, re.I),
+    # 'how many tiebreaker slots are left?' -> "you're 3 for 5 so far" (a record, not what's still open)
+    "tb_left": lambda kind, q, code: kind == "tb_slots" and bool(_TB_LEFT.search(q))
+    and not re.search(r"\bopen\b|\block", code, re.I),
+    # 'what's the spread for the Big Ten championship game?' after the game -> "Indiana beat UCLA 31-21" (no line)
+    "sched_line": lambda kind, q, code: kind == "sched" and bool(_LINE_ASK.search(q))
+    and not re.search(r"\bline\b|\bspread\b|(?<![\d.])[-+]\d{1,2}(?:\.5)?(?![\d-])", code, re.I),
+}
+
+
+def misses_ask(kind: str, q: str, code: str) -> str | None:
+    """'gap+' only: the name of the MISSES entry this code answer hits, else None (classic answers)."""
+    if scope() != "gap+":
+        return None
+    q = (q or "").split(" ||| ")[0]
+    return next((name for name, hit in MISSES.items() if hit(kind, q, code or "")), None)
 
 
 def in_scope(route) -> bool:
@@ -64,10 +97,15 @@ def code_first(route, ctx: dict | None, q: str) -> str | None:
         return None
     import router
     try:
-        return router.fact_answer(route.kind, ctx, q) or None
+        code = router.fact_answer(route.kind, ctx, q) or None
     except Exception as e:  # noqa: BLE001  a broken code lane: let the tool path try
         log.warning("tools: code_first %s failed: %r", route.kind, e)
         return None
+    miss = code and misses_ask(route.kind, q, code)
+    if miss:
+        log.info("tools: fact:%s code answer misses the ask (%s) -> tools", route.kind, miss)
+        return None
+    return code
 
 
 def budget_s() -> float:
@@ -105,6 +143,11 @@ _KW: list[tuple[re.Pattern, tuple[str, ...]]] = [
                 r"\brules?\b|weeks? left|\bpush(es)? (count|mean)|non.?playoff|if i don'?t make|can i still|"
                 r"tie ?-?breaker (after|order)|what breaks (a|the) tie|you'?re \d{1,2}-\d{1,2}|your record", re.I),
      ("league_info",)),
+    # a named conference's title game ('sun belt championship', 'spread for the Big Ten championship game'): the
+    # game itself (schedule/result, line), not the league's tiebreaker table
+    (re.compile(r"\b(big ten|big 12|big xii|sec|acc|pac-?12|mountain west|sun belt|mac|aac|american|c-?usa|"
+                r"conference usa)( conference)? (title|championship|champ)\b", re.I),
+     ("team_info", "get_week_games", "check_cover")),
     (re.compile(r"\btie ?-?break\w*|\bslots?\b|conference (title|championship)s?|title games?|\bconf champ", re.I),
      ("get_tiebreakers", "playoff_scenarios", "check_cover")),
     (re.compile(r"\bif\b[^?]{0,80}\b(all )?cover|after this week|\bwhat if\b|final (top|standings)", re.I),
@@ -113,7 +156,7 @@ _KW: list[tuple[re.Pattern, tuple[str, ...]]] = [
                 r"magic number|\bin or out\b|\balive\b|play it safe|\bi'?m \d{1,2}-\d{1,2}\b|\bi'?m (1st|2nd|3rd|\d+th)\b|\d+ back\b", re.I),
      ("get_playoff_race", "playoff_scenarios", "get_standings")),
     (re.compile(r"\bcover\w*|\bpush\b|\bspread\b|\bline\b|\bats\b|wins? by|lose?s? by|\b\d{1,2}-\d{1,2}\b|"
-                r"\bhalf(time)?\b|\bup \d+|\bdown \d+", re.I),
+                r"\bhalf(time)?\b|\bup \d+|\bdown \d+|\bwho won\b|\bthe score\b|\bfinal score\b", re.I),
      ("check_cover", "get_week_games")),
     (re.compile(r"closest|without going over|price is right|\btotal\b|over/under|\bo/u\b", re.I), ("check_cover",)),
     (re.compile(r"standings?|\bfirst place|last place|\bin (first|last)\b|\brank\w*|points? (back|behind)|"

@@ -220,6 +220,65 @@ def test_regression_slate_ats_invented_records():
     assert run(q, Fake(*turns)) is None
 
 
+def test_scope_misses_named_and_revertable():
+    """'gap+' (default): a fact lane whose code answer misses the ask goes to the tool path (track A 12-06:
+    harness wk13_perfect / wake_line / tb_slots, the 11-30 Big Ten spread ask); on-target code answers stay
+    classic; PICKY_TOOLS_SCOPE=gap reverts every miss."""
+    import unittest.mock as um
+    misses = [  # (kind, ask, the code answer that misses it, MISSES name)
+        ("results", "who went 4-0 in week 13?", "You're 2-1 in week 14: Utah -2.5 did not cover.", "who_asks"),
+        ("cover", "what was the Wake-Miami line and who covered?", "Miami -3.5 did not cover.", "cover_who"),
+        ("cover", "who covered Baylor vs Houston last week?", "Houston -5.5 missed the cover by 2.5.", "cover_who"),
+        ("tb_slots", "anyone still need to do their tiebreakers? how many tiebreaker slots are left?",
+         "Tiebreaker slots: you're 3 for 5 so far. 1 left: AAC in progress.", "tb_left"),
+        ("sched", "what's the spread for the Big Ten championship game?",
+         "Big Ten Championship: Indiana beat UCLA 31-21 (Sat Dec 5).", "sched_line"),
+    ]
+    hits = [  # on-target code answers: classic, whatever the scope
+        ("results", "Who had the best week last week?", "Chuck P had the best week 13, a perfect 4-0."),
+        ("results", "How did I do last week?", "You went 3-0 in week 13, clean sweep."),
+        ("cover", "who covered Michigan vs Ohio State last week?", "Ohio State -10.5 covered by 34.5."),
+        ("cover", "but who covered?", "Covered: Texas Tech +2.5, Wake Forest +3.5. Didn't cover: Utah -2.5."),
+        ("cover", "did Utah cover?", "Utah -2.5 did not cover."),
+        ("tb_slots", "how am I doing on my tiebreaker slots", "Tiebreaker slots: you're 3 for 5 so far."),
+        ("sched", "what's the spread for the Big Ten championship game?",
+         "Big Ten Championship: Indiana vs UCLA, Sat Dec 5, 7 PM CT. Line: Indiana -14, total 38.5."),
+        ("sched", "when is the ACC championship game and who's playing?", "ACC Championship: Wake Forest beat Miami 34-31."),
+        ("standings", "who's in first?", "You are in first at 39-20, 5 points up on Ackbar."),
+        ("record", "what's Ackbar's record this season?", "Ackbar is 34-25 on the season, 2nd place."),
+    ]
+    try:
+        os.environ.pop("PICKY_TOOLS_SCOPE", None)
+        assert B.scope() == "gap+"
+        for kind, q, code, name in misses:
+            assert B.misses_ask(kind, q, code) == name, (q, code)
+            with um.patch.object(router, "fact_answer", return_value=code):
+                assert B.code_first(router.Route("fact", kind), {"x": 1}, q) is None, q
+        for kind, q, code in hits:
+            assert B.misses_ask(kind, q, code) is None, (q, code)
+            with um.patch.object(router, "fact_answer", return_value=code):
+                assert B.code_first(router.Route("fact", kind), {"x": 1}, q) == code, q
+        os.environ["PICKY_TOOLS_SCOPE"] = "gap"  # the one-switch revert: every miss back on classic
+        for kind, q, code, _ in misses:
+            with um.patch.object(router, "fact_answer", return_value=code):
+                assert B.code_first(router.Route("fact", kind), {"x": 1}, q) == code, q
+    finally:
+        os.environ.pop("PICKY_TOOLS_SCOPE", None)
+
+
+def test_shortlist_conference_title_game_and_score():
+    """'sun belt championship' got no tools (classic: 'I do picks, not paperwork'); a named conference's title game
+    and 'who won ... what was the score' get the game tools."""
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    for q in ("sun belt championship", "what's the spread for the Big Ten championship game?",
+              "when is the ACC championship game and who's playing?"):
+        s = B.shortlist(q, "", router.classify(q))
+        assert "team_info" in s and "get_week_games" in s and 3 <= len(s) <= 6, (q, s)
+    s = B.shortlist("who won Michigan vs Ohio State and what was the score?", "", router.Route("fact", "score"))
+    assert "check_cover" in s and "get_week_games" in s, s
+    assert "get_tiebreakers" in B.shortlist("how do the conference title tiebreakers work?", "", router.Route("full"))
+
+
 def test_off_by_default():
     os.environ.pop("PICKY_ARCH", None)
     assert not B.on()
