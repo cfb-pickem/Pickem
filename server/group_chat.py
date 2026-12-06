@@ -1303,6 +1303,11 @@ async def _coach_safety(reply: str, q: str, s: "Sender", mode: str, route, key: 
     return await sides_guard(reply, q, mode, route, key)
 
 
+# fact lanes whose answer is exact code output the coach can't check: score math, two members' revealed picks, the
+# league line's favorite, the G6 pick from the polls, the tiebreaker order
+CODE_EXACT = frozenset({"score_math", "same_picks", "line_check", "g6", "tb_order"})
+
+
 async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str, charlie: bool,
                  facts_task: asyncio.Task | None = None) -> str:
     """The reply to send: Picky's draft, or the coach's checked fix. Never raises."""
@@ -1317,6 +1322,8 @@ async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str,
     side, t0, review, why = ("group" if mode == "group" else "dm"), time.time(), None, ""
     if route.lane == "fact" and route.kind == "tb_slots":  # graded tiebreaker picks in code; the coach's facts have
         return draft  # none and read "slots" as the casino (flub rg-20261205-1: "you're 3-1 on slots this year")
+    if route.lane == "fact" and route.kind in CODE_EXACT:  # math / revealed picks / poll ranks done in code (plumbing
+        return draft  # 12-05): the coach's facts don't carry them, so a rewrite could only make them wrong
     try:
         facts = await (facts_task if facts_task is not None else _raw_facts())
         facts = facts + _coach_rules(q) + chat.indy_facts(q) if facts else facts
