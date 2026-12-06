@@ -322,6 +322,7 @@ def _keychain(service: str) -> str:
 LOCK_WAIT_MAX = 14400
 # measured 12-04/12-05 nights: 45-68 s of model time per fixture per pass (74-79 fixtures, 56-90 min a pass)
 PASS_SECS_PER_FIXTURE = 60
+RUN_SLACK = 1.2  # a run can take longer than the one before it (12-04: 67 then 76 min; a live chat preempts)
 
 
 def lock_wait(deadline: float, n_fixtures: int, now: float | None = None) -> int:
@@ -522,12 +523,12 @@ def vote(statuses: list[str]) -> tuple[str, bool]:
 def replay_votes(fixtures: list[dict], truth, ref: str, port: int, runs: int,
                  deadline: float = 0) -> tuple[dict, dict[str, list[str]], str]:
     """Every fixture `runs` times (a fresh side sidecar each run): (first run's report, {id: [status per run]}, sha).
-    With a deadline, a run after the first starts only if the last run's length says it ends in time (votes then
+    With a deadline, a run after the first starts only if the last run's length (+20%) says it ends in time (votes then
     hold fewer runs; settle_votes/vote take any count)."""
     rep, votes, sha = None, {f["id"]: [] for f in fixtures}, ""
     last = 0.0
     for n in range(max(1, runs)):
-        if n and deadline and time.time() + last > deadline:
+        if n and deadline and time.time() + last * RUN_SLACK > deadline:
             print(f"replay: out of time after {n}/{runs} runs (a run takes ~{round(last / 60)} min)", flush=True)
             break
         t0 = time.time()

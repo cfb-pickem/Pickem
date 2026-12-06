@@ -234,6 +234,9 @@ try:
     _, v1, _ = rr.replay_votes([{"id": "a"}], None, "HEAD", 1, 3, deadline=2500)
     check(len(v1["a"]) == 2, f"deadline: no run starts that the last run's length says won't end in time ({v1})")
     _clock.t = 0
+    _, v3, _ = rr.replay_votes([{"id": "a"}], None, "HEAD", 1, 3, deadline=2100)
+    check(len(v3["a"]) == 1, "deadline: a run that would end only just in time (no 20% slack) doesn't start")
+    _clock.t = 0
     _, v2, _ = rr.replay_votes([{"id": "a"}], None, "HEAD", 1, 3, deadline=500)
     check(len(v2["a"]) == 1, "deadline: the first run always goes (the lock wait is what gets cut)")
 finally:
