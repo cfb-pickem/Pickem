@@ -20,6 +20,7 @@ import datetime as dt
 import itertools
 import json
 import re
+import time
 
 import close_cover
 
@@ -233,6 +234,10 @@ def get_standings(D, member: str = "none") -> dict:
         r = next(x for x in rows if x["team"] == t)
         out["answer"] = (f"{t} is {r['rank']} at {r['w']}-{r['l']} ({r['w']} pts), "
                          + ("in first" if r["w"] == lead else f"{lead - r['w']} back of first") + ".")
+    lp = league_playoff(D) if _seeds(D) else None
+    if lp:  # postseason: the regular season table is final; the money now rides on the league playoff
+        out["answer"] = "Final regular season: " + out["answer"]
+        out["league_playoff"] = lp["answer"]
     return out
 
 
@@ -337,7 +342,9 @@ def get_tiebreakers(D, member: str = "none") -> dict:
     tg = c.get("tiebreaker_games") or []
     if not tg:
         return {"answer": "There are no tiebreaker games this week; tiebreaker picks only happen in conference title "
-                          "week. Ties for the last playoff spot go: " + TB_ORDER}
+                          "week. Ties for the last playoff spot go: " + TB_ORDER
+                          + (". Ties on league playoff (CFP) points go: 1) the Army-Navy pick, if it wasn't used to set "
+                             "the field, 2) regular season points, 3) other bowl games." if _seeds(D) else "")}
     picks = _tb_picks(D)
     games, open_n = [], 0
     for g in tg:
@@ -359,13 +366,16 @@ def get_tiebreakers(D, member: str = "none") -> dict:
     graded = sum(1 for g in tg if g.get("winner"))
     ans = (f"{open_n} tiebreaker slot{'s' if open_n != 1 else ''} still open of {len(tg)} "
            f"({len(tg) - open_n} locked at their kickoffs); {graded} of {len(tg)} graded. Tiebreaker picks are graded "
-           "against the league line like a pool pick (the side that COVERS is right even if it lost), never count as "
+           "against the league line like a pool pick (the side that COVERS is right even if it lost), are worth zero "
            "points, and only break a tie for the last playoff spot.")
     if wins:
         ans += " Conference title tiebreakers right so far: " + ", ".join(
             f"{t} {n} for {sum(1 for p in picks[t] if _tb_games(D)[p['game_id']].get('winner'))}"
             for t, n in sorted(wins.items(), key=lambda x: (-x[1], x[0]))) + "."
     out = {"answer": ans, "games": games, "tiebreaker_order": TB_ORDER}
+    if _seeds(D):  # postseason: the league playoff has its own order
+        out["playoff_tiebreaker_order"] = ("ties on league playoff (CFP) points: 1) the Army-Navy pick, if it wasn't "
+                                           "used to set the field, 2) regular season points, 3) other bowl games")
     if not _blank(member):
         t = _member(D, member)
         if not t:
@@ -384,6 +394,11 @@ def get_tiebreakers(D, member: str = "none") -> dict:
 
 def get_playoff_race(D, member: str = "none") -> dict:
     import playoff_race
+    if _seeds(D):  # the field is set: the race is now the league playoff (CFP picks, scores reset) for the money
+        lp = league_playoff(D, member)
+        if "answer" in lp:
+            lp["answer"] = "The regular season is over and the playoff field is set. " + lp["answer"]
+        return lp
     res, meta = D.get("race") or {}, D.get("race_meta") or {}
     if not res:
         return {"error": "playoff race data unavailable right now"}
@@ -770,6 +785,655 @@ def team_info(D, topic: str, team: str, question: str) -> dict:
     return _wrap(D, TEAM_TOPICS[topic], q)
 
 
+# ---------------------------------------------------------------- postseason (2026-12-06)
+# The league after the regular season: the 4 seeds pick every CFP game (scores reset) for the money, Army-Navy is a
+# tiebreaker pick, other bowls only matter as the last playoff tiebreaker. Extra data keys:
+#   post_games  all_games rows from the last regular week on (tiebreaker games + playoff pool games), tool_brain shape
+#   post_picks  {game_id: {member: pick}}, loaded ONLY for games that have kicked off (and filtered again here)
+#   schedule    the data_feed.json dict (ESPN schedule: bowls, CFP, Army-Navy); missing -> read the cache file
+# Seeds and playoff records come from ctx["playoff_board"] (chat.compute_playoff_board, the site's Playoff board).
+def _sched(D) -> dict:
+    if "schedule" in D:
+        return D.get("schedule") or {}
+    try:
+        import data_feed
+        return data_feed.load() or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _sched_games(D) -> list[dict]:
+    return sorted(_sched(D).get("games") or [], key=lambda g: str(g.get("start") or ""))
+
+
+def _reg_last() -> int:
+    import league_rules
+    return league_rules.REGULAR_SEASON_LAST_WEEK
+
+
+def _post(D) -> list[dict]:
+    return sorted(D.get("post_games") or [], key=lambda g: str(g.get("start") or ""))
+
+
+def _post_picks(D, g) -> dict[str, str]:
+    """{member: pick} for one postseason game, only once it has kicked off (each playoff/tiebreaker pick locks and
+    shows at its own kickoff). Never anything for a game that hasn't started."""
+    if not _kicked(D, g):
+        return {}
+    pp = D.get("post_picks") or {}
+    return dict(pp.get(g["id"]) or pp.get(str(g["id"])) or {})
+
+
+def _seeds(D) -> list[dict]:
+    return sorted(_ctx(D).get("playoff_board") or [], key=lambda r: r["seed"])
+
+
+def _is_an(a, h) -> bool:
+    return {str(a).lower(), str(h).lower()} == {"army", "navy"}
+
+
+def _an_row(D) -> dict | None:
+    return next((g for g in _post(D) if _is_an(g["away"], g["home"])), None)
+
+
+def _an_feed(D) -> dict | None:
+    return next((g for g in _sched_games(D) if _is_an(g["away"]["name"], g["home"]["name"])), None)
+
+
+def _ord(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _cfp_total() -> int:
+    try:
+        import cfp_rules
+        return int(cfp_rules.load()["teams"]) - 1
+    except Exception:  # noqa: BLE001
+        return 11
+
+
+def _money(D) -> dict | None:
+    """{'1st': $, '2nd': $, '3rd': $, 'pot': $, 'n': teams} from the league rules, or None while the payout rules are
+    flagged as changed (never the stale numbers)."""
+    import league_rules
+    if "PAYOUTS" in league_rules.flagged_sections():
+        return None
+    n = len(_ctx(D).get("teams") or []) or len(_ctx(D).get("standings_ytd") or [])
+    if not n:
+        return None
+    m = league_rules.payout_math(n, league_rules.current_facts() or None)
+    return {"1st": m["first"], "2nd": m["second"], "3rd": m["third"], "pot": m["pot"], "n": m["n"]}
+
+
+def _money_txt(m: dict | None) -> str:
+    if not m:
+        return "the payout rules changed recently and aren't re-checked yet, so ask the commissioner for the amounts"
+    return (f"1st: ${m['1st']:,}, 2nd: ${m['2nd']:,}, 3rd: ${m['3rd']:,}, 4th and everyone else: nothing "
+            f"(${m['pot']:,} pot = {m['n']} players x ${m['pot'] // m['n']} buy-in; Picky isn't in it)")
+
+
+def _an_used_for_field(D) -> bool | None:
+    """False when the playoff field needed no tiebreaker at all (no tie at the cut), so Army-Navy is still 'unused'
+    and is the league playoff's first tiebreaker; None when there was a tie at the cut (can't tell from here)."""
+    import league_rules
+    pts = sorted((r["w"] for r in _ctx(D).get("standings_ytd") or []), reverse=True)
+    k = league_rules.PLAYOFF_SPOTS
+    if len(pts) <= k:
+        return False
+    return False if pts[k - 1] > pts[k] else None
+
+
+def _an_right(D) -> dict[str, bool]:
+    """{member: got Army-Navy right} once it's graded (revealed picks only)."""
+    g = _an_row(D)
+    if not g or not g.get("winner"):
+        return {}
+    return {t: p == g["winner"] for t, p in _post_picks(D, g).items()}
+
+
+def _po_rows(D) -> list[dict]:
+    return [g for g in _post(D) if g.get("picked") and int(g.get("week") or 0) > _reg_last()]
+
+
+def _po_left(D) -> tuple[int, int]:
+    """(graded playoff pool games, CFP games left) - the league picks every CFP game (rules), 11 in a 12-team CFP."""
+    if "post_games" in D:
+        graded = sum(1 for g in _po_rows(D) if g.get("winner"))
+    else:
+        graded = max((r["w"] + r["l"] for r in _seeds(D)), default=0)
+    return graded, max(0, _cfp_total() - graded)
+
+
+def _po_groups(D, pts: dict[str, int]) -> list[list[str]]:
+    """Seeds in finishing order for these playoff points, ties broken by the playoff cascade in code: Army-Navy
+    pick (only if unused for the field and graded), then regular season points. A group of 2+ = still tied (other
+    bowl games, the commissioner)."""
+    an = _an_right(D) if _an_used_for_field(D) is False else {}
+    reg = _points(D)
+
+    def key(t):
+        return (-pts[t], -int(an.get(t, False)), -reg.get(t, 0))
+    groups: list[list[str]] = []
+    for t in sorted(pts, key=lambda x: (key(x), x)):
+        if groups and key(groups[-1][0]) == key(t):
+            groups[-1].append(t)
+        else:
+            groups.append([t])
+    return groups
+
+
+def _places(groups: list[list[str]]) -> dict[str, tuple[int, int]]:
+    """member -> (best place, worst place) of their tie group."""
+    out, pos = {}, 1
+    for g in groups:
+        for t in g:
+            out[t] = (pos, pos + len(g) - 1)
+        pos += len(g)
+    return out
+
+
+def _po_open(D) -> list[dict]:
+    """Playoff pool games kicked off but not graded, with their revealed picks (played out exactly)."""
+    out = []
+    for g in _po_rows(D):
+        if not g.get("winner") and _kicked(D, g):
+            out.append({**g, "picks": _post_picks(D, g)})
+    return out
+
+
+def _tb_cascade_txt(D) -> str:
+    used = _an_used_for_field(D)
+    an = ("the Army-Navy pick (it wasn't needed to set the field)" if used is False else
+          "the Army-Navy pick if it wasn't already used to set the field")
+    return f"ties on CFP points go to {an}, then regular season points, then other bowl games"
+
+
+def league_playoff(D, member: str = "none") -> dict | None:
+    """The league playoff money race as a finished answer, or None before the seeds exist."""
+    seeds = _seeds(D)
+    if not seeds:
+        return None
+    m = _money(D)
+    pts = {r["team"]: int(r["w"]) for r in seeds}
+    seed_of = {r["team"]: r["seed"] for r in seeds}
+    rec = {r["team"]: f"{r['w']}-{r['l']}" for r in seeds}
+    graded, left = _po_left(D)
+    groups = _po_groups(D, pts)
+    pl = _places(groups)
+    reg = _points(D)
+    rows = []
+    for g in groups:
+        for t in g:
+            p = pl[t][0]
+            tie = " (tied)" if len(g) > 1 else ""
+            pay = f" (${m[_ord(p)]:,})" if m and _ord(p) in m and not tie else ""
+            rows.append(f"{_ord(p)}{tie} {t} (No. {seed_of[t]} seed) {rec[t]}{pay}")
+    field = ", ".join(f"No. {r['seed']} seed {r['team']}" for r in seeds)
+    why = _seed_why(D, seeds)
+    if graded == 0:
+        state = (f"League playoff: {field}. Scores reset: they pick all {_cfp_total()} CFP games against the league "
+                 f"line, 1 point per cover, and nobody has a playoff point yet ({left} games left). If it ended now "
+                 "the tiebreakers would set it: " + "; ".join(rows) + ".")
+    else:
+        state = (f"League playoff after {graded} of {_cfp_total()} CFP games ({left} left): " + "; ".join(rows) + ".")
+    miss = _just_missed(D, pts)
+    ans = (f"{state} Payouts: {_money_txt(m)}. Playoff {_tb_cascade_txt(D)}. Only the 4 seeds can make playoff picks; "
+           f"everyone else can still see every game and every pick once it locks.{why}{miss}")
+    out = {"answer": ans}
+    if _blank(member):
+        return out
+    t = _member(D, member)
+    if not t:
+        return _bad_member(D, member)
+    if t not in pts:
+        st = {r["team"]: r for r in _ctx(D).get("standings_ytd") or []}
+        cut = min(reg.get(x, 0) for x in pts)
+        r = st.get(t) or {}
+        gap = cut - int(r.get("w", 0))
+        close = (f"{t} finished {r.get('w')}-{r.get('l')} ({r.get('w')} pts), {gap} point{'s' if gap != 1 else ''} "
+                 f"behind the last playoff spot ({_names(x for x in pts if reg.get(x) == cut)} at {cut}). "
+                 if r else "")
+        out["answer"] = (f"{t} didn't make the league playoff: {close}{t} can't make playoff picks or win money "
+                         f"this season (the playoff is {field}). " + ans)
+        return out
+    out["answer"] = "VERDICT: " + _po_member_verdict(D, t, pts, left, m, reg) + " " + ans
+    return out
+
+
+def _just_missed(D, pts: dict[str, int]) -> str:
+    reg = _points(D)
+    if not pts:
+        return ""
+    cut = min(reg.get(x, 0) for x in pts)
+    rest = [r for r in _ctx(D).get("standings_ytd") or [] if r["team"] not in pts]
+    if not rest:
+        return ""
+    top = max(r["w"] for r in rest)
+    who = sorted(r["team"] for r in rest if r["w"] == top)
+    return (f" Just missed: {_names(who)} at {top}, {cut - top} point{'s' if cut - top != 1 else ''} behind the last "
+            f"spot ({cut}).")
+
+
+def _seed_why(D, seeds: list[dict]) -> str:
+    """Seeds tied on regular season points: how the tie went (the site's playoff_preview 'decided_by', plus the
+    conference title tiebreaker counts when they're visible)."""
+    reg = _points(D)
+    q = {x.get("team"): x.get("decided_by") for x in (_ctx(D).get("playoff_preview") or {}).get("qualifiers") or []}
+    tg = _tb_games(D)
+    wins = {t: sum(1 for p in ps if tg[p["game_id"]].get("winner") == p["pick"]) for t, ps in _tb_picks(D).items()}
+    groups: dict = {}
+    for r in seeds:
+        groups.setdefault(reg.get(r["team"]), []).append(r)
+    out = []
+    for p, rs in groups.items():
+        if len(rs) < 2 or p is None:
+            continue
+        how = next((q.get(r["team"]) for r in rs if q.get(r["team"]) and q.get(r["team"]) != "regular season points"),
+                   None) or "the regular-season tiebreakers (conference championship game wins first)"
+        cw = (" (conference title tiebreakers right: " + ", ".join(f"{r['team']} {wins[r['team']]}" for r in rs) + ")"
+              if all(r["team"] in wins for r in rs) and tg and all(g.get("winner") for g in tg.values()) else "")
+        out.append(f"{_names(r['team'] for r in rs)} both finished with {p} regular season points, so their seeds "
+                   f"went by {how}{cw}: " + ", ".join(f"{r['team']} No. {r['seed']} seed" for r in rs) + ".")
+    return (" " + " ".join(out)) if out else ""
+
+
+def _po_member_verdict(D, t: str, pts: dict[str, int], left: int, m: dict | None, reg: dict[str, int]) -> str:
+    """Best/worst finish for one seed over every remaining outcome, in code. Kicked-off games are played out with
+    the real revealed picks; games not yet kicked off are hidden, so each counts as one t could hit and the others
+    miss (best case) or the reverse (worst case)."""
+    opn = _po_open(D)
+    hidden = max(0, left - len(opn))
+    best, worst = 99, 0
+    for combo in itertools.product(*[[g["home"], g["away"]] for g in opn]):
+        p = dict(pts)
+        for g, c in zip(opn, combo):
+            for who, side in g["picks"].items():
+                if who in p and side == c:
+                    p[who] += 1
+        b = dict(p)
+        b[t] += hidden
+        w = {k: v + (hidden if k != t else 0) for k, v in p.items()}
+        best = min(best, _places(_po_groups(D, b))[t][0])
+        worst = max(worst, _places(_po_groups(D, w))[t][1])
+    paid = [k for k in ("1st", "2nd", "3rd") if m and k in m]
+    lead = max(pts.values())
+    ahead = sorted((x for x in pts if pts[x] > pts[t]), key=lambda x: -pts[x])
+    if worst == 1:
+        v = f"{t} has clinched 1st" + (f" (${m['1st']:,})" if m else "") + "."
+    elif best == worst:
+        v = f"{t} is locked into {_ord(best)}" + (f" (${m[_ord(best)]:,})" if m and _ord(best) in paid else "") + "."
+    else:
+        v = f"{t} can finish anywhere from {_ord(best)} to {_ord(worst)}."
+        if best > len(paid):
+            v += f" {t} can't finish in the money any more."
+        elif worst <= len(paid):
+            v += f" {t} is guaranteed at least {_ord(worst)}" + (f" (${m[_ord(worst)]:,})" if m else "") + "."
+    if ahead and best == 1:
+        gap = lead - pts[t]
+        v += (f" {t} is {gap} back of {_names(x for x in ahead if pts[x] == lead)} with {left} CFP game"
+              f"{'s' if left != 1 else ''} left: {gap} more correct picks than the leader ties it, "
+              f"{gap + 1} more passes outright.")
+    elif not ahead and worst > 1 and left:
+        tied = [x for x in pts if x != t and pts[x] == pts[t]]
+        if len(tied) == len(pts) - 1:
+            v += f" All {len(pts)} seeds are even at {pts[t]} playoff points with {left} CFP games left."
+        elif tied:
+            v += f" {t} is tied for the lead with {_names(sorted(tied))} at {pts[t]}, {left} CFP games left."
+        else:
+            second = max(pts[x] for x in pts if x != t)
+            v += f" {t} leads by {pts[t] - second} with {left} CFP games left."
+    if best < worst and left:
+        low = [x for x in pts if x != t and reg.get(x, 0) > reg.get(t, 0)]
+        v += (f" On a tie in CFP points " + ("the Army-Navy pick comes first, then " if _an_used_for_field(D) is False
+                                              and not _an_right(D) else "")
+              + "regular season points, where " + (f"{t} trails {_names(sorted(low))}." if low else
+                                                  f"{t} has the most of the {len(pts)}."))
+    if hidden and best != worst:
+        v += (" (Picks for games that haven't kicked off are hidden, so the best/worst case counts each of those "
+              "as one the others miss or hit.)")
+    v += f" Regular season points for the tiebreak: " + ", ".join(f"{x} {reg.get(x, 0)}" for x in sorted(pts, key=lambda x: -reg.get(x, 0))) + "."
+    return v
+
+
+def get_payouts(D, member: str = "none") -> dict:
+    lp = league_playoff(D, member)
+    if lp:
+        return lp
+    if not _blank(member) and not _member(D, member):
+        return _bad_member(D, member)
+    return {"answer": (f"Payouts: {_money_txt(_money(D))}. The money goes by the league playoff: the top 4 in "
+                       "regular season points become the seeds, scores reset and they pick every CFP game; the "
+                       "playoff field isn't set yet. For who's in, use get_playoff_race.")}
+
+
+def _feed_by_id(D) -> dict[str, dict]:
+    return {str(g.get("id")): g for g in _sched_games(D)}
+
+
+def _mkt(f: dict | None) -> str:
+    """'market line Army -1.5 / Navy +1.5, total 38.5' (both sides, so either side's number is in the result)."""
+    if not f or f.get("fav") not in ("home", "away", "even") or f.get("line") is None:
+        return ""
+    if f["fav"] == "even":
+        s = "market line a pick'em"
+    else:
+        fav, dog = f[f["fav"]]["name"], f["away" if f["fav"] == "home" else "home"]["name"]
+        s = f"market line {fav} {float(f['line']):+g} / {dog} {-float(f['line']):+g}"
+    if f.get("total") is not None:
+        s += f", total {float(f['total']):g}"
+    return s
+
+
+def _label(f: dict | None, g: dict | None = None) -> str:
+    import data_lane
+    if (f and _is_an(f["away"]["name"], f["home"]["name"])) or (g and _is_an(g["away"], g["home"])):
+        return "Army-Navy"
+    return data_lane._short_note(f.get("note") or "") if f else ""
+
+
+def _where(f: dict | None) -> str:
+    if not f:
+        return ""
+    import data_lane
+    s = data_lane._place(f)
+    if f.get("tv"):
+        s += f" on {' / '.join(f['tv'][:2])}"
+    return s
+
+
+def _board_line(D, g: dict) -> str:
+    """One postseason board game: league line, kickoff/score/cover, revealed picks."""
+    f = _feed_by_id(D).get(str(g["id"]))
+    lab = _label(f, g)
+    s = (f"{lab + ': ' if lab else ''}{g['away']} at {g['home']} ({'tiebreaker pick' if not g.get('picked') else 'pool game'}"
+         f", league line {_line_txt(g['home'], g['away'], g.get('line'))})")
+    ap, hp = g.get("away_pts"), g.get("home_pts")
+    if ap is None and f and f["away"].get("score") is not None and _kicked(D, g):
+        ap, hp = int(f["away"]["score"]), int(f["home"]["score"])
+    final = bool(g.get("winner")) or (g.get("status") or "").lower() == "final"
+    if g.get("winner"):
+        s += f": final {_score_pair(g['away'], g['home'], ap, hp, True) or 'graded'}, {g['winner']} covered"
+    elif ap is not None and g.get("line") is not None:
+        cv = _cover(g["line"], ap, hp, g["away"], g["home"])
+        s += f": {_score_pair(g['away'], g['home'], ap, hp, final)}, {cv['covering']} covering by {cv['by_points']:g}"
+    else:
+        s += f": kicks {_clock(g.get('start'))}"
+    if _kicked(D, g):
+        sides: dict = {}
+        for t, p in sorted(_post_picks(D, g).items()):
+            sides.setdefault(p, []).append(t)
+        s += (" | picks: " + "; ".join(f"{p}: {_names(ts)} ({len(ts)})" for p, ts in sides.items())) if sides else \
+            " | no picks visible"
+    else:
+        s += " | picks hidden until kickoff"
+    return s
+
+
+def get_army_navy(D, member: str = "none") -> dict:
+    g, f = _an_row(D), _an_feed(D)
+    if not g and not f:
+        return {"error": "Army-Navy isn't on the league board or ESPN's schedule right now; try get_postseason"}
+    import data_feed
+    away, home = (g["away"], g["home"]) if g else (f["away"]["name"], f["home"]["name"])
+    kick = _clock(g["start"]) if g and g.get("start") else data_feed.kickoff_text(f)
+    parts = [f"Army-Navy: {away} vs {home}, {kick}{_where(f)}."]
+    mk = _mkt(f)
+    if g:
+        parts.append(f"League line: {_line_txt(home, away, g.get('line'))} (a tiebreaker pick, graded against the "
+                     "league line like a pool pick)." if g.get("line") is not None else
+                     "It's on the league board as a tiebreaker pick; no league line yet.")
+        if _kicked(D, g):
+            sides: dict = {}
+            for t, p in sorted(_post_picks(D, g).items()):
+                sides.setdefault(p, []).append(t)
+            parts.append(("League picks: " + "; ".join(f"{p}: {_names(ts)} ({len(ts)})" for p, ts in sides.items())
+                          + ".") if sides else "No league picks are visible for it.")
+        else:
+            parts.append(f"Everyone's pick is hidden until kickoff ({kick}); it locks then.")
+        if g.get("winner"):
+            ap, hp = g.get("away_pts"), g.get("home_pts")
+            parts.append(f"Final: {_score_pair(away, home, ap, hp, True) or 'graded'}; {g['winner']} covered, so a "
+                         f"{g['winner']} pick was right.")
+    else:
+        parts.append("It isn't on the league board yet (the commissioner adds it as a tiebreaker pick).")
+    if mk:
+        parts.append(mk[0].upper() + mk[1:] + " (ESPN).")
+    seeds = _seeds(D)
+    names = _names(r["team"] for r in seeds)
+    if seeds:
+        used = _an_used_for_field(D)
+        parts.append("Army-Navy is a tiebreaker pick, not a points game (zero points either way). " + (
+            f"The playoff field was set without it (no tie at the cut), so it's the league playoff's first "
+            f"tiebreaker: if {names} finish tied on CFP points, the Army-Navy pick breaks it, then regular season "
+            "points, then other bowl games. It only matters for those 4." if used is False else
+            "In the league playoff it breaks a tie on CFP points only if it wasn't already used to set the field "
+            "(then regular season points, then other bowl games)."))
+    else:
+        parts.append("Army-Navy is a tiebreaker pick, not a points game (zero points either way): it's tiebreaker #2 "
+                     "for the last regular-season playoff spot (after the conference title tiebreakers), and the "
+                     "playoff's first tiebreaker if it goes unused.")
+    if not _blank(member):
+        t = _member(D, member)
+        if not t:
+            return _bad_member(D, member)
+        sd = {r["team"]: r["seed"] for r in seeds}
+        if seeds and t not in sd:
+            parts.insert(0, f"{t} isn't in the league playoff, so {t}'s Army-Navy pick can't change anything.")
+        elif seeds:
+            mine = _post_picks(D, g).get(t) if g else None
+            res = ""
+            if mine and g.get("winner"):
+                res = f" {t} took {mine} and got it {'right' if mine == g['winner'] else 'wrong'}."
+            elif mine:
+                res = f" {t} took {mine}."
+            parts.insert(0, f"{t} is the No. {sd[t]} seed: the Army-Navy pick only matters if {t} ends up tied on CFP "
+                            f"points in the league playoff.{res}")
+    return {"answer": " ".join(p for p in parts if p)}
+
+
+def _match_sched(D, q: str) -> list[dict]:
+    """Feed games a query names: a bowl name ('Rose Bowl', 'Sun'), 'army navy', or a team."""
+    import cfbd
+    s = re.sub(r"\b(the|game|bowl game)\b", " ", (q or "").lower()).strip()
+    s = re.sub(r"\s+", " ", s)
+    games = [g for g in _sched_games(D) if g.get("season_type") == 3 or _is_an(g["away"]["name"], g["home"]["name"])]
+    if re.search(r"\barmy\b.*\bnavy\b|\bnavy\b.*\barmy\b", s):
+        return [g for g in games if _is_an(g["away"]["name"], g["home"]["name"])]
+    hit = [g for g in games if s and s in (g.get("note") or "").lower()]
+    if not hit:
+        words = [w for w in re.findall(r"[a-z0-9']+", s) if w not in ("bowl", "cfp", "college", "football", "playoff")]
+        hit = [g for g in games if words and all(re.search(rf"\b{re.escape(w)}\b", (g.get("note") or "").lower())
+                                                 for w in words)]
+    if not hit:
+        k = cfbd.norm(q)
+        hit = [g for g in games if k and k in (cfbd.norm(g["away"]["name"]), cfbd.norm(g["home"]["name"]))]
+    return hit
+
+
+def get_postseason(D, game: str = "none") -> dict:
+    import data_feed
+    import data_lane
+    seeds = _seeds(D)
+    post = _post(D)
+    on_board = {str(g["id"]): g for g in post}
+    who = f" ({_names(r['team'] for r in seeds)})" if seeds else ""
+    rule = (f"League postseason: the 4 playoff seeds{who} pick every College Football Playoff game against the league "
+            "line, scores reset, 1 point per cover; each pick locks and shows at that game's own kickoff. Army-Navy is "
+            "a tiebreaker pick. Other bowls aren't pool games; they only come in as the last playoff tiebreaker.")
+    if not _blank(game):
+        hit = _match_sched(D, game)
+        if not hit:
+            hit_b = [g for g in post if str(game).lower() in (g["away"] + " " + g["home"]).lower()]
+            if hit_b:
+                return {"answer": " || ".join(_board_line(D, g) for g in hit_b[:3]) + " || " + rule}
+            return {"error": f"no bowl or CFP game matches {game!r}; give a bowl name like 'Rose Bowl' or a team, "
+                             "or 'none' for the whole postseason"}
+        lines = []
+        for f in hit[:3]:
+            b = on_board.get(str(f.get("id")))
+            if b:
+                lines.append(_board_line(D, b) + f" ({_where(f).strip() or 'site TBD'})")
+                continue
+            cfp = "College Football Playoff" in (f.get("note") or "")
+            s = data_lane.game_text(f, _label(f), with_line=False).rstrip(".")
+            mk = _mkt(f)
+            s += (f"; {mk}" if mk else "") + ". "
+            s += ("A CFP game: the league picks it once the commissioner puts it on the board (not there yet)."
+                  if cfp else "Not a league pool game (only the CFP games are; other bowls only matter as the last "
+                              "playoff tiebreaker).")
+            lines.append(s)
+        return {"answer": " || ".join(lines) + " || " + rule}
+    board = [_board_line(D, g) for g in post]
+    sched = _sched_games(D)
+    up = [g for g in sched if g.get("season_type") == 3 and not g.get("final")]
+    cfp_up = [g for g in up if "College Football Playoff" in (g.get("note") or "")]
+    if board:
+        head = "On the league board: " + " || ".join(board[:8])
+    else:
+        nxt = (f" The CFP starts {data_feed.kickoff_text(cfp_up[0]).split(',')[0]}." if cfp_up else "")
+        head = ("Nothing is on the league board yet: the commissioner adds the CFP games (and Army-Navy as a tiebreaker "
+                f"pick).{nxt}")
+    bowls = [g for g in up if "College Football Playoff" not in (g.get("note") or "")]
+    tbd = sum(1 for g in bowls if data_feed.is_tbd(g))
+
+    def one(g):
+        if data_feed.is_tbd(g):
+            return f"{_label(g)} {data_feed.kickoff_text(g).split(',')[0]} (teams TBD)"
+        mk = _mkt(g).replace("market line ", "")
+        return f"{_label(g)}: {g['away']['name']} vs {g['home']['name']}, {data_feed.kickoff_text(g)}" + (
+            f", {mk.split(',')[0]}" if mk else "")
+    nb = (f" Bowl schedule: {len(bowls)} non-CFP bowl{'s' if len(bowls) != 1 else ''} left, next up: "
+          + "; ".join(one(g) for g in bowls[:4]) + (f" ({tbd} still without teams)" if tbd else "") + ".") if bowls else ""
+    return {"answer": f"{head} || {rule}{nb}"}
+
+
+def _cfp_games(D) -> list[dict]:
+    return [g for g in _sched_games(D) if "College Football Playoff" in (g.get("note") or "")]
+
+
+def _span(gs: list[dict]) -> str:
+    import data_feed
+    if not gs:
+        return "TBD"
+    a, b = data_feed.kickoff_text(gs[0]).split(",")[0], data_feed.kickoff_text(gs[-1]).split(",")[0]
+    return a if a == b else f"{a} to {b}"
+
+
+def _bowl_of(g: dict) -> str:
+    m = re.search(r" at the (.+?)(?: Presented by .*)?$", g.get("note") or "")
+    if not m:
+        return ""
+    b = re.sub(r"^(Goodyear|Chick-fil-A|Capital One|Allstate|Vrbo|Playstation|PlayStation|Ford) ", "", m.group(1))
+    return re.sub(r" Classic$", "", b)
+
+
+def get_cfp_bracket(D, team: str = "none") -> dict:
+    import data_feed
+    games = _cfp_games(D)
+    if not games:
+        return {"error": "no CFP games in the ESPN schedule cache right now; try team_info with topic cfp_now"}
+    try:
+        import cfp_rules
+        rules = cfp_rules.load()
+    except Exception:  # noqa: BLE001
+        rules = {}
+    fr = [g for g in games if "First Round" in g["note"]]
+    qf = [g for g in games if "Quarterfinal" in g["note"]]
+    sf = [g for g in games if "Semifinal" in g["note"]]
+    nc = [g for g in games if "National Championship" in g["note"]]
+    ts = _sched(D).get("fetched_ts")
+    stale = " (ESPN schedule may be out of date)" if ts and time.time() - float(ts) > data_feed.STALE_S else ""
+    bowls = lambda gs: ", ".join(b for b in (_bowl_of(g) for g in gs) if b)  # noqa: E731
+    fmt = (f"Format: 12 teams, seeds 1-4 get byes; first round ({_span(fr)}) is 5 vs 12, 6 vs 11, 7 vs 10, 8 vs 9 at "
+           f"the higher seed's campus; quarterfinals ({_span(qf)}: {bowls(qf)}) put 1 vs the 8/9 winner, 2 vs 7/10, "
+           f"3 vs 6/11, 4 vs 5/12; semifinals {_span(sf)} ({bowls(sf)}); title game {_span(nc)}"
+           f"{(' in ' + (nc[0].get('city') or '')) if nc and nc[0].get('city') else ''}.")
+    announced = any(not data_feed.is_tbd(g) for g in fr)
+    if not announced:
+        sel = str(rules.get("selection_day") or "")
+        today = _now(D).date().isoformat()
+        when = ("today (Selection Day)" if sel == today else f"on Selection Day, {sel}" if sel > today else
+                "on Selection Day (it should be out; ESPN's schedule hasn't posted the teams yet)")
+        ans = f"The CFP field isn't announced yet: the committee names the 12 teams and their seeds {when}. {fmt}"
+        if not _blank(team):
+            ans = f"No seeds yet, so {team} isn't placed in the bracket until the field is announced. " + ans
+        return {"answer": ans + stale}
+    seed: dict[str, int] = {}
+    for g in games:
+        for s in ("away", "home"):
+            nm, rk = g[s]["name"], g[s].get("rank")
+            if nm != "TBD" and isinstance(rk, int) and 1 <= rk <= 12:
+                seed.setdefault(nm, rk)
+    by = {v: k for k, v in seed.items()}
+    sn = lambda n: f"No. {n} seed {by[n]}" if n in by else f"the No. {n} seed (not posted yet)"  # noqa: E731
+
+    def res(g):
+        a, h = g["away"], g["home"]
+        if g.get("final") and a.get("score") is not None:
+            w, l_ = (a, h) if (a.get("winner") or a["score"] > h["score"]) else (h, a)
+            return f"{w['name']} won {int(w['score'])}-{int(l_['score'])}"
+        if g.get("state") == "in":
+            return f"{a['name']} {int(a['score'] or 0)}, {h['name']} {int(h['score'] or 0)} ({g.get('detail') or 'live'})"
+        return data_feed.kickoff_text(g)
+
+    lines = []
+    byes = [by[n] for n in (rules.get("byes") or [1, 2, 3, 4]) if n in by]
+    if byes:
+        lines.append("Byes: " + ", ".join(f"No. {seed[t]} seed {t}" for t in byes))
+    for g in fr:
+        a, h = g["away"]["name"], g["home"]["name"]
+        lines.append(f"First round: {sn(seed.get(a, 0)) if a in seed else a} at {sn(seed.get(h, 0)) if h in seed else h}"
+                     f", {res(g)}{_where(g)}")
+    for top, x, y in rules.get("quarterfinals") or []:
+        if top not in by:
+            continue
+        g = next((q for q in qf if by[top] in (q["away"]["name"], q["home"]["name"])), None)
+        opp = None
+        if g:
+            other = g["away"] if g["home"]["name"] == by[top] else g["home"]
+            opp = other["name"] if other["name"] != "TBD" else None
+        vs = sn(seed[opp]) if opp in seed else f"the winner of {sn(x)} / {sn(y)}"
+        lines.append(f"Quarterfinal{' (' + _bowl_of(g) + ')' if g and _bowl_of(g) else ''}: {sn(top)} vs {vs}"
+                     + (f", {res(g)}" if g else ""))
+    for g in sf + nc:
+        a, h = g["away"]["name"], g["home"]["name"]
+        who = (f"{sn(seed[a]) if a in seed else a} vs {sn(seed[h]) if h in seed else h}" if not data_feed.is_tbd(g)
+               else "teams TBD")
+        lines.append(f"{'Semifinal' if g in sf else 'Title game'}{' (' + _bowl_of(g) + ')' if _bowl_of(g) else ''}: "
+                     f"{who}, {res(g)}")
+    lg = {str(g["id"]): g for g in _po_rows(D)}
+    pool = sum(1 for g in games if str(g.get("id")) in lg)
+    tail = (f" League: {pool} of these CFP games {'is' if pool == 1 else 'are'} on the league board so far (the 4 "
+            "league seeds pick every CFP game)."
+            if pool else " League: none of the CFP games are on the league board yet (the commissioner adds them).")
+    ans = "CFP bracket (seeds from ESPN): " + " || ".join(lines) + "." + tail
+    if not _blank(team):
+        import cfbd
+        k = cfbd.norm(team)
+        t = next((x for x in seed if cfbd.norm(x) == k), None) or next((x for x in seed if k and k in cfbd.norm(x)), None)
+        if not t:
+            ans = f"{team} isn't in the 12-team CFP field. " + ans
+        else:
+            n = seed[t]
+            g = next((x for x in fr if t in (x["away"]["name"], x["home"]["name"])), None)
+            if n in (rules.get("byes") or [1, 2, 3, 4]):
+                q = next((x for x in rules.get("quarterfinals") or [] if x[0] == n), None)
+                qg = next((x for x in qf if t in (x["away"]["name"], x["home"]["name"])), None)
+                role = (f"{t} is the No. {n} seed with a first-round bye; its quarterfinal"
+                        f"{' is the ' + _bowl_of(qg) if qg and _bowl_of(qg) else ''}"
+                        + (f", {data_feed.kickoff_text(qg)}" if qg else "")
+                        + (f", against the winner of {sn(q[1])} / {sn(q[2])}" if q else "") + ".")
+            elif g:
+                o = g["home"]["name"] if g["away"]["name"] == t else g["away"]["name"]
+                role = (f"{t} is the No. {n} seed: first round {'at home ' if g['home']['name'] == t else 'at '}"
+                        f"{'vs ' if g['home']['name'] == t else ''}{sn(seed[o]) if o in seed else o}, {res(g)}"
+                        f"{_where(g)}.")
+            else:
+                role = f"{t} is the No. {n} seed."
+            ans = role + " " + ans
+    return {"answer": ans + stale}
+
+
 def search_facts(D, query: str) -> dict:
     import fact_bm25
     corpus = D.get("_corpus")
@@ -788,12 +1452,14 @@ def search_facts(D, query: str) -> dict:
 
 # ---------------------------------------------------------------- schemas (canonical order, every field required)
 ORDER = ["get_standings", "get_member", "get_week_games", "get_tiebreakers", "get_playoff_race", "playoff_scenarios",
+         "get_payouts", "get_army_navy", "get_postseason", "get_cfp_bracket",
          "check_cover", "league_info", "team_info", "search_facts"]
 
 IMPL = {"get_standings": get_standings, "get_member": get_member, "get_week_games": get_week_games,
         "get_tiebreakers": get_tiebreakers, "get_playoff_race": get_playoff_race,
-        "playoff_scenarios": playoff_scenarios, "check_cover": check_cover, "league_info": league_info,
-        "team_info": team_info, "search_facts": search_facts}
+        "playoff_scenarios": playoff_scenarios, "get_payouts": get_payouts, "get_army_navy": get_army_navy,
+        "get_postseason": get_postseason, "get_cfp_bracket": get_cfp_bracket, "check_cover": check_cover,
+        "league_info": league_info, "team_info": team_info, "search_facts": search_facts}
 
 
 def _s(desc, enum=None):
@@ -826,6 +1492,21 @@ def schemas(D) -> dict[str, dict]:
                               "only the outcome you assume.",
                               {"pool_covers": _s("assumed pool covers like 'Indiana covers' or 'none' for every outcome"),
                                "tiebreaker_winners": _s("assumed tiebreaker covers like 'UTSA' or 'none'")}),
+        "get_payouts": ("The money: payout per place (1st/2nd/3rd) and the league playoff standings (the 4 seeds "
+                        "pick every CFP game, scores reset), exact places with ties broken by the playoff tiebreakers, "
+                        "and for a member their best/worst finish and what they need to win it.",
+                        {"member": mem(False)}),
+        "get_army_navy": ("Army vs Navy: kickoff, site, league and market line, who in the league took each side "
+                          "(only after kickoff), the result, and what it means for the league (a tiebreaker pick, "
+                          "never points); for a member, whether it matters for them.", {"member": mem(False)}),
+        "get_postseason": ("Bowl season and the league's postseason board: which games the league picks (the CFP "
+                           "games; Army-Navy as a tiebreaker), league lines, kickoffs, results, who picked what (only "
+                           "after kickoff), and any bowl's date, site, teams and line.",
+                           {"game": _s("a bowl name like 'Rose Bowl' or a team, or 'none' for the whole postseason")}),
+        "get_cfp_bracket": ("The College Football Playoff bracket: the 12 seeds, byes, first-round matchups, "
+                            "quarterfinal bowls, sites and dates, results; says so if the field isn't announced yet. "
+                            "For one team: its seed, opponent and path.",
+                            {"team": _s("a team name, or 'none' for the whole bracket")}),
         "check_cover": ("ATS math with league rules for one game: who covers at the real live/final score or at a "
                         "hypothetical score or line, by how much, push or not; plus closest-to-the-total-without-"
                         "going-over side bets.",

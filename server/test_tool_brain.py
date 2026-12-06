@@ -57,6 +57,32 @@ def test_shortlist_sizes():
     assert "get_tiebreakers" in B.shortlist("what are the odds I go 5 for 5 on slots?", "", router.classify("slots"))
 
 
+def test_shortlist_postseason():
+    """12-06: season-end asks reach the postseason tools (<= 6 tools); playoff mode swaps the dead regular-season
+    scenarios for the money race; league seeds vs CFP seeds."""
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    cases = [("what's the line on army navy and when is it", "get_army_navy", True),
+             ("do we pick army navy", "get_army_navy", True),
+             ("how many teams make the CFP and when's the first round", "get_cfp_bracket", True),
+             ("who's the 5 seed in the cfp", "get_cfp_bracket", True),
+             ("what bowl games are we picking", "get_postseason", True),
+             ("when is the gasparilla bowl", "get_postseason", True),
+             ("am I the 1 seed? and what do I win if I take the whole thing", "get_payouts", True),
+             ("what does Delta need to win it all", "get_payouts", True),
+             ("how much does 2nd place get", "get_payouts", True),
+             ("what seed is Delta", "get_payouts", True)]
+    for q, tool, pm in cases:
+        s = B.shortlist(q, "", router.classify(q), playoff_mode=pm)
+        assert tool in s and 3 <= len(s) <= 6, (q, s)
+        assert s == [t for t in B.picky_tools.ORDER if t in s], "canonical order"
+    q = "what does Delta need to make the playoff?"
+    assert "playoff_scenarios" in B.shortlist(q, "", router.classify(q))
+    s = B.shortlist(q, "", router.classify(q), playoff_mode=True)
+    assert "playoff_scenarios" not in s and "get_payouts" in s, s
+    q = "am I the 1 seed?"
+    assert "get_cfp_bracket" not in B.shortlist(q, "", router.classify(q), playoff_mode=True)
+
+
 def test_banter_no_tool_returns_none():
     f = Fake()
     assert run("picky you suck", f) is None and not f.reqs, "banter never reaches the tool model"
@@ -218,6 +244,32 @@ def test_regression_slate_ats_invented_records():
              {"content": "Indiana 1-1, UCLA 1-1, Texas 1-1, Georgia 1-1."},
              {"content": "Indiana 1-1 and UCLA 1-1."}]
     assert run(q, Fake(*turns)) is None
+
+
+def test_bound_numbers_postseason():
+    """12-06 postseason tools: a seed, place, payout or line stuck to a name/place must come back stuck to the same
+    thing in a tool result, not just appear somewhere ('Miami is the 5 seed' when Oregon is)."""
+    import picky_tools as T
+    from test_picky_tools import post_league
+    D = post_league(announced=True)
+    B._MEMBERS = T.members(D)
+    corp = "\n".join(T.run(D, n, a)[1] for n, a in [("get_army_navy", {"member": "none"}),
+                                                    ("get_payouts", {"member": "Delta"}),
+                                                    ("get_cfp_bracket", {"team": "none"})])
+    cases = [
+        ("Army is -1.5 vs Navy, kickoff Sat 2:00 PM CT at MetLife.", []), ("Army -1.5, total 38.5.", []),
+        ("Navy -1.5 at MetLife.", ["Navy -1.5"]), ("Navy +1.5 is the dog.", []),
+        ("Oregon is the No. 5 seed and hosts No. 12 seed Miami.", []), ("Oregon is the 5 seed hosting Miami.", []),
+        ("Oregon is the No. 4 seed.", ["Oregon seed 4"]), ("Miami is the 5 seed.", ["Miami seed 5"]),
+        ("No. 2 seed Ohio State gets the Rose Bowl.", []), ("Ohio State, the 2 seed, plays in the Rose Bowl.", []),
+        ("Indiana gets No. 8 seed Georgia or Ole Miss.", []),
+        ("1st gets $275, 2nd gets $100 and 3rd gets $75 back.", []), ("2nd gets $275.", ["2nd $275"]),
+        ("first place takes $275 and second gets $100.", []), ("The pot is $450 and 1st takes $275.", []),
+        ("Delta is 4th right now, Alpha 1st.", []), ("Alpha is 2nd.", ["Alpha 2nd"]),
+        ("Delta can finish anywhere from 1st to 4th with 11 CFP games left.", []),
+    ]
+    for text, want in cases:
+        assert B.bad_numbers(text, corp) == want, (text, B.bad_numbers(text, corp), want)
 
 
 def test_off_by_default():

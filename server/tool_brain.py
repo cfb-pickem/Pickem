@@ -105,6 +105,19 @@ _KW: list[tuple[re.Pattern, tuple[str, ...]]] = [
                 r"\brules?\b|weeks? left|\bpush(es)? (count|mean)|non.?playoff|if i don'?t make|can i still|"
                 r"tie ?-?breaker (after|order)|what breaks (a|the) tie|you'?re \d{1,2}-\d{1,2}|your record", re.I),
      ("league_info",)),
+    # postseason (12-06): Army-Navy, the CFP bracket, bowls / the league's postseason board, the money
+    (re.compile(r"\barmy\b|\bnavy\b|\bmidshipmen\b|black knights", re.I), ("get_army_navy",)),
+    (re.compile(r"\bcfp\b|college football playoff|\bbracket\b|first round|quarter ?-?finals?|"
+                r"semi ?-?finals?|\bnatty\b|national (title|championship)|selection (show|sunday|day)|\bbyes?\b|"
+                r"\bcommittee\b|\b(rose|sugar|orange|cotton|fiesta|peach) bowl\b", re.I), ("get_cfp_bracket",)),
+    (re.compile(r"\bbowls?\b|post-?season|what games (are|do) we (pick|picking)|(playoff|bowl) (games|picks|slate|board)",
+                re.I), ("get_postseason",)),
+    (re.compile(r"payouts?|\bpot\b|\bprizes?\b|\bmoney\b|\bcash\b|how much (do|does|did|would|will|is|for)\b|"
+                r"\bwin(s|ning)? (it all|the (whole thing|league|pool|money|pot|playoffs?))|the whole thing|"
+                r"what do(es)? (i|you|we|he|they|\w+) (win|get|take home)|final standings|"
+                r"\bin the money\b|\b(1st|2nd|3rd|first|second|third)( place)? (gets?|pays?|wins?|takes?)\b|"
+                r"who('?s| is)? (wins|won|winning) (it|the (league|pool|money|whole thing|playoffs?))\b", re.I),
+     ("get_payouts", "league_info")),
     (re.compile(r"\btie ?-?break\w*|\bslots?\b|conference (title|championship)s?|title games?|\bconf champ", re.I),
      ("get_tiebreakers", "playoff_scenarios", "check_cover")),
     (re.compile(r"\bif\b[^?]{0,80}\b(all )?cover|after this week|\bwhat if\b|final (top|standings)", re.I),
@@ -159,8 +172,15 @@ def _team_hit(text: str) -> bool:
     return False
 
 
-def shortlist(q: str, recent: str = "", route=None) -> list[str]:
-    """3-6 tool names in canonical order, or [] (banter / no data ask: the classic path answers)."""
+_PLAYOFF_WORD = re.compile(r"\bplayoffs?\b|\bmake it\b|\bmade it\b", re.I)
+_SEED_WORD = re.compile(r"\bseed(s|ed|ing)?\b", re.I)
+_LEAGUE_SELF = re.compile(r"\b(i|i'?m|me|my|our|we|league|pool|pick'?em|you|picky)\b", re.I)
+_CFP_WORD = re.compile(r"\bcfp\b|college football playoff|\bcommittee\b|\bnational\b", re.I)
+
+
+def shortlist(q: str, recent: str = "", route=None, playoff_mode: bool = False) -> list[str]:
+    """3-6 tool names in canonical order, or [] (banter / no data ask: the classic path answers).
+    playoff_mode (the league's seeds exist): regular-season scenarios are over, the money race is the league playoff."""
     lane = getattr(route, "lane", "full")
     if lane in ("banter", "ignore", "jailbreak"):
         return []
@@ -171,6 +191,20 @@ def shortlist(q: str, recent: str = "", route=None) -> list[str]:
             for t in tools:
                 if t not in picked:
                     picked.append(t)
+    if playoff_mode and "playoff_scenarios" in picked:  # nothing left to play out: the league playoff answers it
+        i = picked.index("playoff_scenarios")
+        if "get_payouts" in picked:
+            picked.pop(i)
+        else:
+            picked[i] = "get_payouts"
+    if _team_hit(text) and _PLAYOFF_WORD.search(text) and "get_cfp_bracket" not in picked:
+        picked.append("get_cfp_bracket")  # 'does Indiana make the playoff': the CFP, not the league
+    if _SEED_WORD.search(text):  # league seeds ('am I the 1 seed', 'our seeds') vs CFP seeds ('Oregon's seed')
+        league = _member_hit(text) or _LEAGUE_SELF.search(text)
+        cfp = _team_hit(text) or _CFP_WORD.search(text)
+        for t, want in (("get_payouts", league or not cfp), ("get_cfp_bracket", cfp or not league)):
+            if want and t not in picked:
+                picked.append(t)
     if _team_hit(text) and "team_info" not in picked:
         picked.append("team_info")
     if _member_hit(text) and DATA_WORDS.search(text) and "get_member" not in picked:
@@ -206,10 +240,12 @@ SYSTEM = (
     "HOW THE LEAGUE WORKS: members pick pool games AGAINST THE SPREAD (1 point per cover; who won the game "
     "doesn't matter, only who covered). Top 4 make the league playoff. In conference title week the title games "
     "are TIEBREAKER picks, graded against the line like a pool pick but never points; in a record or odds question "
-    "\"slots\" means those tiebreaker picks. The Pit, chips, blackjack and the slot machine are the site's casino.\n\n"
+    "\"slots\" means those tiebreaker picks. The Pit, chips, blackjack and the slot machine are the site's casino. "
+    "After the regular season the 4 seeds pick every College Football Playoff game against the spread (scores "
+    "reset) for the money; Army-Navy is a tiebreaker pick; other bowls aren't pool games.\n\n"
     "TOOLS: for any league or college football fact (standings, picks, records, scores, covers, lines, tiebreakers, "
-    "playoff math, rules, payouts, schedules) call the tools first, several at once if they're independent. Never do "
-    "math yourself and never guess: the tools return finished answers, so use their numbers and names exactly. "
+    "playoff math, rules, payouts, schedules, bowls, the CFP bracket) call the tools first, several at once if "
+    "they're independent. Never do math yourself and never guess: the tools return finished answers, so use their numbers and names exactly. "
     "If the tools don't have it, say you don't have it. Plain trash talk or a greeting needs no tool.\n\n"
     "REPLY: like a group text, 1-3 sentences, 15-70 words, no markdown, no lists, no headings. Answer every part of "
     "the question. Every number you write must come from a tool result or the question. Times are Central (CT). "
@@ -326,7 +362,105 @@ def bad_numbers(reply: str, corpus: str) -> list[str]:
         x = m.group(1)
         if not (_has(x, c) or ("." in x and _has(x.rstrip("0").rstrip("."), c))):
             bad.append(m.group(0))
+    bad += [b for b in _bound_numbers(r, c) if b.split()[-1] not in bad]  # a bare miss is reported once
     return sorted(set(bad))
+
+
+# ---------------------------------------------------------------- bound numbers (12-06, postseason tools)
+# A number stuck to a name or a place must come back stuck to the same thing: 'No. 5 seed Oregon', 'Delta is 2nd',
+# '2nd gets $100', 'Army -1.5'. A '5' / '2' / '$100' / '-1.5' somewhere else in the results isn't enough.
+_SEED = re.compile(r"(?:\bNo\.?\s*|#)?(\d{1,2})(?:st|nd|rd|th)?[- ]seed(?:ed)?\b|\bseed(?:ed)?\s+(?:No\.?\s*|#)?(\d{1,2})\b",
+                   re.I)
+_ORD = re.compile(r"\b(\d{1,2})(st|nd|rd|th)\b(?!\s*[- ]?(?:seed|round|quarter|half|down|year|week|game|time|"
+                  r"straight|ranked|in the (?:cfp|ap|country|nation|rankings)))", re.I)
+_ORD_WORD = {"first": "1", "second": "2", "third": "3", "fourth": "4"}
+_ORD_ANY = re.compile(r"\b(?:(\d)(?:st|nd|rd|th)|(first|second|third|fourth))\b(?!\s*[- ]?(?:seed|round|quarter|half))", re.I)
+
+
+def _name_spans(text: str) -> list[tuple[int, int, str, bool]]:
+    """(start, end, name, is_member) for member and team names in the text."""
+    out = []
+    for m in _MEMBERS:
+        for k in {m, m.split()[0]} if len(m.split()[0]) > 2 else {m}:
+            for x in re.finditer(rf"\b{re.escape(k)}\b", text, re.I):
+                out.append((x.start(), x.end(), m, True))
+    toks = list(re.finditer(r"[A-Za-z&.]+", text))
+    teams = _team_names()
+    for n in (3, 2, 1):
+        for i in range(len(toks) - n + 1):
+            g = " ".join(t.group(0).lower() for t in toks[i:i + n])
+            if g in teams and g not in ("the", "state", "tech", "you", "who", "picky", "no.", "no"):
+                s, e = toks[i].start(), toks[i + n - 1].end()
+                if not any(a <= s < b or a < e <= b for a, b, _, _ in out):
+                    out.append((s, e, text[s:e], False))
+    return sorted(out)
+
+
+def _near_name(spans, start: int, end: int, text: str, after: int = 3, before: int = 32, members_only: bool = False):
+    """The name right after a token (within `after` chars) or else the nearest one before it in the same clause."""
+    cands = [x for x in spans if not members_only or x[3]]
+    nxt = [x for x in cands if 0 <= x[0] - end <= after and not re.search(r"[.;,!?|\n]", text[end:x[0]])]
+    prev = [x for x in cands if 0 <= start - x[1] <= before and not re.search(r"[.;!?|\n]", text[x[1]:start])]
+    n = min(nxt) if nxt else None
+    p = max(prev, key=lambda x: x[1]) if prev else None
+    if n and p:  # the closer one ('Delta is 4th right now, Alpha 1st': 4th is Delta's)
+        return n[2] if n[0] - end < start - p[1] else p[2]
+    return (n or p or (None, None, None))[2]
+
+
+def _seed_in(c: str, name: str, n: str) -> bool:
+    nm = re.escape(name)
+    sd = rf"(?:No\.?\s*|#)?{n}(?:st|nd|rd|th)?[- ]seed(?:ed)?"
+    return any(re.search(p, c, re.I) for p in (
+        rf"{sd}\s+{nm}", rf"{nm}\s*\((?:the\s+)?{sd}",
+        rf"{nm}(?:(?!seed|No\.)[^.|;\n]){{0,40}}(?<![\d.]){sd}(?!\s+(?-i:[A-Z]))",
+        rf"{nm}[^.|;\n]{{0,12}}\bseed(?:ed)?\s+(?:No\.?\s*|#)?{n}\b"))
+
+
+def _place_in(c: str, name: str, n: str) -> bool:
+    nm = re.escape(name)
+    num = rf"(?<![\d.\-$#]){n}(?:st|nd|rd|th)?(?![\d\-]|\.\d|\s*seed)"
+    return any(re.search(p, c, re.I) for p in (
+        rf"{nm}[^|;\n]{{0,45}}?(?<!No\. )(?<!No\.){num}", rf"(?<![\d.\-$#]){n}(?:st|nd|rd|th)?(?:\s*\(tied\))?[.:)]?\s+{nm}",
+        rf"tied for {n}(?:st|nd|rd|th)?[^|;\n]{{0,40}}{nm}"))
+
+
+def _bound_numbers(r: str, c: str) -> list[str]:
+    bad = []
+    spans = _name_spans(r)
+    seed_spans = []
+    for m in _SEED.finditer(r):
+        seed_spans.append(m.span())
+        n = m.group(1) or m.group(2)
+        name = _near_name(spans, m.start(), m.end(), r)
+        if name:
+            if not _seed_in(c, name, n):
+                bad.append(f"{name} seed {n}")
+        elif not re.search(rf"(?:No\.?\s*|#)?(?<!\d){n}(?:st|nd|rd|th)?[- ]seed|\bseed(?:ed)?\s+(?:No\.?\s*|#)?{n}\b", c, re.I):
+            bad.append(f"seed {n}")
+    for m in _ORD.finditer(r):  # places: 'Delta is 2nd' needs a result with Delta in 2nd
+        if any(a <= m.start() < b for a, b in seed_spans):
+            continue
+        name = _near_name(spans, m.start(), m.end(), r, after=12, before=30, members_only=True)
+        if name and not _place_in(c, name, m.group(1)):
+            bad.append(f"{name} {m.group(0)}")
+    for m in _MONEY.finditer(r):  # payouts: '2nd gets $100' needs a result with 2nd and $100 together
+        amt = m.group(0).replace(",", "")
+        pre = [x for x in _ORD_ANY.finditer(r[max(0, m.start() - 25):m.start()])
+               if not re.search(r"[.;!?\n]", r[max(0, m.start() - 25) + x.end():m.start()])]
+        if not pre:
+            continue
+        o = pre[-1]
+        d = o.group(1) or _ORD_WORD[o.group(2).lower()]
+        ordp = rf"(?:\b{d}(?:st|nd|rd|th)\b|\b{['first', 'second', 'third', 'fourth'][int(d) - 1] if d in '1234' else 'x^'}\b)"
+        a = re.escape(amt)
+        if not re.search(rf"{ordp}(?:(?!\b\d(?:st|nd|rd|th)\b)[^|;\n]){{0,30}}?{a}(?!\d)", c, re.I):
+            bad.append(f"{o.group(0)} {m.group(0)}")
+    for m in _SPREAD.finditer(r):  # lines: 'Army -1.5' needs a result with Army -1.5 (not Navy -1.5)
+        name = next((x[2] for x in spans if 0 <= m.start() - x[1] <= 3 and not x[3]), None)
+        if name and not re.search(rf"{re.escape(name)}[\s(:]{{0,3}}{re.escape(m.group(0))}(?![\d.]|\.\d)", c, re.I):
+            bad.append(f"{name} {m.group(0)}")
+    return bad
 
 
 def _score_rev(a: str, b: str, low: str) -> bool:
@@ -368,7 +502,8 @@ _LEAK = re.compile(r"<\|?tool_call|call:\w+\(|\"name\"\s*:\s*\"(get_|check_|leag
 # ---------------------------------------------------------------- the loop (pure: data D + model fn)
 TOOL_KIND = {"get_standings": "standings", "get_member": "record", "get_week_games": "results",
              "get_tiebreakers": "tb_slots", "get_playoff_race": "playoff", "playoff_scenarios": "scenario",
-             "check_cover": "cover", "search_facts": "search"}
+             "get_payouts": "payout", "get_army_navy": "sched", "get_postseason": "sched",
+             "get_cfp_bracket": "cfp_bracket", "check_cover": "cover", "search_facts": "search"}
 
 
 async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dict], route, dm: bool,
@@ -378,7 +513,7 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
     chat_fn = chat_fn or _chat
     global _MEMBERS
     _MEMBERS = picky_tools.members(D)
-    names = shortlist(q, recent, route)
+    names = shortlist(q, recent, route, playoff_mode=bool(picky_tools._seeds(D)))
     if not names:
         return None
     tools = tool_defs(D, names)
@@ -520,13 +655,52 @@ async def load_data(jwt: str, q: str, prev_q: str = "", race: tuple | None = Non
         rules += "\n" + chat.payout_text(len(ctx.get("teams") or []))
     except Exception:  # noqa: BLE001
         pass
+    post, post_picks = await _post_data(jwt, season, teams)
+    try:
+        import data_feed
+        sched = await asyncio.to_thread(data_feed.load) or {}
+    except Exception as e:  # noqa: BLE001
+        log.warning("tools: data feed failed: %r", e)
+        sched = {}
     res, meta = race if race else ({}, {})
     import router
 
     def fa(kind: str, question: str):
         return router.fact_answer(kind, ctx, question)
     return {"ctx": ctx, "race": res, "race_meta": meta, "feed": feed, "facts": fh[1], "season_games": games,
-            "season_picks": picks, "teams": teams, "rules": rules, "now": chat._now_ct_naive(), "fact_answer": fa}
+            "season_picks": picks, "teams": teams, "rules": rules, "now": chat._now_ct_naive(), "fact_answer": fa,
+            "post_games": post, "post_picks": post_picks, "schedule": sched}
+
+
+async def _post_data(jwt: str, season, teams: list[dict]) -> tuple[list[dict], dict]:
+    """Postseason board (Army-Navy and other tiebreaker games, playoff pool games: the last regular week on) and the
+    picks of ONLY the games that have kicked off (playoff and tiebreaker picks lock and show per game). Picks of a
+    game that hasn't started are never even fetched; picky_tools filters again."""
+    try:
+        async with httpx.AsyncClient() as c:
+            rows = await chat._rest_get(
+                c, f"all_games?select=GameId,Away,Home,AwayPts,HomePts,line,Status,winner,week,tiebreaker,picked,"
+                   f"\"Start (CT)\"&cfb_season=eq.{season}&week=gte.{chat.REGULAR_SEASON_LAST_WEEK}"
+                   f"&order=\"Start (CT)\".asc", jwt)
+            rows = [g for g in rows or [] if g.get("tiebreaker") or g.get("picked")]
+            now = chat._now_ct_naive()
+            locked = [g["GameId"] for g in rows if chat._game_is_locked(g, now)]
+            pk = await chat._rest_get(c, f"picks?select=team_id,game_id,pick&game_id=in.{chat._in_ids(locked)}",
+                                      jwt) if locked else []
+    except Exception as e:  # noqa: BLE001
+        log.warning("tools: postseason board failed: %r", e)
+        return [], {}
+    name = {t["team_id"]: t["team_name"] for t in teams or []}
+    ok = set(locked)
+    picks: dict = {}
+    for p in pk or []:
+        if p.get("pick") and p["game_id"] in ok and p["team_id"] in name:
+            picks.setdefault(p["game_id"], {})[name[p["team_id"]]] = p["pick"]
+    post = [{"id": g["GameId"], "start": g.get("Start (CT)"), "away": g["Away"], "home": g["Home"],
+             "line": g.get("line"), "status": g.get("Status"), "winner": g.get("winner"), "week": g.get("week"),
+             "tiebreaker": bool(g.get("tiebreaker")), "picked": bool(g.get("picked")),
+             "away_pts": g.get("AwayPts"), "home_pts": g.get("HomePts")} for g in rows]
+    return post, picks
 
 
 async def reply(*, q: str, sender: str, jwt: str, recent: str, history: list[dict], route, dm: bool,
