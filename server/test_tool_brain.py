@@ -222,11 +222,10 @@ def test_regression_slate_ats_invented_records():
 
 def test_scope_misses_named_and_revertable():
     """'gap+' (default): a fact lane whose code answer misses the ask goes to the tool path (track A 12-06:
-    harness wk13_perfect / wake_line / tb_slots, the 11-30 Big Ten spread ask); on-target code answers stay
+    harness wake_line / tb_slots, the 11-30 Big Ten spread ask); on-target code answers stay
     classic; PICKY_TOOLS_SCOPE=gap reverts every miss."""
     import unittest.mock as um
     misses = [  # (kind, ask, the code answer that misses it, MISSES name)
-        ("results", "who went 4-0 in week 13?", "You're 2-1 in week 14: Utah -2.5 did not cover.", "who_asks"),
         ("cover", "what was the Wake-Miami line and who covered?", "Miami -3.5 did not cover.", "cover_who"),
         ("cover", "who covered Baylor vs Houston last week?", "Houston -5.5 missed the cover by 2.5.", "cover_who"),
         ("tb_slots", "anyone still need to do their tiebreakers? how many tiebreaker slots are left?",
@@ -237,6 +236,7 @@ def test_scope_misses_named_and_revertable():
     hits = [  # on-target code answers: classic, whatever the scope
         ("results", "Who had the best week last week?", "Chuck P had the best week 13, a perfect 4-0."),
         ("results", "How did I do last week?", "You went 3-0 in week 13, clean sweep."),
+        ("results", "who went 3-1 this week", "You're 3-1 in week 14: Texas Tech +2.5 covered by 1.5."),  # ev2-t10
         ("cover", "who covered Michigan vs Ohio State last week?", "Ohio State -10.5 covered by 34.5."),
         ("cover", "but who covered?", "Covered: Texas Tech +2.5, Wake Forest +3.5. Didn't cover: Utah -2.5."),
         ("cover", "did Utah cover?", "Utah -2.5 did not cover."),

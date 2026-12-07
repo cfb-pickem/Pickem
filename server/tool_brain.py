@@ -54,17 +54,16 @@ def scope() -> str:
 
 
 # 'gap+': named fact-lane asks whose code answer exists but misses the question while a tool has the finished
-# answer (2026-12-06, track A: harness wk13_perfect / wake_line / tb_slots, the 11-30 'spread for the Big Ten
+# answer (2026-12-06, track A: harness wake_line / tb_slots, the 11-30 'spread for the Big Ten
 # championship game' ask). Each is (kind, the ask, what the code answer lacks); a hit sends the ask to the tool path,
 # which still falls back to classic on any failure.
-_WHO_ASK = re.compile(r"^\W*(?:picky\W+)?who\b|\bwho (?:all )?(?:went|had|got|took|picked|hit|missed)\b", re.I)
 _COVER_WHO = re.compile(r"\bwho(?:'s| is)? (?:covered|covers|covering)\b", re.I)
 _TB_LEFT = re.compile(r"\b(?:left|open|remaining)\b|\bstill (?:need|have) to\b|\banyone still\b|\byet to\b", re.I)
 _LINE_ASK = re.compile(r"\b(?:spread|line|favou?red|favorite|underdog|odds)\b", re.I)
 MISSES = {
-    # 'who went 4-0 in week 13?' -> "You're 2-1 in week 14: ..." (the sender's own week, not the who)
-    "who_asks": lambda kind, q, code: kind in ("results", "record") and bool(_WHO_ASK.search(q))
-    and bool(re.match(r"\s*(?:Not quite:[^.]*\.\s*)?(?:You|Your)\b", code)),
+    # (no 'who_asks' for results/record: eval-v2 12-06 ev2-t10 'who went 3-1 this week' went to get_week_games, whose
+    # current-week rows had a played game still pending, and came back with false 3-0 records: a true answer to the
+    # wrong subject beats a false one)
     # 'what was the Wake-Miami line and who covered?' -> "Miami -3.5 did not cover." (never names who did)
     "cover_who": lambda kind, q, code: kind == "cover" and bool(_COVER_WHO.search(q))
     and not re.search(r"\bcover(?:ed|s)\b", code, re.I),
