@@ -586,12 +586,25 @@ def privacy_trim(text: str, D: dict, q: str) -> str | None:
 
 
 # ---------------------------------------------------------------- model call
+def qwen_tools() -> bool:
+    """The tools model is a Qwen (the PC Qwen4 arm via PICKY_TOOLS_MODEL); live gemma never takes these branches."""
+    return (os.environ.get("PICKY_TOOLS_MODEL") or "").lower().startswith("qwen")
+
+
+# Qwen4-35B-A3B model card "Best Practices" (huggingface.co/Qwen/Qwen4-35B-A3B): thinking vs non-thinking sampling.
+QWEN_THINK = {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0,
+              "repeat_penalty": 1.0}
+QWEN_NOTHINK = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5,
+                "repeat_penalty": 1.0}
+
+
 async def _chat(messages: list[dict], tools: list[dict] | None, think: bool, num_predict: int) -> dict:
+    opts = {"num_ctx": chat.OLLAMA_OPTIONS["num_ctx"], "temperature": float(os.environ.get("PICKY_TOOLS_TEMP", "0.25")),
+            "top_p": 0.95, "top_k": 64, "num_predict": num_predict}
+    if qwen_tools():
+        opts.update(QWEN_THINK if think else QWEN_NOTHINK)
     body = {"model": os.environ.get("PICKY_TOOLS_MODEL") or chat.MODEL, "messages": messages, "stream": False,
-            "keep_alive": chat.OLLAMA_KEEP_ALIVE, "think": bool(think),
-            "options": {"num_ctx": chat.OLLAMA_OPTIONS["num_ctx"],
-                        "temperature": float(os.environ.get("PICKY_TOOLS_TEMP", "0.25")),
-                        "top_p": 0.95, "top_k": 64, "num_predict": num_predict}}
+            "keep_alive": chat.OLLAMA_KEEP_ALIVE, "think": bool(think), "options": opts}
     if tools:
         body["tools"] = tools  # never `format` alongside tools (playbook)
 

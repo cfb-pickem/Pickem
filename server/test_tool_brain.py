@@ -609,6 +609,49 @@ def test_db_error_raises_not_classic():
     assert classic == 1, "any other HTTP error: classic"
 
 
+def test_qwen_sampling_only_for_qwen_tools_model():
+    """Qwen4 arm: the model card's thinking / non-thinking sampling; live gemma keeps 0.25 / 0.95 / 64."""
+    import asyncio as _a
+    seen = []
+
+    async def fake_call(make):
+        return {"message": {"content": "ok"}}
+
+    class _C:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json):
+            seen.append(json)
+            class R:
+                def raise_for_status(self): pass
+                def json(self): return {"message": {"content": "ok"}}
+            return R()
+    old_call, old_client, old = B.ollama_gate.call, B.httpx.AsyncClient, os.environ.get("PICKY_TOOLS_MODEL")
+    try:
+        B.ollama_gate.call = lambda make: make()
+        B.httpx.AsyncClient = _C
+        os.environ.pop("PICKY_TOOLS_MODEL", None)
+        _a.run(B._chat([], None, True, 100))
+        assert seen[-1]["options"]["temperature"] == 0.25 and seen[-1]["options"]["top_k"] == 64
+        assert "min_p" not in seen[-1]["options"]
+        os.environ["PICKY_TOOLS_MODEL"] = "qwen4"
+        _a.run(B._chat([], None, True, 100))
+        o = seen[-1]["options"]
+        assert (o["temperature"], o["top_p"], o["top_k"], o["min_p"], o["presence_penalty"]) == (1.0, 0.95, 20, 0.0, 0.0)
+        _a.run(B._chat([], None, False, 100))
+        o = seen[-1]["options"]
+        assert (o["temperature"], o["top_p"], o["presence_penalty"]) == (0.7, 0.8, 1.5)
+        os.environ["PICKY_TOOLS_MODEL"] = chat.MODEL
+        _a.run(B._chat([], None, True, 100))
+        assert seen[-1]["options"]["temperature"] == 0.25
+    finally:
+        B.ollama_gate.call, B.httpx.AsyncClient = old_call, old_client
+        os.environ.pop("PICKY_TOOLS_MODEL", None)
+        if old is not None:
+            os.environ["PICKY_TOOLS_MODEL"] = old
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):
