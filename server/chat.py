@@ -5317,29 +5317,33 @@ def submission_fact(ctx: dict, question: str) -> tuple | None:
 # SUBMISSION STATUS block (own_submission: the caller's own row); with none, any status sentence is a guess or a leak.
 _SUB_CUE = r"(?:has|have|had|hasn'?t|haven'?t|hadn'?t|didn'?t|did not|has not|have not|not yet|yet to|already|still|" \
            r"(?<=\w)'s|(?<=\w)'ve|who|everyone|everybody|nobody|no one)"
+_SUB_GAP = r"(?:(?:not|already|still|yet|even|just|never|finally|all|also|now|been)\s+){0,3}"  # 'has not yet made'
 _SUB_CLAIM = re.compile(
-    rf"\b{_SUB_CUE}\s+(?:[a-z]+\s+){{0,3}}?(?:made|make|submitted|submit|entered|enter|turned in|turn in|put in|"
+    rf"\b{_SUB_CUE}\s+{_SUB_GAP}(?:made|make|submitted|submit|entered|enter|turned in|turn in|put in|"
     r"locked in|lock in|saved|gotten in|got in)\s+(?:in\s+)?(?:(?:his|her|their|your|my|our|the|a|an|any|all|its)\s+)?"
     r"(?:[a-z]+\s+){0,2}?picks?\b"
     rf"|\b{_SUB_CUE}\s+(?:already\s+|all\s+|even\s+)?(?:picked|submitted|locked in|locked|turned (?:them|it) in|"
-    r"put (?:them|it) in)(?=\s*(?:[.,!?;:]|$)|\s+(?:yet|already|for\s+(?:the\s+|this\s+|next\s+)?"
+    r"put (?:them|it) in|(?:made|submitted|entered|saved) (?:them|those)|locked them in|got them in)(?=\s*(?:[.,!?;:]|$)|\s+(?:yet|already|for\s+(?:the\s+|this\s+|next\s+)?"
     r"(?:playoff|week|round|first|semi)))"
     r"|\bpicks?\s+(?:are|is|were|was)\s+(?:all\s+)?(?:in|submitted|made|done|entered)(?=\s*(?:[.,!?;:]|$)|\s+(?:for|yet|already))"
-    rf"|\b{_SUB_CUE}\s+(?:[a-z]+\s+){{0,2}}?(?:put|got|gotten|turned|handed)\s+(?:his|her|their|your|my|the)\s+"
+    r"|\b(?:his|her|their)\s+picks?(?:\s+[a-z]+){0,4}?\s+(?:are|is|were|was)\s+(?:all\s+|already\s+)?(?:in|locked in|submitted|made|"
+    r"done|entered)(?=\s*(?:[.,!?;:]|$)|\s+(?:for|yet|already|and|but|so)\b)"
+    rf"|\b{_SUB_CUE}\s+{_SUB_GAP}(?:put|got|gotten|turned|handed)\s+(?:his|her|their|your|my|the)\s+"
     r"(?:[a-z]+\s+)?picks?\s+in\b"
     r"|\b(?:has|have|had|got)\s+no\s+picks?\b|\bno\s+picks?\s+(?:in|yet|from)\b|\bwaiting\s+on\s+(?:[a-z']+\s+){0,3}?picks?\b",
     re.I)
 _YES_NO = re.compile(r"^\W*(?:yes|yep|yeah|yup|nope|nah)\b|^\W*no[,.!]?\s+(?:he|she|they|not yet)\b|^\W*no\W*$", re.I)
 # not another member's status: the caller's own ('you still haven't made a pick'), or the week's lock ('the picks are
-# already locked')
-_SUB_OWN = re.compile(r"\b(?:you|ya|u)(?:'re|'ve)?(?:\s+(?:still|already|just|even))?\s*$"
-                      r"|\b(?:picks?|week|games?|it)\s+(?:are|is|were|was|'s|'re)\s*$", re.I)
+# already locked'; not on a status ask, where it reads as the answer)
+_SUB_OWN = re.compile(r"\b(?:you|ya|u)(?:'re|'ve)?(?:\s+(?:still|already|just|even))?\s*$", re.I)
+_SUB_LOCK = re.compile(r"\b(?:picks?|week|games?|it)\s+(?:are|is|were|was|'s|'re)\s*$", re.I)
+_SUB_IF = re.compile(r"\b(?:if|whether)(?:\s+[\w']+){0,2}\s*$", re.I)  # "can't tell you if he's locked them in"
 
 
 def submission_claim_check(ctx: dict, question: str = ""):
     """Sentence filter: drop another member's (or everyone's) submission status unless this answer carries a
     SUBMISSION STATUS block (then submission_fact / pick_claim_check hold it to the RPC). On a status ask, a bare
-    yes / no lead goes too."""
+    yes / no lead and 'the picks are already locked' go too."""
     if ctx.get("error") or ctx.get("submission"):
         return None
     asked = bool(SUBMIT_ASK.search(question or "")) and not _SUBMIT_NOT.search(question or "")
@@ -5348,7 +5352,9 @@ def submission_claim_check(ctx: dict, question: str = ""):
         s = (sent or "").replace("’", "'")
         if asked and _YES_NO.search(s):
             return False
-        return all(_SUB_OWN.search(s[:m.start()]) for m in _SUB_CLAIM.finditer(s))
+        return all(_SUB_OWN.search(s[:m.start()]) or _SUB_IF.search(s[:m.start()])
+                   or (not asked and _SUB_LOCK.search(s[:m.start()]))
+                   for m in _SUB_CLAIM.finditer(s))
     return ok
 
 

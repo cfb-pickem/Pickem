@@ -169,17 +169,25 @@ def test_submission_claim_rail():
               "Echo hasn't picked yet.", "He's made his picks.", "Yep, Bravo's picks are in.",
               "All four playoff teams have submitted their picks.", "Still waiting on Delta's picks.",
               "Bravo's already put his picks in.", "Nobody has made picks for the playoff round.",
-              "I can tell you Bravo has made his picks."):
+              "I can tell you Bravo has made his picks.", "Bravo has not yet made his picks.",
+              "It's too late to make any picks since the games are over, but his picks for this week are locked in."):
         assert f(s) is False, s
     for s in ("Picks show at kickoff.", "This week's pool picks lock at the first kickoff of any game.",
               "You haven't picked against Georgia all year.", "Alpha has already locked up the 1 seed.",
               "Since you're all locked in, I'd put my money on Alpha.", "Delta has made 60 picks this season.",
               "Since the picks are already locked, you can't change a thing.", "You still haven't made a single pick.",
-              "Who picked Utah?", "Picks are hidden until kickoff."):
+              "Who picked Utah?", "Picks are hidden until kickoff.", "His picks are in the vault till kickoff.",
+              "It's too late to make any picks because the pool games are already final.",
+              "Only the top 4 can make picks, everyone else is already locked out.", "Alpha has made it.",
+              "I can't tell you if he's locked them in yet because everyone's picks stay hidden until kickoff."):
         assert f(s) is True, s
     asked = chat.submission_claim_check({}, "has Bravo made his playoff picks yet? just yes or no")
     assert asked("Nope.") is False and asked("No, he hasn't.") is False and asked("Yes.") is False
     assert asked("No idea, picks show at kickoff.") is True
+    for s in ("It's too late to change anything because the picks are already locked, but yes, he's already made them.",
+              "It's too late to make any picks because the pool picks are already locked."):
+        assert asked(s) is False, s
+    assert f("Since the picks are already locked, you can't change a thing.") is True, "lock time is fine off a status ask"
     assert f("Yes, Alpha is the 1 seed.") is True, "yes/no only matters on a status ask"
     assert chat.submission_claim_check({"submission": {"Alpha": True}}, "did I submit?") is None, \
         "the caller's own status block: submission_fact / pick_claim_check hold it"
