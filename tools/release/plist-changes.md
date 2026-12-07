@@ -48,6 +48,8 @@ APPLIED on the live box: `PICKY_ARCH=tools` in EnvironmentVariables of `~/Librar
 (repo copy too). Only group_chat.py reads it, and only the picky-group sidecar runs group_chat for live asks
 (group, DMs, and web asks forwarded by chat.py to /web). It is deliberately NOT in `com.pickem.chat.plist`: group_chat
 and eval/run.py copy that plist's env into tests, side sidecars and the nightly replay, which would put the suite and
-picky-night's replay (already ~1 h a pass) on the tool path. Scope stays the code default `PICKY_TOOLS_SCOPE=gap`;
+picky-night's replay (already ~1 h a pass) on the tool path. Scope is the code default `PICKY_TOOLS_SCOPE`: `gap`, then
+`gap+` from branch picky-tools-scope (gap plus tool_brain.MISSES: cover_who / tb_left / sched_line; revert those with
+`PICKY_TOOLS_SCOPE=gap` in the picky-group plist);
 any miss/error/budget falls back to the classic brain. To turn it off: delete the key and reload
 (`launchctl bootout gui/$(id -u)/com.pickem.picky-group; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.pickem.picky-group.plist`).
