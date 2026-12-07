@@ -220,6 +220,47 @@ def test_wl_pair_needs_that_name():
     assert B.bad_numbers("Echo went 1-1 this week", corpus) == ["Echo 1-1"], "a record no result gave Echo"
 
 
+def test_you_records_on_other_tools_model():
+    """12-07 Qwen4 arm (eval-v2 12-06: ev2-t03 "you're 1-3", rg-20261119-11 "you're already 2-1", rg-20261119-12
+    "You're 1-3 this week"): Qwen writes "you" where gemma writes the name, so a pair that some OTHER member has in
+    the results passed. A W-L stuck to "you" must be the sender's season record or that week's record. Only when the
+    tool path runs on a model other than the live chat model: live gemma replies don't change."""
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    D = league()  # Delta: 33-26 on the season, 1-0 in week 14 (current); Echo 0-1 in week 14
+    corpus = "Records in week 14 (1 graded game): Delta 1-0, Echo 0-1. Perfect 1-0: Delta"
+    old = os.environ.get("PICKY_TOOLS_MODEL")
+    try:
+        os.environ["PICKY_TOOLS_MODEL"] = "qwen4"
+        assert B.strict_numbers()
+        yr = B.you_records
+        assert yr("You're 0-1 this week, champ.", corpus, D, 'Delta (team "Delta")') == ["you 0-1"]
+        assert yr("Nothing to pick, Delta, it locked Friday and you're already 0-1.", corpus, D, "Delta") == ["you 0-1"]
+        assert yr("You're 1-0 this week and your 33-26 is 4th.", corpus, D, "Delta") == []
+        assert yr("You went 33-25, sitting 4th.", corpus, D, "Delta") == ["you 33-25"]
+        assert yr("Echo is 0-1, you're 1-0.", corpus, D, "Delta") == []
+        assert yr("He's 0-1 this week.", corpus, D, "Delta") == [], "a pronoun isn't the sender"
+        assert yr("You're 0-1 this week.", corpus, D, "Nobody") == [], "sender not in the standings: no check"
+        turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+                 {"content": "You're 0-1 this week, Delta."}, {"content": "You're still 0-1."}]
+        assert run("how am I doing this week?", Fake(*turns)) is None, "sender record wrong twice -> classic"
+        turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+                 {"content": "You're 0-1 this week, Delta."}, {"content": "You're 1-0 this week, Delta."}]
+        out = run("how am I doing this week?", Fake(*turns))
+        assert out and "1-0" in out[0], out
+        os.environ["PICKY_TOOLS_MODEL"] = chat.MODEL
+        assert not B.strict_numbers(), "the live chat model named explicitly is still live behavior"
+        os.environ.pop("PICKY_TOOLS_MODEL")
+        assert not B.strict_numbers()
+        turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+                 {"content": "You're 0-1 this week, Delta."}]
+        out = run("how am I doing this week?", Fake(*turns))
+        assert out and "0-1" in out[0], "live gemma path: unchanged (no sender-record check)"
+    finally:
+        os.environ.pop("PICKY_TOOLS_MODEL", None)
+        if old is not None:
+            os.environ["PICKY_TOOLS_MODEL"] = old
+
+
 def test_regression_slate_ats_invented_records():
     """rg-20261119-1/-2: 'all 8 pool teams' ATS records this season'. The tool path went through get_week_games
     and invented 'Texas Tech 1-1, Utah 1-1 ...'; classic's slate_ats lane has the real CFBD records."""
