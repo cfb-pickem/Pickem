@@ -11,7 +11,8 @@ Mapping (non-streaming only, which is all tool_brain sends):
             fixed by the server's -c); think true/false -> chat_template_kwargs from BRAIN_AB_THINK_KWARGS /
             BRAIN_AB_NOTHINK_KWARGS (JSON; default {"reasoning_effort":"low"} / {"enable_thinking":false});
             a think LEVEL string ("low"/"high"/"xhigh") -> {"reasoning_effort": LEVEL}; an assistant message's
-            "thinking" -> reasoning_content (Qwen4 template, preserve_thinking).
+            "thinking" -> reasoning_content (Qwen4 template, preserve_thinking); format (JSON schema dict or
+            "json") -> response_format json_schema / json_object (llama-server grammar-constrained output).
   response: choices[0].message -> {"message": {role, content, thinking, tool_calls[{function{name, arguments
             as dict}}]}, "done": true, prompt_eval_count, eval_count, *_duration in ns}.
 Every call is logged to the JSONL (wall time, token counts, n tool calls, error).
@@ -79,6 +80,11 @@ def to_openai(req: dict) -> dict:
         body["max_tokens"] = int(opts["num_predict"])
     if req.get("tools"):
         body["tools"] = req["tools"]
+    fmt = req.get("format")  # Ollama structured output: a JSON schema dict, or "json"
+    if isinstance(fmt, dict):
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "out", "schema": fmt, "strict": True}}
+    elif fmt == "json":
+        body["response_format"] = {"type": "json_object"}
     return body
 
 
