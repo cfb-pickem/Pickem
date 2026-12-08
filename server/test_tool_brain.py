@@ -652,6 +652,42 @@ def test_qwen_sampling_only_for_qwen_tools_model():
             os.environ["PICKY_TOOLS_MODEL"] = old
 
 
+def test_raw_markup_parsed_run_or_classic():
+    """12-08 MiniCPM5 on the Mac: a tool call written as <function> text (llama-server only parses it when the request
+    offered tools) is run as a call; on the no-tools last round it gets one plain-text retry, else classic. Never sent."""
+    raw = '<function name="check_cover"><param name="game">Indiana</param><param name="away_score">13</param>' \
+          '<param name="home_score">27</param></function>'
+    f = Fake({"content": raw}, {"content": "No push. 27-13 means Indiana covers by 0.5 on the -13.5."})
+    out = run("if Indiana wins 27-13 is that a push?", f)
+    assert out and out[1] == "fact:cover" and "0.5" in out[0], out
+    assert any(m["role"] == "tool" and "Indiana covers by 0.5" in m["content"] for m in f.reqs[1]["messages"])
+    loop = [{"content": "", "tool_calls": [call("check_cover", game="Indiana", away_score=str(13 + i), home_score="27",
+                                                home_line="none", total_guesses="none")]} for i in range(B.MAX_ROUNDS)]
+    f = Fake(*loop, {"content": '<function name="search_facts"><param name="query">again</param></function>'},
+             {"content": "Indiana covers by 0.5."})
+    out = run("if Indiana wins 27-13 is that a push?", f)
+    assert out and "<" not in out[0], out
+    assert f.reqs[-1]["tools"] is None and f.reqs[-1]["messages"][-1]["content"] == B.NO_MORE_TOOLS
+    f = Fake(*loop, {"content": raw}, {"content": raw})
+    assert run("if Indiana wins 27-13 is that a push?", f) is None, "markup twice -> classic"
+    for t in ("ok </function>", "<param name=x>1</param>"):
+        assert B._LEAK.search(t)
+
+
+def test_strict_numbers_on_non_gemma_chat_model():
+    """MiniCPM5 as the live chat model (PICKEM_CHAT_MODEL, PICKY_TOOLS_MODEL unset) keeps the sender-record rail on."""
+    old, oldt = chat.MODEL, os.environ.pop("PICKY_TOOLS_MODEL", None)
+    try:
+        chat.MODEL = "minicpm5-12b"
+        assert B.strict_numbers()
+        chat.MODEL = "gemma4:12b-it-qat"
+        assert not B.strict_numbers()
+    finally:
+        chat.MODEL = old
+        if oldt is not None:
+            os.environ["PICKY_TOOLS_MODEL"] = oldt
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):

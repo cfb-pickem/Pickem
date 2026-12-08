@@ -30,6 +30,7 @@ import httpx
 import chat
 import ollama_gate
 import picky_tools
+import rawcall
 
 log = logging.getLogger("picky.tools")
 
@@ -520,8 +521,9 @@ _YOU = re.compile(r"\b(?:you(?:'re| are| were| went| finished| sit| sat| stand)?
 
 
 def strict_numbers() -> bool:
-    m = os.environ.get("PICKY_TOOLS_MODEL")
-    return bool(m) and m != chat.MODEL
+    """On for any tools brain that isn't gemma (the Qwen arm, MiniCPM5 as the live chat model too): live gemma unchanged."""
+    m = os.environ.get("PICKY_TOOLS_MODEL") or chat.MODEL
+    return not m.lower().startswith("gemma")
 
 
 def you_records(reply: str, corpus: str, D: dict, sender: str) -> list[str]:
@@ -625,10 +627,12 @@ def _clean(text: str) -> str:
     return t.strip().strip('"').strip()
 
 
-_LEAK = re.compile(r"<\|?tool_call|call:\w+\(|\"name\"\s*:\s*\"(get_|check_|league_|team_|search_|playoff_)|```", re.I)
+_LEAK = re.compile(r"<\|?tool_call|</?\s*(?:function|param)\b|call:\w+\(|\"name\"\s*:\s*\"(get_|check_|league_|team_|search_|playoff_)|```", re.I)
 
 
 # ---------------------------------------------------------------- the loop (pure: data D + model fn)
+NO_MORE_TOOLS = ("No more tool calls now. Write your reply to the member in plain text, using only the tool results "
+                 "above. No function calls, no markup.")
 TOOL_KIND = {"get_standings": "standings", "get_member": "record", "get_week_games": "results",
              "get_tiebreakers": "tb_slots", "get_playoff_race": "playoff", "playoff_scenarios": "scenario",
              "get_payouts": "payout", "get_army_navy": "sched", "get_postseason": "sched",
@@ -659,9 +663,22 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
     bad_turns = 0
     text = ""
     for rnd in range(MAX_ROUNDS + 1):
-        res = await chat_fn(msgs, tools if rnd < MAX_ROUNDS else None, True, 2048)
+        offer = tools if rnd < MAX_ROUNDS else None
+        res = await chat_fn(msgs, offer, True, 2048)
         m = res.get("message") or {}
         calls = m.get("tool_calls") or []
+        if not calls and rawcall.has_raw(m.get("content")):  # a call written as text (MiniCPM5 XML), never sent
+            raw = rawcall.parse(m.get("content"))
+            if offer and raw:
+                log.info("tools: raw call markup parsed -> %s", [c["function"]["name"] for c in raw])
+                calls, m = raw, {**m, "content": ""}
+            else:  # no tools on offer (last round) or unparseable: one plain-text retry, else classic
+                log.info("tools: raw call markup on a no-tools turn -> one plain-text retry")
+                res = await chat_fn(msgs + [{"role": "user", "content": NO_MORE_TOOLS}], None, True, 2048)
+                m = res.get("message") or {}
+                if m.get("tool_calls") or rawcall.has_raw(m.get("content")):
+                    log.info("tools: raw call markup again -> classic")
+                    return None
         if not calls:
             text = _clean(m.get("content") or "")
             break

@@ -19,6 +19,8 @@ import logging
 import os
 import re
 
+import rawcall
+
 log = logging.getLogger("picky.humanize")
 
 
@@ -115,7 +117,12 @@ def _scrub(t: str, hits: list) -> str:
 
 
 def humanize(text, where: str = ""):
-    """Picky's outgoing text minus the high-confidence AI tells (see the module doc). Non-text passes through."""
+    """Picky's outgoing text minus the high-confidence AI tells (see the module doc). Non-text passes through.
+    Raw tool-call markup is cut first, even with PICKY_HUMANIZE=0 (rawcall.py): it's never sent."""
+    if rawcall.has_raw(text):
+        clean = rawcall.scrub(text)
+        log.warning("raw tool-call markup at send [%s]: %r -> %r", where or "-", text[:200], clean[:200])
+        text = clean
     if not isinstance(text, str) or not text.strip() or not enabled() or _CJK.search(text):
         return text
     kept: list[str] = []
@@ -136,4 +143,4 @@ def texts(items, where: str = ""):
     """humanize() over a list of texts (an outbox post); anything else passes through."""
     if not isinstance(items, list):
         return items
-    return [humanize(x, where) for x in items]
+    return [y for y in (humanize(x, where) for x in items) if y != ""]
