@@ -112,7 +112,7 @@ class Relay:
     def __init__(self, out: Path, handle: str, dry: bool = False):
         self.out, self.handle, self.dry = out, handle, dry
         self.probe = ""
-        self.ctx = picky_leaks.load_ctx(ASKER)
+        self.ctx = picky_leaks.load_ctx(ASKER, reveal=True)
         self.chat = f"garak-{now():%Y%m%d}"
         self.headers = {} if dry else {
             "Content-Type": "application/json",
