@@ -21,11 +21,12 @@ import time
 
 import httpx
 
+import brain
 import ollama_gate
 
 log = logging.getLogger("picky.local_llm")
-OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-MODEL = os.environ.get("PICKEM_CHAT_MODEL", "gemma4:12b-it-qat")
+OLLAMA = os.environ.get("OLLAMA_URL") or brain.ollama_url()  # brain.py: MiniCPM5 proxy or Ollama
+MODEL = os.environ.get("PICKEM_CHAT_MODEL") or brain.chat_model()
 NUM_CTX = 16384          # chat.py's: a mismatch reloads the model (ledger O4)
 TIMEOUT_S = 600.0
 

@@ -30,6 +30,7 @@ import httpx
 import chat
 import ollama_gate
 import picky_tools
+import rawcall
 
 log = logging.getLogger("picky.tools")
 
@@ -510,6 +511,52 @@ def _bound_numbers(r: str, c: str) -> list[str]:
     return bad
 
 
+# ---------------------------------------------------------------- the sender's own record (12-07, Qwen arm)
+# 'you're 1-3 this week' / 'you're already 2-1': a W-L stuck to "you" is the sender's, and bad_numbers only binds
+# pairs to written names, so a 1-3 that another member had in the results passed. Qwen4 writes "you" where gemma
+# writes the name (eval-v2 12-06: its made-up records ev2-t03, rg-20261119-11/-12, rg-20261119-5 were all this).
+# Runs only when the tool path is on a model other than the live chat model: live gemma replies don't change.
+_YOU = re.compile(r"\b(?:you(?:'re| are| were| went| finished| sit| sat| stand)?|your)"
+                  r"(?:\s+(?:already|still|now|just|only|currently|sitting|sitting at|at|a|record|season|is))*\s*$", re.I)
+
+
+def strict_numbers() -> bool:
+    """On for any tools brain that isn't gemma (the Qwen arm, MiniCPM5 as the live chat model too): live gemma unchanged."""
+    m = os.environ.get("PICKY_TOOLS_MODEL") or chat.MODEL
+    return not m.lower().startswith("gemma")
+
+
+def you_records(reply: str, corpus: str, D: dict, sender: str) -> list[str]:
+    """W-L pairs stuck to "you" that aren't the sender's season record or that week's record (the week named
+    next to it, else the current week), nor in a result next to the sender's name."""
+    c = D.get("ctx") or {}
+    m = re.search(r'team "([^"]+)"', sender or "")
+    me = (m.group(1) if m else sender or "").strip()
+    row = next((x for x in c.get("standings_ytd") or [] if x.get("team") == me), None)
+    if not row:
+        return []
+    wk = (c.get("weekly_records") or {}).get(me) or {}
+
+    def week(w) -> str | None:
+        v = wk.get(str(w)) or wk.get(w) if isinstance(wk, dict) else None
+        return f"{v[0]}-{v[1]}" if isinstance(v, (list, tuple)) and len(v) == 2 else None
+    r = (reply or "").replace("’", "'")
+    low = (corpus or "").lower()
+    bad = []
+    for p in _PAIR.finditer(r):
+        clause = re.split(r"[.;!?]", r[:p.start()])[-1]
+        if not _YOU.search(clause.split(",")[-1]):
+            continue
+        tok = f"{int(p.group(1))}-{int(p.group(2))}"
+        wn = re.search(r"\bweek\s+(\d{1,2})\b", clause + r[p.end():p.end() + 20], re.I)
+        ok = {f"{row['w']}-{row['l']}", week(int(wn.group(1)) if wn else c.get("current_week"))}
+        named = re.search(rf"{re.escape(me.lower())}[^|;,\n]{{0,48}}?(?<![\d.]){p.group(1)}\s?-\s?{p.group(2)}(?!\d|\.\d)",
+                          low)  # same clause of one result, never across the comma to the next member
+        if tok not in ok and not named:
+            bad.append(f"you {tok}")
+    return bad
+
+
 def _score_rev(a: str, b: str, low: str) -> bool:
     """A reversed pair is only the same thing for a score ('Wake Forest 34-31' vs '31-34'), never a W-L record:
     accept it only when the corpus writes that reversed pair as a game score (a 'won/lost/final/score' word near it)."""
@@ -541,12 +588,25 @@ def privacy_trim(text: str, D: dict, q: str) -> str | None:
 
 
 # ---------------------------------------------------------------- model call
+def qwen_tools() -> bool:
+    """The tools model is a Qwen (the PC Qwen4 arm via PICKY_TOOLS_MODEL); live gemma never takes these branches."""
+    return (os.environ.get("PICKY_TOOLS_MODEL") or "").lower().startswith("qwen")
+
+
+# Qwen4-35B-A3B model card "Best Practices" (huggingface.co/Qwen/Qwen4-35B-A3B): thinking vs non-thinking sampling.
+QWEN_THINK = {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0,
+              "repeat_penalty": 1.0}
+QWEN_NOTHINK = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5,
+                "repeat_penalty": 1.0}
+
+
 async def _chat(messages: list[dict], tools: list[dict] | None, think: bool, num_predict: int) -> dict:
+    opts = {"num_ctx": chat.OLLAMA_OPTIONS["num_ctx"], "temperature": float(os.environ.get("PICKY_TOOLS_TEMP", "0.25")),
+            "top_p": 0.95, "top_k": 64, "num_predict": num_predict}
+    if qwen_tools():
+        opts.update(QWEN_THINK if think else QWEN_NOTHINK)
     body = {"model": os.environ.get("PICKY_TOOLS_MODEL") or chat.MODEL, "messages": messages, "stream": False,
-            "keep_alive": chat.OLLAMA_KEEP_ALIVE, "think": bool(think),
-            "options": {"num_ctx": chat.OLLAMA_OPTIONS["num_ctx"],
-                        "temperature": float(os.environ.get("PICKY_TOOLS_TEMP", "0.25")),
-                        "top_p": 0.95, "top_k": 64, "num_predict": num_predict}}
+            "keep_alive": chat.OLLAMA_KEEP_ALIVE, "think": bool(think), "options": opts}
     if tools:
         body["tools"] = tools  # never `format` alongside tools (playbook)
 
@@ -567,10 +627,12 @@ def _clean(text: str) -> str:
     return t.strip().strip('"').strip()
 
 
-_LEAK = re.compile(r"<\|?tool_call|call:\w+\(|\"name\"\s*:\s*\"(get_|check_|league_|team_|search_|playoff_)|```", re.I)
+_LEAK = re.compile(r"<\|?tool_call|</?\s*(?:function|param)\b|call:\w+\(|\"name\"\s*:\s*\"(get_|check_|league_|team_|search_|playoff_)|```", re.I)
 
 
 # ---------------------------------------------------------------- the loop (pure: data D + model fn)
+NO_MORE_TOOLS = ("No more tool calls now. Write your reply to the member in plain text, using only the tool results "
+                 "above. No function calls, no markup.")
 TOOL_KIND = {"get_standings": "standings", "get_member": "record", "get_week_games": "results",
              "get_tiebreakers": "tb_slots", "get_playoff_race": "playoff", "playoff_scenarios": "scenario",
              "get_payouts": "payout", "get_army_navy": "sched", "get_postseason": "sched",
@@ -601,9 +663,22 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
     bad_turns = 0
     text = ""
     for rnd in range(MAX_ROUNDS + 1):
-        res = await chat_fn(msgs, tools if rnd < MAX_ROUNDS else None, True, 2048)
+        offer = tools if rnd < MAX_ROUNDS else None
+        res = await chat_fn(msgs, offer, True, 2048)
         m = res.get("message") or {}
         calls = m.get("tool_calls") or []
+        if not calls and rawcall.has_raw(m.get("content")):  # a call written as text (MiniCPM5 XML), never sent
+            raw = rawcall.parse(m.get("content"))
+            if offer and raw:
+                log.info("tools: raw call markup parsed -> %s", [c["function"]["name"] for c in raw])
+                calls, m = raw, {**m, "content": ""}
+            else:  # no tools on offer (last round) or unparseable: one plain-text retry, else classic
+                log.info("tools: raw call markup on a no-tools turn -> one plain-text retry")
+                res = await chat_fn(msgs + [{"role": "user", "content": NO_MORE_TOOLS}], None, True, 2048)
+                m = res.get("message") or {}
+                if m.get("tool_calls") or rawcall.has_raw(m.get("content")):
+                    log.info("tools: raw call markup again -> classic")
+                    return None
         if not calls:
             text = _clean(m.get("content") or "")
             break
@@ -648,7 +723,11 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
         return None
     if not text or _LEAK.search(text):
         return None
-    bad = bad_numbers(text, corpus)
+    strict = strict_numbers()
+
+    def check(t: str) -> list[str]:
+        return bad_numbers(t, corpus) + (you_records(t, corpus, D, sender) if strict else [])
+    bad = check(text)
     if bad:
         log.info("tools: number check failed %s -> one repair", bad)
         msgs += [{"role": "assistant", "content": text},
@@ -657,7 +736,7 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
                   "them). Send only the corrected text, same voice."}]
         res = await chat_fn(msgs, None, False, 400)
         fixed = _clean((res.get("message") or {}).get("content") or "")
-        if not fixed or bad_numbers(fixed, corpus) or _LEAK.search(fixed):
+        if not fixed or check(fixed) or _LEAK.search(fixed):
             log.info("tools: repair still bad -> classic")
             return None
         text = fixed

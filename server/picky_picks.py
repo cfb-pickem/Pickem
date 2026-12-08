@@ -38,6 +38,7 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).parent))
+import brain  # noqa: E402
 import espn  # noqa: E402
 import ollama_gate  # noqa: E402
 from chat import _market_gap, same_team  # noqa: E402
@@ -50,8 +51,8 @@ except ImportError:  # pragma: no cover
 log = logging.getLogger("picky-picks")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://vopdioszofwdkwnujtiq.supabase.co")
-OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-MODEL = os.environ.get("PICKEM_CHAT_MODEL", "gemma4:12b-it-qat")
+OLLAMA = os.environ.get("OLLAMA_URL") or brain.ollama_url()  # brain.py: MiniCPM5 proxy or Ollama
+MODEL = os.environ.get("PICKEM_CHAT_MODEL") or brain.chat_model()
 PICKY_TEAM_NAME = "Picky"
 BOT_EMAIL = "picky-bot@example.com"  # reserved domain: no mail can ever go out
 # Catch-up picks made outside the DB (week 11, 2026); inserted once the

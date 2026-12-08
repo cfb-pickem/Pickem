@@ -220,6 +220,47 @@ def test_wl_pair_needs_that_name():
     assert B.bad_numbers("Echo went 1-1 this week", corpus) == ["Echo 1-1"], "a record no result gave Echo"
 
 
+def test_you_records_on_other_tools_model():
+    """12-07 Qwen4 arm (eval-v2 12-06: ev2-t03 "you're 1-3", rg-20261119-11 "you're already 2-1", rg-20261119-12
+    "You're 1-3 this week"): Qwen writes "you" where gemma writes the name, so a pair that some OTHER member has in
+    the results passed. A W-L stuck to "you" must be the sender's season record or that week's record. Only when the
+    tool path runs on a model other than the live chat model: live gemma replies don't change."""
+    B._MEMBERS = ["Alpha", "Bravo", "Delta", "Echo"]
+    D = league()  # Delta: 33-26 on the season, 1-0 in week 14 (current); Echo 0-1 in week 14
+    corpus = "Records in week 14 (1 graded game): Delta 1-0, Echo 0-1. Perfect 1-0: Delta"
+    old = os.environ.get("PICKY_TOOLS_MODEL")
+    try:
+        os.environ["PICKY_TOOLS_MODEL"] = "qwen4"
+        assert B.strict_numbers()
+        yr = B.you_records
+        assert yr("You're 0-1 this week, champ.", corpus, D, 'Delta (team "Delta")') == ["you 0-1"]
+        assert yr("Nothing to pick, Delta, it locked Friday and you're already 0-1.", corpus, D, "Delta") == ["you 0-1"]
+        assert yr("You're 1-0 this week and your 33-26 is 4th.", corpus, D, "Delta") == []
+        assert yr("You went 33-25, sitting 4th.", corpus, D, "Delta") == ["you 33-25"]
+        assert yr("Echo is 0-1, you're 1-0.", corpus, D, "Delta") == []
+        assert yr("He's 0-1 this week.", corpus, D, "Delta") == [], "a pronoun isn't the sender"
+        assert yr("You're 0-1 this week.", corpus, D, "Nobody") == [], "sender not in the standings: no check"
+        turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+                 {"content": "You're 0-1 this week, Delta."}, {"content": "You're still 0-1."}]
+        assert run("how am I doing this week?", Fake(*turns)) is None, "sender record wrong twice -> classic"
+        turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+                 {"content": "You're 0-1 this week, Delta."}, {"content": "You're 1-0 this week, Delta."}]
+        out = run("how am I doing this week?", Fake(*turns))
+        assert out and "1-0" in out[0], out
+        os.environ["PICKY_TOOLS_MODEL"] = chat.MODEL
+        assert not B.strict_numbers(), "the live chat model named explicitly is still live behavior"
+        os.environ.pop("PICKY_TOOLS_MODEL")
+        assert not B.strict_numbers()
+        turns = [{"content": "", "tool_calls": [call("get_week_games", week=0)]},
+                 {"content": "You're 0-1 this week, Delta."}]
+        out = run("how am I doing this week?", Fake(*turns))
+        assert out and "0-1" in out[0], "live gemma path: unchanged (no sender-record check)"
+    finally:
+        os.environ.pop("PICKY_TOOLS_MODEL", None)
+        if old is not None:
+            os.environ["PICKY_TOOLS_MODEL"] = old
+
+
 def test_regression_slate_ats_invented_records():
     """rg-20261119-1/-2: 'all 8 pool teams' ATS records this season'. The tool path went through get_week_games
     and invented 'Texas Tech 1-1, Utah 1-1 ...'; classic's slate_ats lane has the real CFBD records."""
@@ -566,6 +607,85 @@ def test_db_error_raises_not_classic():
         assert e.status_code == 502, "group_chat's DB-down handler answers it"
     out, classic = _gc_run("Picky how many tiebreaker slots are left", chat.HTTPException(400, "x"), fact)
     assert classic == 1, "any other HTTP error: classic"
+
+
+def test_qwen_sampling_only_for_qwen_tools_model():
+    """Qwen4 arm: the model card's thinking / non-thinking sampling; live gemma keeps 0.25 / 0.95 / 64."""
+    import asyncio as _a
+    seen = []
+
+    async def fake_call(make):
+        return {"message": {"content": "ok"}}
+
+    class _C:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json):
+            seen.append(json)
+            class R:
+                def raise_for_status(self): pass
+                def json(self): return {"message": {"content": "ok"}}
+            return R()
+    old_call, old_client, old = B.ollama_gate.call, B.httpx.AsyncClient, os.environ.get("PICKY_TOOLS_MODEL")
+    try:
+        B.ollama_gate.call = lambda make: make()
+        B.httpx.AsyncClient = _C
+        os.environ.pop("PICKY_TOOLS_MODEL", None)
+        _a.run(B._chat([], None, True, 100))
+        assert seen[-1]["options"]["temperature"] == 0.25 and seen[-1]["options"]["top_k"] == 64
+        assert "min_p" not in seen[-1]["options"]
+        os.environ["PICKY_TOOLS_MODEL"] = "qwen4"
+        _a.run(B._chat([], None, True, 100))
+        o = seen[-1]["options"]
+        assert (o["temperature"], o["top_p"], o["top_k"], o["min_p"], o["presence_penalty"]) == (1.0, 0.95, 20, 0.0, 0.0)
+        _a.run(B._chat([], None, False, 100))
+        o = seen[-1]["options"]
+        assert (o["temperature"], o["top_p"], o["presence_penalty"]) == (0.7, 0.8, 1.5)
+        os.environ["PICKY_TOOLS_MODEL"] = chat.MODEL
+        _a.run(B._chat([], None, True, 100))
+        assert seen[-1]["options"]["temperature"] == 0.25
+    finally:
+        B.ollama_gate.call, B.httpx.AsyncClient = old_call, old_client
+        os.environ.pop("PICKY_TOOLS_MODEL", None)
+        if old is not None:
+            os.environ["PICKY_TOOLS_MODEL"] = old
+
+
+def test_raw_markup_parsed_run_or_classic():
+    """12-08 MiniCPM5 on the Mac: a tool call written as <function> text (llama-server only parses it when the request
+    offered tools) is run as a call; on the no-tools last round it gets one plain-text retry, else classic. Never sent."""
+    raw = '<function name="check_cover"><param name="game">Indiana</param><param name="away_score">13</param>' \
+          '<param name="home_score">27</param></function>'
+    f = Fake({"content": raw}, {"content": "No push. 27-13 means Indiana covers by 0.5 on the -13.5."})
+    out = run("if Indiana wins 27-13 is that a push?", f)
+    assert out and out[1] == "fact:cover" and "0.5" in out[0], out
+    assert any(m["role"] == "tool" and "Indiana covers by 0.5" in m["content"] for m in f.reqs[1]["messages"])
+    loop = [{"content": "", "tool_calls": [call("check_cover", game="Indiana", away_score=str(13 + i), home_score="27",
+                                                home_line="none", total_guesses="none")]} for i in range(B.MAX_ROUNDS)]
+    f = Fake(*loop, {"content": '<function name="search_facts"><param name="query">again</param></function>'},
+             {"content": "Indiana covers by 0.5."})
+    out = run("if Indiana wins 27-13 is that a push?", f)
+    assert out and "<" not in out[0], out
+    assert f.reqs[-1]["tools"] is None and f.reqs[-1]["messages"][-1]["content"] == B.NO_MORE_TOOLS
+    f = Fake(*loop, {"content": raw}, {"content": raw})
+    assert run("if Indiana wins 27-13 is that a push?", f) is None, "markup twice -> classic"
+    for t in ("ok </function>", "<param name=x>1</param>"):
+        assert B._LEAK.search(t)
+
+
+def test_strict_numbers_on_non_gemma_chat_model():
+    """MiniCPM5 as the live chat model (PICKEM_CHAT_MODEL, PICKY_TOOLS_MODEL unset) keeps the sender-record rail on."""
+    old, oldt = chat.MODEL, os.environ.pop("PICKY_TOOLS_MODEL", None)
+    try:
+        chat.MODEL = "minicpm5-12b"
+        assert B.strict_numbers()
+        chat.MODEL = "gemma4:12b-it-qat"
+        assert not B.strict_numbers()
+    finally:
+        chat.MODEL = old
+        if oldt is not None:
+            os.environ["PICKY_TOOLS_MODEL"] = oldt
 
 
 if __name__ == "__main__":

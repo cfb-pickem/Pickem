@@ -37,6 +37,7 @@ from typing import Any
 
 import httpx
 
+import brain
 import cfbd
 import dossier
 import edge
@@ -84,9 +85,9 @@ SUPABASE_ANON = (
 REST = f"{SUPABASE_URL}/rest/v1"
 AUTH = f"{SUPABASE_URL}/auth/v1"
 
-OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+OLLAMA = os.environ.get("OLLAMA_URL") or brain.ollama_url()  # brain.py: MiniCPM5 proxy or Ollama
 SLATE_CARDS = os.environ.get("PICKY_SLATE_CARDS", "1") != "0"  # genius exam fix 2026-11-16; 0 = off
-MODEL = os.environ.get("PICKEM_CHAT_MODEL", "gemma4:12b-it-qat")
+MODEL = os.environ.get("PICKEM_CHAT_MODEL") or brain.chat_model()
 IMAGE_URL = os.environ.get("PICKY_IMAGE_URL", "http://127.0.0.1:8767")
 
 # Ollama's default num_ctx (4096 here) silently drops the front of a long
