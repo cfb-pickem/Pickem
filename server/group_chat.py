@@ -1885,7 +1885,7 @@ async def group(req: Request):
     log.info("%s reply sender=%s mapped=%s %.1fs chars=%d image=%s lane=%s", out["mode"], handle[-4:] or "?",
              bool(VIEWER.sender(handle).team), time.time() - t0, len(out["reply"] or ""), bool(out["image"]),
              out.get("lane") or "-")
-    res = {"reply": humanize.humanize(out["reply"], "dm" if dm else "group") or None, "image": out["image"],
+    res = {"reply": humanize.reply(out["reply"], "dm" if dm else "group") or None, "image": out["image"],
            "lane": out.get("lane")}
     if out.get("image_alt"):  # the watcher sends this text if the attachment fails
         res["image_alt"] = out["image_alt"]
@@ -1984,7 +1984,7 @@ async def beef_reply(handle: str, text: str, chat_id: str, body: dict, b: dict) 
         await save_turn(history_key(chat_id, handle, False), " / ".join(texts), reply, handle, lane=lane)
     log.info("beef reply sender=%s texts=%d %.1fs lane=%s chars=%d", handle[-4:], len(texts), time.time() - t0,
              lane, len(reply or ""))
-    return {"reply": humanize.humanize(reply, "beef") or None, "image": None, "lane": lane}
+    return {"reply": humanize.reply(reply, "beef") or None, "image": None, "lane": lane}
 
 
 DB_DOWN_LINES = [
@@ -2084,7 +2084,7 @@ async def web(req: Request):
     out = out or {}
     log.info("web reply mapped=%s %.1fs chars=%d lane=%s test=%s", bool(s.team), time.time() - t0,
              len(out.get("reply") or ""), out.get("lane") or "-", bool(body.get("test")))
-    return {"reply": humanize.humanize(out.get("reply"), "web") or None, "lane": out.get("lane")}
+    return {"reply": humanize.reply(out.get("reply"), "web") or None, "lane": out.get("lane")}
 
 
 FLAG_ACK = "Noted."  # DMs only; the group gets nothing back

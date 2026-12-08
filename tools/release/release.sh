@@ -114,6 +114,9 @@ install_deps() {  # install_deps <from> <to>: a changed server/requirements.txt 
 deploy_services() {  # deploy_services <from> <to>
   local L
   for L in $SERVICES; do reload $L; done
+  # brain = MiniCPM5 (tools/brain/brain_switch.sh): the brain proxy runs from this tree too (llama-server itself is
+  # never restarted by a release: the weights stay hot)
+  if grep -q '"brain": "minicpm5"' $PRIV/brain.json 2>/dev/null; then reload com.pickem.brain-proxy; fi
   if changed "$1" "$2" server/image.py; then reload com.pickem.image; fi
   if changed "$1" "$2" tools/picky-imessage/watcher.py; then
     if [ $DRY = 1 ]; then say "[dry-run] deploy watcher"; else $PY -I $HERE/deploy_watcher.py $LIVE || say "WARNING: watcher deploy not verified"; fi

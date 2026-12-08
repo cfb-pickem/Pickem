@@ -24,10 +24,12 @@ from pathlib import Path
 
 import httpx
 
+import brain
+
 PRIVATE = Path("/Users/Agent/cfb-pickem-private")
 FLAG = Path(os.environ.get("PICKY_MAINTENANCE_FILE", PRIVATE / "PICKY_MAINTENANCE"))
 LINES_FILE = Path(os.environ.get("PICKY_MAINTENANCE_LINES", PRIVATE / "picky_maintenance_lines.json"))
-OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+OLLAMA = os.environ.get("OLLAMA_URL") or brain.ollama_url()  # brain.py: MiniCPM5 proxy or Ollama
 PER_CHAT_GAP = 600.0   # seconds between maintenance replies in one chat
 NO_REPEAT = 5          # never reuse any of the last N lines
 PROBE_TTL = 10.0       # seconds to cache the Ollama reachability probe

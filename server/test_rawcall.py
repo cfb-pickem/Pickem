@@ -59,6 +59,29 @@ def test_humanize_never_sends_markup():
             os.environ["PICKY_HUMANIZE"] = old
 
 
+def test_member_reply_markup_only_gets_safe_fallback():
+    """A member reply (group/DM/web/beef send points use humanize.reply) never carries markup and is never silent:
+    markup-only -> the fixed fallback line (no numbers), mixed -> the human part, plain -> unchanged."""
+    for flag in ("1", "0"):
+        os.environ["PICKY_HUMANIZE"] = flag
+        try:
+            for t in (ONE, TWO, CUT):
+                out = humanize.reply(t, "group")
+                assert out == humanize.RAW_FALLBACK and not R.has_raw(out), (t, out)
+            assert humanize.reply("Chuck P is the 1 seed. " + ONE, "dm") == "Chuck P is the 1 seed."
+            assert humanize.reply("Chuck P is the 1 seed.", "web") == "Chuck P is the 1 seed."
+            assert humanize.reply(None, "web") is None and humanize.reply("", "web") == ""
+        finally:
+            os.environ.pop("PICKY_HUMANIZE", None)
+    assert not any(c.isdigit() for c in humanize.RAW_FALLBACK)
+
+
+def test_group_chat_send_points_use_reply():
+    src = (Path(__file__).resolve().parent / "group_chat.py").read_text()
+    assert "humanize.humanize(" not in src, "every member send point goes through humanize.reply"
+    assert src.count("humanize.reply(") == 3
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):

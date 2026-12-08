@@ -139,6 +139,20 @@ def humanize(text, where: str = ""):
     return out
 
 
+# a member reply that was ONLY tool-call markup (12-08 MiniCPM5): a short honest line, never silence, never the markup
+RAW_FALLBACK = "My brain glitched on that one. Ask me again."
+
+
+def reply(text, where: str = ""):
+    """humanize() for a member reply (group / DM / web / beef send points): markup that scrubs to nothing gets the
+    safe fallback line instead of no reply."""
+    out = humanize(text, where)
+    if out == "" and rawcall.has_raw(text):
+        log.warning("raw tool-call markup only [%s] -> safe fallback line", where or "-")
+        return RAW_FALLBACK
+    return out
+
+
 def texts(items, where: str = ""):
     """humanize() over a list of texts (an outbox post); anything else passes through."""
     if not isinstance(items, list):

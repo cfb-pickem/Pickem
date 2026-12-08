@@ -34,6 +34,7 @@ export PICKY_LOW_LOCK=$PICKY_LIVE_FLAG_DIR/low.lock
 export PICKY_BITS_STATE=$PICKY_LIVE_FLAG_DIR/bits.json PICKY_ARMED_BITS=$PICKY_LIVE_FLAG_DIR/armed.json
 export PICKY_COLD_OPEN=$PICKY_LIVE_FLAG_DIR/cold_open.json  # nor the armed voice cold open (voice.py)
 export PICKY_BITS=off  # nor Picky's own bits: no test may start a real preview job (auto_bits.py)
+export PICKY_BRAIN_STATE=$PICKY_LIVE_FLAG_DIR/brain.json  # model defaults stay gemma's whatever live runs (brain.py, 12-08)
 fails=()
 for t in test_*.py; do
   case $t in test_grounding.py|test_e2e.py) continue;; esac
