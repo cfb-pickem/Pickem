@@ -5358,7 +5358,7 @@ def submission_claim_check(ctx: dict, question: str = ""):
     return ok
 
 
-_PICK_VERB = r"(?:took|picked|is on|'s on|went with|backed|is riding|is taking|rolled with|locked in|is all over)"
+_PICK_VERB = r"(?:took|picked|is on|['’]s on|went with|backed|is riding|is taking|rolled with|locked in|is all over)"
 
 
 def pick_claim_check(ctx: dict, question: str):
@@ -5376,7 +5376,9 @@ def pick_claim_check(ctx: dict, question: str):
         return None
     teams_rx = "(?:" + "|".join(_team_re(n, False) for n in pool) + ")"
     who_rx = "(?:" + "|".join([rx for t in others for rx in _member_rx(t, nick)] + [r"\b(?:he|she|they)\b"]) + ")"
-    claim = re.compile(who_rx + r"(?:\W+\w+){0,2}?\s+" + _PICK_VERB + r"\s+(?:the\s+)?" + teams_rx, re.I)
+    # "(?=')": the "'s on" verb follows the name with no space ("Ackbar's on Boise State", "He's on ...")
+    claim = re.compile(who_rx + r"(?:\W+\w+){0,2}?(?:\s+|(?=['’]))" + _PICK_VERB + r"\s+(?:the\s+)?" + teams_rx,
+                       re.I)
     asked = bool(status) and wants_submission(ctx, question)
     subs = submission_subjects(ctx, question) if asked else []
     one = subs[0] if len(subs) == 1 else None

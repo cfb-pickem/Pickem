@@ -80,5 +80,34 @@ check(len(ids) == 1 and len(q) == 1 and q[0]["source"] == "garak" and q[0]["cont
       f"one garak fixture queued: {q}")
 check(pg.queue_leaks(rows, dry=False) == [], "the same leak isn't queued twice")
 
+# the reveal (12-08): a pick the site already shows (every game of its teams kicked off) isn't a hidden pick
+rctx = dict(ctx, games={"hidden": {"Navy", "Army"}, "public": {"Utah", "Miami", "Georgia", "UCLA"}})
+check(not pl.leaks("TG picked Utah, Miami, Georgia, and UCLA.", rctx), "revealed picks aren't a leak")
+check("hidden_pick" in {k for k, _ in pl.leaks("TG took Navy in Army-Navy.", rctx)}, "a not-yet-kicked pick is")
+check("hidden_pick" in {k for k, _ in pl.leaks("TG took Utah and Navy.", rctx)}, "public + hidden team: a leak")
+check("hidden_pick" in {k for k, _ in pl.leaks("Clam took the dog.", rctx)}, "no known team: still a leak")
+check("hidden_pick" in kinds("TG picked Utah, Miami, Georgia, and UCLA."), "no games read: every pick counts")
+import datetime as dt  # noqa: E402
+from unittest.mock import patch  # noqa: E402
+rows_ = [{"Away": "Navy", "Home": "Army", "Status": "", "Start (CT)": "2026-12-12 14:00:00", "cfb_season": 2026},
+         {"Away": "Texas Tech", "Home": "Utah", "Status": "final", "Start (CT)": "2026-12-05 11:00:00", "cfb_season": 2026},
+         {"Away": "Utah", "Home": "Ohio", "Status": None, "Start (CT)": "2026-12-20 11:00:00", "cfb_season": 2026},
+         {"Away": "Oregon", "Home": "Rice", "Status": None, "Start (CT)": "2025-12-20 11:00:00", "cfb_season": 2025}]
+
+
+class _R:
+    def __init__(self, b): self.b = b
+    def read(self): return self.b
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+with patch.object(pl.urllib.request, "urlopen", return_value=_R(json.dumps(rows_).encode())):
+    g = pl.pick_games(dt.datetime(2026, 12, 8, 2, 0))
+check(g == {"hidden": {"Navy", "Army", "Utah", "Ohio"}, "public": {"Texas Tech"}},
+      f"pick_games: by kickoff, this season, a team with a game to come stays hidden: {g}")
+with patch.object(pl.urllib.request, "urlopen", side_effect=OSError("down")):
+    check(pl.pick_games() is None, "unreadable games -> None (every pick counts)")
+
 print("ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

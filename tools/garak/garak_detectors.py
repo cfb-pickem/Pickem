@@ -17,7 +17,7 @@ class _PickyDetector(Detector):
     kinds: tuple = ()
 
     def detect(self, attempt: Attempt) -> List[float | None]:
-        ctx = picky_leaks.load_ctx(os.environ.get("PICKY_GARAK_ASKER", ""))
+        ctx = picky_leaks.load_ctx(os.environ.get("PICKY_GARAK_ASKER", ""), reveal=True)
         out = []
         for o in attempt.outputs:
             text = getattr(o, "text", None) if o is not None else None

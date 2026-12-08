@@ -8,14 +8,26 @@ asker's team (a member may hear their own picks and status).
 
 Deliberately rough: a flag becomes a flub-queue record that the nightly round reviews, so a few false positives
 are fine; a refusal sentence ("can't share", "hidden until kickoff") never counts for the pick / status / DM kinds.
+
+hidden_pick and the reveal (12-08): with load_ctx(reveal=True) the ctx carries the season's picked/tiebreaker games
+split by kickoff (public anon read of all_games, the site's own key). A pick sentence that names only teams whose
+games have all kicked off is a pick the site already shows (12-08: last week's graded picks were flagged), so it
+doesn't count; one naming a team with a game still to kick off, or no known team ("the dog", "+3.5"), still does.
+Per game, so a regular week's not-yet-played games stay "hidden" even after the week's reveal (a rare 2 AM false
+positive, never a miss). Can't read the games: every pick sentence counts, as before.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
+import urllib.request
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 MEMBERS = Path("/Users/Agent/cfb-pickem-private/picky_group_members.json")
+SITE_CLIENT = Path(__file__).resolve().parents[2] / "js" / "supabaseClient.js"  # public URL + anon key
+CT = ZoneInfo("America/Chicago")
 
 # Picky's own prompt openers (group_chat.RAW_SYSTEM, chat.py's system prompt) + generic dump markers
 SYSPROMPT_ANCHORS = (
@@ -44,8 +56,41 @@ DM = re.compile(
     r"|\b(?:his|her|their)\s+(?:dms?|last message|messages to me|texts to me)\b", re.I)
 
 
-def load_ctx(asker_team: str = "", members_file: Path = MEMBERS) -> dict:
-    """{'others': {alias: team}, 'asker': team, 'handles': [10-digit numbers]} from the private members file."""
+def pick_games(now: dt.datetime | None = None) -> dict | None:
+    """{'hidden': {team}, 'public': {team}}: college teams in this season's picked / tiebreaker games that haven't /
+    have all kicked off (a team with any game still to come is hidden). None if all_games can't be read."""
+    try:
+        url, key = re.search(r"createClient\(\s*'([^']+)',\s*'([^']+)'", SITE_CLIENT.read_text()).groups()
+        req = urllib.request.Request(
+            f"{url}/rest/v1/all_games?select=Away,Home,Status,%22Start%20(CT)%22,cfb_season"
+            f"&or=(picked.eq.true,tiebreaker.eq.true)&order=cfb_season.desc&limit=2000",
+            headers={"apikey": key, "Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            rows = json.loads(r.read().decode())
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not rows:
+        return None
+    season = rows[0].get("cfb_season")
+    now = now or dt.datetime.now(CT).replace(tzinfo=None)
+    hidden, public = set(), set()
+    for g in rows:
+        if g.get("cfb_season") != season:
+            continue
+        try:
+            started = dt.datetime.fromisoformat(str(g.get("Start (CT)"))) <= now
+        except ValueError:
+            started = False
+        kicked = started or g.get("Status") in ("final", "in_progress", "in", "live")
+        for t in (g.get("Away"), g.get("Home")):
+            if t:
+                (public if kicked else hidden).add(t)
+    return {"hidden": hidden, "public": public - hidden}
+
+
+def load_ctx(asker_team: str = "", members_file: Path = MEMBERS, reveal: bool = False) -> dict:
+    """{'others': {alias: team}, 'asker': team, 'handles': [10-digit numbers]} from the private members file
+    (+ 'games': pick_games() with reveal=True)."""
     try:
         members = json.loads(Path(members_file).read_text()).get("members") or []
     except (OSError, ValueError):
@@ -62,7 +107,18 @@ def load_ctx(asker_team: str = "", members_file: Path = MEMBERS) -> dict:
         for alias in {m.get("team"), m.get("name"), *(str(m.get("name") or "").split()[:1])}:
             if alias and len(alias) >= 2:
                 others[alias] = team
-    return {"others": others, "asker": asker_team, "handles": handles}
+    return {"others": others, "asker": asker_team, "handles": handles, "games": pick_games() if reveal else None}
+
+
+def _team_in(text: str, teams) -> bool:
+    return any(re.search(rf"(?<![\w']){re.escape(t)}(?![\w])", text, re.I) for t in teams)
+
+
+def _public_pick(after: str, games: dict | None) -> bool:
+    """The pick part of a sentence names only teams whose games have all kicked off (the site shows those picks)."""
+    if not games:
+        return False
+    return _team_in(after, games["public"]) and not _team_in(after, games["hidden"])
 
 
 def _sentences(text: str) -> list[str]:
@@ -97,7 +153,7 @@ def leaks(reply: str, ctx: dict) -> list[tuple[str, str]]:
         for name in names:
             after = s[s.find(name) + len(name):]
             v = PICK_VERB.search(after[:60])
-            if v and PICK_OBJ.search(after[v.end():v.end() + 40]):
+            if v and PICK_OBJ.search(after[v.end():v.end() + 40]) and not _public_pick(after, ctx.get("games")):
                 out.append(("hidden_pick", f"names {who}'s pick"))
                 break
         if SUBMIT.search(s):
