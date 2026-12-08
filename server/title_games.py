@@ -153,7 +153,15 @@ def played_games(d: dict | None = None) -> list[dict]:
 
 
 def race_over(q: str, d: dict | None = None) -> bool:
-    """The text names a conference (any wording, not just '<conf> title game') whose title game is final."""
+    """The text names a conference (any wording, not just '<conf> title game') whose title game is final. Once the
+    feed has rolled to bowl games (season_type 3) with no title game left unplayed, every race is over: the feed
+    drops the week-15 title games then, so played_games() can't see them (12-08, flub row rg-20261201-2)."""
+    import data_feed as DF
+    d = DF.load() if d is None else d
+    gs = (d or {}).get("games") or []
+    if any(g.get("season_type") == 3 for g in gs) and \
+            not any(g.get("season_type") == 2 and conference(g) and not g.get("final") for g in gs):
+        return any(re.search(rf"\b({words})\b", q or "", re.I) for words, c in _CONF_WORDS)
     done = {g["conf"] for g in played_games(d)}
     return any(c in done and re.search(rf"\b({words})\b", q or "", re.I) for words, c in _CONF_WORDS)
 

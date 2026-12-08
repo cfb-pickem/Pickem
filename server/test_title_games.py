@@ -325,6 +325,17 @@ def test_slots_answer_teamless_or_no_games():
         assert TG.answer("tb_slots", ctx(tiebreaker_games=[]), SLOTS_Q, FEED, NOW) is None
 
 
+def test_race_over_once_feed_rolls_to_bowls():
+    """12-08 (flub row rg-20261201-2): the feed drops the week-15 title games when it rolls to bowls; every race is
+    over then. A pending title game in the feed keeps the per-conference rule."""
+    bowls = {"games": [{"season_type": 3, "note": "Rose Bowl", "final": False}]}
+    assert TG.race_over("sun belt championship", bowls) and TG.race_over("who won the SEC", bowls)
+    assert not TG.race_over("who's playing in the rose bowl", bowls)
+    pending = {"games": bowls["games"] + [{"season_type": 2, "note": "Sun Belt Championship", "final": False}]}
+    assert not TG.race_over("sun belt championship", pending)
+    assert not TG.race_over("sun belt championship", {"games": []})
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):
