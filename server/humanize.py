@@ -19,6 +19,7 @@ import logging
 import os
 import re
 
+import bowl_trivia
 import line_rail
 import rawcall
 
@@ -147,12 +148,13 @@ RAW_FALLBACK = "My brain glitched on that one. Ask me again."
 def reply(text, where: str = "", q: str = ""):
     """humanize() for a member reply (group / DM / web / beef send points): markup that scrubs to nothing gets the
     safe fallback line instead of no reply; then every pool-line claim is checked against the real lines
-    (line_rail, 12-08; `q` = the member's text, whose own lines may be quoted back)."""
+    (line_rail, 12-08; `q` = the member's text, whose own lines may be quoted back); then any bowl-history sentence
+    that isn't on the bowl trivia card is dropped (bowl_trivia.rail, 12-09)."""
     out = humanize(text, where)
     if out == "" and rawcall.has_raw(text):
         log.warning("raw tool-call markup only [%s] -> safe fallback line", where or "-")
         return RAW_FALLBACK
-    return line_rail.fix(out, where=where, q=q)
+    return bowl_trivia.rail(line_rail.fix(out, where=where, q=q), q=q, where=where)
 
 
 def texts(items, where: str = ""):

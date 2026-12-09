@@ -57,6 +57,10 @@ BITS = {
     # Voice notes (voice.py, Charlie 2026-12-02): one spoken clip per 3 days at most. No words: voice.maybe_clip
     # checks and spends it, note_sent never does.
     "voice": {"every_days": 3, "rx": re.compile(r"(?!)")},
+    # Bowl trivia (bowl_trivia.py, Charlie 2026-12-09): a card fact after a reply that names one of this season's
+    # bowls, at most once per 6 h; the game-day trivia post at most once per 20 h. No words: bowl_trivia spends them.
+    "bowl_tail": {"every_days": 6 / 24, "rx": re.compile(r"(?!)")},
+    "bowl_post": {"every_days": 20 / 24, "rx": re.compile(r"(?!)")},
 }
 
 

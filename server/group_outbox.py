@@ -83,6 +83,7 @@ DEFAULTS = {
 LONG_KINDS = ("recap", "announce", "breakdown")    # max_chars_long, up to LONG_MAX_TEXTS texts
 LONG_MAX_TEXTS = 2
 PRIORITY_KINDS = ("recap", "remind", "saturday")   # may use the last slot under the daily cap
+VERBATIM_KINDS = ("trivia",)  # a bowl trivia card fact (bowl_trivia.py) goes out as written: no coach rewrite
 
 
 # -----------------------------------------------------------------------------
@@ -411,7 +412,9 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
 
 def _coach_post(kind: str, key: str, texts: list[str], full: list[str], lim: int) -> list[str]:
     """The texts to queue: the post, or the Opus coach's checked one-text fix (step 8 above). Fails open: the
-    switch off / not coach mode = no review; any failure = the post as is. Never raises."""
+    switch off / not coach mode = no review; any failure = the post as is. Never raises. VERBATIM_KINDS skip it."""
+    if kind in VERBATIM_KINDS:
+        return texts
     try:
         import picky_claude
         if not (picky_claude.live_on() and picky_claude.live_mode() == "coach"):
