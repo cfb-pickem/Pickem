@@ -400,6 +400,7 @@
   </style>
   <!-- Tailwind: prebuilt (npm run css). Loads last so utilities win ties, matching the old CDN cascade. -->
   <link rel="stylesheet" href="./css/tailwind.css?v=8580a8e6">
+  <link rel="stylesheet" href="./css/cfp-bracket.css?v=113fe52f">
 </head>
 
 <body data-page="leaderboard">
@@ -459,6 +460,9 @@
       <span class="badge badge-sched">Scheduled</span>
       <span class="pk-2">Win cells tint green; loss cells tint <span class="legend-loss-std">red</span><span class="legend-loss-hw">purple</span>.</span>
     </div>
+
+    <!-- The real CFP bracket, Playoff board only (js/cfpBracket.js). -->
+    <div id="cfp-bracket" class="scoreboard-wrap cfpb-wrap mt-4" hidden></div>
 
     <div id="week-recap" class="mt-4" hidden></div>
 
@@ -632,6 +636,10 @@
     // `week=eq.null` and a raw Postgres error on screen. Every load takes a
     // ticket; a load whose ticket is no longer current stops silently.
     let loadSeq = 0;
+    // CFP bracket state (see showCfpBracket). Up here, not beside the functions,
+    // so no early board load can reach them before they exist.
+    let cfpTimer = null;
+    let cfpArgs = null;
 
     const phoneMQ = window.matchMedia('(max-width: 640px)');
     let isPhone = phoneMQ.matches;
@@ -1401,6 +1409,7 @@
     // commissioner hasn't selected games. Show the full roster with a zeroed
     // scoreboard rather than leaving the loading skeleton up forever.
     async function loadTeamsOnly(){
+      hideCfpBracket();
       status(`Loading Season ${currentSeason}…`, false, true);
       isPlayoffView = false;
       isTiebreakerView = false;
@@ -1461,6 +1470,7 @@
       // this board once its RPC resolves - see F2.
       resetPit();
       { const el = document.getElementById('pit'); if (el) { el.hidden = true; el.innerHTML = ''; } }
+      hideCfpBracket();
       const mySeq = loadSeq;
       status(`Loading S${currentSeason} • Week ${week}…`);
       isPlayoffView = false;
@@ -1574,6 +1584,34 @@
       renderHoldNote(document.getElementById('playoff-hold'), st, { show: !!newest && !isTiebreakerView });
     }
 
+    // CFP bracket under the Playoff board. Loaded with a dynamic import so a
+    // problem in it (or a stale cache mid-deploy) can never take the board down.
+    // Redrawn every minute while the board is open; it skips the redraw itself
+    // when nothing changed.
+    function hideCfpBracket(){
+      cfpArgs = null;
+      if (cfpTimer) { clearInterval(cfpTimer); cfpTimer = null; }
+      const el = document.getElementById('cfp-bracket');
+      if (el) { el.hidden = true; el.innerHTML = ''; delete el.dataset.sig; }
+    }
+    function drawCfpBracket(){
+      const args = cfpArgs;
+      if (!args) return;
+      import('./js/cfpBracket.js')
+        .then(m => m.renderCfpBracket(document.getElementById('cfp-bracket'), {
+          ...args,
+          invoke: (name, o) => supabase.functions.invoke(name, o),
+          isCurrent: () => cfpArgs === args && isPlayoffView,
+        }))
+        .catch(err => console.warn('CFP bracket:', err?.message || err));
+    }
+    function showCfpBracket(args){
+      hideCfpBracket();
+      cfpArgs = args;
+      drawCfpBracket();
+      cfpTimer = setInterval(() => { if (!document.hidden) drawCfpBracket(); }, 60000);
+    }
+
     async function loadPlayoffWeek(){
       { const el = document.getElementById('week-recap'); if (el) { el.hidden = true; el.innerHTML = ''; } }
       // See loadWeek() - same generation bump, same reason: the pit must not
@@ -1673,6 +1711,9 @@
       renderTable(teamsSorted, pickMap, winnerMap, true, pointsMap, true);
       await renderWeeklySubmissions(teamsSorted, pickMap);
       showTable();
+      if (mySeq === loadSeq) {
+        showCfpBracket({ season: currentSeason, poolGames: games, pickMap, members: seedsMissing ? [] : playoffTeams });
+      }
 
       saveSnapshot();
       startLiveTicker();
@@ -1694,6 +1735,7 @@
       // generation either, or the first load's felt-and-reveal setup can
       // still resolve after the second has repainted the very same mount.
       resetPit();
+      hideCfpBracket();
       const isPlayoffTb = kind === 'playoff';
       const label = isPlayoffTb ? 'Playoff Tiebreakers' : 'Tiebreakers';
       const mySeq = loadSeq;
