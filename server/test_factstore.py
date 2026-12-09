@@ -394,6 +394,24 @@ def test_upcoming_is_this_weeks_games_only():
     assert all(r["id"] != "999999" for r in rows)
 
 
+def test_upcoming_bowl_week_1_doesnt_beat_army_navy():
+    """Bowls restart at week 1: with Army-Navy (week 15) first and bowls (week 1) inside the horizon, this week is
+    Army-Navy's, not the bowls' (2026-12-09: min(week) dropped Army-Navy and the unit lane lost it)."""
+    p = TMP / "fs-upcoming-bowls.json"
+    st = json.loads(built()["path"].read_text())
+    g0 = next(iter(st["games"].values()))
+    t0 = dt.datetime.fromtimestamp(NOW, dt.timezone.utc)
+    st["games"] = {"1": dict(g0, game_id="1", week=15, start=(t0 + dt.timedelta(days=3)).isoformat()),
+                   "2": dict(g0, game_id="2", week=1, start=(t0 + dt.timedelta(days=6)).isoformat())}
+    p.write_text(json.dumps(st))
+    FS.use(p, inputs(), now=NOW)
+    try:
+        rows = FS.upcoming()
+    finally:
+        FS.use(None, None)
+    assert [r["week"] for r in rows] == [15], [(r["id"], r["week"]) for r in rows]
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

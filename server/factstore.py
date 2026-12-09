@@ -1086,10 +1086,12 @@ def upcoming(now: float | None = None) -> list[dict]:
         k = _sd(s.get("start"))
         if k and t0 <= k <= t0 + dt.timedelta(days=HORIZON_D):
             rows.append(_row(s, now))
+    rows.sort(key=lambda r: r["startDate"] or "")
     wks = [r["week"] for r in rows if isinstance(r.get("week"), int)]
-    if wks:  # the 9-day horizon reaches into next week by midweek: this week = the soonest week with games left
-        rows = [r for r in rows if r.get("week") in (None, min(wks))]
-    return sorted(rows, key=lambda r: r["startDate"] or "")
+    if wks:  # the 9-day horizon reaches into next week by midweek: this week = the soonest game's week. Not the
+        # lowest number: bowl games restart at week 1, so min() dropped Army-Navy (week 15) for bowls (2026-12-09)
+        rows = [r for r in rows if r.get("week") in (None, wks[0])]
+    return rows
 
 
 def notable(rows: list[dict], n: int = 12) -> list[dict]:

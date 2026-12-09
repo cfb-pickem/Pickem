@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, ".")
@@ -87,6 +88,9 @@ class Env:
                    patch.object(TG, "injury_bits", lambda t, n=2: ["Joe Example (Buffalo) questionable"] if t == "Buffalo" else []),
                    patch.object(TG, "weather_bit", lambda gid: "Weather: indoors (dome), no weather factor."),
                    patch.object(chat, "_now_ct_naive", lambda: NOW_NAIVE),
+                   # feed_games' window clock (time.time() when no now is passed: router / data_lane calls). Unpinned,
+                   # every router + sched test went red 36 h after the synthetic Sat 12-05 kickoffs (12-07)
+                   patch.object(TG, "time", SimpleNamespace(time=lambda: NOW)),
                    patch("data_feed.load", lambda path=None: FEED)]
         for p in self.ps:
             p.start()

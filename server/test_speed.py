@@ -32,7 +32,10 @@ _TMP = Path(tempfile.mkdtemp(prefix="picky-speed-test-"))
 for _k in ("PICKY_LIVE_CACHE", "PICKY_NEWS_CACHE", "PICKY_HOT_TAKES", "PICKY_INSIDER", "PICKY_LEAGUE_MATERIAL",
            "PICKY_BANTER_BANK", "PICKY_BURN_BOOK", "PICKY_GROUP_MEMBERS", "PICKY_TASTE_NOTES",
            "PICKY_LEAGUE_CHAT_LINES", "PICKY_IMESSAGE_HISTORY", "PICKY_BITS_STATE", "PICKY_EXCHANGE_LOG",
-           "PICKY_NO_REPEAT_STATE", "PICKY_CALLBACKS_STATE"):
+           "PICKY_NO_REPEAT_STATE", "PICKY_CALLBACKS_STATE",
+           # the nightly group-voice profile too: its style rider rides every group draft, and a refresh that grew it
+           # put the group news ask over budget (1157/1150, red from 12-08 with no code change)
+           "PICKY_GROUP_VOICE_DIR", "PICKY_GROUP_VOICE_MD"):
     os.environ[_k] = str(_TMP / _k.lower())  # never the live caches or the private files
 os.environ["PICKY_GAME_CARD_DIR"] = os.environ["PICKY_DOSSIER_DIR"] = str(_TMP)
 os.environ["PICKY_GROUP_PORT"] = "8799"

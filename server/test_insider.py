@@ -9,6 +9,7 @@ Run:  ./.venv/bin/python3 -I test_insider.py
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import tempfile
@@ -87,6 +88,19 @@ import picky_claude  # noqa: E402
 # Claude up: the picky_claude booster gate open, keeping the kill switch (the gate itself, cap and auth are covered in test_zero_maintenance.py)
 picky_claude.why_not = lambda entry=None: "PICKY_NO_ANTHROPIC set" if picky_claude.disabled() else ""
 
+@contextlib.contextmanager
+def fixture_clock():
+    """The fixture notes are 'Last refreshed 2026-11-16': read them two days later, not on the wall clock (past
+    INSIDER_MAX_AGE_DAYS the rider drops them, so these tests went red on 12-07)."""
+    import datetime as dt
+    real = chat._now_ct_naive
+    chat._now_ct_naive = lambda: dt.datetime(2026, 11, 18, 12)
+    try:
+        yield
+    finally:
+        chat._now_ct_naive = real
+
+
 CTX = {"season": 2026, "current_week": 11, "mode": "leaderboard", "jackpot": {},
        "you": {"team_name": "Clam", "team_id": 9}, "leader": {"team_name": "Chuck P", "team_id": 6},
        "standings_ytd": [{"rank": 1, "team": "Chuck P", "w": 27, "l": 18},
@@ -95,6 +109,7 @@ CTX = {"season": 2026, "current_week": 11, "mode": "leaderboard", "jackpot": {},
                             "status": "scheduled", "winner": None}]}
 
 
+@fixture_clock()
 def test_insider_triggers_on_topic():
     cases = {
         "what's the latest on the Big Ten/SEC CFP fight": "24 teams",
@@ -118,6 +133,7 @@ def test_insider_quiet_off_topic():
         assert chat.insider_note(q) == "", q
 
 
+@fixture_clock()
 def test_dellenger_labels_and_rules():
     n = chat.insider_note("what's the latest on the SEC cap plan and the Big Ten cap")
     assert "Nov 12, Dellenger: The SEC is circulating" in n, n
@@ -211,6 +227,7 @@ def test_insider_stale_as_of_then_drop():
         chat._now_ct_naive = real
 
 
+@fixture_clock()
 def test_hot_take_never_stated_as_news():
     q = "what do you think of the committee"
     corpus = chat._user_turn(CTX, q)
