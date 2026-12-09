@@ -19,6 +19,7 @@ import logging
 import os
 import re
 
+import line_rail
 import rawcall
 
 log = logging.getLogger("picky.humanize")
@@ -143,14 +144,15 @@ def humanize(text, where: str = ""):
 RAW_FALLBACK = "My brain glitched on that one. Ask me again."
 
 
-def reply(text, where: str = ""):
+def reply(text, where: str = "", q: str = ""):
     """humanize() for a member reply (group / DM / web / beef send points): markup that scrubs to nothing gets the
-    safe fallback line instead of no reply."""
+    safe fallback line instead of no reply; then every pool-line claim is checked against the real lines
+    (line_rail, 12-08; `q` = the member's text, whose own lines may be quoted back)."""
     out = humanize(text, where)
     if out == "" and rawcall.has_raw(text):
         log.warning("raw tool-call markup only [%s] -> safe fallback line", where or "-")
         return RAW_FALLBACK
-    return out
+    return line_rail.fix(out, where=where, q=q)
 
 
 def texts(items, where: str = ""):

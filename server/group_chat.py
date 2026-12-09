@@ -108,6 +108,7 @@ import nemesis  # noqa: E402  (Ackbar always gets a real-fact jab)
 import beef  # noqa: E402  (TEMP 2026-11-27: Opus-written replies to every text from the beef target)
 import group_voice  # noqa: E402  (how the league group talks: a style rider on group replies only)
 import humanize  # noqa: E402  (AI-tell scrub on every outgoing reply and post; PICKY_HUMANIZE=0 turns it off)
+import line_rail  # noqa: E402  (pool-line rail inside humanize.reply: every spread checked vs the real lines, 12-08)
 import answer_first  # noqa: E402  (helpful first: insist follow-ups, tone asks, honest data gaps)
 import dm_memes  # noqa: E402  (per-member meme GIF on 1-on-1 DM replies only, never the group or the site)
 import picky_brain  # noqa: E402
@@ -170,6 +171,17 @@ def _keychain(service: str) -> str | None:
     r = subprocess.run(["security", "find-generic-password", "-a", "drake", "-s", service, "-w"],
                        capture_output=True, text=True, timeout=10)
     return r.stdout.strip() or None
+
+
+async def line_rail_ready() -> None:
+    """The pool-line rail's games table, refreshed when stale (one REST read per GAMES_TTL). Never blocks a reply."""
+    if not line_rail.stale():
+        return
+    try:
+        async with httpx.AsyncClient() as c:
+            await line_rail.ensure(c, VIEWER._h(), chat.REST)
+    except Exception as e:  # noqa: BLE001
+        log.warning("line rail refresh failed: %s", str(e)[:120])
 
 
 # -----------------------------------------------------------------------------
@@ -1885,7 +1897,8 @@ async def group(req: Request):
     log.info("%s reply sender=%s mapped=%s %.1fs chars=%d image=%s lane=%s", out["mode"], handle[-4:] or "?",
              bool(VIEWER.sender(handle).team), time.time() - t0, len(out["reply"] or ""), bool(out["image"]),
              out.get("lane") or "-")
-    res = {"reply": humanize.reply(out["reply"], "dm" if dm else "group") or None, "image": out["image"],
+    await line_rail_ready()
+    res = {"reply": humanize.reply(out["reply"], "dm" if dm else "group", q=" ".join(texts) or text) or None, "image": out["image"],
            "lane": out.get("lane")}
     if out.get("image_alt"):  # the watcher sends this text if the attachment fails
         res["image_alt"] = out["image_alt"]
@@ -1984,7 +1997,8 @@ async def beef_reply(handle: str, text: str, chat_id: str, body: dict, b: dict) 
         await save_turn(history_key(chat_id, handle, False), " / ".join(texts), reply, handle, lane=lane)
     log.info("beef reply sender=%s texts=%d %.1fs lane=%s chars=%d", handle[-4:], len(texts), time.time() - t0,
              lane, len(reply or ""))
-    return {"reply": humanize.reply(reply, "beef") or None, "image": None, "lane": lane}
+    await line_rail_ready()
+    return {"reply": humanize.reply(reply, "beef", q=" ".join(texts)) or None, "image": None, "lane": lane}
 
 
 DB_DOWN_LINES = [
@@ -2084,7 +2098,8 @@ async def web(req: Request):
     out = out or {}
     log.info("web reply mapped=%s %.1fs chars=%d lane=%s test=%s", bool(s.team), time.time() - t0,
              len(out.get("reply") or ""), out.get("lane") or "-", bool(body.get("test")))
-    return {"reply": humanize.reply(out.get("reply"), "web") or None, "lane": out.get("lane")}
+    await line_rail_ready()
+    return {"reply": humanize.reply(out.get("reply"), "web", q=text) or None, "lane": out.get("lane")}
 
 
 FLAG_ACK = "Noted."  # DMs only; the group gets nothing back
