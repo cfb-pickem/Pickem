@@ -59,6 +59,7 @@ import big_picture  # coach + CFP-picture lanes from the fact store (plan 2026-1
 import market_open  # DraftKings early-opener check (nightly 11-26)
 import data_lane  # data desk lanes: data_feed.json (ESPN schedule/bowls/CFP/lines) + CFBD leaders + store
 import score_math  # hypothetical scores -> cover/push/over-under, closest-without-going-over (plumbing 12-05)
+import bowl_trivia  # bowl trivia card (12-09): facts only from server/bowl_trivia.json, code-written
 import factstore  # the fact store: every football lane in STORE_LANES reads only this + ctx
 
 try:  # the rules lane's single source of truth (branch picky-rules-expert), once it's merged
@@ -3013,6 +3014,8 @@ def _known_teams() -> list[str]:
 def fact_intent(q: str) -> tuple[str, str] | None:
     """(intent, rule) for a factual question code can answer exactly, else None."""
     t = (q or "").replace("’", "'")
+    if bowl_trivia.enabled() and bowl_trivia.wants(t):
+        return "bowl_trivia", "BOWL_TRIVIA"  # 'bowl trivia?' / 'fun fact about the Rose Bowl': a card fact, verbatim
     if score_math.wants(t):
         return "score_math", "SCORE_MATH"  # 'if Indiana wins 24-10 who covers' / closest without going over: code math
     if why_lane.why_kind(t):  # 'why?' / 'how come' / 'why not Ohio State?' after a call: the next unused reason
@@ -4751,6 +4754,8 @@ def fact_answer(kind: str, ctx: dict | None, q: str) -> str | None:
 
 
 def _fact_answer(kind: str, ctx: dict | None, q: str) -> str | None:
+    if kind == "bowl_trivia":  # needs no league data: the card is in the repo
+        return bowl_trivia.answer(ctx, q)
     if not ctx or ctx.get("error"):
         return None
     if (kind in season.WEEK_KINDS or kind.startswith("gd_")) and season.offseason(ctx, chat._now_ct_naive()):

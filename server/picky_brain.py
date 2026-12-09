@@ -1057,6 +1057,9 @@ async def fact_reply(st: dict, prefix: str, answer: str) -> str:
     """THE ANSWER verbatim plus at most one short voice line (a jab on a mixed text). The line is checked in
     code; a bad or missing line means the code answer goes out alone. No understand pass, no reroll."""
     rt, ctx = st["route"], st.get("ctx") or {}
+    if rt.kind == "bowl_trivia":  # the card fact goes out alone: a model line could add trivia that isn't on it
+        log.info("fact (bowl_trivia, no voice line): %r", answer[:200])
+        return answer
     leader = bool(chat.leader_note(ctx, st["q"])) if not ctx.get("error") else False
     t0 = time.time()
     try:

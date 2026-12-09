@@ -109,6 +109,7 @@ import beef  # noqa: E402  (TEMP 2026-11-27: Opus-written replies to every text 
 import group_voice  # noqa: E402  (how the league group talks: a style rider on group replies only)
 import humanize  # noqa: E402  (AI-tell scrub on every outgoing reply and post; PICKY_HUMANIZE=0 turns it off)
 import line_rail  # noqa: E402  (pool-line rail inside humanize.reply: every spread checked vs the real lines, 12-08)
+import bowl_trivia  # noqa: E402  (bowl trivia card: the in-passing tail; its rail runs in humanize.reply, 12-09)
 import answer_first  # noqa: E402  (helpful first: insist follow-ups, tone asks, honest data gaps)
 import dm_memes  # noqa: E402  (per-member meme GIF on 1-on-1 DM replies only, never the group or the site)
 import picky_brain  # noqa: E402
@@ -1317,8 +1318,8 @@ async def _coach_safety(reply: str, q: str, s: "Sender", mode: str, route, key: 
 
 
 # fact lanes whose answer is exact code output the coach can't check: score math, two members' revealed picks, the
-# league line's favorite, the G6 pick from the polls, the tiebreaker order
-CODE_EXACT = frozenset({"score_math", "same_picks", "line_check", "g6", "tb_order"})
+# league line's favorite, the G6 pick from the polls, the tiebreaker order, a bowl trivia card fact
+CODE_EXACT = frozenset({"score_math", "same_picks", "line_check", "g6", "tb_order", "bowl_trivia"})
 
 
 async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str, charlie: bool,
@@ -1534,6 +1535,16 @@ def armed_bit(reply: str, q: str, s: "Sender", mode: str, g: dict | None, chat_i
     return out
 
 
+def bowl_tail(reply: str, q: str, s: "Sender", mode: str, g: dict | None, chat_id: str, route) -> str:
+    """Bowl trivia (12-09): a member names one of this season's bowls in the league group -> one card fact about it
+    after the finished answer (bowl_trivia.tail, rationed). Same scope as armed_bit; never on a code-refusal or
+    trivia-lane reply."""
+    if mode != "group" or g or not s.team or TEST_REQ.get() or chat_id.startswith("exam-") \
+            or route.lane not in ("fact", "full", "banter") or route.kind == "bowl_trivia":
+        return reply
+    return bowl_trivia.tail(reply, q)
+
+
 async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                   allowlisted: bool = False, recent: list | None = None, web: dict | None = None) -> dict | None:
     """`web` (POST /web): {"sender": Sender, "jwt": the caller's own site session, "history": the widget's
@@ -1742,6 +1753,7 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                                  facts_task=facts_task)
         if not image:
             reply = armed_bit(reply, q, s, mode, g, chat_id)  # after the answer and every guard (one-shot)
+            reply = bowl_tail(reply, q, s, mode, g, chat_id, route)  # a card fact on a bowl named in passing
         rare_bits.note_sent(reply)  # a milk line going out spends the once-a-month budget
         log.info("lane: %s", route.label())
         await save_turn(key, q_hist, reply, who, lane=route.label())
