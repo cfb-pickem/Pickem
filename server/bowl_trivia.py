@@ -41,12 +41,14 @@ import logging
 import os
 import random
 import re
+import sys
 import tempfile
 import time
 import zoneinfo
 from pathlib import Path
 
-import rare_bits
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the CLI under python3 -I
+import rare_bits  # noqa: E402
 
 log = logging.getLogger("picky.bowl_trivia")
 
