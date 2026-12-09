@@ -122,6 +122,24 @@ def test_master_lands_every_clip_on_target_loudness_same_length():
     assert len(vm.master(tone(0.5), SR, None)) == SR // 2  # no ffmpeg: gain + limiter only
 
 
+def test_chain_is_off_by_default_and_on_only_with_the_flag():
+    x = np.concatenate([tone(1.0, 0.3), tone(1.0, 0.3, f=3000)])
+    old = os.environ.pop("PICKY_VOICE_CHAIN", None)
+    try:
+        assert vm.chain(x, SR, FF) is x  # default: raw tone, no EQ/compression/exciter
+        os.environ["PICKY_VOICE_CHAIN"] = "off"
+        assert vm.chain(x, SR, FF) is x
+        g = 10 ** ((vm.TARGET_LUFS - vm.lufs(x, SR)) / 20)
+        assert np.allclose(vm.master(x, SR, FF), vm.limit(x * g, SR), atol=1e-5)  # off: only gain + limiter
+        if FF:
+            os.environ["PICKY_VOICE_CHAIN"] = "on"
+            assert not np.allclose(vm.chain(x, SR, FF), x, atol=1e-3)  # on: the old polish is back
+    finally:
+        os.environ.pop("PICKY_VOICE_CHAIN", None)
+        if old is not None:
+            os.environ["PICKY_VOICE_CHAIN"] = old
+
+
 def test_yank_sfx_is_synthesized_short_and_under_the_voice():
     sfx, whoosh_at = vm.yank_sfx(SR)
     assert whoosh_at == 0.08 and 0.55 < len(sfx) / SR < 0.7 and np.abs(sfx).max() > 0

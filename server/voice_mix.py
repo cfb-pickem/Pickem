@@ -10,13 +10,15 @@ Every clip is assembled the same way, whatever engine spoke it:
   3. join()   pieces are laid on a room-tone bed (low noise at the clip's own noise floor, so the background never
               switches off between sentences) with equal-power fades; a 0 s gap is an equal-power crossfade.
               pause_after() picks natural pauses: comma 0.12 s, sentence 0.22 s, ?/! 0.28 s, speaker change 0.30 s.
-  4. master() ONE broadcast chain over the finished mix (never per piece): rumble cut, a little less box, presence,
-              air, 4:1 compression, exciter (ffmpeg), then gain to TARGET_LUFS and a lookahead peak limiter.
+  4. master() gain to TARGET_LUFS and a lookahead peak limiter over the finished mix (never per piece). The broadcast
+              chain (rumble cut, less box, presence, air, 4:1 compression, exciter by ffmpeg) runs first only with
+              PICKY_VOICE_CHAIN=on: OFF by default since 2026-12-08 (Charlie compared raw Higgs vs mastered: "raw best").
 The cold open adds rip() + whoosh() on the wig yank (synthesized here: no downloaded sound files).
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import wave
@@ -213,7 +215,10 @@ def limit(x: np.ndarray, rate: int, peak: float = PEAK, look_s: float = 0.005, r
 
 
 def chain(x: np.ndarray, rate: int, ffmpeg: str | None) -> np.ndarray:
-    """The broadcast EQ/compression/exciter (CHAIN) by ffmpeg; x untouched if ffmpeg is missing or fails."""
+    """The broadcast EQ/compression/exciter (CHAIN) by ffmpeg, only with PICKY_VOICE_CHAIN=on (default off: raw tone);
+    x untouched when off, or if ffmpeg is missing or fails."""
+    if os.environ.get("PICKY_VOICE_CHAIN", "off").strip().lower() != "on":
+        return x
     if not ffmpeg or not Path(ffmpeg).exists():
         return x
     with tempfile.TemporaryDirectory(prefix="picky-mix-") as d:
@@ -231,7 +236,8 @@ def chain(x: np.ndarray, rate: int, ffmpeg: str | None) -> np.ndarray:
 
 
 def master(x: np.ndarray, rate: int, ffmpeg: str | None, target: float = TARGET_LUFS) -> np.ndarray:
-    """The finished clip: CHAIN once over the whole mix, then gain to `target` LUFS and the peak limiter.
+    """The finished clip: chain() once over the whole mix (a no-op unless PICKY_VOICE_CHAIN=on), then gain to `target`
+    LUFS and the peak limiter.
     Same length as x, so times.json stays true."""
     y = chain(np.asarray(x, np.float32), rate, ffmpeg)
     now = lufs(y, rate)
