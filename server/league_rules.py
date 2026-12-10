@@ -204,6 +204,14 @@ def sql_functions(repo: Repo) -> dict[str, str]:
 
 
 _POL_RX = re.compile(r"create\s+policy\s+(\"[^\"]+\"|\w+)\s+on\s+(?:public\.)?(\w+)(.*?);", re.I | re.S)
+_ALTER_POL_RX = re.compile(r"alter\s+policy\s+(\"[^\"]+\"|\w+)\s+on\s+(?:public\.)?(\w+)(.*?);", re.I | re.S)
+
+
+def _pol_clause(body: str, which: str) -> str:
+    """The (...) after USING or WITH CHECK in a policy body, '' if absent."""
+    rx = r"\busing\s*(\(.*?\))\s*(?=\bwith\s+check\b|$)" if which == "using" else r"\bwith\s+check\s*(\(.*\))\s*$"
+    m = re.search(rx, body.strip(), re.I | re.S)
+    return m.group(1) if m else ""
 
 
 def sql_policies(repo: Repo) -> dict[str, dict]:
@@ -221,6 +229,17 @@ def sql_policies(repo: Repo) -> dict[str, dict]:
             out[m.group(1).strip('"')] = {
                 "table": m.group(2).lower(), "cmd": (cmd.group(1) if cmd else "all").upper(),
                 "restrictive": bool(re.search(r"\bas\s+restrictive\b", body, re.I)), "text": body.strip()}
+        # ALTER POLICY keeps table/cmd/restrictive and swaps its USING / WITH CHECK
+        # (20261205020000 moved picks_hidden_until_lock to picks_revealed_for_game).
+        for m in _ALTER_POL_RX.finditer(sql):
+            name, body = m.group(1).strip('"'), m.group(3)
+            if name in out:
+                old = out[name]["text"]
+                head = re.split(r"\b(?:using|with\s+check)\b", old, maxsplit=1, flags=re.I)[0].strip()
+                using = _pol_clause(body, "using") or _pol_clause(old, "using")
+                check = _pol_clause(body, "check") or _pol_clause(old, "check")
+                out[name]["text"] = " ".join(x for x in (head, using and f"using {using}",
+                                                         check and f"with check {check}") if x)
     return out
 
 
@@ -339,8 +358,8 @@ def extract_policies(pols: dict[str, dict]) -> dict:
     return {
         "commish_edits_any_pick": has("picks", "UPDATE", c) and has("picks", "INSERT", c) and has("picks", "DELETE", c),
         "commish_past_deadline": restr("picks", r"is_commissioner\(\)\s+or\s+picks_open_for_game"),
-        "commish_sees_hidden": restr("picks", r"is_commissioner\(\)\s+or\s+owns_team.*not\s+picks_open_for_game"),
-        "hidden_until_lock": restr("picks", r"not\s+picks_open_for_game"),
+        "commish_sees_hidden": restr("picks", r"is_commissioner\(\)\s+or\s+owns_team.*(not\s+picks_open_for_game|picks_revealed_for_game)"),
+        "hidden_until_lock": restr("picks", r"not\s+picks_open_for_game|picks_revealed_for_game"),
         "commish_edits_games": has("all_games", "UPDATE", c),
         "commish_sets_seeds": has("playoffs", "ALL", c),
         "jackpot_house_only": restr("picks", r"not\s+jackpot\)\s+or\s+is_commissioner|is_commissioner\(\)\s+or\s+\(?not\s+jackpot"),
