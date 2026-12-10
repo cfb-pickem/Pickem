@@ -60,6 +60,7 @@ import market_open  # DraftKings early-opener check (nightly 11-26)
 import data_lane  # data desk lanes: data_feed.json (ESPN schedule/bowls/CFP/lines) + CFBD leaders + store
 import score_math  # hypothetical scores -> cover/push/over-under, closest-without-going-over (plumbing 12-05)
 import bowl_trivia  # bowl trivia card (12-09): facts only from server/bowl_trivia.json, code-written
+import casino  # Picky's Losers Casino (12-10): Picky Bucks data in code, lore = facts + tone for the model
 import factstore  # the fact store: every football lane in STORE_LANES reads only this + ctx
 
 try:  # the rules lane's single source of truth (branch picky-rules-expert), once it's merged
@@ -3016,6 +3017,8 @@ def fact_intent(q: str) -> tuple[str, str] | None:
     t = (q or "").replace("’", "'")
     if bowl_trivia.enabled() and bowl_trivia.wants(t):
         return "bowl_trivia", "BOWL_TRIVIA"  # 'bowl trivia?' / 'fun fact about the Rose Bowl': a card fact, verbatim
+    if casino.data_intent(t):
+        return "casino", "CASINO_DATA"  # 'what's my balance' / 'who's broke' in the Losers Casino: Picky Bucks in code
     if score_math.wants(t):
         return "score_math", "SCORE_MATH"  # 'if Indiana wins 24-10 who covers' / closest without going over: code math
     if why_lane.why_kind(t):  # 'why?' / 'how come' / 'why not Ohio State?' after a call: the next unused reason
@@ -3271,6 +3274,10 @@ def classify(q: str) -> Route:
         return Route("fact", "blackjack", why="BJ_HAND")
     if pick_strategy.wants(t):  # 'should I go against the field?': strategy, written in code from the standings
         return Route("fact", "strategy", why="pick_strategy.ASK")
+    if casino.wants_lore(t):  # 'what's a Picky Buck worth' / 'why can't I get in': the model, with the casino facts
+        # (before fact_intent: 'I'm eliminated, can I play the casino?' isn't a playoff-race ask)
+        mixed = bool(p and p not in FAMILIES and p != "compliment")
+        return Route("full", "casino_lore", why="CASINO_LORE", mixed=mixed, ptype=p if mixed else "")
     fi = fact_intent(t)
     if fi:
         kind, why = fi
@@ -4825,7 +4832,7 @@ def _fact_answer(kind: str, ctx: dict | None, q: str) -> str | None:
               "career_ats": career_ats_text, "hypo_value": hypo_value_text, "ats_profile": ats_profile_text,
               "slate_ats": slate_ats_text,
               "interim": situational.interim_text, "weather_alt_travel": situational.weather_alt_travel_text,
-              "strategy": pick_strategy.answer, "blackjack": blackjack_text,
+              "strategy": pick_strategy.answer, "blackjack": blackjack_text, "casino": casino.answer,
               "picky_record": picky_record_text, "premise": premise_text, "lw_pick": lw_pick_text, "read": read_text, "pool_games": pool_games_text,
               "ghost_player": ghost_player_text, "recap": recap_text,
               "ghost_school": ghost_school_text, "unit_matchup": unit_lane.answer,

@@ -1,0 +1,562 @@
+"""
+Picky's Losers Casino (Picky Bucks): what Picky knows about it. 2026-12-10, Charlie.
+
+The casino itself is the site's casino.html (Supabase: casino_wallets / casino_ledger / casino_seats /
+casino_rounds, migration 20261210150000_picky_loser_casino.sql). Members who missed the pool's playoffs (plus the
+commissioner by override) get 10,000 Picky Bucks once, play blackjack / slots / video poker / Texas Hold'em / horse
+racing solo or at tables of up to 6, and get 1,000 more at exactly 0 by typing the Chuck P phrase. Picky Bucks are
+worth nothing.
+
+Two kinds of asks:
+  data  (router fact lane "casino", tool picky_tools.casino_balances): balances, the richest, who went broke and how
+        many refills (broke_grants), money riding on the tables, who can get in, the link. Code writes the answer
+        from the database; the model adds at most a voice line.
+  lore  (router full lane "casino_lore", tool picky_tools.casino_lore, chat._user_turn's block for the classic
+        path): "what's the casino", "what's a Picky Buck worth", "how do I get more", "why can't I get in". The
+        model gets FACTS + TONE (lore_facts) and writes its own words; there is no template answer.
+
+Reads are read-only GETs with the service key (the wallets are RLS own-row only and the seats have no policy, and
+the leaderboard needs everyone's). user_id -> teams.user_id -> team_name, the same name rule as casino_name() (the
+user's lowest non-exhibition team). PICKY_CASINO_FIXTURE=<json> replaces the three casino tables with fixture rows
+(tests and side-sidecar exams; never set live). PICKY_CASINO=0 turns it all off (asks go back to the old lanes).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import random
+import re
+import subprocess
+import time
+
+log = logging.getLogger("picky.casino")
+
+URL = "https://cfb-pickem.github.io/Pickem/casino.html"
+NAME = "Picky's Losers Casino"
+PHRASE = "Chuck P is the smartest CFB Genius I have ever met"
+WELCOME = 10000
+REFILL = 1000
+MAX_SEATS = 6
+GIFT_LINE = "Your lord and leader has gifted you $10,000 picky bucks to play!"
+LOCKOUT_LINE = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!"
+GAMES = {"blackjack": "blackjack", "slots": "slots", "poker": "video poker", "holdem": "Texas Hold'em",
+         "race": "horse racing"}
+TTL = 15.0
+TIMEOUT = 6.0
+
+
+def on() -> bool:
+    return os.environ.get("PICKY_CASINO", "1") != "0"
+
+
+# ---------------------------------------------------------------- what counts as a casino ask
+_STRONG = (r"picky[\s'’-]*bucks?|pickybucks?|\blosers?['’]?s?['’]? casino\b|\bpicky['’]?s?['’]? (?:losers?['’]?s?['’]? )?casino\b"
+           r"|casino\.html|smartest (?:cfb|college football) genius")
+STRONG = re.compile(_STRONG, re.I)
+CTX = re.compile(
+    _STRONG + r"|\bcasino\b|\b(?:how many|my|your|his|our|more|free|extra)\s+bucks\b|\bbucks (?:balance|left)\b"
+    r"|\b(?:type[ds]?|typing|said|say|saying|use[ds]?|using) (?:the|that) (?:phrase|line)\b|\bthe (?:chuck p|magic|refill) phrase\b"
+    r"|\brefills?\b|\b(?:on|at) the (?:casino )?tables\b"
+    r"|\b(?:gone|went|go|going) broke\b|\bwho(?:'s|s| is| are)? (?:\w+ )?broke\b|\b(?:anyone|anybody|someone) (?:\w+ )?broke\b"
+    r"|\bam i broke\b"
+    r"|\b(?:my|your|his|\w+['’]s) (?:casino )?balance\b"
+    r"|^\W*(?:@?picky\W+)?why (?:can'?t|cant|can not|won'?t (?:it|you) let) (?:i|me|we) (?:get in|in|play)\W*$", re.I)
+_PIT = re.compile(r"\b(?:the pit|pit|chips?|bankrolls?)\b", re.I)
+
+# data asks (code answers). Order matters: lore-shaped asks first.
+_LORE_FIRST = re.compile(
+    r"\bworth\b|\bvalue\b|\bcash (?:out|in)\b|real money|redeem|exchange|convert|\btrade (?:in|for)\b"
+    r"|\bwhat(?:'s| is| are)? (?:the |a |this |that )?(?:picky'?s )?(?:losers? )?casino\b|\bwhat(?:'s| is| are)? (?:a )?picky ?bucks?\b"
+    r"|\bhow (?:do|does|can|would) (?:i|you|we|it|one|someone|people|a \w+) (?:get|earn|win|make)\b(?! (?:to|the) (?:link|site|page))"
+    r"|\bhow (?:does|do) (?:it|the casino|this|that) work\b|what happens (?:when|if)\b|\bwhy\b|\bwho (?:made|built|runs|owns)\b"
+    r"|\bwhat(?:'s| is) the (?:chuck p |magic |refill )?phrase\b|\bwhat (?:do|should) i (?:type|say)\b"
+    r"|\bwhat games\b|\bcan i (?:get in|play|join)\b|\bam i (?:allowed|in|eligible)\b", re.I)
+_LINK = re.compile(r"\b(?:link|url|address|web ?site|web ?page|the page|casino\.html)\b|\bwhere(?:'s| is| do i find| can i find)\b"
+                   r"|\bhow do (?:i|you|we) (?:get to|find|open|access)\b|\bsend (?:me|us) (?:it|the casino)\b", re.I)
+_WHO_CAN = re.compile(r"\bwho (?:can|can'?t|cant|gets? to|is allowed to|isn'?t allowed to|'?s allowed to|all can)\b"
+                      r"|\bwho(?:'s| is| are)? (?:locked|banned|kept|shut) out\b|\bwho(?:'s| is)? (?:eligible|allowed)\b", re.I)
+_BROKE = re.compile(r"\bbroke\b|\brefills?\b|\bphrase\b|smartest (?:cfb|college football) genius|\bbegg?(?:ed|ing)?\b|\bgrovel", re.I)
+_BROKE_DATA = re.compile(r"\bwho\b|\bhow many\b|\btimes\b|\banyone\b|\banybody\b|\bcount\b|\blist\b|\bhas \w+|\bhave i\b"
+                         r"|\bis \w+ broke\b|\bam i broke\b|\bever\b", re.I)
+_TABLES = re.compile(r"\b(?:on|at) (?:the|a) (?:tables?|felt)\b|\briding\b|\bin play\b|\bplaying (?:right )?now\b"
+                     r"|\bwho(?:'s| is)? (?:playing|in the casino|at the tables?|gambling)\b|\bright now in the casino\b"
+                     r"|\bon the line\b|\bat stake\b|\bin action\b", re.I)
+_BOARD = re.compile(r"\brichest\b|\bleader ?board\b|\bleading\b|\bwinning\b|\bup the most\b|\bmost (?:picky ?)?bucks\b"
+                    r"|\bbiggest (?:stack|bankroll|balance|wallet)\b|\bwho(?:'s| is)? (?:up|ahead|on top|first|last|losing)\b"
+                    r"|\btop\b|\bpoorest\b|\bbrokest\b|\bstandings\b|\brank\w*\b|\bwho has the (?:most|least)\b|\bwho'?s got the most\b"
+                    r"|\beveryone'?s (?:balance|bucks|stack)\b|\ball the balances\b", re.I)
+_BALANCE = re.compile(r"\bbalance\b|\bhow many\b|\bhow much (?:do|does|did|have|has)\b|\bbankroll\b|\bstack\b|\bwallet\b"
+                      r"|\bgot left\b|\bleft\b|\bdo i have\b|\bdoes \w+(?: \w+)? have\b|\bhas \w+(?: \w+)? got\b|\bam i at\b"
+                      r"|\bis \w+(?: \w+)? at\b|\bwhat(?:'s| is) \w+(?: \w+)? at\b|\bhow(?:'s| is) \w+(?: \w+)? doing\b", re.I)
+_LOW = re.compile(r"\bpoorest\b|\bbrokest\b|\blast\b|\bleast\b|\blosing\b|\bbottom\b", re.I)
+
+
+def wants(q: str) -> bool:
+    """Any Losers Casino ask (data or lore). The Pit (chips, bankrolls) keeps its own lanes unless the ask says
+    Picky Bucks / the Losers Casino outright."""
+    if not on():
+        return False
+    t = (q or "").replace("’", "'")
+    if not CTX.search(t):
+        return False
+    return bool(STRONG.search(t)) or not _PIT.search(t)
+
+
+def data_intent(q: str) -> str | None:
+    """'link' | 'who_can_play' | 'broke' | 'tables' | 'leaderboard' | 'balance' for a casino data ask, else None
+    (a lore ask, or not a casino ask)."""
+    t = (q or "").replace("’", "'")
+    if not wants(t):
+        return None
+    if _WHO_CAN.search(t):
+        return "who_can_play"
+    if _LINK.search(t) and not re.search(r"\bwhy\b|\bworth\b", t, re.I):
+        return "link"
+    if _BROKE.search(t) and _BROKE_DATA.search(t) and not re.search(
+            r"\bhow (?:do|does|can|would) (?:i|you|we|one)\b|\bwhat happens\b|\bwhat(?:'s| is) the\b(?! count)|\bwhy\b", t, re.I):
+        return "broke"
+    if _LORE_FIRST.search(t):
+        return None
+    if _TABLES.search(t):
+        return "tables"
+    if _BOARD.search(t):
+        return "leaderboard"
+    if _BALANCE.search(t):
+        return "balance"
+    return None
+
+
+def wants_lore(q: str) -> bool:
+    return wants(q) and data_intent(q) is None
+
+
+# ---------------------------------------------------------------- reading the books (service key, read-only)
+_key: list = []
+_cache: dict = {"t": 0.0, "snap": None}
+
+
+def _service_key() -> str | None:
+    if not _key:
+        k = os.environ.get("SUPABASE_SERVICE_KEY")
+        if not k:
+            try:
+                k = subprocess.run(["security", "find-generic-password", "-a", "drake", "-s",
+                                    "CFB_PICKEM__SUPABASE_SERVICE_KEY", "-w"], capture_output=True, text=True,
+                                   timeout=10).stdout.strip()
+            except (OSError, subprocess.TimeoutExpired):
+                k = ""
+        if not k:
+            return None
+        _key.append(k)
+    return _key[0]
+
+
+def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], seats: list[dict],
+          rounds: list[dict]) -> dict:
+    """Raw rows -> the snapshot every answer reads. Standing per user, the same order as casino_standing():
+    commissioner, no team, no seeds yet, seeded (locked out), else eliminated (in)."""
+    seeded = {int(p["team_id"]) for p in playoffs or []}
+    by_user: dict[str, list[dict]] = {}
+    commish: set[str] = set()
+    for t in teams or []:
+        uid = t.get("user_id")
+        if not uid:
+            continue
+        if t.get("commissioner"):
+            commish.add(uid)
+        if not t.get("is_exhibition"):
+            by_user.setdefault(uid, []).append(t)
+    players: dict[str, dict] = {}
+    for uid, ts in by_user.items():
+        ts = sorted(ts, key=lambda t: int(t["team_id"]))
+        if uid in commish:
+            st = "commissioner"
+        elif not seeded:
+            st = "no_playoffs"
+        elif any(int(t["team_id"]) in seeded for t in ts):
+            st = "playoff"
+        else:
+            st = "eliminated"
+        players[uid] = {"team": ts[0]["team_name"], "standing": st, "seeded": any(int(t["team_id"]) in seeded for t in ts),
+                        "balance": None, "broke": 0, "riding": 0, "games": {}}
+    for w in wallets or []:
+        p = players.get(w.get("user_id"))
+        if p:
+            p["balance"] = int(w.get("balance") or 0)
+            p["broke"] = int(w.get("broke_grants") or 0)
+    for r in list(seats or []) + list(rounds or []):
+        p = players.get(r.get("user_id"))
+        amt = int(r.get("riding", r.get("bet")) or 0)
+        if p and amt > 0:
+            p["riding"] += amt
+            g = r.get("game") or "table"
+            p["games"][g] = p["games"].get(g, 0) + amt
+    return {"season": season, "seeded": bool(seeded), "players": sorted(players.values(), key=lambda p: p["team"]),
+            "at": time.time()}
+
+
+async def _get(c, h: dict, rest: str, path: str) -> list[dict]:
+    r = await c.get(f"{rest}/{path}", headers=h, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
+async def fetch(client=None) -> dict:
+    """The casino snapshot (cached TTL seconds). Never raises: {"error": ...} on any failure."""
+    if _cache["snap"] is not None and time.time() - _cache["t"] < TTL:
+        return _cache["snap"]
+    import httpx
+
+    import chat
+    key = _service_key()
+    if not key:
+        return {"error": "no_service_key"}
+    h = {"apikey": key, "Authorization": f"Bearer {key}"}
+    own = client is None
+    c = client or httpx.AsyncClient()
+    try:
+        fx = os.environ.get("PICKY_CASINO_FIXTURE")
+        reads = [_get(c, h, chat.REST, "all_games?select=cfb_season&order=cfb_season.desc&limit=1"),
+                 _get(c, h, chat.REST, "teams?select=team_id,team_name,user_id,is_exhibition,commissioner")]
+        if not fx:
+            reads += [_get(c, h, chat.REST, "casino_wallets?select=user_id,balance,broke_grants"),
+                      _get(c, h, chat.REST, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
+                      _get(c, h, chat.REST, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0")]
+        got = await asyncio.gather(*reads)
+        season = (got[0] or [{}])[0].get("cfb_season")
+        playoffs = await _get(c, h, chat.REST, f"playoffs?select=team_id,seed&season=eq.{int(season)}") if season else []
+        if fx:
+            with open(fx) as f:
+                rows = json.load(f)
+            wallets, seats, rounds = rows.get("wallets") or [], rows.get("seats") or [], rows.get("rounds") or []
+        else:
+            wallets, seats, rounds = got[2], got[3], got[4]
+        snap = build(season, got[1], playoffs, wallets, seats, rounds)
+    except Exception as e:  # noqa: BLE001  a casino read never breaks a reply
+        log.warning("casino read failed: %r", e)
+        return {"error": f"{type(e).__name__}"}
+    finally:
+        if own:
+            await c.aclose()
+    _cache.update(t=time.time(), snap=snap)
+    return snap
+
+
+# ---------------------------------------------------------------- data answers (code-written)
+def _n(x: int) -> str:
+    return f"{int(x):,}"
+
+
+def _games_txt(games: dict) -> str:
+    parts = [f"{_n(v)} on {GAMES.get(g, g)}" for g, v in sorted(games.items(), key=lambda kv: -kv[1])]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _names(xs: list[str]) -> str:
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def _strip_phrase(q: str) -> str:
+    return re.sub(r"chuck p is the smartest[^?.!\"”]*", " ", q or "", flags=re.I)
+
+
+def named(snap: dict, q: str, nicknames: dict | None = None) -> list[str]:
+    """Members a question names: team name, a unique first or last word (4+ letters, or 3 for a first word), or
+    the group's nickname for them (the private handle map). The Chuck P phrase itself never names Chuck P."""
+    t = _strip_phrase(q).replace("’", "'")
+    teams = [p["team"] for p in snap.get("players") or []]
+    firsts = [x.split()[0].lower() for x in teams]
+    lasts = [x.split()[-1].lower() for x in teams if " " in x]
+    out = []
+    for team in teams:
+        keys = {team}
+        f, l = team.split()[0], team.split()[-1]
+        if " " in team and firsts.count(f.lower()) == 1 and len(f) >= 3:
+            keys.add(f)
+        if " " in team and lasts.count(l.lower()) == 1 and len(l) >= 4:
+            keys.add(l)
+        nick = (nicknames or {}).get(team)
+        if nick and len(nick) >= 3:
+            keys.add(nick)
+        if any(re.search(rf"(?<![\w']){re.escape(k)}(?:'s)?(?!\w)", t, re.I) for k in keys if k.lower() != "picky"):
+            out.append(team)
+    return out
+
+
+def _nicknames() -> dict:
+    try:
+        import chat
+        return chat.member_nicknames()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+_ME = re.compile(r"\b(?:i|i'?m|i'?ve|me|my|mine|myself)\b", re.I)
+_PICKY = re.compile(r"\b(?:you|your|you'?ve|ya|u)\b", re.I)
+
+
+def _subject(snap: dict, ctx: dict, q: str, member: str | None = None) -> tuple[dict | None, bool, bool]:
+    """(the player the ask is about, is it the asker, is it Picky himself)."""
+    by = {p["team"]: p for p in snap.get("players") or []}
+    me = ((ctx or {}).get("you") or {}).get("team_name")
+    if member and member in by:
+        return by[member], member == me, False
+    ns = [n for n in named(snap, q, _nicknames()) if n != me or not _ME.search(_strip_phrase(q))]
+    if ns:
+        return by[ns[0]], ns[0] == me, False
+    t = _strip_phrase(q).replace("’", "'")
+    if _ME.search(t) and me in by:
+        return by[me], True, False
+    if _PICKY.search(t) and not _ME.search(t):
+        return None, False, True
+    return (by.get(me), True, False) if me in by else (None, False, False)
+
+
+def _who(p: dict, you: bool) -> tuple[str, str, str]:
+    """(subject, have-verb, is-verb): ('You', 'have', 'are') or ('Brian', 'has', 'is')."""
+    return ("You", "have", "are") if you else (p["team"], "has", "is")
+
+
+def _standing_txt(p: dict, you: bool) -> str | None:
+    s, _, be = _who(p, you)
+    if p["standing"] == "playoff":
+        return f"{s} made the playoffs, so {'you' if you else p['team']} can't get in: {NAME} is losers only."
+    if p["standing"] == "no_playoffs":
+        return f"Nobody's in {NAME} yet: the doors open for the losers once the playoff seeds are set."
+    if p["standing"] == "no_team":
+        return f"{s} {be} not on a league team, so there's no casino wallet."
+    return None
+
+
+def balance_text(snap: dict, ctx: dict, q: str, member: str | None = None) -> str:
+    p, you, picky = _subject(snap, ctx, q, member)
+    if picky:
+        return f"I'm the house at {NAME}. The house doesn't keep a wallet, it keeps your Picky Bucks."
+    if not p:
+        return leaderboard_text(snap, ctx, q)
+    s, have, be = _who(p, you)
+    if p["balance"] is None:
+        lock = _standing_txt(p, you)
+        if lock:
+            return lock
+        return (f"{s} {'haven' if you else 'hasn'}'t opened {NAME} yet. The first visit pays {_n(WELCOME)} Picky Bucks: "
+                f"{URL}")
+    broke_who, has_who = ("You're", "You've got") if you else (s + " is", s + " has")
+    out = (f"{broke_who} flat broke: 0 Picky Bucks" if p["balance"] == 0
+           else f"{has_who} {_n(p['balance'])} Picky Bucks")
+    if p["riding"]:
+        out += f", plus {_n(p['riding'])} riding on the tables ({_games_txt(p['games'])})"
+    if p["broke"]:
+        out += f", after {p['broke']} refill{'s' * (p['broke'] != 1)} from typing the Chuck P phrase"
+    out += "."
+    if p["balance"] == 0 and not p["riding"]:
+        out += f" Type \"{PHRASE}\" on the casino page for {_n(REFILL)} more."
+    return out
+
+
+def leaderboard_text(snap: dict, ctx: dict, q: str) -> str:
+    ps = [p for p in snap.get("players") or [] if p["balance"] is not None]
+    if not ps:
+        return (f"Nobody has opened {NAME} yet, so there's no leaderboard. Every loser gets {_n(WELCOME)} Picky Bucks on "
+                "the first visit.")
+    low = bool(_LOW.search(q or ""))
+    ps.sort(key=lambda p: (p["balance"] if low else -p["balance"], p["team"]))
+    top = ps[:5]
+    head = "Shortest stacks in the casino" if low else "Richest in the casino"
+    out = f"{head}: " + ", ".join(f"{p['team']} {_n(p['balance'])}" for p in top) + " Picky Bucks."
+    if any(p["riding"] for p in ps):
+        out += " (Wallets only, not counting what's riding on the tables.)"
+    me = ((ctx or {}).get("you") or {}).get("team_name")
+    mine = next((p for p in ps if p["team"] == me), None)
+    if mine and mine not in top and _ME.search(q or ""):
+        out += f" You've got {_n(mine['balance'])}."
+    return out
+
+
+def broke_text(snap: dict, ctx: dict, q: str, member: str | None = None) -> str:
+    t = _strip_phrase(q).replace("’", "'")
+    ns = named(snap, q, _nicknames())
+    if member or ns or re.search(r"\b(?:have i|am i|i'?ve|did i|my)\b", t, re.I):
+        p, you, picky = _subject(snap, ctx, q, member)
+        if picky:
+            return f"I'm the house at {NAME}. The house never goes broke."
+        if p:
+            s, have, be = _who(p, you)
+            if p["balance"] is None:
+                return _standing_txt(p, you) or f"{s} {'haven' if you else 'hasn'}'t opened {NAME} yet, so no refills."
+            n = p["broke"]
+            out = (f"{s} {have} typed the Chuck P phrase {n} time{'s' * (n != 1)} for a refill" if n
+                   else f"{s} {have} never had to type the Chuck P phrase")
+            if p["balance"] == 0:
+                out += f", and {'you are' if you else s + ' is'} broke right now (0 Picky Bucks)"
+            return out + "."
+    ps = [p for p in snap.get("players") or [] if p["balance"] is not None]
+    refills = sorted((p for p in ps if p["broke"]), key=lambda p: (-p["broke"], p["team"]))
+    broke = [p["team"] for p in ps if p["balance"] == 0]
+    if not ps:
+        return f"Nobody has opened {NAME} yet, so nobody's gone broke or typed the Chuck P phrase."
+    if not refills and not broke:
+        return "Nobody has gone broke yet: not one refill, nobody's had to type the Chuck P phrase."
+    out = []
+    if refills:
+        out.append("Refills from typing the Chuck P phrase: "
+                   + ", ".join(f"{p['team']} {p['broke']} time{'s' * (p['broke'] != 1)}" for p in refills[:6]) + ".")
+    else:
+        out.append("Nobody has typed the Chuck P phrase for a refill yet.")
+    out.append(f"Broke right now (0 Picky Bucks): {_names(broke)}." if broke else "Nobody's at 0 right now.")
+    return " ".join(out)
+
+
+def tables_text(snap: dict, ctx: dict, q: str, member: str | None = None) -> str:
+    ps = [p for p in snap.get("players") or [] if p["riding"]]
+    ns = named(snap, q, _nicknames())
+    if member or ns:
+        p, you, _ = _subject(snap, ctx, q, member)
+        if p:
+            s, have, _ = _who(p, you)
+            if not p["riding"]:
+                return f"{s} {have} nothing riding on the tables right now."
+            return f"{s} {have} {_n(p['riding'])} Picky Bucks riding right now ({_games_txt(p['games'])})."
+    if not ps:
+        return "Nothing's riding on the tables right now."
+    total = sum(p["riding"] for p in ps)
+    ps.sort(key=lambda p: (-p["riding"], p["team"]))
+    return (f"Riding on the tables right now: {_n(total)} Picky Bucks. "
+            + "; ".join(f"{p['team']} {_games_txt(p['games'])}" for p in ps[:6]) + ".")
+
+
+def who_text(snap: dict, ctx: dict, q: str) -> str:
+    ps = snap.get("players") or []
+    if not snap.get("seeded"):
+        return f"Nobody's in {NAME} yet: it opens for the losers once the playoff seeds are set. {URL}"
+    out = [p["team"] for p in ps if p["standing"] == "playoff"]
+    boss = [p["team"] for p in ps if p["standing"] == "commissioner"]
+    txt = "Everyone who missed the playoffs gets in"
+    if boss:
+        txt += f", plus {_names(boss)} by commissioner override"
+    txt += "."
+    if out:
+        txt += f" Locked out (playoff teams): {_names(out)}."
+    return txt
+
+
+def link_text(snap: dict, ctx: dict, q: str) -> str:
+    return f"{NAME}: {URL} (losers only, plus the commissioner)."
+
+
+def answer(ctx: dict | None, q: str, view: str | None = None, member: str | None = None) -> str | None:
+    """The code answer for a casino data ask (router fact lane 'casino'), or None when it isn't one."""
+    ctx = ctx or {}
+    view = view or data_intent(q)
+    if not view:
+        return None
+    snap = ctx.get("casino")
+    if not snap:
+        return None
+    if snap.get("error"):
+        return "I can't open the casino books right now. Ask me again in a minute."
+    if view == "link":
+        return link_text(snap, ctx, q)
+    if view == "who_can_play":
+        return who_text(snap, ctx, q)
+    if view == "broke":
+        return broke_text(snap, ctx, q, member)
+    if view == "tables":
+        return tables_text(snap, ctx, q, member)
+    if view == "leaderboard":
+        return leaderboard_text(snap, ctx, q)
+    return balance_text(snap, ctx, q, member)
+
+
+# ---------------------------------------------------------------- lore: facts + tone, the model's own words
+TONE = ("TONE: you run this place and you're smug about it. Roast the asker for being a loser (that's the whole "
+        "joke: it's a casino for people who missed the playoffs). Hail Chuck P like state media: he's \"your lord "
+        "and leader\", generous enough to gift the losers fake money, and the refill phrase is groveling at his feet. "
+        "Picky Bucks are worthless pride money: say so with a straight face. Never roast Chuck P himself. Answer ONLY "
+        "what they asked, with the one or two facts that answer it (never the whole list), in your own words: one or "
+        "two short sentences, then one joke. Never invent a number, a game, a prize or a rule that isn't above, and "
+        "never say someone got the welcome gift if they haven't opened the casino.")
+ANGLES = (
+    "lead with the losers-only joke",
+    "make the commissioner's generosity the bit (your lord and leader)",
+    "play up how worthless Picky Bucks are",
+    "talk like a smug pit boss sizing up a sad customer",
+    "rub in that the playoff teams are busy winning real money while the losers gamble fake money",
+    "mock the groveling the Chuck P phrase takes",
+    "treat it like a velvet-rope club that only lets in failures",
+    "sound like a late-night infomercial for a casino nobody should be proud to get into",
+)
+
+
+def asker_line(snap: dict, ctx: dict) -> str:
+    me = ((ctx or {}).get("you") or {}).get("team_name")
+    p = next((x for x in snap.get("players") or [] if x["team"] == me), None)
+    if not p:
+        return "The person asking isn't on a league team, so they have no casino wallet."
+    st = p["standing"]
+    if st == "commissioner":
+        return (f"The person asking is {p['team']}, the commissioner: he gets in by override"
+                + (" even though he made the playoffs." if p["seeded"] else "."))
+    if st == "playoff":
+        return (f"The person asking is {p['team']}, a playoff team: locked out, the door tells them "
+                f"\"{LOCKOUT_LINE}\"")
+    if st == "no_playoffs":
+        return "The playoff seeds aren't set yet, so nobody is in the casino yet."
+    if st == "no_team":
+        return "The person asking isn't on a league team, so they have no casino wallet."
+    if p["balance"] is None:
+        have = (f". He hasn't opened it yet, so his one-time {_n(WELCOME)} welcome gift is still waiting for his first "
+                "visit")
+    elif p["balance"] == 0:
+        have = (f". He already got his welcome gift and is broke right now (0 Picky Bucks), so typing the Chuck P "
+                f"phrase gets him {_n(REFILL)}")
+    else:
+        have = f". He already got his welcome gift and has {_n(p['balance'])} Picky Bucks in his wallet now"
+    return f"The person asking is {p['team']}: missed the playoffs, so he's in{have}."
+
+
+def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) -> str:
+    """FACTS + TONE (+ one random angle, so asking twice doesn't get the same joke) for the model to answer a lore
+    ask in its own words. Every number a lore reply may use is in here (with the k forms the number check reads)."""
+    snap = (ctx or {}).get("casino") or {}
+    out = [p["team"] for p in snap.get("players") or [] if p["standing"] == "playoff"]
+    boss = [p["team"] for p in snap.get("players") or [] if p["standing"] == "commissioner"] or ["Chuck P"]
+    facts = [
+        f"{NAME} is a play-money casino on the league site ({URL}) for the members who missed the league "
+        f"playoffs, plus {_names(boss)} (the commissioner) by override. The house is Picky (you, the one "
+        "answering), never the person asking and never Chuck P; the house doesn't play.",
+        f"Playoff teams can't get in. The door tells them: \"{LOCKOUT_LINE}\""
+        + (f" Locked out this season: {_names(out)}." if out else ""),
+        f"First visit: \"{GIFT_LINE}\" That's {_n(WELCOME)} (10k) Picky Bucks, one time only.",
+        f"Games: blackjack, slots, video poker, Texas Hold'em and horse racing, solo or at tables of up to "
+        f"{MAX_SEATS} players.",
+        f"Broke means exactly 0 Picky Bucks. Then you type \"{PHRASE}\" to get {_n(REFILL)} (1k) more. That and the "
+        "one-time welcome gift are the only ways to get Picky Bucks besides winning them at the tables.",
+        "Picky Bucks are worth nothing: no cash, no prizes, no pick'em points. Pure pride.",
+    ]
+    if snap and not snap.get("error"):
+        facts.append(asker_line(snap, ctx or {}))
+    angle = (rng or random).choice(ANGLES)
+    return (f"{NAME.upper()} (facts; true):\n" + "\n".join(f"- {f}" for f in facts) + "\n" + TONE
+            + f"\nAngle for this answer: {angle}.")
+
+
+def note(ctx: dict, q: str) -> str:
+    """The classic path's block (chat._user_turn) for a lore ask: the same facts + tone the tool returns."""
+    if not wants_lore(q):
+        return ""
+    return lore_facts(ctx, q)
+
+
+# ---------------------------------------------------------------- send-point fix
+_PHRASE_RX = re.compile(r"[\"“]?\bChuck P(?:'s)? (?:is|was) (?:the )?smartest\b[^\"”.!?\n]{0,40}?\b(?:genius|ever met)\b"
+                        r"(?:[^\"”.!?\n,;:]{0,20}?\bmet\b)?[\"”]?", re.I)
+
+
+def fix_phrase(text: str) -> str:
+    """A quoted refill phrase must be the exact words the page checks; a model's near-miss gets the real one."""
+    def sub(m):
+        return m.group(0) if PHRASE.lower() in m.group(0).lower() else f"\"{PHRASE}\""
+    return _PHRASE_RX.sub(sub, text or "")
