@@ -604,6 +604,20 @@
     let liveWeek = null;
     // Playoff seeds + autopilot state for the season on screen (js/playoffState.js).
     let playoffState = null;
+
+    // Is the tiebreaker blackjack pit on? Off once the playoff field is set
+    // (unless the site_flags toggle turns it back on). Asked once per page;
+    // fails closed, so a dropped request hides the felt rather than showing it.
+    let pitOnPromise = null;
+    function tiebreakerPitOn() {
+      if (!pitOnPromise) {
+        pitOnPromise = (async () => {
+          const { data, error } = await supabase.rpc('bj_enabled');
+          return !error && data === true;
+        })().catch(() => false);
+      }
+      return pitOnPromise;
+    }
     let lastGames = [];
 
     // kickoff times
@@ -1869,7 +1883,11 @@
       // from a stale RPC, not this function from starting a second felt on
       // top of a load that has already moved on.
       if (mySeq !== loadSeq) return;
-      if (isPlayoffTb) {
+      // The pit is also dark for the whole playoffs (bj_enabled(), migration
+      // 20261210150600): the regular season it breaks ties for is over.
+      const pitOn = isPlayoffTb ? false : await tiebreakerPitOn();
+      if (mySeq !== loadSeq) return;
+      if (!pitOn) {
         const el = document.getElementById('pit');
         if (el) { el.hidden = true; el.innerHTML = ''; }
       } else {

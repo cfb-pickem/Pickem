@@ -715,7 +715,7 @@
 <body data-page="picks">
   <div class="max-w-7xl mx-auto p-4 md:p-6 fade-in">
     <div id="site-nav"></div>
-    <a class="bj-nudge" href="./index.html#tiebreakers">Your hand this week &rarr;</a>
+    <a class="bj-nudge" id="bj-nudge" href="./index.html#tiebreakers">Your hand this week &rarr;</a>
 
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-3 px-1">
       <h1 class="font-['Oswald',_sans-serif] text-2xl md:text-3xl font-bold text-[var(--cfp-ivory)]">Make Your Picks</h1>
@@ -812,6 +812,12 @@
     import { ctToEpochMs, isWeekLocked, isGameLocked as gameLocked } from './js/kickoff.js';
     import { loadTrainingData, modelFor, fieldRead } from './js/scoutData.js';
     import { pickTally, onSlate, plural } from './js/pickSave.js';
+
+    // The tiebreaker blackjack pit is dark during the playoffs (bj_enabled(),
+    // migration 20261210150600), so its nudge goes too. Fails closed.
+    supabase.rpc('bj_enabled').then(({ data, error }) => {
+      if (error || data !== true) document.getElementById('bj-nudge')?.remove();
+    }, () => document.getElementById('bj-nudge')?.remove());
 
     // CSS.escape polyfill (older browsers)
     if (!window.CSS || typeof CSS.escape !== 'function') {
