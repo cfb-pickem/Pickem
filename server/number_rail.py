@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 
 import chat
 import fact_guard
@@ -29,6 +30,13 @@ log = logging.getLogger("picky.number_rail")
 
 def on() -> bool:
     return os.environ.get("PICKY_NUMBER_RAIL", "0") == "1"
+
+
+# League talk (seeds, the pot, places, points, slots, member names) is the member rails' job (group_chat.fact_final):
+# the team rails misread it ('1st place takes $875' as a team rank, 'you'd be 0-0 in the playoff games' next to
+# Army as an Army record), eval-v2 12-09 c1-1/c2-1. v2: those sentences skip the team rails.
+_LEAGUE = re.compile(r"\b(seeds?|seeded|playoffs?|pot|buy-?in|payouts?|place|pts|points?|tiebreakers?|slots?|"
+                     r"standings|league|pool|picks?|you(?:'re|'d|r)?)\b|\$\s?\d", re.I)
 
 
 def _preds(D: dict, corpus: str) -> list[tuple[str, object]]:
@@ -42,7 +50,11 @@ def _preds(D: dict, corpus: str) -> list[tuple[str, object]]:
     except Exception as e:  # noqa: BLE001  a broken rail never blocks a reply
         log.warning("number rail: checks unavailable (%r)", e)
         return []
-    return [(n, f) for n, f in out if f is not None]
+    low = [m.lower() for m in members]
+
+    def team_only(f):
+        return lambda s: True if (_LEAGUE.search(s) or any(m in s.lower() for m in low)) else f(s)
+    return [(n, team_only(f)) for n, f in out if f is not None]
 
 
 def sentence_problems(text: str, D: dict, corpus: str, numbers) -> list[tuple[str, list[str]]]:

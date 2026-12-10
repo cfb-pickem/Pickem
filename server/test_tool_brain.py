@@ -734,6 +734,12 @@ def test_number_rail_team_claims():
     assert rows[0][1] == [] and "team_fact" in rows[1][1], rows
     rows = NR.sentence_problems(f"{name} is {t['record']} this year.", {"ctx": {}}, "", lambda s: [])
     assert rows[0][1] == [], rows
+    # v2: league talk skips the team rails (eval-v2 12-09 false positives)
+    for s in (f"If it ended now you'd be 0-0 in the playoff games, with the {name} pick to come.",
+              f"1st place takes the remainder, $875, and {name} fans can cry about it.",
+              f"Chuck P is {wrong} and {name} still owes him."):
+        rows = NR.sentence_problems(s, {"ctx": {"standings_ytd": [{"team": "Chuck P"}]}}, "", lambda s: [])
+        assert rows[0][1] == [], (s, rows)
 
 
 def test_ground_check_rewrite_then_drop():
