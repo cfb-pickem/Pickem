@@ -308,6 +308,19 @@ def test_drift_in_the_code_is_caught():
         assert sec in errs, (sec, list(over), errs)
 
 
+
+def test_alter_policy_is_applied():
+    """ALTER POLICY in a later migration replaces USING (2026-12-10: the repo
+    missed 20261205020000's reveal gate, so live != repo flagged COMMISSIONER
+    for days and every changed rules section stayed flagged)."""
+    pol = L.sql_policies(L.Repo())["picks_hidden_until_lock"]
+    assert "picks_revealed_for_game" in pol["text"] and pol["restrictive"] and pol["cmd"] == "SELECT", pol
+    over = {"supabase/migrations/29991231000000_test_change.sql":
+            "alter policy picks_hidden_until_lock on public.picks using (public.is_commissioner());"}
+    pol = L.sql_policies(_Overlay(over))["picks_hidden_until_lock"]
+    assert pol["text"].endswith("using (public.is_commissioner())") and pol["restrictive"], pol
+    assert not L.extract_policies(L.sql_policies(_Overlay(over)))["hidden_until_lock"]
+
 def _flag_env(td):
     os.environ["PICKY_RULES_STATE"] = str(Path(td) / "state.json")
     os.environ["PICKY_RULES_LIVE"] = str(Path(td) / "live.md")
