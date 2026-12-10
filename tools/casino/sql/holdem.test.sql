@@ -150,6 +150,7 @@ select pg_temp.check(pg_temp.err(1, 'public.casino_holdem_rank7(''{1,2,3,4,5}'':
 select pg_temp.check(pg_temp.err(1, 'public.casino_holdem_view(1, auth.uid())') like 'permission denied%', 'client view');
 select pg_temp.check(pg_temp.err(1, 'public.casino_holdem_finish(1, true)') like 'permission denied%', 'client finish');
 select pg_temp.check(pg_temp.err(1, '(select count(*) from public.casino_holdem_players)') like 'permission denied%', 'client reads players');
+select pg_temp.check(pg_temp.err(1, '(select count(*) from public.casino_holdem_nl_players)') like 'permission denied%', 'client reads nl players');
 select pg_temp.check(pg_temp.err(1, '(select count(*) from public.casino_holdem_tables)') like 'permission denied%', 'client reads holdem tables');
 select pg_temp.check(pg_temp.err(1, '(select count(*) from public.casino_tables)') like 'permission denied%', 'client reads tables');
 set role anon;
@@ -241,11 +242,11 @@ do $$ declare v jsonb; begin
   v := pg_temp.act(4, 'check');
   v := pg_temp.act(1, 'check');
   perform pg_temp.check(v->>'phase' = 'showdown', 'showdown: ' || v::text);
-  perform pg_temp.check(v->'last_hand'->'winners' = '[{"seat":1,"name":"Loser","amount":600,"hand_name":"Pair"}]'::jsonb,
+  perform pg_temp.check(v->'last_hand'->'winners' = '[{"seat":1,"name":"Loser","amount":600,"hand_name":"Pair of Aces"}]'::jsonb,
     'L wins 600 with a pair: ' || (v->'last_hand')::text);
   v := pg_temp.st(4);
   perform pg_temp.check(pg_temp.seat(v, 1)->'cards' = to_jsonb(pg_temp.hand('AS AH')), 'showdown: L2 now sees L cards');
-  perform pg_temp.check(pg_temp.seat(v, 2)->>'hand_name' = 'Pair' and (pg_temp.seat(v, 1)->>'won')::int = 600, 'showdown seat fields');
+  perform pg_temp.check(pg_temp.seat(v, 2)->>'hand_name' = 'Pair of Kings' and (pg_temp.seat(v, 1)->>'won')::int = 600, 'showdown seat fields');
 end $$;
 select pg_temp.check(pg_temp.riding(1) = 2300 and pg_temp.riding(4) = 1700, 'ridings after the hand');
 select pg_temp.check(pg_temp.riding_sum((select v from ids where k = 't2')) = 4000, 'riding conserved heads-up');
@@ -292,9 +293,9 @@ do $$ declare v jsonb; begin
       {"amount":1500,"eligible":[3,5,6],"winners":[5]},
       {"amount":1200,"eligible":[3,6],"winners":[3]}]'::jsonb, 'side pots: ' || (v->'last_hand'->'pots')::text);
   perform pg_temp.check(v->'last_hand'->'winners' = '[
-      {"seat":4,"name":"Loser 10","amount":1610,"hand_name":"Three of a Kind"},
-      {"seat":5,"name":"Loser 11","amount":1500,"hand_name":"Three of a Kind"},
-      {"seat":3,"name":"Loser 9","amount":1200,"hand_name":"Pair"}]'::jsonb, 'winners: ' || (v->'last_hand'->'winners')::text);
+      {"seat":4,"name":"Loser 10","amount":1610,"hand_name":"Three of a Kind, Jacks"},
+      {"seat":5,"name":"Loser 11","amount":1500,"hand_name":"Three of a Kind, Nines"},
+      {"seat":3,"name":"Loser 9","amount":1200,"hand_name":"Pair of Aces"}]'::jsonb, 'winners: ' || (v->'last_hand'->'winners')::text);
   perform pg_temp.check(pg_temp.seat(v, 6)->'cards' = to_jsonb(pg_temp.hand('KS KD')) and pg_temp.seat(v, 1)->'cards' = 'null'::jsonb,
     'showdown shows who reached it, never the folders');
 end $$;
@@ -327,8 +328,8 @@ do $$ declare v jsonb; begin
   v := pg_temp.act(11, 'check');
   perform pg_temp.check(v->'last_hand'->'pots' = '[{"amount":217,"eligible":[4,5],"winners":[4,5]}]'::jsonb, 'split pot 217: ' || (v->'last_hand')::text);
   perform pg_temp.check(v->'last_hand'->'winners' = '[
-      {"seat":4,"name":"Loser 10","amount":109,"hand_name":"Straight"},
-      {"seat":5,"name":"Loser 11","amount":108,"hand_name":"Straight"}]'::jsonb, 'odd chip to the first winner left of the button');
+      {"seat":4,"name":"Loser 10","amount":109,"hand_name":"Straight, Ace high"},
+      {"seat":5,"name":"Loser 11","amount":108,"hand_name":"Straight, Ace high"}]'::jsonb, 'odd chip to the first winner left of the button');
 end $$;
 select pg_temp.check(pg_temp.riding(10) = 1643 and pg_temp.riding(11) = 1532 and pg_temp.riding(7) = 1955 and pg_temp.riding(9) = 1680, 'split ridings');
 select pg_temp.check(pg_temp.riding_sum((select v from ids where k = 't1')) = 6810, 'riding conserved split');
@@ -373,7 +374,7 @@ do $$ declare v jsonb; begin
   perform pg_temp.check(v->>'phase' = 'showdown', 'timeout hand finished: ' || v::text);
 end $$;
 select pg_temp.check(pg_temp.riding_sum((select v from ids where k = 't1')) = 6810, 'riding conserved through timeouts');
-select pg_temp.check((select timeouts from public.casino_holdem_players p join public.casino_seats s on s.id = p.seat_id
+select pg_temp.check((select timeouts from public.casino_holdem_nl_players p join public.casino_seats s on s.id = p.seat_id
                        where s.user_id = pg_temp.u(9) and s.left_at is null) = 1, 'seat 3 has one timeout');
 -- next hand skips the sitter-out; 'back' brings him back
 select public.casino_holdem_start_hand((select v from ids where k = 't1'), '{}');
@@ -409,7 +410,7 @@ do $$ declare v jsonb; begin
 end $$;
 select pg_temp.check(pg_temp.tbl(11) is null and pg_temp.wallet(11) = (select w + r from before_idle), 'idle stack returned to the wallet');
 select pg_temp.check((select sum(pg_temp.wallet(n) + pg_temp.riding(n)) from generate_series(7, 12) n)
-                   + (select coalesce(sum(total), 0) from public.casino_holdem_players
+                   + (select coalesce(sum(total), 0) from public.casino_holdem_nl_players
                        where table_id = (select v from ids where k = 't1') and in_hand and folded) = 60000,
   'wallet+riding (+dead blinds) conserved through the idle cash out');
 -- the seat that stood is free again and a newcomer joins mid-hand without cards
@@ -441,11 +442,11 @@ do $$ declare v jsonb; t bigint := (select ids.v from ids where ids.k = 't1'); a
   v := pg_temp.stand(ua);
   perform pg_temp.check((v->'me'->>'leaving')::boolean and pg_temp.tbl(ua) = t and pg_temp.riding(ua) > 0, 'all in stand: leaving after the hand: ' || v::text);
   -- B (live, not his turn) stands: folded, cashed out, gone; the hand goes on
-  dead := (select p.total from public.casino_holdem_players p join public.casino_seats s on s.id = p.seat_id
+  dead := (select p.total from public.casino_holdem_nl_players p join public.casino_seats s on s.id = p.seat_id
             where s.user_id = pg_temp.u(ub) and s.left_at is null);
   v := pg_temp.stand(ub);
   perform pg_temp.check(v->'table' = 'null'::jsonb and pg_temp.tbl(ub) is null and pg_temp.riding(ub) = 0, 'live stand: folded and cashed out: ' || v::text);
-  perform pg_temp.check((select p.folded and p.last_action = 'Left' and p.total = dead from public.casino_holdem_players p
+  perform pg_temp.check((select p.folded and p.last_action = 'Left' and p.total = dead from public.casino_holdem_nl_players p
                           join public.casino_seats s on s.id = p.seat_id where s.user_id = pg_temp.u(ub) order by s.id desc limit 1),
     'his blind stays in the pot');
   v := pg_temp.st(uc);
@@ -468,6 +469,6 @@ select pg_temp.check(pg_temp.stand(1)->'table' = 'null'::jsonb, 'standing when n
 select pg_temp.check(pg_temp.tbl(4) is not null, 'L2 still seated at table two');
 delete from auth.users where id = pg_temp.u(4);
 select pg_temp.check(not exists (select 1 from public.casino_seats where user_id = pg_temp.u(4)), 'seats cascade');
-select pg_temp.check(not exists (select 1 from public.casino_holdem_players p
-                                  where not exists (select 1 from public.casino_seats s where s.id = p.seat_id)), 'player rows cascade');
+select pg_temp.check(not exists (select 1 from public.casino_holdem_nl_players p
+                                  where not p.bot and not exists (select 1 from public.casino_seats s where s.id = p.seat_id)), 'player rows cascade');
 select 'holdem: all passed';

@@ -3,6 +3,7 @@
 // Mirrors supabase/migrations/20261210150500_casino_holdem.sql:
 //   rank7(cards)      == casino_holdem_rank7(int[])   (same number for the same cards)
 //   handName(score)   == casino_holdem_hand_name(bigint)
+//   handDesc(score)   == casino_holdem_hand_desc(bigint)   (20261210170700_casino_holdem_nl.sql)
 //   buildPots(...)    == casino_holdem_pots / the layers in casino_holdem_finish
 //   legalActions(...) == casino_holdem_can(stack, bet, cur_bet, min_raise)
 // The server decides every hand; the page uses this to label your hand and to
@@ -104,6 +105,26 @@ export function handName(score) {
   return CATEGORY[c];
 }
 
+const RANK_WORD = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
+const RANK_WORDS = ['', '', 'Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Sevens', 'Eights', 'Nines', 'Tens', 'Jacks', 'Queens', 'Kings', 'Aces'];
+
+/** "Pair of Aces", "Full House, Kings full of Fours"... == casino_holdem_hand_desc(bigint) */
+export function handDesc(score) {
+  const c = category(score);
+  const r1 = Math.floor((score % B4) / B3), r2 = Math.floor((score % B3) / B2);
+  switch (c) {
+    case 8: return r1 === 14 ? 'Royal Flush' : `Straight Flush, ${RANK_WORD[r1]} high`;
+    case 7: return `Four of a Kind, ${RANK_WORDS[r1]}`;
+    case 6: return `Full House, ${RANK_WORDS[r1]} full of ${RANK_WORDS[r2]}`;
+    case 5: return `Flush, ${RANK_WORD[r1]} high`;
+    case 4: return `Straight, ${RANK_WORD[r1]} high`;
+    case 3: return `Three of a Kind, ${RANK_WORDS[r1]}`;
+    case 2: return `Two Pair, ${RANK_WORDS[r1]} and ${RANK_WORDS[r2]}`;
+    case 1: return `Pair of ${RANK_WORDS[r1]}`;
+    default: return `High Card, ${RANK_WORD[r1]}`;
+  }
+}
+
 /** >0 if a beats b, <0 if b wins, 0 split. */
 export const compareHands = (a, b) => Math.sign(rank7(a) - rank7(b));
 
@@ -111,6 +132,12 @@ export const compareHands = (a, b) => Math.sign(rank7(a) - rank7(b));
 export function describe(cards) {
   if (!cards || cards.length < 2) return '';
   return handName(rank7(cards));
+}
+
+/** Full label for your own hand so far ("Pair of Aces"). */
+export function describeFull(cards) {
+  if (!cards || cards.length < 2) return '';
+  return handDesc(rank7(cards));
 }
 
 /** Seats ordered clockwise starting left of the button. */
@@ -192,8 +219,10 @@ export function awardPots(players, board, button) {
  * What a player may do on their turn. Amounts for bet/raise are "raise to"
  * totals for this street. stack = chips behind, bet = put in this street,
  * curBet = bet to match, minRaise = size of the last full raise (BB at a street start).
+ * locked = already acted and only a short all-in came since: call or fold, no
+ * raise unless what you face adds up to a full raise (casino_holdem_can 5-arg).
  */
-export function legalActions({ stack, bet, curBet, minRaise }) {
+export function legalActions({ stack, bet, curBet, minRaise, locked = false }) {
   const toCall = Math.max(curBet - bet, 0);
   return {
     fold: true,
@@ -201,7 +230,7 @@ export function legalActions({ stack, bet, curBet, minRaise }) {
     call: curBet - bet > 0 && stack > 0,
     call_amount: Math.min(toCall, stack),
     bet: curBet === 0 && stack > 0,
-    raise: curBet > 0 && stack > curBet - bet,
+    raise: curBet > 0 && stack > curBet - bet && (!locked || curBet - bet >= minRaise),
     min: Math.min(curBet + minRaise, bet + stack),
     max: bet + stack,
   };

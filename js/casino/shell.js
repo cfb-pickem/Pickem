@@ -202,7 +202,7 @@ function openTab(tab) {
   document.querySelectorAll('.cz-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   if (tab === 'poker') {
-    const mode = document.querySelector('[data-poker][aria-pressed="true"]')?.dataset.poker || 'vp';
+    const mode = document.querySelector('[data-poker][aria-pressed="true"]')?.dataset.poker || 'holdem';
     mountGame(mode, document.querySelector(`[data-poker-panel="${mode}"]`));
   } else {
     mountGame(tab, document.querySelector(`[data-panel="${tab}"]`));

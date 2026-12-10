@@ -64,7 +64,8 @@ on. Tables seat 1 to 6. Solo = a private one-seat table.
   `p_table` it joins that table or errors `casino: table full`. Otherwise it
   picks the busiest public table with a free seat, or opens a new table when all
   are full (player 7 starts table two). Re-sitting returns your existing seat.
-  Hold'em can't be solo.
+  Hold'em can't be solo through casino_sit; its own `casino_holdem_solo` opens a
+  private table against Picky's bots (see below).
 - `casino_leave(p_game)` (public): stamps left_at; refused with
   `casino: finish your hand first` while the seat has `riding > 0`.
 - Internal money movers for seats: `casino_seat_stake(seat_id, amount, note)`
@@ -130,3 +131,36 @@ thinks everyone here is a loser (that's the joke).
 
 Every module gives each primary control a stable `data-testid` (listed per game
 in its section below) so the Playwright run can drive it.
+
+## Texas Hold'em (`casino_holdem_*`, migrations 150500 + 170700)
+
+No-limit, 2 to 6 players, blinds 10/20 rotating with the button (heads-up: the
+button posts the small blind, acts first preflop and last after the flop), min
+bet = big blind, a raise must be at least the last full raise, and an all-in short
+of a full raise does not reopen the betting for players who already acted (they
+may call or fold; `can.raise` is false). Side pots, split pots (odd chip to the
+first winner left of the button), 25 s turn timer (auto check, else fold; two
+straight timeouts = sitting out), and a 4 s showdown where every hand that got
+there is shown and named ("Full House, Kings full of Fours"; `casino_holdem_hand_desc`
+== `holdemLogic.handDesc`).
+
+- `casino_holdem_solo(p_bots int default 3, p_buyin bigint default 2000)`: a
+  private table, you plus 1 to 5 Picky bots. Your buy-in goes through
+  `casino_seat_stake`, standing up through `casino_seat_settle`; each bot gets
+  the same stack of house money (no wallet, never touches casino_wallets or
+  casino_ledger). A busted bot is replaced between hands; the bots go home when
+  you stand. Calling it again while seated there resumes the table.
+- Bots act inside the tick after a 0.9 to 1.8 s think, from their own two cards,
+  the board and the pot only: a Monte Carlo equity guess over the cards they
+  can't see (`casino_holdem_equity`), pot odds, randomness and a per-bot style.
+- Players live in `casino_holdem_nl_players` (humans point at their seat row,
+  bots carry `bot_stack`). The old `casino_holdem_players` table is unused.
+- Page: Hold'em is the default poker mode (video poker is the second button).
+  testids: `holdem-solo`, `holdem-bots-1..5`, `holdem-solo-buyin-amount`,
+  `holdem-join`, `holdem-buyin-amount`, `holdem-buyin-go`, `holdem-fold`,
+  `holdem-check`, `holdem-call`, `holdem-bet`, `holdem-raise`, `holdem-allin`,
+  `holdem-amount`, `holdem-stand`, `holdem-topup`, `holdem-back`,
+  `holdem-result`, `holdem-table-id`, `holdem-hand-no`, `holdem-seat-count`.
+- Tests: `tools/casino/run.sh holdem` and `tools/casino/run.sh holdem_nl`, `node --test tools/casino/holdem.test.mjs`
+  (the SQL fuzz runs against `CASINO_PG_URL` or the local stack, skipped if none),
+  `node tools/casino/e2e/holdem-nl.mjs local`.

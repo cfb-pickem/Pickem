@@ -185,3 +185,57 @@ test('quick sizes: half pot, pot, all in', () => {
   const can2 = legalActions({ stack: 1000, bet: 0, curBet: 50, minRaise: 50 });
   assert.deepEqual(quickSizes({ potTotal: 150, curBet: 50, bet: 0, can: can2 }), { half: 150, pot: 250, allin: 1000 });
 });
+
+// ---- 20261210170700_casino_holdem_nl.sql: hand names, the short all-in rule, SQL fuzz
+import { handDesc, describeFull } from '../../js/casino/holdemLogic.js';
+import { execFileSync } from 'node:child_process';
+
+const nlSql = readFileSync(new URL('./sql/holdem_nl.test.sql', import.meta.url), 'utf8');
+const DESC = [...nlSql.slice(nlSql.indexOf('-- Hand names.'), nlSql.indexOf("'client hand_desc'"))
+  .matchAll(/\('([2-9TJQKA][SHDC](?: [0-9TJQKA]+[SHDC])+)', '([^']+)'\)/g)].map(m => ({ cards: m[1], want: m[2] }));
+
+test('handDesc names every hand like casino_holdem_hand_desc', () => {
+  assert.ok(DESC.length >= 10, `got ${DESC.length}`);
+  for (const d of DESC) assert.equal(handDesc(rank7(parseCards(d.cards))), d.want, d.cards);
+  assert.equal(describeFull(parseCards('AS AH')), 'Pair of Aces');
+  assert.equal(describeFull(parseCards('KD 2C KS KH 4D 4C 9S')), 'Full House, Kings full of Fours');
+});
+
+test('short all-in: a player who already acted may only call or fold', () => {
+  const locked = legalActions({ stack: 1700, bet: 300, curBet: 400, minRaise: 280, locked: true });
+  assert.equal(locked.raise, false); assert.equal(locked.call, true); assert.equal(locked.call_amount, 100);
+  // what they face adds up to a full raise: reopened
+  assert.equal(legalActions({ stack: 1700, bet: 300, curBet: 700, minRaise: 280, locked: true }).raise, true);
+  // not locked (had not acted yet): may raise
+  assert.equal(legalActions({ stack: 1700, bet: 0, curBet: 400, minRaise: 280 }).raise, true);
+});
+
+// Random 7-card hands through Postgres (the shared local Supabase stack, or
+// CASINO_PG_URL). Skipped when no database answers.
+test('fuzz: SQL rank7 / hand_desc == JS on random hands', (t) => {
+  const url = process.env.CASINO_PG_URL || 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
+  const hands = [];
+  for (let i = 0; i < 400; i++) {
+    const deck = [...Array(52).keys()];
+    for (let j = 0; j < 7; j++) { const r = j + Math.floor(Math.random() * (52 - j)); [deck[j], deck[r]] = [deck[r], deck[j]]; }
+    hands.push(deck.slice(0, 5 + (i % 3)));
+  }
+  const q = `select coalesce(string_agg(public.casino_holdem_rank7(h::int[])::text || '|' ||
+      coalesce(public.casino_holdem_hand_desc(public.casino_holdem_rank7(h::int[])), ''), E'\\n' order by i), '')
+    from unnest(array[${hands.map(h => `'{${h.join(',')}}'`).join(',')}]) with ordinality u(h, i)`;
+  let out;
+  try {
+    out = execFileSync('psql', [url, '-tAc', q], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    t.skip(`no database: ${String(e.message).split('\n')[0]}`);
+    return;
+  }
+  const rows = out.trim().split('\n');
+  assert.equal(rows.length, hands.length);
+  rows.forEach((row, i) => {
+    const [score, desc] = row.split('|');
+    const js = rank7(hands[i]);
+    assert.equal(Number(score), js, `rank7 ${hands[i]}`);
+    if (desc) assert.equal(desc, handDesc(js), `desc ${hands[i]}`);
+  });
+});

@@ -1,12 +1,14 @@
-// js/casino/holdem.js: multiplayer No-Limit Texas Hold'em at Picky's Losers Casino.
+// js/casino/holdem.js: No-Limit Texas Hold'em at Picky's Losers Casino.
 //
-// Real eliminated players at shared tables of 2 to 6 (casino_sit('holdem')). The
+// Solo against 1 to 5 Picky bots (casino_holdem_solo: a private table, bots
+// decided in SQL with house money) or real eliminated players at shared tables
+// of 2 to 6 (casino_sit('holdem')). The
 // server deals, times turns, builds side pots and decides every showdown
 // (casino_holdem_* RPCs); this page polls casino_holdem_state about every 1.2 s
 // while seated and draws what comes back. Other players' hole cards never reach
 // the browser until they show them down.
 
-import { describe, legalActions, quickSizes, clampRaise, rankText, suitText, isRed, CATEGORY, TURN_SECONDS } from './holdemLogic.js';
+import { describeFull, quickSizes, clampRaise, rankText, suitText, isRed, rank7, category, TURN_SECONDS } from './holdemLogic.js';
 import { fmt } from './ui.js';
 
 const POLL_MS = 1200;
@@ -14,6 +16,12 @@ const BETTING = ['preflop', 'flop', 'turn', 'river'];
 
 // Seat spots around the oval, by position relative to me (0 = me, bottom center).
 const SPOTS = [[50, 87], [13, 70], [13, 28], [50, 11], [87, 28], [87, 70]];
+// Phones (the felt is nearly square): side seats pushed above and below the board
+// so their plates never cover the cards.
+const SPOTS_NARROW = [[50, 87], [12, 76], [12, 20], [50, 11], [88, 20], [88, 76]];
+// Where each narrow spot's bet chip sits: clear of the plates, the board and the
+// pot/status lines under it.
+const CHIPS_NARROW = [[64, 77], [34, 62], [34, 30], [50, 27], [66, 30], [66, 62]];
 
 const CSS = `
 .che{--felt:#0f6b3f;--felt-2:#0a4f2e;--rail:#5a3a1a;color:var(--cfp-ivory,#f5f0e0);max-width:760px;margin:0 auto;overflow-x:clip;
@@ -103,6 +111,16 @@ const CSS = `
 .che-lobby h3{margin:.2rem 0 .4rem;font:600 1.5rem 'Oswald',sans-serif;letter-spacing:.06em;color:var(--cfp-gold-2,#F0C75E);text-transform:uppercase}
 .che-lobby p{margin:.3rem auto .9rem;max-width:30rem;font-size:.92rem;line-height:1.45}
 .che-lobby .che-btn{min-width:12rem}
+.che-lobby .che-or{margin:1rem auto .6rem;max-width:22rem;border-top:1px solid rgba(255,255,255,.18)}
+.che-bots{display:flex;justify-content:center;gap:.4rem;margin:.2rem 0 .7rem}
+.che-bots button{width:48px;height:48px;border-radius:50%;border:2px solid rgba(218,165,32,.5);background:#0a0b0d;color:#f5f0e0;
+  font:600 1.1rem 'Oswald',sans-serif;cursor:pointer;touch-action:manipulation}
+.che-bots button[aria-pressed="true"]{background:var(--cfp-gold,#DAA520);color:#111;border-color:var(--cfp-gold,#DAA520)}
+.che-lbl{font:500 .75rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#d1fae5;margin-top:.3rem}
+.che-lobby [data-solo-buy]{max-width:22rem;margin:0 auto .7rem}
+.che-bot{position:absolute;left:-6px;bottom:-4px;padding:0 4px;height:16px;border-radius:8px;background:#111827;border:1px solid var(--cfp-gold,#DAA520);
+  color:var(--cfp-gold-2,#F0C75E);font:600 .55rem/14px 'Oswald',sans-serif;letter-spacing:.06em}
+.che-seat.bot .che-av{background:#2a1f0a}
 `;
 
 const QUIPS = {
@@ -148,10 +166,18 @@ function cardHtml(c, extra = '') {
 export function resultText(view) {
   const lh = view && view.last_hand;
   if (!lh || !lh.winners || !lh.winners.length) return '';
-  const mine = view.me && lh.winners.find(w => w.seat === view.me.seat && view.seats.some(s => s.seat === w.seat && s.me));
-  if (mine) return `You won ${fmt(mine.amount)}${mine.hand_name ? ` with ${mine.hand_name}` : ''}`;
-  const w = lh.winners[0];
-  return `${w.name} won ${fmt(w.amount)}`;
+  const meSeat = view.me && view.seats && view.seats.some(s => s.seat === view.me.seat && s.me) ? view.me.seat : null;
+  const name = w => (w.seat === meSeat ? 'You' : w.name);
+  const pots = lh.pots || [];
+  // a pot split between two or more players is called out by name
+  const split = pots.find(p => p.winners && p.winners.length > 1);
+  if (split) {
+    const ws = split.winners.map(s => lh.winners.find(w => w.seat === s)).filter(Boolean);
+    const hn = ws[0] && ws[0].hand_name;
+    return `Split pot: ${ws.map(name).join(', ')}${hn ? ` with ${hn}` : ''}`;
+  }
+  const w = lh.winners.find(x => x.seat === meSeat) || lh.winners[0];
+  return `${name(w)} won ${fmt(w.amount)}${w.hand_name ? ` with ${w.hand_name}` : ''}`;
 }
 
 export default function mount(el, casino) {
@@ -161,7 +187,8 @@ export default function mount(el, casino) {
   let pollTimer = null, ticker = null, stopped = false, everConnected = false;
   let clockOffset = 0;        // Date.now() - server now
   let raiseTo = null, raiseKey = '';
-  let buyOpen = false, betCtl = null;
+  let buyOpen = false, betCtl = null, soloCtl = null;
+  let nBots = 3;
   let lastHandSeen = undefined, lastStack = null;
   let reqSeq = 0, appliedSeq = 0;
   const seenCards = new Set();
@@ -189,7 +216,18 @@ export default function mount(el, casino) {
   function schedule() {
     clearTimeout(pollTimer); pollTimer = null;
     if (!alive() || !seated() || document.visibilityState === 'hidden') return;
-    pollTimer = setTimeout(poll, POLL_MS);
+    pollTimer = setTimeout(poll, nextPollMs());
+  }
+  // A bot thinks 1 to 2 s: poll right when it is due (never faster than 400 ms).
+  function nextPollMs() {
+    if (!V) return POLL_MS;
+    const now = Date.now() - clockOffset;
+    let due = null;
+    const ta = BETTING.includes(V.phase) && V.seats && V.seats.find(z => z.seat === V.to_act);
+    if (ta && ta.bot && V.turn_ends_at) due = Date.parse(V.turn_ends_at);
+    else if (V.phase === 'showdown' && V.next_hand_at) due = Date.parse(V.next_hand_at);
+    if (due === null) return POLL_MS;
+    return Math.max(400, Math.min(POLL_MS, due - now + 80));
   }
   function onVis() {
     if (document.visibilityState === 'visible' && seated() && !pollTimer) poll();
@@ -252,6 +290,16 @@ export default function mount(el, casino) {
     if (r) { buyOpen = true; await poll(); } else render(true);
   }
 
+  async function solo() {
+    const amt = soloCtl ? soloCtl.value : 2000;
+    const r = await call('casino_holdem_solo', { p_bots: nBots, p_buyin: amt });
+    if (r) {
+      casino.say(nBots === 1 ? 'Heads up against my bot. It has better reads than you did all season.'
+        : `${nBots} of my bots. They already know you fold to pressure.`);
+      apply(r); schedule();
+    } else render(true);
+  }
+
   async function buy() {
     const amt = betCtl ? betCtl.value : 0;
     const r = await call('casino_holdem_buyin', { p_amount: amt });
@@ -291,7 +339,7 @@ export default function mount(el, casino) {
       const total = (lh.pots || []).reduce((s, p) => s + Number(p.amount || 0), 0);
       const mine = me && lh.winners.find(w => w.seat === me.seat);
       if (mine && mine.amount >= 1000) casino.say(pick(QUIPS.win));
-      else if (!mine && me && me.hand_name && CATEGORY.indexOf(me.hand_name.replace('Royal Flush', 'Straight Flush')) >= 2) {
+      else if (!mine && me && me.hand_name && me.cards && category(rank7([...me.cards, ...(lh.board || V.board || [])])) >= 2) {
         casino.say(pick(QUIPS.beat, { hand: me.hand_name }));
       } else if (!mine && total >= 2000 && lh.winners[0]) {
         casino.say(pick(QUIPS.other, { name: lh.winners[0].name, amt: fmt(lh.winners[0].amount) }));
@@ -320,13 +368,21 @@ export default function mount(el, casino) {
         root.innerHTML = `
           <div class="che-lobby">
             <h3>Picky's Hold'em</h3>
-            <p>No-limit Texas Hold'em against the other losers. Blinds 10/20, buy in 400 to 10,000,
-               up to 6 at a table. You get ${TURN_SECONDS} seconds a turn, then Picky checks or folds for you.</p>
-            <button type="button" class="che-btn che-gold" data-a="join" data-testid="holdem-join">Join a table</button>
+            <p>No-limit Texas Hold'em. Blinds 10/20, buy in 400 to 10,000. You get ${TURN_SECONDS} seconds a turn,
+               then Picky checks or folds for you.</p>
+            <div class="che-lbl">Play my bots</div>
+            <div class="che-bots" role="group" aria-label="How many bots">${[1, 2, 3, 4, 5].map(n =>
+              `<button type="button" data-bots="${n}" aria-pressed="${n === nBots}" data-testid="holdem-bots-${n}">${n}</button>`).join('')}</div>
+            <div data-solo-buy></div>
+            <button type="button" class="che-btn che-gold" data-a="solo" data-testid="holdem-solo">Deal me in</button>
+            <div class="che-or"></div>
+            <p>Or sit with the other losers, up to 6 at a table.</p>
+            <button type="button" class="che-btn che-ghost" data-a="join" data-testid="holdem-join">Join a table</button>
           </div>`;
+        soloCtl = casino.betInput(root.querySelector('[data-solo-buy]'),
+          { min: 400, initial: Math.max(400, Math.min(2000, Math.floor(casino.balance()))), testid: 'holdem-solo-buyin' });
       }
-      const b = root.querySelector('[data-testid="holdem-join"]');
-      if (b) b.disabled = busy;
+      root.querySelectorAll('[data-testid="holdem-join"],[data-testid="holdem-solo"]').forEach(b => { b.disabled = busy; });
       return;
     }
     if (keys.mode !== 'table') {
@@ -344,10 +400,10 @@ export default function mount(el, casino) {
     const n = V.seats.length;
     region('top', `<div class="che-top">
         <span>Table <b data-testid="holdem-table-id">${V.table_id}</b></span>
-        <span><b data-testid="holdem-seat-count">${n}</b> seated</span>
+        <span>${V.solo ? `<b data-testid="holdem-seat-count">${n - 1}</b> bots` : `<b data-testid="holdem-seat-count">${n}</b> seated`}</span>
         <span>Hand <b data-testid="holdem-hand-no">${V.hand_no}</b></span>
         <span>Blinds <b>${V.blinds ? V.blinds.join('/') : '10/20'}</b></span></div>`,
-      [V.table_id, n, V.hand_no].join('|'));
+      [V.table_id, n, V.hand_no, V.solo].join('|'));
   }
 
   function renderFelt() {
@@ -361,10 +417,11 @@ export default function mount(el, casino) {
     const taken = new Set(V.seats.map(s => s.seat));
     for (let seat = 1; seat <= 6; seat++) {
       const k = (seat - base + 6) % 6;
-      const [x, y] = SPOTS[k];
+      const narrow = root.clientWidth < 640;
+      const [x, y] = (narrow ? SPOTS_NARROW : SPOTS)[k];
       const s = V.seats.find(z => z.seat === seat);
       if (!taken.has(seat)) { h += `<div class="che-open" style="left:${x}%;top:${y}%">OPEN</div>`; continue; }
-      const cls = ['che-seat', s.me && 'me', s.folded && s.in_hand && 'folded', (s.sitting_out || (!s.in_hand && V.hand_no > 0)) && 'out',
+      const cls = ['che-seat', s.me && 'me', s.bot && 'bot', s.folded && s.in_hand && 'folded', (s.sitting_out || (!s.in_hand && V.hand_no > 0)) && 'out',
         showing && s.won > 0 && 'win', betting && V.to_act === seat && 'turn'].filter(Boolean).join(' ');
       let minis = '';
       if (!s.me && s.in_hand && !s.folded) {
@@ -380,15 +437,15 @@ export default function mount(el, casino) {
       else if (!s.in_hand && V.hand_no > 0 && betting) act = 'Next hand';
       else if (s.allin && s.in_hand) act = 'All in';
       else if (s.last_action) act = esc(s.last_action);
-      const ring = betting && V.to_act === seat
+      const ring = betting && V.to_act === seat && !s.bot
         ? '<svg class="che-ring" viewBox="0 0 54 54"><circle cx="27" cy="27" r="24" stroke-dasharray="150.8" stroke-dashoffset="0"/></svg>' : '';
       const dealer = V.button === seat && V.hand_no > 0 ? '<span class="che-dealer">D</span>' : '';
       h += `<div class="${cls}" style="left:${x}%;top:${y}%" data-seat="${seat}">
-          <div class="che-av">${esc(initials(s.name))}${ring}${dealer}${minis}</div>
+          <div class="che-av">${esc(initials(s.name))}${ring}${dealer}${s.bot ? '<span class="che-bot">BOT</span>' : ''}${minis}</div>
           <div class="che-plate"><div class="che-nm">${s.me ? 'You' : esc(s.name)}</div><div class="che-stk">${fmt(s.stack)}</div></div>
           <div class="che-act">${act}</div></div>`;
       if (betting && s.bet > 0) {
-        const bx = x + (50 - x) * 0.42, by = y + (50 - y) * 0.42;
+        const [bx, by] = narrow ? CHIPS_NARROW[k] : [x + (50 - x) * 0.3, y + (50 - y) * 0.3];
         h += `<div class="che-chip" style="left:${bx}%;top:${by}%"><i></i>${fmt(s.bet)}</div>`;
       }
     }
@@ -412,7 +469,7 @@ export default function mount(el, casino) {
     let status = '';
     if (betting) {
       const ta = V.seats.find(z => z.seat === V.to_act);
-      status = ta ? (ta.me ? 'Your turn' : `${esc(ta.name)} to act`) : '';
+      status = ta ? (ta.me ? 'Your turn' : ta.bot ? `${esc(ta.name)} is thinking` : `${esc(ta.name)} to act`) : '';
     } else if (V.seats.filter(s => s.stack > 0 && !s.sitting_out).length < 2) {
       status = 'Waiting for another loser with chips';
     } else {
@@ -433,7 +490,7 @@ export default function mount(el, casino) {
   function renderMe() {
     const me = meSeat();
     const cards = me && me.cards;
-    const label = cards ? describe([...cards, ...(V.board || [])]) : '';
+    const label = cards ? describeFull([...cards, ...(V.board || [])]) : '';
     const key = JSON.stringify([cards, label, me && me.stack, me && me.folded, V.me && V.me.sitting_out, V.hand_no]);
     let h;
     if (cards) {
@@ -442,7 +499,7 @@ export default function mount(el, casino) {
         const id = `h${V.hand_no}:${c}`; const a = seenCards.has(id) ? '' : 'anim'; seenCards.add(id);
         return cardHtml(c, `${a} ${out}`);
       }).join('')}</div>
-        <div class="che-meinfo">${me.folded ? 'Folded' : `<b>${esc(label)}</b>`}Stack ${fmt(me.stack)}</div></div>`;
+        <div class="che-meinfo">${me.folded ? '<b>Folded</b>' : `<b>${esc(label)}</b>`}Stack ${fmt(me.stack)}</div></div>`;
     } else {
       h = `<div class="che-me"><div class="che-meinfo" style="text-align:center"><b>${fmt(me ? me.stack : 0)}</b>${
         me && me.stack > 0 ? (BETTING.includes(V.phase) ? 'You are in next hand' : 'Waiting for the deal') : 'No chips on the table'}</div></div>`;
@@ -567,6 +624,12 @@ export default function mount(el, casino) {
     }
   });
   root.addEventListener('click', (e) => {
+    const bb = e.target.closest('[data-bots]');
+    if (bb) {
+      nBots = Number(bb.dataset.bots);
+      root.querySelectorAll('[data-bots]').forEach(x => x.setAttribute('aria-pressed', String(x === bb)));
+      return;
+    }
     const t = e.target.closest('[data-a],[data-q]');
     if (!t || t.disabled || busy) return;
     if (t.dataset.q) {
@@ -578,6 +641,7 @@ export default function mount(el, casino) {
     }
     const a = t.dataset.a;
     if (a === 'join') join();
+    else if (a === 'solo') solo();
     else if (a === 'buy') buy();
     else if (a === 'buy-cancel') { buyOpen = false; render(true); }
     else if (a === 'topup') { buyOpen = true; render(true); }
