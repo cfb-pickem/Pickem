@@ -249,6 +249,11 @@ begin
   if p_solo and p_game = 'holdem' then
     raise exception 'casino: hold''em needs at least two players' using errcode = 'P0001';
   end if;
+  -- ONE SEATING AT A TIME PER GAME. Six phones tapping Join together must land
+  -- at one table: without this, a join that found the table row locked by
+  -- another join skipped it and opened a second table (seen live 2026-12-10).
+  -- Seating takes milliseconds, so serializing it costs nothing.
+  perform pg_advisory_xact_lock(hashtext('casino_sit:' || p_game));
   me := public.casino_my_seat(u, p_game);
   if me.id is not null then
     if (p_table is not null and p_table <> me.table_id)
@@ -275,7 +280,7 @@ begin
        and (select count(*) from public.casino_seats s where s.table_id = tt.id and s.left_at is null) < tt.max_seats
      order by (select count(*) from public.casino_seats s where s.table_id = tt.id and s.left_at is null) desc, tt.id
      limit 1
-     for update skip locked;
+     for update of tt;
     if t.id is not null
        and (select count(*) from public.casino_seats s where s.table_id = t.id and s.left_at is null) >= t.max_seats then
       t := null;   -- filled up between the pick and the lock
