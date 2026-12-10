@@ -27,6 +27,7 @@ import time
 
 import httpx
 
+import casino
 import chat
 import ollama_gate
 import picky_tools
@@ -231,6 +232,8 @@ def shortlist(q: str, recent: str = "", route=None, playoff_mode: bool = False) 
     if lane in ("banter", "ignore", "jailbreak"):
         return []
     text = q or ""
+    if casino.wants(text):  # Picky's Losers Casino: its own two tools (league_info's "casino" topic is the Pit)
+        return [t for t in picky_tools.ORDER if t in ("casino_balances", "casino_lore")]
     if chat.SUBMIT_ASK.search(text) and not chat._SUBMIT_NOT.search(text):
         return []  # who has made picks: no tool has it; classic owns it (own_submission, the caller's row only)
     picked: list[str] = []
@@ -289,6 +292,7 @@ SYSTEM = (
     "doesn't matter, only who covered). Top 4 make the league playoff. In conference title week the title games "
     "are TIEBREAKER picks, graded against the line like a pool pick but never points; in a record or odds question "
     "\"slots\" means those tiebreaker picks. The Pit, chips, blackjack and the slot machine are the site's casino. "
+    "Picky's Losers Casino (Picky Bucks, worth nothing) is the play-money casino for members who missed the playoffs. "
     "After the regular season the 4 seeds pick every College Football Playoff game against the spread (scores "
     "reset) for the money; Army-Navy is a tiebreaker pick; other bowls aren't pool games.\n\n"
     "TOOLS: for any league or college football fact (standings, picks, records, scores, covers, lines, tiebreakers, "
@@ -361,7 +365,7 @@ def bad_numbers(reply: str, corpus: str) -> list[str]:
     """Numbers in the reply that the corpus (tool results + question + thread) doesn't carry as the SAME token.
     Pairs (W-L records, scores, 'N for M') are whole tokens, and a pair stuck to a team/member name needs a result
     that has that name with that pair."""
-    r = (reply or "").replace("’", "'")
+    r = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", (reply or "").replace("’", "'"))  # '14,200' is one number, like the corpus
     c = (corpus or "").replace(",", "")
     low = c.lower()
     bad = []
@@ -636,7 +640,8 @@ NO_MORE_TOOLS = ("No more tool calls now. Write your reply to the member in plai
 TOOL_KIND = {"get_standings": "standings", "get_member": "record", "get_week_games": "results",
              "get_tiebreakers": "tb_slots", "get_playoff_race": "playoff", "playoff_scenarios": "scenario",
              "get_payouts": "payout", "get_army_navy": "sched", "get_postseason": "sched",
-             "get_cfp_bracket": "cfp_bracket", "check_cover": "cover", "search_facts": "search"}
+             "get_cfp_bracket": "cfp_bracket", "check_cover": "cover", "casino_balances": "casino",
+             "casino_lore": "casino_lore", "search_facts": "search"}
 
 
 async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dict], route, dm: bool,

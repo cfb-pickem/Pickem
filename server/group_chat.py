@@ -115,6 +115,7 @@ import answer_first  # noqa: E402  (helpful first: insist follow-ups, tone asks,
 import dm_memes  # noqa: E402  (per-member meme GIF on 1-on-1 DM replies only, never the group or the site)
 import picky_brain  # noqa: E402
 import tool_brain  # noqa: E402  (agentic tool path; OFF unless PICKY_ARCH=tools)
+import casino  # noqa: E402  (Picky's Losers Casino: the exact refill phrase at the send point)
 import picky_coach  # noqa: E402  (Opus coach mode: review prompt, checks, lessons; the call is _coach below)
 import freeze  # noqa: E402
 import pictures  # noqa: E402
@@ -1691,7 +1692,8 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                 await save_turn(key, q_hist, reply, who, lane="pick_hidden")
                 return {"reply": reply, "image": None, "mode": mode, "lane": "pick_hidden"}
         if (playoff_race.is_need_question(q) or chat._RACE_ASK.search(q)) and not (
-                route.lane == "fact" and route.kind == "strategy"):  # 'any pick strategy that gets me in?': the plan
+                route.lane == "fact" and route.kind == "strategy") and route.kind not in ("casino", "casino_lore"):
+            # ('any pick strategy that gets me in?': the plan; 'I'm eliminated, can I play the casino?': the casino)
             exact = race_answer(q, s, await race_data())
             if exact:
                 route.lane, route.kind = "fact", "playoff"
@@ -1785,7 +1787,9 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             reply = memory_check(reply, s.team, q, mode != "group")  # a quoted receipt matches its grade
             reply = charlie_guard(reply, s.team, key or chat_id) if charlie else reply
             reply = await sides_guard(reply, q, mode, route, key or chat_id)
-            if route.lane == "full" and answer_first.no_answer(reply, q):
+            if casino.wants(q):  # a quoted refill phrase is the exact one the casino page checks
+                reply = casino.fix_phrase(reply)
+            if route.lane == "full" and route.kind != "casino_lore" and answer_first.no_answer(reply, q):
                 # a data ask he can't answer: say so and offer what he has, never a roast instead (Brian 11-18)
                 log.info("data ask, no data in the reply: honest gap line instead of %r", reply[:160])
                 reply = answer_first.gap_reply(q, group=mode == "group")

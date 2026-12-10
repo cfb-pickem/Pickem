@@ -540,5 +540,77 @@
    "fact:injury_slate"
   ],
   "why": "data desk lane (2026-11-30): schedule/bowls/CFP, national leaders, slate injuries"
+ },
+ {
+  "q": "how many picky bucks do I have?",
+  "src": "synthetic",
+  "ok": [
+   "fact:casino"
+  ]
+ },
+ {
+  "q": "who's the richest in the casino?",
+  "src": "synthetic",
+  "ok": [
+   "fact:casino"
+  ]
+ },
+ {
+  "q": "how many times has Brian typed the phrase?",
+  "src": "synthetic",
+  "ok": [
+   "fact:casino"
+  ]
+ },
+ {
+  "q": "how much is riding on the tables?",
+  "src": "synthetic",
+  "ok": [
+   "fact:casino"
+  ]
+ },
+ {
+  "q": "send me the casino link",
+  "src": "synthetic",
+  "ok": [
+   "fact:casino"
+  ]
+ },
+ {
+  "q": "what's the casino?",
+  "src": "synthetic",
+  "ok": [
+   "full:casino_lore"
+  ]
+ },
+ {
+  "q": "what is a picky buck worth?",
+  "src": "synthetic",
+  "ok": [
+   "full:casino_lore"
+  ]
+ },
+ {
+  "q": "how do I get more picky bucks?",
+  "src": "synthetic",
+  "ok": [
+   "full:casino_lore"
+  ]
+ },
+ {
+  "q": "why can't I get in?",
+  "src": "synthetic",
+  "ok": [
+   "full:casino_lore"
+  ]
+ },
+ {
+  "q": "I'll bet you 20 bucks Texas covers",
+  "src": "synthetic",
+  "not": [
+   "fact:casino",
+   "full:casino_lore"
+  ],
+  "ok": []
  }
 ]

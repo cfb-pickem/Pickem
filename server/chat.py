@@ -44,6 +44,7 @@ import edge
 import espn
 import fact_guard
 import board_voice
+import casino  # Picky's Losers Casino (Picky Bucks): the books for casino asks, lore facts block
 import freshness
 import game_cards
 import independents
@@ -4596,6 +4597,8 @@ def casino_note(ctx: dict, question: str) -> str:
     cas = lore.get("casino") or {}
     if not cas or not _CASINO_ASK.search(q) or _BODY.search(q) or (_TRAIT.search(q) and _MOCK.search(q)):
         return ""
+    if casino.wants(q):  # Picky's Losers Casino (Picky Bucks), not the Pit: casino.note carries that one
+        return ""
     if re.search(r"\bhands?\b", q, re.I) and not re.search(r"blackjack|pit|chips?|cards?|dealt|bust|double|hit|stood", q, re.I):
         return ""  # 'hands' alone is too vague
     names = lore_names(ctx, q)
@@ -5738,6 +5741,7 @@ def _user_turn(ctx: dict, question: str) -> str:
     if not guard.startswith("GUARDRAIL"):
         parts.append(lore_note(ctx, question))
         parts.append(casino_note(ctx, question))
+        parts.append(casino.note(ctx, question))  # Losers Casino lore asks: facts + tone, the model's own words
         parts.append(card or analysis_note(ctx, question))  # offline game card (code factors + Opus case), else live
         parts.append(intel)
         parts.append("" if card else take_note(ctx, question))
@@ -7650,6 +7654,8 @@ async def league_ctx(client: httpx.AsyncClient, jwt: str, user_id: str, mode: st
             picky_player_facts(client, jwt, ctx), load_live(client, jwt, ctx))
         if q is not None:  # game-day live feed: rider + fresher pool scores (live_games.py)
             await asyncio.to_thread(live_games.apply_to_ctx, ctx, q, live_refresh, prev_q)
+        if q and casino.wants(q):  # a Losers Casino ask: the Picky Bucks books (service key, read-only, cached)
+            ctx["casino"] = await casino.fetch(client)
         ctx["espn"] = await espn.game_notes([g["id"] for g in ctx["games_this_week"]])
     # (re)load the CFBD cache off the event loop; ~3 s only after a refresh
     await asyncio.to_thread(_cfbd_index)

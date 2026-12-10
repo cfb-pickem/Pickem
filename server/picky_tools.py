@@ -22,6 +22,7 @@ import json
 import re
 import time
 
+import casino
 import close_cover
 
 TB_ORDER = ("1) conference championship game wins (tiebreaker picks right), 2) Army v Navy, 3) chips in The Pit, "
@@ -1434,6 +1435,34 @@ def get_cfp_bracket(D, team: str = "none") -> dict:
     return {"answer": ans + stale}
 
 
+# ---------------------------------------------------------------- Picky's Losers Casino (2026-12-10)
+# Picky Bucks: play money for the members who missed the playoffs. ctx["casino"] is the books (casino.fetch, loaded
+# by chat.league_ctx for a casino ask). casino_balances is data in code; casino_lore is FACTS + TONE for the model to
+# say in its own words (no template answer).
+CASINO_VIEWS = ["balance", "leaderboard", "shortest_stacks", "broke", "tables", "who_can_play", "link"]
+
+
+def casino_balances(D, member: str = "none", view: str = "balance") -> dict:
+    c = _ctx(D)
+    if not c.get("casino"):
+        return {"error": "the casino books aren't loaded for this question; restate it with 'Picky Bucks' in it"}
+    if view not in CASINO_VIEWS:
+        return {"error": f"unknown view {view!r}; valid: {', '.join(CASINO_VIEWS)}"}
+    m = None
+    if not _blank(member):
+        m = _member(D, member)
+        if not m:
+            return _bad_member(D, member)
+    if view == "shortest_stacks":
+        return {"answer": casino.answer(c, "poorest", view="leaderboard")}
+    return {"answer": casino.answer(c, "", view=view, member=m)}
+
+
+def casino_lore(D, question: str = "") -> dict:
+    c = _ctx(D)
+    return {"facts": casino.lore_facts(c, question), "link": casino.URL}
+
+
 def search_facts(D, query: str) -> dict:
     import fact_bm25
     corpus = D.get("_corpus")
@@ -1453,13 +1482,14 @@ def search_facts(D, query: str) -> dict:
 # ---------------------------------------------------------------- schemas (canonical order, every field required)
 ORDER = ["get_standings", "get_member", "get_week_games", "get_tiebreakers", "get_playoff_race", "playoff_scenarios",
          "get_payouts", "get_army_navy", "get_postseason", "get_cfp_bracket",
-         "check_cover", "league_info", "team_info", "search_facts"]
+         "check_cover", "league_info", "team_info", "casino_balances", "casino_lore", "search_facts"]
 
 IMPL = {"get_standings": get_standings, "get_member": get_member, "get_week_games": get_week_games,
         "get_tiebreakers": get_tiebreakers, "get_playoff_race": get_playoff_race,
         "playoff_scenarios": playoff_scenarios, "get_payouts": get_payouts, "get_army_navy": get_army_navy,
         "get_postseason": get_postseason, "get_cfp_bracket": get_cfp_bracket, "check_cover": check_cover,
-        "league_info": league_info, "team_info": team_info, "search_facts": search_facts}
+        "league_info": league_info, "team_info": team_info, "casino_balances": casino_balances,
+        "casino_lore": casino_lore, "search_facts": search_facts}
 
 
 def _s(desc, enum=None):
@@ -1525,6 +1555,14 @@ def schemas(D) -> dict[str, dict]:
                       "value, spread explained, conference races.",
                       {"topic": _s("which team fact", list(TEAM_TOPICS)), "team": _s("team name, or 'none'"),
                        "question": _s("the member's question restated plainly")}),
+        "casino_balances": ("Picky's Losers Casino (Picky Bucks, play money for members who missed the playoffs): "
+                            "a member's balance (member 'none' = the person asking), the richest, the shortest "
+                            "stacks, who went broke and how many times each typed the Chuck P phrase for a refill, "
+                            "money riding on the tables now, who can get in, the casino link.",
+                            {"member": mem(False), "view": _s("what to look up", CASINO_VIEWS)}),
+        "casino_lore": ("Picky's Losers Casino facts and tone for questions like what the casino is, what a Picky Buck "
+                        "is worth, how to get more, why someone can't get in, which games: answer in your own words "
+                        "from these facts.", {"question": _s("the member's question restated plainly")}),
         "search_facts": ("Keyword search over Picky's fact pack (season results, league lore and history, The Pit, "
                          "head-to-head, rules). Use when no other tool fits.", {"query": _s("a few keywords")}),
     }
