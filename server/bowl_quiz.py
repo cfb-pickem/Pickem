@@ -30,6 +30,7 @@ of bowl trivia). Kill switch PICKY_GROUP_PAUSE holds every post (group_outbox).
 
   bowl_quiz.py tick            the LaunchAgent
   bowl_quiz.py status          the open question, this season's asked games
+  bowl_quiz.py dm <team> ...   DM each one a question; each reveal is the reply to that member's first answer
   bowl_quiz.py demo [--at ISO] the next game's question + a sample reveal, nothing sent or saved
 """
 
@@ -117,7 +118,39 @@ SWEEP = (
     "Everyone right? Ugh. Writing harder ones.",
     "Perfect score, group. Don't get used to it.",
 )
-BANKS = {"congrats": CONGRATS, "roast": ROAST, "nobody": NOBODY, "sweep": SWEEP}
+# Charlie-always-nice (memory "CHARLIE ALWAYS NICE", 11-17): Charlie gets only warm congrats, a gentle line on a miss
+CHARLIE_CONGRATS = (
+    "{names} got it. Big brain energy.",
+    "Gold star for {names}.",
+    "{names} nailed it. Clean catch.",
+    "{names} cashed in. Nicely done.",
+    "Right answer from {names}. Respect.",
+)
+CHARLIE_MISS = (
+    "Not this time, {names}. Great guess though.",
+    "Close one, {names}. You'll get the next one.",
+    "Tough one, {names}. Most people miss it.",
+    "Missed it, {names}, but that was a hard one.",
+    "Not quite, {names}. Good swing though.",
+)
+# a DM question nobody answered in time (one person, so not the group's "all of you" lines)
+DM_NOBODY = (
+    "No answer? Scared of a little trivia?",
+    "Clock ran out. Delay of game on you.",
+    "Silence. I'll count that as a forfeit.",
+    "Time's up. Not even a guess?",
+    "No answer. Punted on fourth and short.",
+)
+CHARLIE_NOBODY = (
+    "No answer, no worries. Catch the next one.",
+    "Missed the window. Next one's yours.",
+    "No worries, there's always the next one.",
+    "Busy night? All good. Next time.",
+    "No answer this time. Totally fine.",
+)
+BANKS = {"congrats": CONGRATS, "roast": ROAST, "nobody": NOBODY, "sweep": SWEEP, "charlie_congrats": CHARLIE_CONGRATS,
+         "charlie_miss": CHARLIE_MISS, "dm_nobody": DM_NOBODY, "charlie_nobody": CHARLIE_NOBODY}
+DM_HOLD_H = 6   # a DM question's answers are still caught (never the brain) this long after its deadline
 
 # the card's bowl name -> how the header says it
 LABELS = {"CFP First Round": "CFP first round edition", "CFP National Championship": "title game edition"}
@@ -160,7 +193,8 @@ def load(now: dt.datetime | None = None) -> dict:
     if st.get("season") != season:  # a new season: every game and fact is fresh (lines keep rotating)
         st = {"season": season, "open": None, "games": {}, "facts": {}, "lines": st.get("lines") or {},
               "last_reveal": 0, "history": []}
-    for k, v in (("open", None), ("games", {}), ("facts", {}), ("lines", {}), ("last_reveal", 0), ("history", [])):
+    for k, v in (("open", None), ("games", {}), ("facts", {}), ("lines", {}), ("last_reveal", 0), ("history", []),
+                 ("dms", {})):
         st.setdefault(k, v)
     return st
 
@@ -363,13 +397,36 @@ def reveal_text(q: dict, right: list[str], wrong: list[str], answered: int, st: 
     if not answered:
         out.append(line("nobody", st, now, rng))
     else:
+        cn = charlie_name()
         if right:
-            out.append(line("congrats", st, now, rng, names=join_names(right)))
-        if wrong:
-            out.append(line("roast", st, now, rng, names=join_names(wrong)))
-        elif answered >= 2:
+            out.append(line("charlie_congrats" if cn in right else "congrats", st, now, rng, names=join_names(right)))
+        others = [n for n in wrong if n != cn]
+        if others:
+            out.append(line("roast", st, now, rng, names=join_names(others)))
+        if cn and cn in wrong:
+            out.append(line("charlie_miss", st, now, rng, names=cn))
+        if not wrong and answered >= 2:
             out.append(line("sweep", st, now, rng))
     return "\n".join(out)
+
+
+def is_charlie(team: str | None) -> bool:
+    """Charlie's team with the always-nice rule on (member_memory owns the rule and its off switch)."""
+    try:
+        import member_memory
+        return member_memory.is_charlie(team)
+    except Exception:  # noqa: BLE001
+        return team == "Chuck P"
+
+
+def charlie_name() -> str | None:
+    """What the group calls Charlie (how grade() names him), None when the always-nice rule is off."""
+    try:
+        import member_memory
+        t = member_memory.CHARLIE_TEAM
+    except Exception:  # noqa: BLE001
+        t = "Chuck P"
+    return member_names().get(t, t) if is_charlie(t) else None
 
 
 # ---- the tick (LaunchAgent) ---------------------------------------------------------------------------------
@@ -388,6 +445,10 @@ def tick(now: dt.datetime | None = None, games: list[dict] | None = None, read=r
         return "off"
     now = now or dt.datetime.now(CT)
     ts = now.timestamp()
+    try:
+        dm_tick(now)
+    except Exception:  # noqa: BLE001  DM reveals never block the group's question
+        log.warning("bowl quiz dm tick failed", exc_info=True)
     games = bt.feed_games() if games is None else games
     with locked():
         st = load(now)
@@ -534,6 +595,120 @@ def ack(q: str, now: dt.datetime | None = None) -> str | None:
     return f"Locked in. Answer at {_hm(o['deadline'])}."
 
 
+# ---- DMs (Charlie 12-09: "if it's just one person he should reply w the right answer as soon as the one person has
+# responded") ---------------------------------------------------------------------------------------------------
+# A DM question has one recipient, so the reveal is the reply to their first answer (no 15-minute wait; the league
+# group's questions keep the window, many people answer there). The sidecar (group_chat.answer) asks dm_answer()
+# before anything else: an answer to an open DM question never reaches a model (12-09: TG's "A" got the brain's
+# "'A'? That's one letter..."). Not an answer -> None -> the normal DM pipeline. Nobody answers -> the tick reveals
+# at the deadline. State: st["dms"][team], beside the group's lock (a DM question never holds the group's).
+
+def _dm_reveal(o: dict, team: str, letter: str | None, st: dict, now: float, rng=random) -> str:
+    f = bt.facts_by_id()[o["fact"]]
+    head = f"Answer: {o['letter']}) {o['options'][LETTERS.index(o['letter'])]}. {f['quiz']['fun']}"
+    c = is_charlie(team)
+    if letter is None:
+        bank = "charlie_nobody" if c else "dm_nobody"
+    elif letter == o["letter"]:
+        bank = "charlie_congrats" if c else "congrats"
+    else:
+        bank = "charlie_miss" if c else "roast"
+    return head + "\n" + line(bank, st, now, rng, names=member_names().get(team, team))
+
+
+def dm_answer(team: str | None, text: str, now: dt.datetime | None = None, rng=random) -> str | None:
+    """A member's DM while their DM question is open (or just closed): the reply, in code. First answer = the reveal
+    (answer letter + fun line + one short line); a second answer = "Already locked in."; an answer after the
+    deadline = the answer, no grade. None = not an answer (or no question): the DM goes on to the brain."""
+    if not team or not enabled():
+        return None
+    now = now or dt.datetime.now(CT)
+    ts = now.timestamp()
+    with locked():
+        st = load(now)
+        o = (st.get("dms") or {}).get(team)
+        if not o or ts < o["posted"] - 1 or ts > o["deadline"] + DM_HOLD_H * 3600:
+            return None
+        letter = parse_answer(text, o["options"])
+        if not letter:
+            return None
+        if o.get("answer"):
+            return "Already locked in."
+        if o.get("revealed") or ts > o["deadline"]:
+            return f"Too late, that one's closed. It was {o['letter']}) {o['options'][LETTERS.index(o['letter'])]}."
+        reply = _dm_reveal(o, team, letter, st, ts, rng)
+        o["answer"], o["revealed"] = letter, ts
+        right = letter == o["letter"]
+        _end(st, o, "dm-answered", ts, right=[team] if right else [], wrong=[] if right else [team])
+        save(st)
+        log.info("bowl quiz dm %s: %s answered %s (%s)", o["qid"], team, letter, o["letter"])
+        return reply
+
+
+def _post_dm(team: str, text: str, key: str, expires_s: int, now: dt.datetime) -> str:
+    import group_outbox
+    h = next((h for h, t in group_outbox.member_handles().items() if t == team), None)
+    if not h:
+        return "unmapped"
+    return group_outbox.post_dm(team, h, [text], key, expires_s=expires_s, now=now, echo=lambda *_: None)
+
+
+def dm_tick(now: dt.datetime | None = None, post=_post_dm, rng=random) -> int:
+    """Reveal DM questions nobody answered by the deadline (a short jab), drop old ones. Returns reveals queued."""
+    now = now or dt.datetime.now(CT)
+    ts, n = now.timestamp(), 0
+    with locked():
+        st = load(now)
+        dms, gone = st.setdefault("dms", {}), 0
+        for team, o in list(dms.items()):
+            if not o.get("revealed") and ts >= o["deadline"]:
+                r = post(team, _dm_reveal(o, team, None, st, ts, rng), f"bowlquiz-dm-reveal:{o['qid']}", 30 * 60, now)
+                o["revealed"] = ts
+                _end(st, o, f"dm-timeout:{r}", ts)
+                n += 1
+            elif o.get("revealed") and ts > o["deadline"] + DM_HOLD_H * 3600:
+                del dms[team]
+                gone += 1
+        if n or gone:
+            save(st)
+    return n
+
+
+def dm_send(teams: list[str], now: dt.datetime | None = None, games: list[dict] | None = None, post=_post_dm,
+            rng=random) -> dict[str, str]:
+    """`bowl_quiz.py dm <team> ...`: one fresh card question, DMed to each member on their own (each one revealed
+    when that member answers). A member with a DM question still open is skipped. team -> queued | open | ..."""
+    now = now or dt.datetime.now(CT)
+    ts = now.timestamp()
+    games = bt.feed_games() if games is None else games
+    out: dict[str, str] = {}
+    with locked():
+        st = load(now)
+        dms = st.setdefault("dms", {})
+        res = reserved(st, games, now)
+        sched = {quiz_bowl(g) for g in season_games(games, now)}
+        fs = [f for f in quiz_facts() if f["id"] not in st["facts"] and f["bowl"] not in res]
+        f = pick([x for x in fs if x["bowl"] not in sched] or fs, rng)
+        if not f:
+            return {t: "no-fact" for t in teams}
+        b = build(f, rng)
+        for team in teams:
+            if team in dms and not dms[team].get("revealed"):
+                out[team] = "open"
+                continue
+            qid = f"d{int(ts)}-{re.sub(r'[^a-z0-9]+', '', team.lower())}"
+            r = post(team, b["text"], f"bowlquiz-dm:{qid}", SEEN_WAIT_MIN * 60, now)
+            out[team] = r
+            if r == "queued":
+                dms[team] = b | {"qid": qid, "via": "dm", "created": ts, "posted": ts, "deadline": ts + OPEN_MIN * 60}
+        if any(r == "queued" for r in out.values()):
+            st["facts"][f["id"]] = ts
+            bt.mark_used(f["id"], ts)
+        save(st)
+    log.info("bowl quiz dm %s -> %s", f["id"], out)
+    return out
+
+
 # ---- CLI ----------------------------------------------------------------------------------------------------
 
 def demo(now: dt.datetime | None = None, games: list[dict] | None = None, rng=None) -> str:
@@ -573,6 +748,9 @@ def main(argv: list[str]) -> int:
         r = tick()
         if r not in ("idle", "open", "waiting-delivery", "gap", "off"):
             log.info("tick: %s", r)
+        return 0
+    if cmd == "dm":  # bowl_quiz.py dm <team> [<team> ...]
+        print(json.dumps(dm_send(argv[2:])))
         return 0
     if cmd == "demo":
         at = None

@@ -1395,6 +1395,10 @@ async def answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
     every filter and guard included, and the checked reply is translated
     (picky_zh; numbers verified in code). English texts are untouched."""
     allowlisted = allowlisted or (dm and is_guest(handle))
+    if dm and not web and not TEST_REQ.get():  # DM trivia (12-09): an answer to his open question never hits a model
+        quiz = await bowl_quiz_dm(handle, strip_trigger(text, dm), chat_id)
+        if quiz:
+            return quiz
     # raw Opus mode has no guest / extra-group handling: an extra group always takes the normal pipeline
     if picky_claude_raw() and not (web or chat.wants_image(strip_trigger(text, dm))) \
             and not (not dm and extra_group(chat_id)):
@@ -1557,6 +1561,25 @@ def bowl_quiz_reply(q: str, route, mode: str, g: dict | None, chat_id: str) -> s
     except Exception:  # noqa: BLE001  the quiz never blocks a reply
         log.warning("bowl quiz reply failed", exc_info=True)
         return None
+
+
+async def bowl_quiz_dm(handle: str, q: str, chat_id: str) -> dict | None:
+    """A mapped member's DM while his DM trivia question is open (bowl_quiz.dm_answer): the reveal (one recipient, so
+    right away) or "Already locked in.", in code, before raw mode, the router or any model. TG's "A" (12-09) got the
+    brain's "'A'? That's one letter...". Not an answer / no question / any error -> None (the normal DM pipeline)."""
+    team = group_outbox.member_handles().get(group_outbox.norm_handle(handle))
+    if not team:
+        return None
+    try:
+        reply = bowl_quiz.dm_answer(team, q)
+    except Exception:  # noqa: BLE001  the quiz never blocks a reply
+        log.warning("bowl quiz dm answer failed", exc_info=True)
+        return None
+    if not reply:
+        return None
+    log.info("bowl quiz dm answer sender=%s", handle[-4:] or "?")
+    await save_turn(history_key(chat_id, handle, True), q, reply, None, lane="bowl_quiz")
+    return {"reply": reply, "image": None, "mode": "dm", "lane": "bowl_quiz"}
 
 
 async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
@@ -1914,7 +1937,7 @@ async def group(req: Request):
     if out is None:
         log.info("dm skipped sender=%s: not a mapped member or allowlisted", handle[-4:] or "?")
         return {"reply": None}
-    if dm and len(texts) <= 1 and out.get("reply") and not out.get("image") \
+    if dm and len(texts) <= 1 and out.get("reply") and not out.get("image") and out.get("lane") != "bowl_quiz" \
             and gameday.short_for(VIEWER.sender(handle).team):  # at a game on a weak signal: ONE short text, answer first
         out["reply"] = gameday.shorten(out["reply"], text)
     if dm:  # a flagged member's DM gets a meme after the answer (dm_memes.py); the group and /web never get here

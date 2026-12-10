@@ -440,7 +440,7 @@ def test_every_line_is_super_short_and_safe():
             assert len(words) <= 10, (bank, ln, len(words))
             assert not BANNED.search(ln), (bank, ln)
             assert "—" not in ln
-            assert ("{names}" in ln) == (bank in ("congrats", "roast")), (bank, ln)
+            assert ("{names}" in ln) == (bank in ("congrats", "roast", "charlie_congrats", "charlie_miss")), (bank, ln)
     assert len(Q.CONGRATS) >= 12 and len(Q.ROAST) >= 12
 
 
@@ -583,6 +583,140 @@ def test_demo_runs_without_saving():
     out = Q.demo(at("2026-12-19 08:00"), DAY)
     assert "Picky's Bowl Trivia, CFP first round edition:" in out and "--- sample reveal ---" in out, out
     assert not Q.STATE.exists()
+
+
+# ---- DMs (12-09): one recipient -> the reveal is the reply to the first answer; never the brain ----------------
+
+def _dm_open(teams=("TG",), t0=None):
+    t0 = t0 or at("2026-12-09 18:45")
+    sent = []
+    with names():
+        out = Q.dm_send(list(teams), t0, DAY, post=lambda team, text, key, exp, now: sent.append((team, text, key)) or "queued",
+                        rng=random.Random(3))
+    return t0, out, sent, Q.load(t0)["dms"]
+
+
+def test_dm_single_recipient_reveals_on_first_answer():
+    fresh()
+    t0, out, sent, dms = _dm_open(("TG", "DaddyFreeman"))
+    assert out == {"TG": "queued", "DaddyFreeman": "queued"} and len(sent) == 2
+    assert sent[0][1] == sent[1][1] and "Reply A, B, C or D" in sent[0][1]  # one question, each DMed on their own
+    o = dms["TG"]
+    wrong = next(x for x in "ABCD" if x != o["letter"])
+    fun = B.facts_by_id()[o["fact"]]["quiz"]["fun"]
+    with names():
+        r = Q.dm_answer("TG", wrong, t0 + dt.timedelta(minutes=2), rng=random.Random(1))  # 2 min in, not 15
+    head, tail = r.split("\n")
+    assert head == f"Answer: {o['letter']}) {o['options'][Q.LETTERS.index(o['letter'])]}. {fun}", head
+    assert tail in [ln.format(names="TG") for ln in Q.ROAST] and len(tail.split()) <= 10
+    with names():
+        assert Q.dm_answer("TG", o["letter"], t0 + dt.timedelta(minutes=3)) == "Already locked in."  # first counts
+        right = Q.dm_answer("DaddyFreeman", f"going with {o['letter']}", t0 + dt.timedelta(minutes=4),
+                            rng=random.Random(2))
+    assert right.split("\n")[1] in [ln.format(names="Freeman") for ln in Q.CONGRATS]
+    st = Q.load(t0)
+    assert st["dms"]["TG"]["answer"] == wrong and st["dms"]["DaddyFreeman"]["answer"] == o["letter"]
+    assert st["open"] is None  # a DM question never holds the group's one-open lock
+
+
+def test_dm_non_answers_and_no_question_pass_through():
+    fresh()
+    with names():
+        assert Q.dm_answer("TG", "A", at("2026-12-09 18:47")) is None  # no DM question for him
+    t0, *_ = _dm_open(("TG",))
+    with names():
+        assert Q.dm_answer("TG", "who wins tonight?", t0 + dt.timedelta(minutes=1)) is None
+        assert Q.dm_answer("Kevin Culligan", "A", t0 + dt.timedelta(minutes=1)) is None  # not his question
+        assert Q.dm_answer(None, "A", t0 + dt.timedelta(minutes=1)) is None
+
+
+def test_dm_timeout_reveals_with_a_jab_and_late_answers_stay_out_of_the_brain():
+    fresh()
+    t0, _, _, dms = _dm_open(("TG",))
+    o = dms["TG"]
+    posts = []
+    post = lambda team, text, key, exp, now: posts.append((team, text, key)) or "queued"  # noqa: E731
+    with names():
+        assert Q.dm_tick(t0 + dt.timedelta(minutes=14), post=post) == 0
+        assert Q.dm_tick(t0 + dt.timedelta(minutes=15, seconds=1), post=post, rng=random.Random(4)) == 1
+        assert Q.dm_tick(t0 + dt.timedelta(minutes=16), post=post) == 0  # once
+        late = Q.dm_answer("TG", "A", t0 + dt.timedelta(minutes=20))
+    assert posts[0][1].split("\n")[1] in Q.DM_NOBODY and posts[0][2].startswith("bowlquiz-dm-reveal:")
+    assert late.startswith("Too late, that one's closed. It was " + o["letter"] + ")")
+    with names():
+        Q.dm_tick(t0 + dt.timedelta(hours=7), post=post)
+        assert "TG" not in Q.load(t0)["dms"]
+        assert Q.dm_answer("TG", "A", t0 + dt.timedelta(hours=7)) is None  # long gone: a plain DM again
+
+
+def test_dm_send_skips_a_member_with_one_open():
+    fresh()
+    t0, *_ = _dm_open(("TG",))
+    with names():
+        out = Q.dm_send(["TG"], t0 + dt.timedelta(minutes=1), DAY, post=lambda *a: "queued", rng=random.Random(5))
+    assert out == {"TG": "open"}
+
+
+def test_charlie_never_roasted_in_dm_or_group_reveals():
+    fresh()
+    t0, _, _, dms = _dm_open(("Chuck P",))
+    o = dms["Chuck P"]
+    wrong = next(x for x in "ABCD" if x != o["letter"])
+    tm = dict(TEAMS, **{"Chuck P": "Charlie"})
+    with patch.object(Q, "member_names", lambda: tm), patch.object(Q, "is_charlie", lambda t: t == "Chuck P"):
+        miss = Q.dm_answer("Chuck P", wrong, t0 + dt.timedelta(minutes=1), rng=random.Random(1)).split("\n")[1]
+        assert miss in [ln.format(names="Charlie") for ln in Q.CHARLIE_MISS], miss
+        st = Q.load(t0)
+        q = _open_q(0)
+        for i in range(12):  # group: Charlie wrong next to others -> others roasted, Charlie gets the gentle line
+            out = Q.reveal_text(q, ["Kevin"], ["TG", "Charlie"], 3, st, i * 86400 * 4, random.Random(i)).split("\n")
+            assert out[1] in [ln.format(names="Kevin") for ln in Q.CONGRATS]
+            assert out[2] in [ln.format(names="TG") for ln in Q.ROAST] and "Charlie" not in out[2]
+            assert out[3] in [ln.format(names="Charlie") for ln in Q.CHARLIE_MISS]
+            right = Q.reveal_text(q, ["Charlie", "Kevin"], [], 2, st, i * 86400 * 4, random.Random(i)).split("\n")
+            assert right[1] in [ln.format(names="Charlie and Kevin") for ln in Q.CHARLIE_CONGRATS]
+        for t in range(3):
+            st = {"lines": {}}
+            o2 = dict(o, answer=None, revealed=None)
+            line = Q._dm_reveal(o2, "Chuck P", None, st, 0, random.Random(t)).split("\n")[1]
+            assert line in Q.CHARLIE_NOBODY
+
+
+def test_sidecar_dm_answer_never_reaches_the_brain():
+    import asyncio
+    import group_chat as gc
+    fresh()
+    t0, _, _, dms = _dm_open(("TG",), t0=dt.datetime.now(CT))
+    brain = []
+
+    async def fake_brain(*a, **k):
+        brain.append(a)
+        return {"reply": "BRAIN", "image": None, "mode": "dm"}
+
+    async def no_save(*a, **k):
+        return None
+
+    with names(), patch.object(gc.group_outbox, "member_handles", lambda: {"+14105550123": "TG"}), \
+            patch.object(gc, "_answer", fake_brain), patch.object(gc, "_raw_answer", fake_brain), \
+            patch.object(gc, "picky_claude_raw", lambda: True), patch.object(gc, "save_turn", no_save):
+        out = asyncio.run(gc.answer("+14105550123", "A", chat_id="any;-;+14105550123", dm=True))
+        assert out["lane"] == "bowl_quiz" and out["reply"].startswith("Answer: ") and not brain, (out, brain)
+        again = asyncio.run(gc.answer("+14105550123", "B", chat_id="any;-;+14105550123", dm=True))
+        assert again["reply"] == "Already locked in." and not brain
+        plain = asyncio.run(gc.answer("+14105550123", "who's in first?", chat_id="any;-;+14105550123", dm=True))
+        assert plain["reply"] == "BRAIN" and len(brain) == 1  # a non-answer goes to the brain as always
+        group = asyncio.run(gc.answer("+14105550123", "@Picky A", chat_id="any;+;league", dm=False))
+        assert group["reply"] == "BRAIN"  # the league group keeps its own path (15-min window)
+        tok = gc.TEST_REQ.set(True)
+        try:
+            fresh()
+            _dm_open(("TG",), t0=dt.datetime.now(CT))
+            assert asyncio.run(gc.answer("+14105550123", "A", chat_id="x", dm=True))["reply"] == "BRAIN"  # test asks
+        finally:
+            gc.TEST_REQ.reset(tok)
+    with patch.object(gc.group_outbox, "member_handles", lambda: {"+14105550123": "TG"}), \
+            patch.object(gc.bowl_quiz, "dm_answer", lambda *a, **k: 1 / 0):
+        assert asyncio.run(gc.bowl_quiz_dm("+14105550123", "A", "x")) is None  # fails open
 
 
 if __name__ == "__main__":
