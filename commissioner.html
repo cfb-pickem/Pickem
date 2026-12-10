@@ -296,7 +296,8 @@
       teamSel.disabled = true;
       if (savePlayoffsBtn) savePlayoffsBtn.disabled = true;
       // Belt and braces: nothing on this page should be operable when locked.
-      document.querySelectorAll('button, select, input').forEach(el => { el.disabled = true; });
+      // The site nav (menu button, Sign out) stays usable.
+      document.querySelectorAll('button, select, input').forEach(el => { if (!el.closest('#site-nav')) el.disabled = true; });
     }
 
     async function loadSeasons(){

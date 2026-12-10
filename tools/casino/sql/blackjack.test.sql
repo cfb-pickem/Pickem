@@ -312,6 +312,37 @@ begin
   perform pg_temp.leave(L);
 end $$;
 
+-- ---------- split limits (adversarial pass 2026-12-10) ----------
+-- Split once: a pair dealt onto a split hand can't be split again. Split aces
+-- take one card each: no hit, no double, and A+K there is a 1:1 win, not 3:2.
+do $$
+declare L uuid := pg_temp.u(1); v jsonb; b0 bigint;
+begin
+  perform pg_temp.sit(L, true, null);
+  -- 8+8 vs T, hole 8; split draws 8 (hand 1 = 8,8 again) then 3
+  v := public.casino_bj_place(L, 100, array[7, 9, 20, 7, 33, 2]);
+  v := public.casino_bj_move(L, 'split');
+  perform pg_temp.check(pg_temp.seat_of(v, 1)->'hands'->0->'cards' = '[7, 33]'::jsonb, 'hand 1 got the second 8');
+  perform pg_temp.check((v->'can'->>'split')::boolean = false, 'no re-split offered on 8,8 after a split');
+  begin perform public.casino_bj_move(L, 'split'); raise exception 'FAIL: re-split';
+  exception when raise_exception then if sqlerrm <> 'casino: can''t split now' then raise; end if; end;
+  perform public.casino_bj_move(L, 'stand');
+  perform public.casino_bj_move(L, 'stand');
+
+  -- A+A vs T, hole 7; split draws K then 5: both hands done, nothing to act on
+  b0 := pg_temp.bal(L);
+  v := public.casino_bj_place(L, 100, array[0, 9, 13, 6, 12, 4]);
+  perform pg_temp.check((v->'can'->>'split')::boolean, 'aces can split');
+  v := public.casino_bj_move(L, 'split');
+  perform pg_temp.check(pg_temp.seat_of(v, 1)->'hands'->0->>'result' = 'win'
+    and (pg_temp.seat_of(v, 1)->'hands'->0->>'payout')::bigint = 200, 'split A+K is a 1:1 win, not a blackjack');
+  perform pg_temp.check(pg_temp.seat_of(v, 1)->'hands'->1->>'result' = 'lose', 'split A+5 = 16 loses to 17');
+  perform pg_temp.check(pg_temp.bal(L) = b0, 'split aces win + loss = even');
+  begin perform public.casino_bj_move(L, 'hit'); raise exception 'FAIL: hit after split aces';
+  exception when raise_exception then if sqlerrm <> 'casino: no hand in play' then raise; end if; end;
+  perform pg_temp.leave(L);
+end $$;
+
 -- ---------- wallet can't cover a double or a split ----------
 select public.casino_apply(pg_temp.u(2), 'test', -(pg_temp.bal(pg_temp.u(2)) - 150), null);   -- L2 at 150
 do $$
