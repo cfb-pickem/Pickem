@@ -31,6 +31,7 @@ of bowl trivia). Kill switch PICKY_GROUP_PAUSE holds every post (group_outbox).
   bowl_quiz.py tick            the LaunchAgent
   bowl_quiz.py status          the open question, this season's asked games
   bowl_quiz.py dm <team> ...   DM each one a question; each reveal is the reply to that member's first answer
+  bowl_quiz.py reveal <team> [note]  reveal a member's DM question now, once (never send a reveal any other way)
   bowl_quiz.py demo [--at ISO] the next game's question + a sample reveal, nothing sent or saved
 """
 
@@ -194,7 +195,7 @@ def load(now: dt.datetime | None = None) -> dict:
         st = {"season": season, "open": None, "games": {}, "facts": {}, "lines": st.get("lines") or {},
               "last_reveal": 0, "history": []}
     for k, v in (("open", None), ("games", {}), ("facts", {}), ("lines", {}), ("last_reveal", 0), ("history", []),
-                 ("dms", {})):
+                 ("dms", {}), ("revealed", {})):
         st.setdefault(k, v)
     return st
 
@@ -207,6 +208,22 @@ def save(st: dict) -> None:
         json.dump(st, f, indent=1)
     os.chmod(tmp, 0o600)
     os.replace(tmp, STATE)
+
+
+# ---- one reveal per question per recipient (12-09: the sidecar revealed TG's DM question at 6:54 and a one-off
+# script went for the same reveal at 7:00; only a matching outbox key stopped the second text) -------------------
+# st["revealed"]["<fact>|<recipient>"] (recipient = a team for a DM question, "group" for the league group) is the one
+# source of truth. Every reveal path (the group tick, dm_answer, dm_tick, reveal_dm) claims it inside locked()
+# before it sends; a path that finds it taken sends nothing. Never reveal by hand: use `bowl_quiz.py reveal <team>`.
+
+def _claim(st: dict, fact: str, recipient: str, by: str, ts: float) -> bool:
+    """True = this caller owns the reveal (and it's now recorded); False = already revealed. Call inside locked()."""
+    r = st.setdefault("revealed", {})
+    k = f"{fact}|{recipient}"
+    if k in r:
+        return False
+    r[k] = {"by": by, "ts": ts}
+    return True
 
 
 # ---- questions ----------------------------------------------------------------------------------------------
@@ -473,8 +490,11 @@ def tick(now: dt.datetime | None = None, games: list[dict] | None = None, read=r
                 return "open"
             msgs = read(q["posted"])
             right, wrong, n = grade(msgs or [], q)
-            text = reveal_text(q, right, wrong, n, st, ts, rng, read_ok=msgs is not None)
-            r = post(R_KIND, text, f"bowlquiz-reveal:{q['qid']}", 30 * 60, now)
+            if _claim(st, q["fact"], "group", f"tick:{q['qid']}", ts):
+                text = reveal_text(q, right, wrong, n, st, ts, rng, read_ok=msgs is not None)
+                r = post(R_KIND, text, f"bowlquiz-reveal:{q['qid']}", 30 * 60, now)
+            else:
+                r = "already-revealed"
             st["open"], st["last_reveal"] = None, ts
             _end(st, q, f"revealed:{r}", ts, right=right, wrong=wrong)
             save(st)
@@ -634,7 +654,16 @@ def dm_answer(team: str | None, text: str, now: dt.datetime | None = None, rng=r
             return None
         if o.get("answer"):
             return "Already locked in."
-        if o.get("revealed") or ts > o["deadline"]:
+        late = ts > o["deadline"]
+        if o.get("revealed") or not _claim(st, o["fact"], team, "dm-answer", ts):  # they already got the answer
+            if not o.get("revealed"):
+                o["revealed"] = ts
+                save(st)
+            return "Too late, that one's closed."
+        if late:  # past the deadline and nothing sent yet (the tick runs once a minute): this is the one reveal
+            o["revealed"] = ts
+            _end(st, o, "dm-late", ts)
+            save(st)
             return f"Too late, that one's closed. It was {o['letter']}) {o['options'][LETTERS.index(o['letter'])]}."
         reply = _dm_reveal(o, team, letter, st, ts, rng)
         o["answer"], o["revealed"] = letter, ts
@@ -659,19 +688,46 @@ def dm_tick(now: dt.datetime | None = None, post=_post_dm, rng=random) -> int:
     ts, n = now.timestamp(), 0
     with locked():
         st = load(now)
-        dms, gone = st.setdefault("dms", {}), 0
+        dms, changed = st.setdefault("dms", {}), False
         for team, o in list(dms.items()):
             if not o.get("revealed") and ts >= o["deadline"]:
-                r = post(team, _dm_reveal(o, team, None, st, ts, rng), f"bowlquiz-dm-reveal:{o['qid']}", 30 * 60, now)
                 o["revealed"] = ts
+                if _claim(st, o["fact"], team, "dm-timeout", ts):
+                    r = post(team, _dm_reveal(o, team, None, st, ts, rng), f"bowlquiz-dm-reveal:{o['fact']}:{team}",
+                             30 * 60, now)
+                    n += 1
+                else:
+                    r = "already-revealed"
                 _end(st, o, f"dm-timeout:{r}", ts)
-                n += 1
+                changed = True
             elif o.get("revealed") and ts > o["deadline"] + DM_HOLD_H * 3600:
                 del dms[team]
-                gone += 1
-        if n or gone:
+                changed = True
+        if changed:
             save(st)
     return n
+
+
+def reveal_dm(team: str, note: str = "", now: dt.datetime | None = None, post=_post_dm, rng=random) -> str:
+    """`bowl_quiz.py reveal <team> [note]`: send a member's open DM question's answer now (graded if they answered),
+    once. The only way to reveal by hand: it claims the same per-recipient record as every other path.
+    Returns the outbox result | already-revealed | no-question."""
+    now = now or dt.datetime.now(CT)
+    ts = now.timestamp()
+    with locked():
+        st = load(now)
+        o = (st.get("dms") or {}).get(team)
+        if not o:
+            return "no-question"
+        if o.get("revealed") or not _claim(st, o["fact"], team, "manual", ts):
+            return "already-revealed"
+        text = _dm_reveal(o, team, o.get("answer"), st, ts, rng)
+        r = post(team, (note.strip() + "\n" if note.strip() else "") + text, f"bowlquiz-dm-reveal:{o['fact']}:{team}",
+                 30 * 60, now)
+        o["revealed"] = ts
+        _end(st, o, f"dm-manual:{r}", ts)
+        save(st)
+    return r
 
 
 def dm_send(teams: list[str], now: dt.datetime | None = None, games: list[dict] | None = None, post=_post_dm,
@@ -751,6 +807,9 @@ def main(argv: list[str]) -> int:
         return 0
     if cmd == "dm":  # bowl_quiz.py dm <team> [<team> ...]
         print(json.dumps(dm_send(argv[2:])))
+        return 0
+    if cmd == "reveal" and len(argv) > 2:  # bowl_quiz.py reveal <team> [note]
+        print(reveal_dm(argv[2], " ".join(argv[3:])))
         return 0
     if cmd == "demo":
         at = None
