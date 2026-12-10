@@ -289,7 +289,11 @@
       if (didRedirect) return;
       try{
         const hasTeam = await userHasTeam(user.id);
-        const dest = hasTeam ? (BASE + 'index.html') : (BASE + 'claim-team.html');
+        // ?next=casino.html sends a member back where they came from. Only a bare
+        // page name on this site (no paths, no other origins).
+        const next = new URLSearchParams(location.search).get('next') || '';
+        const back = /^[a-z0-9-]+\.html$/.test(next) ? next : 'index.html';
+        const dest = hasTeam ? (BASE + back) : (BASE + 'claim-team.html');
         didRedirect = true;
         window.location.href = dest;
       }catch(e){

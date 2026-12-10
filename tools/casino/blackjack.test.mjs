@@ -128,3 +128,18 @@ test('card labels', () => {
   assert.equal(cardLabel(51), 'K♣');
   assert.equal(isRed(13) && isRed(38) && !isRed(0) && !isRed(51), true);
 });
+
+// Adversarial pass 2026-12-10: the rules printed under the felt and the lines
+// on screen must match what the engine does.
+test('felt rule text matches the engine; no dead UI copy', () => {
+  const ui = readFileSync(fileURLToPath(new URL('../../js/casino/blackjack.js', import.meta.url)), 'utf8');
+  const rules = ui.match(/const RULES = ([\s\S]*?);\n/)[1];
+  assert.match(rules, /stands on all 17s/);
+  assert.deepEqual(dealerPlay([0, 5], [9]), [0, 5], 'dealer stands on soft 17, as the felt says');
+  assert.match(rules, /Blackjack pays 3:2/);
+  assert.equal(settleHand({ cards: [0, 12], bet: 100 }, [9, 7]).payout, 250);
+  assert.match(rules, /Split once/);
+  assert.match(rules, /No insurance, no surrender/);
+  assert.doesNotMatch(ui, /broke button/i, 'there is no broke button; the refill prompt opens by itself');
+  assert.doesNotMatch(ui, /—/, 'no em dashes in user-facing text');
+});

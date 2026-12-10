@@ -34,7 +34,7 @@ const CSS = `
 .cbj-row{display:flex;gap:.5rem}.cbj-row>*{flex:1}
 .cbj-area{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.3rem 0}
 .cbj-label{font:600 .7rem 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;opacity:.75}
-.cbj-total{display:inline-block;min-width:44px;padding:.1rem .6rem;border-radius:999px;background:rgba(0,0,0,.45);font-weight:800;font-size:1rem;text-align:center}
+.cbj-total{display:inline-block;min-width:44px;height:27px;line-height:23px;padding:.1rem .6rem;border-radius:999px;background:rgba(0,0,0,.45);font-weight:800;font-size:1rem;text-align:center}
 .cbj-total:empty{visibility:hidden}
 .cbj-cards{display:flex;justify-content:center;min-height:82px;perspective:600px}
 .cbj-card{position:relative;width:56px;height:80px;border-radius:7px;background:#fff;color:#111;box-shadow:0 3px 8px rgba(0,0,0,.5);flex:none}
@@ -50,7 +50,7 @@ const CSS = `
 @keyframes cbj-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .cbj-in{animation:cbj-in .35s cubic-bezier(.2,.8,.3,1) both}
 .cbj-flip{animation:cbj-flip .3s ease-out both}
-.cbj-others{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:.35rem;margin:.2rem 0}
+.cbj-others{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:.35rem;margin:.2rem 0}
 .cbj-others:empty{display:none}
 .cbj-seat{background:rgba(0,0,0,.28);border:2px solid transparent;border-radius:.6rem;padding:.3rem .4rem;min-width:0}
 .cbj-seat.cbj-on{border-color:rgba(240,199,94,.75)}
@@ -70,7 +70,7 @@ const CSS = `
 .cbj-hands{display:flex;justify-content:center;gap:.5rem;width:100%}
 .cbj-hand{display:flex;flex-direction:column;align-items:center;gap:.25rem;padding:.35rem;border-radius:.8rem;border:2px solid transparent;min-width:0}
 .cbj-hand.cbj-act{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(240,199,94,.08)}
-.cbj-hbet{font-size:.75rem;opacity:.85}
+.cbj-hbet{font-size:.75rem;opacity:.85;white-space:nowrap}
 .cbj-msg{text-align:center;font-size:.9rem;opacity:.85;padding:.4rem 0;min-height:1.6rem}
 .cbj-result{text-align:center;font:700 1.35rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cfp-gold-2,#F0C75E);
   min-height:1.7rem;animation:cbj-fade .3s ease-out both}
@@ -114,6 +114,16 @@ const QUIPS = {
     'Big win. Still not a playoff team though.',
   ],
   dealerBj: ['Dealer blackjack. The house sends its regards.'],
+  bothBj: ['Your blackjack ran into mine. Push. Even your luck can\'t win.'],
+  win: [
+    'You won a hand. Do not get used to it.',
+    'A win. Write it down, you will want proof later.',
+  ],
+  lose: [
+    'Dealer wins. As is tradition.',
+    'Another one for the house. You are very generous.',
+  ],
+  push: ['A push. Nobody wins, which is very on brand for you.'],
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
@@ -138,7 +148,13 @@ export default function mount(el, casino) {
   let lastPoll = 0;
   let reported = null;       // "table:hand" whose result we already announced
   let firstView = true;
-  const seen = new Set();    // card keys already on the felt (only new ones animate)
+  let loaded = false;        // first casino_bj_state answered
+  // card key -> { at, cls }: when its deal (or flip) animation starts. Only new
+  // cards animate. A re-render while a card is still flying (a poll landing
+  // right after a move) re-emits the animation with a negative delay so it
+  // carries on from where it was instead of snapping into place.
+  const seen = new Map();
+  let seenHand = null;
 
   el.innerHTML = `
     <div class="cbj" data-testid="bj-root">
@@ -208,12 +224,14 @@ export default function mount(el, casino) {
   async function refresh() {
     const r = await call('casino_bj_state', {}, { quiet: true });
     if (r.data) apply(r.data, r.my);
+    if (!loaded) { loaded = true; render(); }
   }
   async function act(fn, args) {
     if (busy) return;
     busy = true; render();
     const r = await call(fn, args);
     busy = false;
+    lastPoll = Date.now();
     if (r.data) apply(r.data, r.my);
     else if (r.err && /sit down|no hand/.test(r.err.message)) await refresh();
     else render();
@@ -223,6 +241,10 @@ export default function mount(el, casino) {
   const timer = setInterval(() => {
     if (!el.isConnected) { clearInterval(timer); return; }
     if (!view || document.hidden) return;
+    // Over on another game's tab with nothing riding at a shared table: stop
+    // polling so the seat goes idle and the 90 s sweep frees it, instead of a
+    // "Thinking..." seat holding up every deal for 12 s forever.
+    if (el.offsetParent === null && !view.solo && !riding(mySeat())) return;
     drawClock();
     if (!busy && !polling && Date.now() - lastPoll >= 1200) {
       polling = true; lastPoll = Date.now();
@@ -236,15 +258,21 @@ export default function mount(el, casino) {
     if (!s || !s.bet) return false;
     return s.hands.length === 0 || s.payout === null;
   }
+  const ANIM_MS = 450;
   function bigCard(c, key, delay, extra = '') {
-    let cls = extra;
-    if (key && !seen.has(key)) { seen.add(key); cls = ' cbj-in'; }
-    const style = cls && delay ? ` style="animation-delay:${delay.toFixed(2)}s"` : '';
+    let a = seen.get(key);
+    if (!a) { a = { at: performance.now() + delay * 1000, cls: extra || ' cbj-in' }; seen.set(key, a); }
+    const age = performance.now() - a.at;
+    const cls = age < ANIM_MS ? a.cls : '';
+    const d = Math.round(-age / 10) / 100;
+    const style = cls && d ? ` style="animation-delay:${d}s"` : '';
     if (c === null) return `<div class="cbj-card cbj-back${cls}"${style} aria-label="face down"></div>`;
     const s = SUITS[cardSuit(c)];
     return `<div class="cbj-card${isRed(c) ? ' cbj-red' : ''}${cls}"${style} aria-label="${RANKS[cardRank(c)]}${s}">` +
       `<span class="cbj-rk">${RANKS[cardRank(c)]}</span><span class="cbj-st">${s}</span><span class="cbj-big">${s}</span></div>`;
   }
+  // only touch the DOM when the markup changed (polls mostly return the same table)
+  const setHTML = (node, html) => { if (node.__html !== html) { node.innerHTML = html; node.__html = html; } };
   const mini = c => `<span class="cbj-mini${isRed(c) ? ' cbj-red' : ''}">${RANKS[cardRank(c)]}${SUITS[cardSuit(c)]}</span>`;
   const totalText = h => (h.soft && h.total < 21 ? `${h.total - 10}/${h.total}` : String(h.total));
 
@@ -265,7 +293,9 @@ export default function mount(el, casino) {
 
   // ---------- rendering ----------
   function render() {
-    lobby.hidden = !!view;
+    // until the first state answer we don't know if you're seated: show
+    // neither, so a reload mid-hand doesn't flash the lobby
+    lobby.hidden = !!view || !loaded;
     felt.hidden = !view;
     leaveBtn.hidden = !view;
     if (!view) {
@@ -285,23 +315,26 @@ export default function mount(el, casino) {
     // card animation order: dealer first, then seats in seat order
     let n = 0;
     const delay = () => (n++) * 0.12;
+    if (seenHand !== hk) { seenHand = hk; for (const k of seen.keys()) if (!k.startsWith(hk + ':')) seen.delete(k); }
 
-    // dealer
-    const dc = view.dealer.cards;
-    dCards.innerHTML = dc.map((c, i) => {
+    // dealer. Between hands the felt keeps the last hand up, but only while
+    // someone who played it is still seated: a newcomer to an emptied table
+    // gets a clean felt, not a stranger's old cards.
+    const dc = view.phase === 'betting' && !view.seats.some(s => s.hands.length) ? [] : view.dealer.cards;
+    setHTML(dCards, dc.map((c, i) => {
       if (i === 1) {
         if (c === null) { const k = `${hk}:d:1:down`; return bigCard(null, k, seen.has(k) ? 0 : delay()); }
         const k = `${hk}:d:1:up`;
-        if (!seen.has(k) && seen.has(`${hk}:d:1:down`)) { seen.add(k); return bigCard(c, null, 0, ' cbj-flip'); }
+        if (!seen.has(k) && seen.has(`${hk}:d:1:down`)) return bigCard(c, k, 0, ' cbj-flip');
         return bigCard(c, k, seen.has(k) ? 0 : delay());
       }
       const k = `${hk}:d:${i}`;
       return bigCard(c, k, seen.has(k) ? 0 : delay());
-    }).join('');
+    }).join(''));
     dTotal.textContent = dc.length ? String(view.dealer.total) : '';
 
     // other seats
-    others.innerHTML = view.seats.filter(s => !s.me).map(s => {
+    setHTML(others, view.seats.filter(s => !s.me).map(s => {
       const on = view.phase === 'playing' && s.active !== null;
       let body;
       if (s.hands.length) {
@@ -311,25 +344,29 @@ export default function mount(el, casino) {
         body = `<div class="cbj-swait">${s.bet ? 'Bet in' : view.phase === 'playing' ? 'Sitting out' : 'Thinking...'}</div>`;
       }
       return `<div class="cbj-seat${on ? ' cbj-on' : ''}"><div class="cbj-sname"><b>${esc(s.name)}</b><i>${s.bet ? fmt(s.bet) : ''}</i></div>${body}</div>`;
-    }).join('');
+    }).join(''));
 
     // my hands
     myLabel.textContent = me ? `${me.name} (you)` : 'You';
     const split = me && me.hands.length > 1;
     handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '');
     if (me && me.hands.length) {
-      handsEl.innerHTML = me.hands.map((h, i) => {
+      setHTML(handsEl, me.hands.map((h, i) => {
         const on = view.phase === 'playing' && me.active === i && split;
         const cards = h.cards.map((c, j) => {
-          const key = `${hk}:s${me.seat}:${i}:${j}`;
+          const key = `${hk}:s${me.seat}:${i}:${j}:${c}`;  // a split puts a new card in an old slot
           return bigCard(c, key, seen.has(key) ? 0 : delay());
         }).join('');
-        const res = h.result && split ? `<div class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}</div>` : '';
+        // a split hand's result rides on its bet line, so the felt doesn't grow a row when the hand settles
+        const res = h.result && split ? ` <span class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}</span>` : '';
+        const dbl = h.doubled ? (split ? ' (2x)' : ' (doubled)') : '';
         return `<div class="cbj-hand${on ? ' cbj-act' : ''}"><div class="cbj-cards">${cards}</div>` +
-          `<div class="cbj-total">${totalText(h)}</div><div class="cbj-hbet">Bet ${fmt(h.bet)}${h.doubled ? ' (doubled)' : ''}</div>${res}</div>`;
-      }).join('');
+          `<div class="cbj-total">${totalText(h)}</div><div class="cbj-hbet">Bet ${fmt(h.bet)}${dbl}${res}</div></div>`;
+      }).join(''));
     } else {
-      handsEl.innerHTML = `<div class="cbj-hand"><div class="cbj-cards"></div><div class="cbj-hbet">${me && me.bet ? `In for ${fmt(me.bet)}` : ''}</div></div>`;
+      // same boxes as a dealt hand (empty total keeps its height) so the controls don't jump on the deal
+      setHTML(handsEl, `<div class="cbj-hand"><div class="cbj-cards"></div><div class="cbj-total"></div>` +
+        `<div class="cbj-hbet">${me && me.bet ? `In for ${fmt(me.bet)}` : '&nbsp;'}</div></div>`);
     }
 
     // result line + Picky + broke check, once per hand
@@ -355,7 +392,7 @@ export default function mount(el, casino) {
     if (view.phase === 'betting') {
       if (view.can.bet) m = view.solo ? 'Place your bet. The dealer is already bored.' : 'Place your bet for the next hand.';
       else if (me && me.bet && !me.hands.length) m = 'Bet in. Waiting on the other losers.';
-      else if (view.balance < 1) m = 'Out of Picky Bucks. Hit the broke button up top.';
+      else if (view.balance < 1) m = 'Out of Picky Bucks. Beg Picky for a refill.';
     } else if (view.phase === 'playing') {
       if (view.can.hit) m = split ? `Hand ${me.active + 1} of 2. Your move.` : 'Your move.';
       else if (me && me.hands.length && !done) m = 'Done. Waiting on the table.';
@@ -388,11 +425,15 @@ export default function mount(el, casino) {
     const rs = me.hands.map(h => h.result);
     const dc = view.dealer.cards;
     const dealerBj = dc.length === 2 && view.dealer.total === 21;
+    // Always say something about THIS hand, so last hand's line never lingers
+    // over a different result ("Dealer went over" under a dealer 17).
     if (rs.includes('blackjack')) casino.say(pick(QUIPS.blackjack));
     else if (net >= 1000) casino.say(pick(QUIPS.big));
+    else if (dealerBj && rs.includes('push')) casino.say(pick(QUIPS.bothBj));
     else if (dealerBj) casino.say(pick(QUIPS.dealerBj));
     else if (view.dealer.total > 21 && rs.some(r => r === 'win')) casino.say(pick(QUIPS.dealerBust));
     else if (rs.every(r => r === 'bust')) casino.say(pick(QUIPS.bust));
+    else casino.say(pick(net > 0 ? QUIPS.win : net < 0 ? QUIPS.lose : QUIPS.push));
   }
 
   // ---------- controls ----------
