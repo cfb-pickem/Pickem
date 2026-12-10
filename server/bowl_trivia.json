@@ -16,7 +16,17 @@
     "https://en.wikipedia.org/wiki/Bacardi_Bowl",
     "https://www.offtackleempire.com/2023/8/25/23845007/1912-bacardi-bowl-havana-florida-gators-history-from-there-the-game-devolved-into-a-near-riot"
    ],
-   "quote": "Pyle pulled his team off the field and was promptly arrested"
+   "quote": "Pyle pulled his team off the field and was promptly arrested",
+   "quiz": {
+    "question": "At the 1912 Bacardi Bowl in Havana, what happened to Florida's coach George Pyle?",
+    "answer": "He got arrested",
+    "wrong": [
+     "He got ejected and fined",
+     "He quit and stayed in Cuba",
+     "He refereed the second half"
+    ],
+    "fun": "Pyle pulled Florida off the field over the ref, got arrested on the spot, and the Gators fled to Tampa by steamship."
+   }
   },
   {
    "id": "bacardi-forfeit-both",
@@ -32,7 +42,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Bacardi_Bowl"
    ],
-   "quote": "the University of Florida declared the contest a 1–0 forfeit win for the Gators"
+   "quote": "the University of Florida declared the contest a 1–0 forfeit win for the Gators",
+   "quiz": {
+    "question": "What did Florida eventually do with its unfinished 1912 Bacardi Bowl trip to Havana?",
+    "answer": "Dropped it from its official bowl history",
+    "wrong": [
+     "Counted it as a national title",
+     "Retired the jerseys from it",
+     "Turned it into a yearly rivalry"
+    ],
+    "fun": "The bowl called it a 1-0 forfeit win for the Cuban Athletic Club, and Florida called it a 1-0 forfeit win for Florida."
+   }
   },
   {
    "id": "bacardi-batista-program",
@@ -49,7 +69,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Bacardi_Bowl"
    ],
-   "quote": "The game was almost canceled because Batista’s picture was not in the game program"
+   "quote": "The game was almost canceled because Batista’s picture was not in the game program",
+   "quiz": {
+    "question": "Why did the 1937 Bacardi Bowl almost get canceled?",
+    "answer": "Batista's picture wasn't in the program",
+    "wrong": [
+     "A hurricane hit Havana",
+     "Auburn's boat broke down",
+     "The ref didn't show up"
+    ],
+    "fun": "Batista's picture wasn't in the game program, so the 1937 game nearly got canceled. A quick trip to the printer saved it."
+   }
   },
   {
    "id": "bacardi-first-foreign",
@@ -66,7 +96,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Bacardi_Bowl"
    ],
-   "quote": "This game marked the first time that two American universities played a game on foreign soil"
+   "quote": "This game marked the first time that two American universities played a game on foreign soil",
+   "quiz": {
+    "question": "The 1937 Bacardi Bowl was the first time two American universities did what?",
+    "answer": "Played a game on foreign soil",
+    "wrong": [
+     "Played a game at night",
+     "Played on TV",
+     "Played to a tie in a bowl"
+    ],
+    "fun": "Auburn vs Villanova in Havana, 7-7, was the first time two American universities played a game on foreign soil."
+   }
   },
   {
    "id": "bacardi-rhumba",
@@ -82,7 +122,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Bacardi_Bowl"
    ],
-   "quote": "The games were also referred to as the Rhumba Bowl"
+   "quote": "The games were also referred to as the Rhumba Bowl",
+   "quiz": {
+    "question": "What else was the Bacardi Bowl in Havana called?",
+    "answer": "The Rhumba Bowl",
+    "wrong": [
+     "The Cigar Bowl",
+     "The Mambo Bowl",
+     "The Sugar Cane Bowl"
+    ],
+    "fun": "The Bacardi Bowl was also called the Rhumba Bowl. The first one, in 1907, was LSU vs the University of Havana."
+   }
   },
   {
    "id": "salad-phoenix",
@@ -97,7 +147,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Salad_Bowl_(game)"
    ],
-   "quote": "The bowl stopped inviting college teams in 1952; the 1953 and 1954 games were played among service teams"
+   "quote": "The bowl stopped inviting college teams in 1952; the 1953 and 1954 games were played among service teams",
+   "quiz": {
+    "question": "Which city hosted the Salad Bowl from 1947 to 1955?",
+    "answer": "Phoenix",
+    "wrong": [
+     "Fresno",
+     "Salinas",
+     "San Diego"
+    ],
+    "fun": "The Salad Bowl was real: Phoenix, 1947 to 1955, run by the Kiwanis Clubs."
+   }
   },
   {
    "id": "raisin-fresno",
@@ -111,7 +171,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Raisin_Bowl"
    ],
-   "quote": "marketed as the California Raisin Bowl due to the sale of naming rights to the California Raisin Marketing Board"
+   "quote": "marketed as the California Raisin Bowl due to the sale of naming rights to the California Raisin Marketing Board",
+   "quiz": {
+    "question": "Who bought the naming rights to make Fresno's game the California Raisin Bowl?",
+    "answer": "The California Raisin Marketing Board",
+    "wrong": [
+     "Sun-Maid",
+     "The California Raisins band",
+     "The city of Fresno"
+    ],
+    "fun": "The California Bowl in Fresno got marketed as the California Raisin Bowl because the California Raisin Marketing Board bought the naming rights."
+   }
   },
   {
    "id": "cigar-tampa",
@@ -127,7 +197,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Cigar_Bowl"
    ],
-   "quote": "the game was usually played in the evening so that fans could follow radio coverage of the marquee bowl games"
+   "quote": "the game was usually played in the evening so that fans could follow radio coverage of the marquee bowl games",
+   "quiz": {
+    "question": "Why was Tampa's Cigar Bowl played at night on New Year's Day?",
+    "answer": "So fans could listen to the big bowls on the radio first",
+    "wrong": [
+     "The field had no shade",
+     "The cigar factories worked days",
+     "It was too hot in the afternoon"
+    ],
+    "fun": "The Cigar Bowl was played at night so fans could listen to the big bowls on the radio first."
+   }
   },
   {
    "id": "cigar-shriners",
@@ -141,7 +221,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Cigar_Bowl"
    ],
-   "quote": "After the December 1954 game drew a \"disappointing\" attendance of 6,500 despite featuring the hometown Tampa Spartans"
+   "quote": "After the December 1954 game drew a \"disappointing\" attendance of 6,500 despite featuring the hometown Tampa Spartans",
+   "quiz": {
+    "question": "How many fans showed up to the December 1954 Cigar Bowl, the one that killed it?",
+    "answer": "6,500",
+    "wrong": [
+     "650",
+     "16,500",
+     "26,500"
+    ],
+    "fun": "The December 1954 Cigar Bowl drew 6,500 people even with hometown Tampa playing, and the Shriners quit."
+   }
   },
   {
    "id": "bluebonnet-astrodome",
@@ -154,7 +244,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Bluebonnet_Bowl"
    ],
-   "quote": "When held in the Astrodome, it was called the Astro-Bluebonnet Bowl"
+   "quote": "When held in the Astrodome, it was called the Astro-Bluebonnet Bowl",
+   "quiz": {
+    "question": "What was the Bluebonnet Bowl called once it moved into the Astrodome?",
+    "answer": "The Astro-Bluebonnet Bowl",
+    "wrong": [
+     "The Dome Bowl",
+     "The Astro Bowl",
+     "The Space City Bowl"
+    ],
+    "fun": "The Bluebonnet Bowl became the Astro-Bluebonnet Bowl when it moved indoors to the Astrodome."
+   }
   },
   {
    "id": "aloha-doubleheader",
@@ -168,7 +268,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Aloha_Bowl"
    ],
-   "quote": "the 1998 event was the first televised doubleheader in American college football history"
+   "quote": "the 1998 event was the first televised doubleheader in American college football history",
+   "quiz": {
+    "question": "In 1998 the Aloha Bowl and the Oahu Bowl ran back to back as the first what?",
+    "answer": "Televised doubleheader in college football history",
+    "wrong": [
+     "Bowls played on Christmas Day",
+     "Night bowls in Hawaii",
+     "Bowls with the same sponsor"
+    ],
+    "fun": "In 1998 the Aloha Bowl and the Oahu Bowl ran back to back, the first televised doubleheader in college football history."
+   }
   },
   {
    "id": "aloha-poi",
@@ -182,7 +292,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Aloha_Bowl"
    ],
-   "quote": "The Aloha Bowl was preceded years earlier by the Poi Bowl (late 1930s) and Pineapple Bowl"
+   "quote": "The Aloha Bowl was preceded years earlier by the Poi Bowl (late 1930s) and Pineapple Bowl",
+   "quiz": {
+    "question": "Before the Aloha Bowl, Hawaii had which bowl in the late 1930s?",
+    "answer": "The Poi Bowl",
+    "wrong": [
+     "The Luau Bowl",
+     "The Coconut Bowl",
+     "The Surf Bowl"
+    ],
+    "fun": "Before the Aloha Bowl, Hawaii had the Poi Bowl in the late 1930s and the Pineapple Bowl in the 1940s."
+   }
   },
   {
    "id": "oahu-seattle",
@@ -196,7 +316,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Aloha_Bowl"
    ],
-   "quote": "The Oahu Bowl moved to Seattle and was played as the Seattle Bowl for two years"
+   "quote": "The Oahu Bowl moved to Seattle and was played as the Seattle Bowl for two years",
+   "quiz": {
+    "question": "When the Oahu Bowl lost its sponsor in 2000, where did it move?",
+    "answer": "Seattle",
+    "wrong": [
+     "Las Vegas",
+     "San Diego",
+     "Anaheim"
+    ],
+    "fun": "The Oahu Bowl packed up and moved to Seattle, where it was played as the Seattle Bowl for two years."
+   }
   },
   {
    "id": "refrigerator-evansville",
@@ -210,7 +340,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Refrigerator_Bowl"
    ],
-   "quote": "produced 3,800 refrigerators per day"
+   "quote": "produced 3,800 refrigerators per day",
+   "quiz": {
+    "question": "Why was Evansville's game called the Refrigerator Bowl?",
+    "answer": "Evansville called itself the refrigerator capital",
+    "wrong": [
+     "It was always played in freezing cold",
+     "The trophy was a fridge",
+     "A fridge company owned the stadium"
+    ],
+    "fun": "Evansville called itself the refrigerator capital of the United States, cranking out 3,800 fridges a day."
+   }
   },
   {
    "id": "refrigerator-december",
@@ -224,7 +364,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Refrigerator_Bowl"
    ],
-   "quote": "The 1956 contest attracted just 3,000 fans"
+   "quote": "The 1956 contest attracted just 3,000 fans",
+   "quiz": {
+    "question": "How many fans came to the last Refrigerator Bowl in 1956?",
+    "answer": "3,000",
+    "wrong": [
+     "300",
+     "13,000",
+     "30,000"
+    ],
+    "fun": "The 1956 Refrigerator Bowl drew just 3,000 fans and the bowl was dead by the next August."
+   }
   },
   {
    "id": "grape-cash-bowl",
@@ -241,7 +391,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Grape_Bowl"
    ],
-   "quote": "was also called the \"Cash Bowl\", as proceeds from the game were divided among players"
+   "quote": "was also called the \"Cash Bowl\", as proceeds from the game were divided among players",
+   "quiz": {
+    "question": "In Lodi in 1950, a Pacific vs Cal seniors game was nicknamed what, since the players split the gate?",
+    "answer": "The Cash Bowl",
+    "wrong": [
+     "The Payday Bowl",
+     "The Gate Bowl",
+     "The Split Bowl"
+    ],
+    "fun": "After the Grape Bowl died, a 1950 Pacific vs Cal seniors game in Lodi was called the Cash Bowl because the players split the gate."
+   }
   },
   {
    "id": "oil-mud-freeze",
@@ -258,7 +418,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Oil_Bowl"
    ],
-   "quote": "Muddy conditions for the first game, and freezing temperatures for the third game, doomed future contests"
+   "quote": "Muddy conditions for the first game, and freezing temperatures for the third game, doomed future contests",
+   "quiz": {
+    "question": "Who won the first Oil Bowl in Houston in 1946?",
+    "answer": "Georgia",
+    "wrong": [
+     "Tulsa",
+     "Texas",
+     "Rice"
+    ],
+    "fun": "Georgia won the first Oil Bowl in 1946 behind Charley Trippi. Mud and freezing weather killed the bowl."
+   }
   },
   {
    "id": "delta-mob",
@@ -275,7 +445,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Delta_Bowl"
    ],
-   "quote": "the mob in Memphis would string me up"
+   "quote": "the mob in Memphis would string me up",
+   "quiz": {
+    "question": "Ole Miss wanted out of its 1947 Delta Bowl deal. What did the organizer say would happen if he let them?",
+    "answer": "The mob in Memphis would string him up",
+    "wrong": [
+     "He'd lose his house",
+     "TCU would sue him",
+     "The bowl would move to Dallas"
+    ],
+    "fun": "The organizer said no, because 'the mob in Memphis would string me up.' Ole Miss won it 13-9."
+   }
   },
   {
    "id": "delta-tulsa-tank",
@@ -291,7 +471,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Delta_Bowl"
    ],
-   "quote": "starting the year 0–8 and had to be replaced"
+   "quote": "starting the year 0–8 and had to be replaced",
+   "quiz": {
+    "question": "The Delta Bowl signed Tulsa before the 1948 season. What happened?",
+    "answer": "Tulsa started 0-8 and got replaced",
+    "wrong": [
+     "Tulsa won it 48-0",
+     "Tulsa backed out for the Sugar Bowl",
+     "The game got snowed out"
+    ],
+    "fun": "The Delta Bowl signed Tulsa before the 1948 season. Tulsa started 0-8 and had to be replaced."
+   }
   },
   {
    "id": "dixie-wake",
@@ -308,7 +498,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Dixie_Bowl"
    ],
-   "quote": "The game was a bit lopsided despite Wake Forest winning the yardage battle 277–212"
+   "quote": "The game was a bit lopsided despite Wake Forest winning the yardage battle 277–212",
+   "quiz": {
+    "question": "Who beat Wake Forest in the Dixie Bowl, a bowl that only existed twice?",
+    "answer": "Baylor",
+    "wrong": [
+     "Alabama",
+     "Clemson",
+     "Auburn"
+    ],
+    "fun": "Wake Forest lost the Dixie Bowl 20-7 to Baylor in Birmingham even though they outgained Baylor 277-212."
+   }
   },
   {
    "id": "camellia-hsu-three",
@@ -322,7 +522,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Camellia_Bowl_(1948)"
    ],
-   "quote": "playing in their third bowl game of 1948"
+   "quote": "playing in their third bowl game of 1948",
+   "quiz": {
+    "question": "How many bowl games did Hardin-Simmons play in December 1948?",
+    "answer": "Three",
+    "wrong": [
+     "Two",
+     "Four",
+     "Five"
+    ],
+    "fun": "Hardin-Simmons played THREE bowl games in December 1948: the Grape Bowl, the Shrine Bowl and the Camellia Bowl."
+   }
   },
   {
    "id": "mirage-wave",
@@ -338,7 +548,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Mirage_Bowl"
    ],
-   "quote": "marked the introduction of \"The Wave\" to Japan"
+   "quote": "marked the introduction of \"The Wave\" to Japan",
+   "quiz": {
+    "question": "The Mirage Bowl in Tokyo was named after what?",
+    "answer": "A Mitsubishi subcompact car",
+    "wrong": [
+     "A Tokyo hotel",
+     "A Las Vegas casino",
+     "A Japanese fighter jet"
+    ],
+    "fun": "The Mirage Bowl was named after a Mitsubishi subcompact car, and Army and Montana cheerleaders introduced The Wave to Japan there."
+   }
   },
   {
    "id": "mirage-sanders-tokyo",
@@ -354,7 +574,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Mirage_Bowl"
    ],
-   "quote": "He watched the Heisman Trophy announcement in a Tokyo television studio at five o'clock in the morning"
+   "quote": "He watched the Heisman Trophy announcement in a Tokyo television studio at five o'clock in the morning",
+   "quiz": {
+    "question": "Where was Barry Sanders when he watched himself win the Heisman?",
+    "answer": "A TV studio in Tokyo",
+    "wrong": [
+     "His dorm in Stillwater",
+     "A hotel in New York",
+     "His parents' house in Wichita"
+    ],
+    "fun": "Barry Sanders watched himself win the Heisman from a Tokyo TV studio at 5 in the morning, the week of the Coca-Cola Classic."
+   }
   },
   {
    "id": "gardenstate-freeze",
@@ -369,7 +599,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Garden_State_Bowl"
    ],
-   "quote": "Freezing temperatures each year at the game"
+   "quote": "Freezing temperatures each year at the game",
+   "quiz": {
+    "question": "The Garden State Bowl kept freezing, so New Jersey moved the game to the start of the season. What did it become?",
+    "answer": "The Kickoff Classic",
+    "wrong": [
+     "The Meadowlands Bowl",
+     "The Liberty Classic",
+     "The Opening Bowl"
+    ],
+    "fun": "The Garden State Bowl froze every year, so New Jersey moved it to the start of the season: that became the Kickoff Classic."
+   }
   },
   {
    "id": "seattle-one-hour",
@@ -386,7 +626,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Seattle_Bowl"
    ],
-   "quote": "The Seattle Bowl beat an NCAA mandated deadline for a letter of credit for $1.5 million by less than one hour"
+   "quote": "The Seattle Bowl beat an NCAA mandated deadline for a letter of credit for $1.5 million by less than one hour",
+   "quiz": {
+    "question": "How close did the 2002 Seattle Bowl come to missing the NCAA's deadline for its letter of credit?",
+    "answer": "Less than one hour",
+    "wrong": [
+     "One day",
+     "One week",
+     "Five minutes after kickoff"
+    ],
+    "fun": "The 2002 Seattle Bowl beat the NCAA's deadline for a $1.5 million letter of credit by less than one hour."
+   }
   },
   {
    "id": "seattle-no-business",
@@ -400,7 +650,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Seattle_Bowl"
    ],
-   "quote": "was discovered to not have had a valid business since 2001"
+   "quote": "was discovered to not have had a valid business since 2001",
+   "quiz": {
+    "question": "Why did the Seattle Bowl die?",
+    "answer": "Its buyer had no valid business",
+    "wrong": [
+     "A snowstorm wrecked the stadium",
+     "Seattle banned bowl games",
+     "The Seahawks wanted the date"
+    ],
+    "fun": "The company that bought the Seattle Bowl turned out not to have had a valid business since 2001."
+   }
   },
   {
    "id": "silicon-destinys-child",
@@ -417,7 +677,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Silicon_Valley_Bowl"
    ],
-   "quote": "pop group Destiny's Child performed in the halftime show"
+   "quote": "pop group Destiny's Child performed in the halftime show",
+   "quiz": {
+    "question": "Who did the halftime show at the first Silicon Valley Bowl in 2000?",
+    "answer": "Destiny's Child",
+    "wrong": [
+     "NSYNC",
+     "Britney Spears",
+     "Backstreet Boys"
+    ],
+    "fun": "At the first Silicon Valley Bowl, Air Force beat Fresno State 37-34 and Destiny's Child did the halftime show."
+   }
   },
   {
    "id": "fortworth-centre",
@@ -433,7 +703,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Fort_Worth_Classic"
    ],
-   "quote": "Centre won the game handily by a score of 63 to 7"
+   "quote": "Centre won the game handily by a score of 63 to 7",
+   "quiz": {
+    "question": "Tiny Centre College beat undefeated TCU in the only Fort Worth Classic in 1921. What was the score?",
+    "answer": "63-7",
+    "wrong": [
+     "7-6",
+     "21-20",
+     "14-0"
+    ],
+    "fun": "The one and only Fort Worth Classic: Centre College, the Praying Colonels, beat an undefeated TCU 63-7."
+   }
   },
   {
    "id": "pasadena-junior-rose",
@@ -446,7 +726,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Pasadena_Bowl"
    ],
-   "quote": "known as the Junior Rose Bowl or Little Rose Bowl from 1946 to 1966"
+   "quote": "known as the Junior Rose Bowl or Little Rose Bowl from 1946 to 1966",
+   "quiz": {
+    "question": "Pasadena's Junior Rose Bowl, later the Pasadena Bowl, was a title game for which level?",
+    "answer": "Junior college",
+    "wrong": [
+     "High school",
+     "Small college",
+     "Military service teams"
+    ],
+    "fun": "The Junior Rose Bowl, a.k.a. the Little Rose Bowl, was a junior college title game from 1946 to 1966."
+   }
   },
   {
    "id": "rose-chariots",
@@ -463,7 +753,17 @@
     "https://en.wikipedia.org/wiki/Rose_Bowl_Game",
     "https://esnpc.blogspot.com/2020/02/a-history-of-first-rose-bowl-1890-1902.html"
    ],
-   "quote": "the Tournament of Roses officials ran chariot races, ostrich races, and other various events instead of football"
+   "quote": "the Tournament of Roses officials ran chariot races, ostrich races, and other various events instead of football",
+   "quiz": {
+    "question": "After the first Rose Bowl was a 49-0 blowout, what did Pasadena do instead of football for 13 years?",
+    "answer": "Chariot races and ostrich races",
+    "wrong": [
+     "A baseball game",
+     "A rodeo",
+     "A track meet"
+    ],
+    "fun": "Michigan beat Stanford 49-0 in the first Rose Bowl, so Pasadena ran chariot races and ostrich races for the next 13 years."
+   }
   },
   {
    "id": "rose-parade-funding",
@@ -476,7 +776,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Rose_Bowl_Game"
    ],
-   "quote": "The football game was added in 1902 to help fund the cost of the Rose Parade"
+   "quote": "The football game was added in 1902 to help fund the cost of the Rose Parade",
+   "quiz": {
+    "question": "Why was a football game added to the Rose Parade in 1902?",
+    "answer": "To help pay for the parade",
+    "wrong": [
+     "To fill the stadium",
+     "To settle a Michigan-Stanford bet",
+     "To give the band somewhere to play"
+    ],
+    "fun": "The football game was added in 1902 to help pay for the Rose Parade."
+   }
   },
   {
    "id": "rose-durham",
@@ -493,7 +803,17 @@
     "https://en.wikipedia.org/wiki/Rose_Bowl_Game",
     "https://100.duke.edu/story/rose-bowl-at-duke/"
    ],
-   "quote": "On December 16, Duke University invited the game and Oregon State to Duke's home stadium in Durham, North Carolina"
+   "quote": "On December 16, Duke University invited the game and Oregon State to Duke's home stadium in Durham, North Carolina",
+   "quiz": {
+    "question": "After Pearl Harbor, where was the 1942 Rose Bowl moved?",
+    "answer": "Durham, North Carolina",
+    "wrong": [
+     "Dallas, Texas",
+     "Chicago, Illinois",
+     "Miami, Florida"
+    ],
+    "fun": "After Pearl Harbor the 1942 Rose Bowl was moved to Duke's stadium in Durham, North Carolina."
+   }
   },
   {
    "id": "rose-arizona-never",
@@ -507,7 +827,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Rose_Bowl_Game"
    ],
-   "quote": "Former Pac-12 members Arizona (who joined the then-Pac-10 in 1978) and Colorado (who joined the Pac-12 in 2011) have never appeared in the Rose Bowl"
+   "quote": "Former Pac-12 members Arizona (who joined the then-Pac-10 in 1978) and Colorado (who joined the Pac-12 in 2011) have never appeared in the Rose Bowl",
+   "quiz": {
+    "question": "Arizona spent 1978 to 2024 in the Pac-10/12. How many times did it play in the Rose Bowl?",
+    "answer": "Never once",
+    "wrong": [
+     "Once",
+     "Twice",
+     "Three times"
+    ],
+    "fun": "Arizona never once played in the Rose Bowl in all its Pac-10/12 years. Same for Colorado."
+   }
   },
   {
    "id": "cotton-bench-tackle",
@@ -524,7 +854,17 @@
     "https://en.wikipedia.org/wiki/Cotton_Bowl_Classic",
     "https://cottonbowl.com/sports/hof/roster/dicky-maegle/175"
    ],
-   "quote": "Alabama's Tommy Lewis jumped off the bench and tackled Moegle"
+   "quote": "Alabama's Tommy Lewis jumped off the bench and tackled Moegle",
+   "quiz": {
+    "question": "In the 1954 Cotton Bowl, how did Alabama's Tommy Lewis tackle Rice's Dicky Moegle?",
+    "answer": "He jumped off the bench",
+    "wrong": [
+     "He came out of the stands",
+     "He tripped him from the sideline in street clothes",
+     "He was the ref"
+    ],
+    "fun": "Alabama's Tommy Lewis jumped OFF THE BENCH to tackle Rice's Dicky Moegle, and the ref just gave Rice the touchdown."
+   }
   },
   {
    "id": "cotton-nd-ban",
@@ -541,7 +881,17 @@
     "https://en.wikipedia.org/wiki/Cotton_Bowl_Classic",
     "https://fightingirish.com/news/2014/11/19/changing-course"
    ],
-   "quote": "The 1970 game featured Notre Dame's return to bowl games after a 45-year self-imposed ban"
+   "quote": "The 1970 game featured Notre Dame's return to bowl games after a 45-year self-imposed ban",
+   "quiz": {
+    "question": "Notre Dame skipped bowls for 45 years. Who beat the Irish in their 1970 Cotton Bowl comeback?",
+    "answer": "Texas",
+    "wrong": [
+     "Arkansas",
+     "Alabama",
+     "Houston"
+    ],
+    "fun": "Notre Dame's return from its 45-year bowl break was the 1970 Cotton Bowl, a 21-17 loss to Texas."
+   }
   },
   {
    "id": "cotton-chicken-soup",
@@ -557,7 +907,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Cotton_Bowl_Classic"
    ],
-   "quote": "Notre Dame trailed Houston 34–12 midway through the fourth quarter"
+   "quote": "Notre Dame trailed Houston 34–12 midway through the fourth quarter",
+   "quiz": {
+    "question": "The 1979 Cotton Bowl is nicknamed what?",
+    "answer": "The Chicken Soup Game",
+    "wrong": [
+     "The Ice Bowl",
+     "The Comeback Kid Game",
+     "The Frozen Montana Game"
+    ],
+    "fun": "The 1979 Cotton Bowl is the Chicken Soup Game: Joe Montana brought Notre Dame back from 34-12 down to beat Houston 35-34."
+   }
   },
   {
    "id": "cotton-ice-bowl",
@@ -573,7 +933,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Cotton_Bowl_Classic"
    ],
-   "quote": "to a scoreless tie in what would later become known as the \"Ice Bowl"
+   "quote": "to a scoreless tie in what would later become known as the \"Ice Bowl",
+   "quiz": {
+    "question": "The 1947 Cotton Bowl, LSU vs Arkansas, is known as the Ice Bowl. What was the final score?",
+    "answer": "0-0",
+    "wrong": [
+     "3-0",
+     "7-6",
+     "2-0"
+    ],
+    "fun": "The 1947 Cotton Bowl, LSU vs Arkansas, ended 0-0 and is known as the Ice Bowl."
+   }
   },
   {
    "id": "cotton-heisman-hs",
@@ -587,7 +957,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Cotton_Bowl_Classic"
    ],
-   "quote": "both attended nearby Woodrow Wilson High School"
+   "quote": "both attended nearby Woodrow Wilson High School",
+   "quiz": {
+    "question": "Heisman winners Davey O'Brien and Tim Brown went to the same Dallas high school. Which one?",
+    "answer": "Woodrow Wilson",
+    "wrong": [
+     "Highland Park",
+     "Skyline",
+     "Bishop Lynch"
+    ],
+    "fun": "Davey O'Brien and Notre Dame's Tim Brown both went to Woodrow Wilson high school in Dallas."
+   }
   },
   {
    "id": "sugar-plantation",
@@ -598,7 +978,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Sugar_Bowl"
    ],
-   "quote": "where Foucher's father-in-law, Etienne de Bore, had first granulated sugar from cane syrup"
+   "quote": "where Foucher's father-in-law, Etienne de Bore, had first granulated sugar from cane syrup",
+   "quiz": {
+    "question": "Tulane Stadium, the Sugar Bowl's old home, sat on land that was once what?",
+    "answer": "The plantation where sugar was first granulated",
+    "wrong": [
+     "A Civil War fort",
+     "A rail yard",
+     "A sugar refinery dump"
+    ],
+    "fun": "Tulane Stadium sat on the old plantation where Etienne de Bore first granulated sugar from cane syrup."
+   }
   },
   {
    "id": "sugar-katrina",
@@ -611,7 +1001,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Sugar_Bowl"
    ],
-   "quote": "the Sugar Bowl was temporarily moved to the Georgia Dome in Atlanta in 2006"
+   "quote": "the Sugar Bowl was temporarily moved to the Georgia Dome in Atlanta in 2006",
+   "quiz": {
+    "question": "After Katrina wrecked the Superdome, where was the 2006 Sugar Bowl played?",
+    "answer": "The Georgia Dome in Atlanta",
+    "wrong": [
+     "The Astrodome in Houston",
+     "Tiger Stadium in Baton Rouge",
+     "The Alamodome in San Antonio"
+    ],
+    "fun": "After Hurricane Katrina, the 2006 Sugar Bowl was played in Atlanta at the Georgia Dome."
+   }
   },
   {
    "id": "sugar-grier",
@@ -627,7 +1027,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Sugar_Bowl"
    ],
-   "quote": "protests were held at his mansion by Georgia Tech students"
+   "quote": "protests were held at his mansion by Georgia Tech students",
+   "quiz": {
+    "question": "Who became the first Black player in the Sugar Bowl, in 1956?",
+    "answer": "Pitt's Bobby Grier",
+    "wrong": [
+     "Georgia Tech's Bobby Dodd",
+     "Syracuse's Jim Brown",
+     "Pitt's Mike Ditka"
+    ],
+    "fun": "In 1956 Pitt's Bobby Grier became the first Black player in the Sugar Bowl."
+   }
   },
   {
    "id": "orange-green-christmas",
@@ -642,7 +1052,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Orange_Bowl"
    ],
-   "quote": "Have a Green Christmas in Miami"
+   "quote": "Have a Green Christmas in Miami",
+   "quiz": {
+    "question": "The Orange Bowl grew out of Miami's Palm Festival. What was the festival's slogan?",
+    "answer": "Have a Green Christmas in Miami",
+    "wrong": [
+     "Orange You Glad It's Warm",
+     "Winter Ends in Miami",
+     "Sunshine for the Holidays"
+    ],
+    "fun": "The Orange Bowl grew out of Miami's 'Palm Festival', slogan: 'Have a Green Christmas in Miami.'"
+   }
   },
   {
    "id": "orange-parade",
@@ -653,7 +1073,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Orange_Bowl"
    ],
-   "quote": "crowds as high as 500,000 people in the 1970s"
+   "quote": "crowds as high as 500,000 people in the 1970s",
+   "quiz": {
+    "question": "How big did the Orange Bowl's parade crowds get in the 1970s?",
+    "answer": "500,000",
+    "wrong": [
+     "50,000",
+     "100,000",
+     "1 million"
+    ],
+    "fun": "The King Orange Jamboree Parade drew crowds as big as 500,000 in the 1970s."
+   }
   },
   {
    "id": "fiesta-sunkist",
@@ -666,7 +1096,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Fiesta_Bowl"
    ],
-   "quote": "It was the first bowl game to acquire a corporate title sponsor, via an agreement with Sunkist Growers"
+   "quote": "It was the first bowl game to acquire a corporate title sponsor, via an agreement with Sunkist Growers",
+   "quiz": {
+    "question": "The Fiesta Bowl was the first bowl with a corporate title sponsor. Who was it?",
+    "answer": "Sunkist",
+    "wrong": [
+     "Tostitos",
+     "IBM",
+     "Frito-Lay"
+    ],
+    "fun": "The Fiesta Bowl was the first bowl with a corporate title sponsor: the Sunkist Fiesta Bowl, starting January 1986."
+   }
   },
   {
    "id": "fiesta-tostitos-bonfire",
@@ -682,7 +1122,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Fiesta_Bowl"
    ],
-   "quote": "burned bags of Tostitos tortilla chips in a bonfire"
+   "quote": "burned bags of Tostitos tortilla chips in a bonfire",
+   "quiz": {
+    "question": "In 1996 BYU students were mad at the Fiesta Bowl. What did they burn in a bonfire?",
+    "answer": "Bags of Tostitos",
+    "wrong": [
+     "Fiesta Bowl tickets",
+     "Penn State jerseys",
+     "Ballots from the poll"
+    ],
+    "fun": "BYU students burned bags of Tostitos because the Tostitos Fiesta Bowl took No. 7 Penn State over No. 5 BYU."
+   }
   },
   {
    "id": "fiesta-junker",
@@ -695,7 +1145,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Fiesta_Bowl"
    ],
-   "quote": "Junker was sentenced to eight months in prison"
+   "quote": "Junker was sentenced to eight months in prison",
+   "quiz": {
+    "question": "What happened to Fiesta Bowl CEO John Junker?",
+    "answer": "He was sentenced to prison",
+    "wrong": [
+     "He became a CFP commissioner",
+     "He moved the bowl to Las Vegas",
+     "He bought the Arizona Cardinals"
+    ],
+    "fun": "Fiesta Bowl CEO John Junker was fired over illegal campaign contributions and sentenced to eight months in prison."
+   }
   },
   {
    "id": "gator-wake-first",
@@ -712,7 +1172,17 @@
     "https://en.wikipedia.org/wiki/Gator_Bowl",
     "https://www.taxslayergatorbowl.com/game-history/1940s-game-history/"
    ],
-   "quote": "drawing only 7,362 to the 1946 game when the Wake Forest Demon Deacons defeated the South Carolina Gamecocks, 26–14"
+   "quote": "drawing only 7,362 to the 1946 game when the Wake Forest Demon Deacons defeated the South Carolina Gamecocks, 26–14",
+   "quiz": {
+    "question": "Who won the very first Gator Bowl, in 1946?",
+    "answer": "Wake Forest",
+    "wrong": [
+     "Florida",
+     "South Carolina",
+     "Georgia Tech"
+    ],
+    "fun": "Wake Forest won the very first Gator Bowl, beating South Carolina 26-14 in front of 7,362 people."
+   }
   },
   {
    "id": "gator-woody",
@@ -728,7 +1198,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Gator_Bowl"
    ],
-   "quote": "Hayes struck Bauman with his right forearm"
+   "quote": "Hayes struck Bauman with his right forearm",
+   "quiz": {
+    "question": "In the 1978 Gator Bowl, which Ohio State coach hit Clemson's Charlie Bauman?",
+    "answer": "Woody Hayes",
+    "wrong": [
+     "Earle Bruce",
+     "John Cooper",
+     "Jim Tressel"
+    ],
+    "fun": "Clemson's Charlie Bauman picked off a pass and ran out on the Ohio State sideline, where Woody Hayes hit him with his forearm."
+   }
   },
   {
    "id": "sun-high-school",
@@ -742,7 +1222,17 @@
     "https://en.wikipedia.org/wiki/Sun_Bowl",
     "https://sunbowl.org/about/sun-bowl-recaps/1935-el-paso-all-stars-ranger-texas"
    ],
-   "quote": "played on New Year's Day between Texas high school teams"
+   "quote": "played on New Year's Day between Texas high school teams",
+   "quiz": {
+    "question": "Who played in the very first Sun Bowl in 1935?",
+    "answer": "Two Texas high school teams",
+    "wrong": [
+     "Texas and Texas A&M",
+     "Two Army units",
+     "UTEP and New Mexico"
+    ],
+    "fun": "The very first Sun Bowl (1935) was a game between Texas high school teams. Colleges took over the next year."
+   }
   },
   {
    "id": "sun-john-hancock",
@@ -756,7 +1246,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Sun_Bowl"
    ],
-   "quote": "Five editions of the game were staged as the John Hancock Bowl, from 1989 through 1993"
+   "quote": "Five editions of the game were staged as the John Hancock Bowl, from 1989 through 1993",
+   "quiz": {
+    "question": "From 1989 to 1993, what was the Sun Bowl called?",
+    "answer": "The John Hancock Bowl",
+    "wrong": [
+     "The El Paso Bowl",
+     "The Brut Bowl",
+     "The Tony the Tiger Bowl"
+    ],
+    "fun": "From 1989 to 1993 the Sun Bowl was the John Hancock Bowl."
+   }
   },
   {
    "id": "sun-fog-bowl",
@@ -769,7 +1269,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Sun_Bowl"
    ],
-   "quote": "the game was nicknamed the \"Fog Bowl"
+   "quote": "the game was nicknamed the \"Fog Bowl",
+   "quiz": {
+    "question": "The 1974 Sun Bowl got what nickname after steam rose off the field?",
+    "answer": "The Fog Bowl",
+    "wrong": [
+     "The Steam Bowl",
+     "The Sauna Bowl",
+     "The Smoke Bowl"
+    ],
+    "fun": "The 1974 Sun Bowl is the 'Fog Bowl': snow, then the sun warmed the field and steam rose off it."
+   }
   },
   {
    "id": "sun-old-el-paso",
@@ -780,7 +1290,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Sun_Bowl"
    ],
-   "quote": "Since 2026, the game has been sponsored by General Mills' Old El Paso brand"
+   "quote": "Since 2026, the game has been sponsored by General Mills' Old El Paso brand",
+   "quiz": {
+    "question": "Which cereal mascot once sponsored the Sun Bowl?",
+    "answer": "Tony the Tiger",
+    "wrong": [
+     "Toucan Sam",
+     "Cap'n Crunch",
+     "The Trix Rabbit"
+    ],
+    "fun": "Past Sun Bowl sponsors include Frosted Flakes, via Tony the Tiger."
+   }
   },
   {
    "id": "citrus-tangerine",
@@ -791,7 +1311,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Citrus_Bowl"
    ],
-   "quote": "The game was first played as the Tangerine Bowl in 1947"
+   "quote": "The game was first played as the Tangerine Bowl in 1947",
+   "quiz": {
+    "question": "What was the Citrus Bowl called when it started in 1947?",
+    "answer": "The Tangerine Bowl",
+    "wrong": [
+     "The Orange Blossom Bowl",
+     "The Grapefruit Bowl",
+     "The Sunshine Bowl"
+    ],
+    "fun": "The Citrus Bowl started out as the Tangerine Bowl (1947)."
+   }
   },
   {
    "id": "peach-grant-field",
@@ -806,7 +1336,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Peach_Bowl"
    ],
-   "quote": "The first three Peach Bowls were played at Grant Field on the Georgia Tech campus in Atlanta"
+   "quote": "The first three Peach Bowls were played at Grant Field on the Georgia Tech campus in Atlanta",
+   "quiz": {
+    "question": "From 2006 to 2013, what was the Peach Bowl called?",
+    "answer": "The Chick-fil-A Bowl",
+    "wrong": [
+     "The Coca-Cola Bowl",
+     "The Delta Bowl",
+     "The Home Depot Bowl"
+    ],
+    "fun": "From 2006 to 2013 it wasn't even called the Peach Bowl, just the Chick-fil-A Bowl."
+   }
   },
   {
    "id": "poptarts-edible",
@@ -818,7 +1358,17 @@
     "https://en.wikipedia.org/wiki/Pop-Tarts_Bowl",
     "https://www.1015vibe.com/news/trending/pop-tarts-bowl-introduces-interesting-twist-game/2PDZTQXGLRHLTMATTK7B7I2VOA/"
    ],
-   "quote": "deemed the \"first-ever edible mascot\""
+   "quote": "deemed the \"first-ever edible mascot\"",
+   "quiz": {
+    "question": "What happened to the Pop-Tarts Bowl mascot Strawberry after the game?",
+    "answer": "Lowered into a giant toaster",
+    "wrong": [
+     "Released into the ocean",
+     "Auctioned off",
+     "Shot out of a cannon"
+    ],
+    "fun": "Strawberry was billed as the first-ever edible mascot: lowered into a giant toaster after the game."
+   }
   },
   {
    "id": "poptarts-toaster-trophy",
@@ -829,7 +1379,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Pop-Tarts_Bowl"
    ],
-   "quote": "The 2024 trophy was also a functional toaster, manufactured by GE Appliances"
+   "quote": "The 2024 trophy was also a functional toaster, manufactured by GE Appliances",
+   "quiz": {
+    "question": "The 2024 Pop-Tarts Bowl trophy was a working toaster. How much did it weigh?",
+    "answer": "77 pounds",
+    "wrong": [
+     "7 pounds",
+     "27 pounds",
+     "177 pounds"
+    ],
+    "fun": "The 2024 Pop-Tarts Bowl trophy was a working toaster made by GE Appliances. It weighed 77 pounds."
+   }
   },
   {
    "id": "poptarts-blockbuster",
@@ -842,7 +1402,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Pop-Tarts_Bowl"
    ],
-   "quote": "brought in Blockbuster Video, which he owned, as title sponsor"
+   "quote": "brought in Blockbuster Video, which he owned, as title sponsor",
+   "quiz": {
+    "question": "What was the Pop-Tarts Bowl called when it started in Miami?",
+    "answer": "The Blockbuster Bowl",
+    "wrong": [
+     "The Dolphin Bowl",
+     "The Hollywood Bowl",
+     "The Video Bowl"
+    ],
+    "fun": "The Pop-Tarts Bowl started in Miami as the Blockbuster Bowl, because Dolphins owner Wayne Huizenga owned Blockbuster Video."
+   }
   },
   {
    "id": "mayo-dump",
@@ -854,7 +1424,17 @@
     "https://en.wikipedia.org/wiki/Duke's_Mayo_Bowl",
     "https://dukesmayo.com/blogs/news/dukes-mayo-bowl-dump-explained-how-condiment-bath-became-unusual-college-football-tradition"
    ],
-   "quote": "the head coach of the winning team gets a giant jar of mayonnaise dumped on his head"
+   "quote": "the head coach of the winning team gets a giant jar of mayonnaise dumped on his head",
+   "quiz": {
+    "question": "What gets dumped on the winning coach at the Duke's Mayo Bowl?",
+    "answer": "A giant jar of mayonnaise",
+    "wrong": [
+     "A bucket of ketchup",
+     "A tub of ranch",
+     "A cooler of sweet tea"
+    ],
+    "fun": "At the Duke's Mayo Bowl the winning head coach gets a giant jar of mayonnaise dumped on his head."
+   }
   },
   {
    "id": "mayo-names",
@@ -865,7 +1445,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Duke's_Mayo_Bowl"
    ],
-   "quote": "The game was certified by the NCAA as the Queen City Bowl"
+   "quote": "The game was certified by the NCAA as the Queen City Bowl",
+   "quiz": {
+    "question": "Before the mayo, the Duke's Mayo Bowl was named after which car repair chain?",
+    "answer": "Meineke",
+    "wrong": [
+     "Jiffy Lube",
+     "Midas",
+     "Pep Boys"
+    ],
+    "fun": "The Duke's Mayo Bowl has been the Queen City Bowl, the Continental Tire Bowl, the Meineke Car Care Bowl and the Belk Bowl."
+   }
   },
   {
    "id": "potato-humanitarian",
@@ -876,7 +1466,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Famous_Idaho_Potato_Bowl"
    ],
-   "quote": "The game originally named for the Idaho-based World Sports Humanitarian Hall of Fame"
+   "quote": "The game originally named for the Idaho-based World Sports Humanitarian Hall of Fame",
+   "quiz": {
+    "question": "What was the Famous Idaho Potato Bowl called when it started?",
+    "answer": "The Humanitarian Bowl",
+    "wrong": [
+     "The Spud Bowl",
+     "The Boise Bowl",
+     "The Blue Turf Bowl"
+    ],
+    "fun": "The Famous Idaho Potato Bowl began as the Humanitarian Bowl, named for the World Sports Humanitarian Hall of Fame."
+   }
   },
   {
    "id": "gasparilla-bitcoin",
@@ -889,7 +1489,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Gasparilla_Bowl"
    ],
-   "quote": "the sponsorship itself was also paid for using bitcoin"
+   "quote": "the sponsorship itself was also paid for using bitcoin",
+   "quiz": {
+    "question": "The Gasparilla Bowl was once the Bitcoin St. Petersburg Bowl. How was the sponsorship paid?",
+    "answer": "In bitcoin",
+    "wrong": [
+     "In Rays tickets",
+     "In gold coins",
+     "It was never paid"
+    ],
+    "fun": "As the Bitcoin St. Petersburg Bowl you could buy tickets in bitcoin, and the sponsorship itself was paid in bitcoin."
+   }
   },
   {
    "id": "gasparilla-trop",
@@ -900,7 +1510,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Gasparilla_Bowl"
    ],
-   "quote": "the football gridiron was situated down the right field line from near home plate to the outfield wall"
+   "quote": "the football gridiron was situated down the right field line from near home plate to the outfield wall",
+   "quiz": {
+    "question": "When the Gasparilla Bowl was at Tropicana Field, which way did the field run?",
+    "answer": "Down the right field line",
+    "wrong": [
+     "From home plate to center field",
+     "Across the infield dirt",
+     "Down the left field line"
+    ],
+    "fun": "At Tropicana Field the field ran down the right field line from near home plate to the outfield wall."
+   }
   },
   {
    "id": "gasparilla-pirate",
@@ -911,7 +1531,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Gasparilla_Bowl"
    ],
-   "quote": "José Gaspar, a mythical pirate who supposedly operated in the Tampa Bay area"
+   "quote": "José Gaspar, a mythical pirate who supposedly operated in the Tampa Bay area",
+   "quiz": {
+    "question": "The Gasparilla Bowl is named after José Gaspar. Who was he?",
+    "answer": "A mythical pirate",
+    "wrong": [
+     "Tampa's first mayor",
+     "A Spanish explorer",
+     "A cigar factory owner"
+    ],
+    "fun": "The Gasparilla Bowl is named for José Gaspar, a pirate who supposedly worked Tampa Bay. He's mythical."
+   }
   },
   {
    "id": "pinstripe-gotham",
@@ -925,7 +1555,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Pinstripe_Bowl"
    ],
-   "quote": "The most recent bowl in New York City proper had been the 1962 Gotham Bowl"
+   "quote": "The most recent bowl in New York City proper had been the 1962 Gotham Bowl",
+   "quiz": {
+    "question": "Before the Pinstripe Bowl, what was the last bowl played in New York City proper?",
+    "answer": "The 1962 Gotham Bowl",
+    "wrong": [
+     "The 1959 Empire Bowl",
+     "The 1948 Liberty Bowl",
+     "The 1970 Big Apple Bowl"
+    ],
+    "fun": "Before the Pinstripe Bowl, the last bowl in NYC proper was the 1962 Gotham Bowl, Miami vs Nebraska at the old Yankee Stadium."
+   }
   },
   {
    "id": "fenway-payout",
@@ -936,7 +1576,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Fenway_Bowl"
    ],
-   "quote": "The Fenway Bowl is one of three contemporary bowl games that have never released payout totals"
+   "quote": "The Fenway Bowl is one of three contemporary bowl games that have never released payout totals",
+   "quiz": {
+    "question": "The Fenway Bowl is one of three bowls in a baseball park. Which two are the others?",
+    "answer": "The Pinstripe and Rate bowls",
+    "wrong": [
+     "The Sun and Holiday bowls",
+     "The Gasparilla and Cure bowls",
+     "The Arizona and Cactus bowls"
+    ],
+    "fun": "The Fenway Bowl is one of three bowls played in a baseball park, with the Pinstripe and Rate bowls."
+   }
   },
   {
    "id": "hawaii-nba",
@@ -947,7 +1597,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Hawaii_Bowl"
    ],
-   "quote": "ESPN's acquisition of NBA rights came with the league's Christmas Day games, thus the game moved to Christmas Eve"
+   "quote": "ESPN's acquisition of NBA rights came with the league's Christmas Day games, thus the game moved to Christmas Eve",
+   "quiz": {
+    "question": "Why did the Hawaii Bowl move from Christmas Day to Christmas Eve?",
+    "answer": "ESPN got NBA rights",
+    "wrong": [
+     "Hawaii banned Christmas games",
+     "The teams wanted to fly home",
+     "The stadium was booked for a luau"
+    ],
+    "fun": "The Hawaii Bowl moved to Christmas Eve because ESPN got NBA rights, and the NBA owns Christmas Day."
+   }
   },
   {
    "id": "bluegrass-tennis-shoes",
@@ -964,7 +1624,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Bluegrass_Bowl"
    ],
-   "quote": "causing the players to forego cleats and wear tennis shoes instead"
+   "quote": "causing the players to forego cleats and wear tennis shoes instead",
+   "quiz": {
+    "question": "At the icy 1958 Bluegrass Bowl, what did players wear instead of cleats?",
+    "answer": "Tennis shoes",
+    "wrong": [
+     "Ice skates",
+     "Basketball shoes",
+     "Rubber boots"
+    ],
+    "fun": "The only Bluegrass Bowl kicked off at 20 degrees on an icy field, so players wore tennis shoes instead of cleats."
+   }
   },
   {
    "id": "bluegrass-kentucky-vote",
@@ -980,7 +1650,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Bluegrass_Bowl"
    ],
-   "quote": "In an 18–12 vote, the team's lettermen opted to decline the Bluegrass Bowl invitation"
+   "quote": "In an 18–12 vote, the team's lettermen opted to decline the Bluegrass Bowl invitation",
+   "quiz": {
+    "question": "How did Kentucky decide to turn down the 1958 Bluegrass Bowl?",
+    "answer": "A vote of its lettermen",
+    "wrong": [
+     "The coach said no",
+     "The governor said no",
+     "A coin flip"
+    ],
+    "fun": "Kentucky turned down the Bluegrass Bowl by a vote of its lettermen, 18-12."
+   }
   },
   {
    "id": "california-unlv",
@@ -996,7 +1676,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/California_Bowl"
    ],
-   "quote": "UNLV won this game, but subsequently forfeited its entire schedule due to the use of ineligible players"
+   "quote": "UNLV won this game, but subsequently forfeited its entire schedule due to the use of ineligible players",
+   "quiz": {
+    "question": "What happened after UNLV won a California Bowl in Fresno?",
+    "answer": "It forfeited its entire season",
+    "wrong": [
+     "It joined the Pac-10",
+     "It moved its stadium to Fresno",
+     "It won the national title"
+    ],
+    "fun": "UNLV won a California Bowl and later forfeited its entire season for using ineligible players."
+   }
   },
   {
    "id": "arizona-gin-juice",
@@ -1007,7 +1697,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Arizona_Bowl"
    ],
-   "quote": "Since 2024, the game has been sponsored by Gin & Juice by Dre and Snoop"
+   "quote": "Since 2024, the game has been sponsored by Gin & Juice by Dre and Snoop",
+   "quiz": {
+    "question": "Who was the Arizona Bowl's sponsor before Gin & Juice by Dre and Snoop?",
+    "answer": "Barstool Sports",
+    "wrong": [
+     "Taco Bell",
+     "DraftKings",
+     "Circle K"
+    ],
+    "fun": "The Arizona Bowl's sponsor since 2024 is Gin & Juice by Dre and Snoop. Before that it was Barstool Sports."
+   }
   },
   {
    "id": "cactus-copper",
@@ -1018,7 +1718,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Cactus_Bowl"
    ],
-   "quote": "\"Cactus Bowl\" had been the originally planned name for what became the Copper Bowl in 1989"
+   "quote": "\"Cactus Bowl\" had been the originally planned name for what became the Copper Bowl in 1989",
+   "quiz": {
+    "question": "What was the Cactus Bowl called when it started in 1989?",
+    "answer": "The Copper Bowl",
+    "wrong": [
+     "The Desert Bowl",
+     "The Saguaro Bowl",
+     "The Tempe Bowl"
+    ],
+    "fun": "The Cactus Bowl started life in 1989 as the Copper Bowl, even though 'Cactus Bowl' was the name they planned all along."
+   }
   },
   {
    "id": "cure-avocados",
@@ -1029,7 +1739,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Cure_Bowl"
    ],
-   "quote": "Avocados from Mexico (2023)"
+   "quote": "Avocados from Mexico (2023)",
+   "quiz": {
+    "question": "Who sponsored the Cure Bowl in 2023?",
+    "answer": "Avocados from Mexico",
+    "wrong": [
+     "Chipotle",
+     "Florida Orange Juice",
+     "Publix"
+    ],
+    "fun": "The Cure Bowl raises awareness for breast cancer research. In 2023 its sponsor was Avocados from Mexico."
+   }
   },
   {
    "id": "first-responder-nhl",
@@ -1040,7 +1760,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/First_Responder_Bowl"
    ],
-   "quote": "Since the Cotton Bowl was being used for the 2020 NHL Winter Classic and was not available"
+   "quote": "Since the Cotton Bowl was being used for the 2020 NHL Winter Classic and was not available",
+   "quiz": {
+    "question": "In 2019, what bumped the First Responder Bowl out of its own stadium?",
+    "answer": "The NHL Winter Classic",
+    "wrong": [
+     "The Texas State Fair",
+     "A Cowboys playoff game",
+     "A monster truck show"
+    ],
+    "fun": "In 2019 the First Responder Bowl got bumped out of its own stadium by the NHL Winter Classic."
+   }
   },
   {
    "id": "frisco-miami-beach",
@@ -1051,7 +1781,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Frisco_Bowl"
    ],
-   "quote": "the Miami Beach Bowl—which had been owned and operated by the American Athletic Conference (The American)—had been sold to ESPN Events and that it would relocate to Frisco, Texas"
+   "quote": "the Miami Beach Bowl—which had been owned and operated by the American Athletic Conference (The American)—had been sold to ESPN Events and that it would relocate to Frisco, Texas",
+   "quiz": {
+    "question": "What was the Frisco Bowl before ESPN moved it to Texas in 2017?",
+    "answer": "The Miami Beach Bowl",
+    "wrong": [
+     "The Bahamas Bowl",
+     "The Orlando Bowl",
+     "The St. Petersburg Bowl"
+    ],
+    "fun": "The Frisco Bowl used to be the Miami Beach Bowl. ESPN bought it in 2017 and moved it to Texas."
+   }
   },
   {
    "id": "myrtle-payout",
@@ -1062,7 +1802,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Myrtle_Beach_Bowl"
    ],
-   "quote": "The Myrtle Beach Bowl is one of three contemporary bowl games that have never released payout totals"
+   "quote": "The Myrtle Beach Bowl is one of three contemporary bowl games that have never released payout totals",
+   "quiz": {
+    "question": "The Myrtle Beach Bowl is played at which school's 20,000-seat stadium?",
+    "answer": "Coastal Carolina",
+    "wrong": [
+     "South Carolina",
+     "Charleston Southern",
+     "The Citadel"
+    ],
+    "fun": "The Myrtle Beach Bowl is played at Coastal Carolina's 20,000-seat Brooks Stadium."
+   }
   },
   {
    "id": "poinsettia-revived",
@@ -1073,7 +1823,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Poinsettia_Bowl"
    ],
-   "quote": "After a decade-long hiatus, the bowl was revived in 2026 to be contested at Snapdragon Stadium in San Diego"
+   "quote": "After a decade-long hiatus, the bowl was revived in 2026 to be contested at Snapdragon Stadium in San Diego",
+   "quiz": {
+    "question": "The Poinsettia Bowl is back this year after going dark when?",
+    "answer": "After 2016",
+    "wrong": [
+     "After 2008",
+     "After 1999",
+     "After 2020"
+    ],
+    "fun": "The Poinsettia Bowl went dark after 2016 and was revived in 2026 at Snapdragon Stadium."
+   }
   },
   {
    "id": "poinsettia-navy",
@@ -1086,7 +1846,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Poinsettia_Bowl"
    ],
-   "quote": "That there are several United States Navy bases in and around San Diego contributed to this decision"
+   "quote": "That there are several United States Navy bases in and around San Diego contributed to this decision",
+   "quiz": {
+    "question": "Navy agreed to future Poinsettia Bowls years in advance partly because of what?",
+    "answer": "All the Navy bases around San Diego",
+    "wrong": [
+     "A free trip to Hawaii",
+     "Its coach was from San Diego",
+     "The game was on a carrier"
+    ],
+    "fun": "Navy once agreed to future Poinsettia Bowls years in advance, partly because of all the Navy bases around San Diego."
+   }
   },
   {
    "id": "quicklane-pizza",
@@ -1097,7 +1867,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Quick_Lane_Bowl"
    ],
-   "quote": "Organizers were open to the possibility of moving the Little Caesars Pizza Bowl across the street to Comerica Park"
+   "quote": "Organizers were open to the possibility of moving the Little Caesars Pizza Bowl across the street to Comerica Park",
+   "quiz": {
+    "question": "Detroit's Quick Lane Bowl replaced which bowl?",
+    "answer": "The Little Caesars Pizza Bowl",
+    "wrong": [
+     "The Motor City Bowl",
+     "The Domino's Bowl",
+     "The Ford Field Classic"
+    ],
+    "fun": "The Quick Lane Bowl replaced the Little Caesars Pizza Bowl, which nearly moved across the street to the Tigers' ballpark."
+   }
   },
   {
    "id": "newmexico-pottery",
@@ -1108,7 +1888,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/New_Mexico_Bowl"
    ],
-   "quote": "The New Mexico Bowl trophy is a 20-inch (51 cm) piece of Zia Pueblo pottery"
+   "quote": "The New Mexico Bowl trophy is a 20-inch (51 cm) piece of Zia Pueblo pottery",
+   "quiz": {
+    "question": "What is the New Mexico Bowl trophy?",
+    "answer": "A piece of Zia Pueblo pottery",
+    "wrong": [
+     "A turquoise belt buckle",
+     "A chile pepper statue",
+     "A hot air balloon"
+    ],
+    "fun": "The New Mexico Bowl trophy is a 20-inch piece of Zia Pueblo pottery, painted with both teams' logos."
+   }
   },
   {
    "id": "alamo-builders-square",
@@ -1119,7 +1909,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Alamo_Bowl"
    ],
-   "quote": "The game was previously known as the Builders Square Alamo Bowl (1993–1998)"
+   "quote": "The game was previously known as the Builders Square Alamo Bowl (1993–1998)",
+   "quiz": {
+    "question": "Which of these was a past name of the Alamo Bowl?",
+    "answer": "The Builders Square Alamo Bowl",
+    "wrong": [
+     "The Home Depot Alamo Bowl",
+     "The Lowe's Alamo Bowl",
+     "The Ace Hardware Alamo Bowl"
+    ],
+    "fun": "Before Valero, the Alamo Bowl was the Builders Square Alamo Bowl, then Sylvania, then MasterCard."
+   }
   },
   {
    "id": "texas-bowl-bluebonnet",
@@ -1130,7 +1930,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Texas_Bowl"
    ],
-   "quote": "The bowl replaced the defunct Houston Bowl, which was played annually from 2000 to 2005, and before that the Bluebonnet Bowl"
+   "quote": "The bowl replaced the defunct Houston Bowl, which was played annually from 2000 to 2005, and before that the Bluebonnet Bowl",
+   "quiz": {
+    "question": "What was Houston's first bowl game?",
+    "answer": "The Bluebonnet Bowl",
+    "wrong": [
+     "The Houston Bowl",
+     "The Texas Bowl",
+     "The Astrodome Bowl"
+    ],
+    "fun": "The Texas Bowl is Houston's third try: it replaced the Houston Bowl, which followed the Bluebonnet Bowl, the city's first bowl."
+   }
   },
   {
    "id": "independence-snow",
@@ -1147,7 +1957,17 @@
     "https://en.wikipedia.org/wiki/Independence_Bowl",
     "https://12thman.com/2000-independence-bowl"
    ],
-   "quote": "the 2000 edition, the \"snow bowl\" game between Texas A&M and Mississippi State"
+   "quote": "the 2000 edition, the \"snow bowl\" game between Texas A&M and Mississippi State",
+   "quiz": {
+    "question": "The 2000 Independence Bowl is known as the Snow Bowl. Who won it?",
+    "answer": "Mississippi State",
+    "wrong": [
+     "Texas A&M",
+     "LSU",
+     "Louisiana Tech"
+    ],
+    "fun": "The 2000 Independence Bowl is the Snow Bowl: Mississippi State beat Texas A&M in overtime in a rare Shreveport snowstorm."
+   }
   },
   {
    "id": "independence-weed-eater",
@@ -1160,7 +1980,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Independence_Bowl"
    ],
-   "quote": "becoming the Poulan Weed-Eater Independence Bowl"
+   "quote": "becoming the Poulan Weed-Eater Independence Bowl",
+   "quiz": {
+    "question": "What was the Independence Bowl's title sponsor in 1990?",
+    "answer": "Poulan Weed-Eater",
+    "wrong": [
+     "John Deere",
+     "Black & Decker",
+     "Craftsman"
+    ],
+    "fun": "In 1990 it became the Poulan Weed-Eater Independence Bowl, one of the first bowls with a title sponsor."
+   }
   },
   {
    "id": "liberty-indoors",
@@ -1173,7 +2003,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Liberty_Bowl"
    ],
-   "quote": "It would be the first major (University Division, now Division I) bowl game played indoors"
+   "quote": "It would be the first major (University Division, now Division I) bowl game played indoors",
+   "quiz": {
+    "question": "Where was the Liberty Bowl played in 1964, the first major bowl ever played indoors?",
+    "answer": "Atlantic City's Convention Hall",
+    "wrong": [
+     "The Astrodome",
+     "Madison Square Garden",
+     "The Philadelphia Spectrum"
+    ],
+    "fun": "In 1964 the Liberty Bowl moved to Atlantic City's Convention Hall, the first major bowl ever played indoors."
+   }
   },
   {
    "id": "holiday-onion",
@@ -1184,7 +2024,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Holiday_Bowl"
    ],
-   "quote": "it was announced that the satirical newspaper The Onion would sponsor the 2026 game"
+   "quote": "it was announced that the satirical newspaper The Onion would sponsor the 2026 game",
+   "quiz": {
+    "question": "Who is this year's Holiday Bowl sponsor?",
+    "answer": "The Onion",
+    "wrong": [
+     "Babylon Bee",
+     "Mad Magazine",
+     "Saturday Night Live"
+    ],
+    "fun": "This year's Holiday Bowl sponsor is The Onion. Yes, the satirical newspaper."
+   }
   },
   {
    "id": "holiday-miracle",
@@ -1200,7 +2050,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Holiday_Bowl"
    ],
-   "quote": "BYU overcame a 20-point Southern Methodist University lead with less than three minutes remaining"
+   "quote": "BYU overcame a 20-point Southern Methodist University lead with less than three minutes remaining",
+   "quiz": {
+    "question": "Who threw the Hail Mary in the 1980 Holiday Bowl, the Miracle Bowl?",
+    "answer": "Jim McMahon",
+    "wrong": [
+     "Steve Young",
+     "Ty Detmer",
+     "Robbie Bosco"
+    ],
+    "fun": "In the 1980 Miracle Bowl, BYU was down 20 to SMU late and tied it on a 60-yard Hail Mary from Jim McMahon at the gun."
+   }
   },
   {
    "id": "holiday-byu-1984",
@@ -1216,7 +2076,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/1984_Holiday_Bowl"
    ],
-   "quote": "This game marks a rare example of a team named as national champion by NCAA-recognized selector(s) playing their bowl game during the month of December"
+   "quote": "This game marks a rare example of a team named as national champion by NCAA-recognized selector(s) playing their bowl game during the month of December",
+   "quiz": {
+    "question": "BYU clinched its 1984 national title in the Holiday Bowl against whom?",
+    "answer": "Unranked Michigan",
+    "wrong": [
+     "No. 2 Oklahoma",
+     "Unranked SMU",
+     "No. 5 Washington"
+    ],
+    "fun": "BYU's 1984 national title was clinched in the Holiday Bowl, Dec. 21, against unranked Michigan."
+   }
   },
   {
    "id": "military-congressional",
@@ -1227,7 +2097,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Military_Bowl"
    ],
-   "quote": "the game was known as the Congressional Bowl, but was first played in 2008 as the EagleBank Bowl"
+   "quote": "the game was known as the Congressional Bowl, but was first played in 2008 as the EagleBank Bowl",
+   "quiz": {
+    "question": "What was the Military Bowl called while it was being planned?",
+    "answer": "The Congressional Bowl",
+    "wrong": [
+     "The Pentagon Bowl",
+     "The Capitol Bowl",
+     "The Potomac Bowl"
+    ],
+    "fun": "The Military Bowl was called the Congressional Bowl while it was being planned, and debuted in 2008 as the EagleBank Bowl."
+   }
   },
   {
    "id": "armedforces-alltel",
@@ -1238,7 +2118,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Armed_Forces_Bowl"
    ],
-   "quote": "which would have been titled the Alltel Wireless Bowl to promote its mobile division, but the deal fell through"
+   "quote": "which would have been titled the Alltel Wireless Bowl to promote its mobile division, but the deal fell through",
+   "quiz": {
+    "question": "The Armed Forces Bowl was supposed to become what in 2006, before the deal fell through?",
+    "answer": "The Alltel Wireless Bowl",
+    "wrong": [
+     "The Verizon Bowl",
+     "The Lockheed Bowl",
+     "The Sprint Bowl"
+    ],
+    "fun": "The Fort Worth Bowl was supposed to become the Alltel Wireless Bowl in 2006, but the deal fell through and Bell Helicopter took it."
+   }
   },
   {
    "id": "neworleans-lafayette",
@@ -1253,7 +2143,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/New_Orleans_Bowl"
    ],
-   "quote": "Wyndham, which had no hotels in Lafayette, did not participate"
+   "quote": "Wyndham, which had no hotels in Lafayette, did not participate",
+   "quiz": {
+    "question": "After Katrina, what was the 2005 New Orleans Bowl officially called?",
+    "answer": "The New Orleans Bowl at Lafayette",
+    "wrong": [
+     "The Katrina Relief Bowl",
+     "The Cajun Bowl",
+     "The Lafayette Bowl"
+    ],
+    "fun": "After Katrina, the 2005 game was played in Lafayette and officially called the 'New Orleans Bowl at Lafayette.'"
+   }
   },
   {
    "id": "birmingham-papajohns",
@@ -1264,7 +2164,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Birmingham_Bowl"
    ],
-   "quote": "The game was previously known as the PapaJohns.com Bowl (2006–2010) and the BBVA Compass Bowl (2011–2014)"
+   "quote": "The game was previously known as the PapaJohns.com Bowl (2006–2010) and the BBVA Compass Bowl (2011–2014)",
+   "quiz": {
+    "question": "From 2006 to 2010 the Birmingham Bowl was named after which website?",
+    "answer": "PapaJohns.com",
+    "wrong": [
+     "GoDaddy.com",
+     "Pets.com",
+     "Ourhouse.com"
+    ],
+    "fun": "The Birmingham Bowl was the PapaJohns.com Bowl from 2006 to 2010, then the BBVA Compass Bowl."
+   }
   },
   {
    "id": "68ventures-names",
@@ -1275,7 +2185,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/68_Ventures_Bowl"
    ],
-   "quote": "Dollar General took over sponsorship on August 17, 2016"
+   "quote": "Dollar General took over sponsorship on August 17, 2016",
+   "quiz": {
+    "question": "The 68 Ventures Bowl in Mobile was once named after which web company?",
+    "answer": "GoDaddy",
+    "wrong": [
+     "Pets.com",
+     "Yahoo",
+     "eBay"
+    ],
+    "fun": "The 68 Ventures Bowl has also been the Mobile Alabama Bowl, the GoDaddy.com Bowl, the GoDaddy Bowl and the Dollar General Bowl."
+   }
   },
   {
    "id": "reliaquest-outback",
@@ -1286,7 +2206,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/ReliaQuest_Bowl"
    ],
-   "quote": "ending the longest continuous title sponsorship in college bowl history"
+   "quote": "ending the longest continuous title sponsorship in college bowl history",
+   "quiz": {
+    "question": "What was the ReliaQuest Bowl called from 1996 to 2022?",
+    "answer": "The Outback Bowl",
+    "wrong": [
+     "The Hall of Fame Bowl",
+     "The Tampa Bay Bowl",
+     "The Bloomin' Onion Bowl"
+    ],
+    "fun": "The ReliaQuest Bowl was the Outback Bowl from 1996 to 2022, the longest continuous title sponsorship in bowl history."
+   }
   },
   {
    "id": "veterans-camellia",
@@ -1297,7 +2227,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Salute_to_Veterans_Bowl"
    ],
-   "quote": "The bowl's MVP receives the Bart Starr Most Valuable Player Award"
+   "quote": "The bowl's MVP receives the Bart Starr Most Valuable Player Award",
+   "quiz": {
+    "question": "The Salute to Veterans Bowl MVP award is named after which QB who grew up in Montgomery?",
+    "answer": "Bart Starr",
+    "wrong": [
+     "Joe Namath",
+     "Ken Stabler",
+     "Bo Jackson"
+    ],
+    "fun": "The Salute to Veterans Bowl used to be the Camellia Bowl. Its MVP gets the Bart Starr award, since Starr grew up in Montgomery."
+   }
   },
   {
    "id": "bahamas-elk-grove",
@@ -1311,7 +2251,17 @@
     "https://en.wikipedia.org/wiki/Bahamas_Bowl",
     "https://espnevents.com/press/event/elk-grove-village-announced-makers-wanted-bahamas-bowl-title-sponsor/"
    ],
-   "quote": "Elk Grove Village, Illinois—\"home to the largest industrial park in the United States\"—picked up title sponsorship in 2018"
+   "quote": "Elk Grove Village, Illinois—\"home to the largest industrial park in the United States\"—picked up title sponsorship in 2018",
+   "quiz": {
+    "question": "Who was the Bahamas Bowl's 2018 title sponsor?",
+    "answer": "Elk Grove Village, Illinois",
+    "wrong": [
+     "Atlantis Resort",
+     "Royal Caribbean",
+     "The Bahamas tourism board"
+    ],
+    "fun": "The 2018 Bahamas Bowl was sponsored by Elk Grove Village, Illinois: the Makers Wanted Bahamas Bowl."
+   }
   },
   {
    "id": "fiesta-boise-proposal",
@@ -1328,7 +2278,17 @@
     "https://en.wikipedia.org/wiki/2007_Fiesta_Bowl",
     "https://sports.yahoo.com/articles/boise-state-hero-ian-johnson-185346763.html"
    ],
-   "quote": "Myers, however, spoiled the proposal by mentioning it before Johnson went to a knee"
+   "quote": "Myers, however, spoiled the proposal by mentioning it before Johnson went to a knee",
+   "quiz": {
+    "question": "After winning the 2007 Fiesta Bowl, what did Boise State's Ian Johnson do on live TV?",
+    "answer": "Proposed to the head cheerleader",
+    "wrong": [
+     "Retired on the spot",
+     "Dumped Gatorade on the ref",
+     "Called his shot for the NFL Draft"
+    ],
+    "fun": "Boise State beat Oklahoma on a Statue of Liberty two-pointer, then Ian Johnson proposed to head cheerleader Chrissy Popadics on live TV."
+   }
   },
   {
    "id": "albertsons-blue",
@@ -1341,7 +2301,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Albertsons_Stadium"
    ],
-   "quote": "Albertsons Stadium is widely known for its unusual blue playing surface, installed in 1986"
+   "quote": "Albertsons Stadium is widely known for its unusual blue playing surface, installed in 1986",
+   "quiz": {
+    "question": "The Famous Idaho Potato Bowl is played on Boise State's blue turf. When did it go in?",
+    "answer": "1986",
+    "wrong": [
+     "1996",
+     "2006",
+     "1976"
+    ],
+    "fun": "Boise State's blue turf went in back in 1986, when Boise State was still in the Big Sky."
+   }
   },
   {
    "id": "rose-1942-only",
@@ -1357,7 +2327,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/1942_Rose_Bowl"
    ],
-   "quote": "The 1942 game was the only Rose Bowl played outside of Pasadena until the 2021 Rose Bowl"
+   "quote": "The 1942 game was the only Rose Bowl played outside of Pasadena until the 2021 Rose Bowl",
+   "quiz": {
+    "question": "Before 2021, the 1942 game in Durham was the only Rose Bowl played outside Pasadena. Where did the 2021 one go?",
+    "answer": "Arlington, Texas",
+    "wrong": [
+     "Atlanta, Georgia",
+     "Glendale, Arizona",
+     "Los Angeles"
+    ],
+    "fun": "The 1942 Rose Bowl in Durham was the only one outside Pasadena until the 2021 game moved to Arlington, Texas."
+   }
   },
   {
    "id": "gator-woody-fired",
@@ -1373,7 +2353,17 @@
    "sources": [
     "https://en.wikipedia.org/wiki/1978_Gator_Bowl"
    ],
-   "quote": "leading to Hayes being fired the next day"
+   "quote": "leading to Hayes being fired the next day",
+   "quiz": {
+    "question": "What happened to Woody Hayes the day after he hit a Clemson player in the 1978 Gator Bowl?",
+    "answer": "He was fired",
+    "wrong": [
+     "He was suspended one game",
+     "He got a contract extension",
+     "He apologized on TV and stayed"
+    ],
+    "fun": "Woody Hayes was fired the day after he hit Clemson's Charlie Bauman in the 1978 Gator Bowl."
+   }
   },
   {
    "id": "rose-indiana",
@@ -1388,7 +2378,444 @@
    "sources": [
     "https://en.wikipedia.org/wiki/Rose_Bowl_Game"
    ],
-   "quote": "2026 (CFP Quarterfinal Game): No. 1 Indiana defeated No. 11 Alabama 38–3"
+   "quote": "2026 (CFP Quarterfinal Game): No. 1 Indiana defeated No. 11 Alabama 38–3",
+   "quiz": {
+    "question": "Indiana beat Alabama in the 2026 Rose Bowl. What was the score?",
+    "answer": "38-3",
+    "wrong": [
+     "24-21",
+     "31-28",
+     "17-14"
+    ],
+    "fun": "Indiana lost the 1968 Rose Bowl to USC, 14-3. In the 2026 Rose Bowl, as the No. 1 team, it beat Alabama 38-3."
+   }
+  },
+  {
+   "id": "sanjuan-first-pr",
+   "bowl": "San Juan Bowl",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "The San Juan Bowl, owned by TransPerfect and played at Hiram Bithorn Stadium, makes its debut this December as the first bowl game ever played in Puerto Rico.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/San_Juan_Bowl"
+   ],
+   "quote": "Its inaugural edition is set to be the first bowl game played in Puerto Rico",
+   "quiz": {
+    "question": "The brand-new San Juan Bowl is the first bowl ever played in Puerto Rico. Which company owns it?",
+    "answer": "TransPerfect",
+    "wrong": [
+     "Goya",
+     "ESPN Events",
+     "Popular Bank"
+    ],
+    "fun": "The San Juan Bowl, at Hiram Bithorn Stadium, is the first bowl game ever played in Puerto Rico."
+   }
+  },
+  {
+   "id": "puertorico-bayamon",
+   "bowl": "Puerto Rico Bowl",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "The brand-new Puerto Rico Bowl isn't in San Juan: it's in Bayamón, at Juan Ramón Loubriel Stadium, with a tie-in to the MAC.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Puerto_Rico_Bowl"
+   ],
+   "quote": "to be played in Bayamón, Puerto Rico, at Juan Ramón Loubriel Stadium",
+   "quiz": {
+    "question": "The brand-new Puerto Rico Bowl isn't in San Juan. Which city is it in?",
+    "answer": "Bayamón",
+    "wrong": [
+     "Ponce",
+     "Mayagüez",
+     "Carolina"
+    ],
+    "fun": "The Puerto Rico Bowl is in Bayamón, at Juan Ramón Loubriel Stadium, with a MAC tie-in."
+   }
+  },
+  {
+   "id": "friscoclassic-xbox",
+   "bowl": "Frisco Football Classic",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "The Frisco Football Classic debuted last December as the Xbox Bowl, a replacement for the Bahamas Bowl, and Master Chief handed the trophy to the winners.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Frisco_Football_Classic"
+   ],
+   "quote": "most notably Master Chief awarding the trophy to the winners",
+   "quiz": {
+    "question": "The Frisco Football Classic debuted last year under what name?",
+    "answer": "The Xbox Bowl",
+    "wrong": [
+     "The Madden Bowl",
+     "The Fortnite Bowl",
+     "The Tecmo Bowl"
+    ],
+    "fun": "The Frisco Football Classic debuted last December as the Xbox Bowl, and Master Chief handed out the trophy."
+   }
+  },
+  {
+   "id": "boca-beans",
+   "bowl": "Boca Raton Bowl",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "Last year the Boca Raton Bowl was rebranded the Bush's Boca Raton Bowl of Beans. The deal lasted one season.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Boca_Raton_Bowl"
+   ],
+   "quote": "rebranding the game as the Bush's Boca Raton Bowl of Beans",
+   "quiz": {
+    "question": "Last year the Boca Raton Bowl was rebranded the Bush's Boca Raton Bowl of what?",
+    "answer": "Beans",
+    "wrong": [
+     "Chili",
+     "Biscuits",
+     "Salsa"
+    ],
+    "fun": "Last year it was the Bush's Boca Raton Bowl of Beans. The deal lasted one season."
+   }
+  },
+  {
+   "id": "boca-schnellenberger-trophy",
+   "bowl": "Boca Raton Bowl",
+   "teams": [],
+   "tags": [
+    "2010s"
+   ],
+   "text": "The Boca Raton Bowl winner gets the Howard Schnellenberger championship trophy, named for FAU's head coach from 2001 to 2011.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Boca_Raton_Bowl"
+   ],
+   "quote": "Winners of the game received the Howard Schnellenberger championship trophy",
+   "quiz": {
+    "question": "The Boca Raton Bowl trophy is named after which coach?",
+    "answer": "Howard Schnellenberger",
+    "wrong": [
+     "Bobby Bowden",
+     "Steve Spurrier",
+     "Urban Meyer"
+    ],
+    "fun": "The Boca Raton Bowl winner gets the Howard Schnellenberger trophy, named for FAU's coach from 2001 to 2011."
+   }
+  },
+  {
+   "id": "musiccity-vandy-start",
+   "bowl": "Music City Bowl",
+   "teams": [],
+   "tags": [
+    "1990s"
+   ],
+   "text": "The first Music City Bowl in 1998 was played at Vanderbilt Stadium. It moved to the Titans' brand-new stadium the next year.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Music_City_Bowl"
+   ],
+   "quote": "The first Music City Bowl was played at Vanderbilt Stadium in 1998",
+   "quiz": {
+    "question": "Where was the very first Music City Bowl played in 1998?",
+    "answer": "Vanderbilt Stadium",
+    "wrong": [
+     "Nissan Stadium",
+     "Neyland Stadium",
+     "Bridgestone Arena"
+    ],
+    "fun": "The first Music City Bowl in 1998 was at Vanderbilt Stadium, then it moved to the Titans' new stadium."
+   }
+  },
+  {
+   "id": "musiccity-auburn-56",
+   "bowl": "Music City Bowl",
+   "teams": [
+    "Auburn",
+    "Purdue"
+   ],
+   "tags": [
+    "2010s"
+   ],
+   "text": "Auburn put 56 points on Purdue in the first half alone of the 2018 Music City Bowl, a record for a half in any bowl game. Final: 63-14.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Music_City_Bowl"
+   ],
+   "quote": "56 in the first half alone, a record for a half in any bowl game",
+   "quiz": {
+    "question": "Auburn beat Purdue 63-14 in the 2018 Music City Bowl. How many points did Auburn score in the first half?",
+    "answer": "56",
+    "wrong": [
+     "42",
+     "49",
+     "35"
+    ],
+    "fun": "Auburn scored 56 in the first half alone of the 2018 Music City Bowl, a record for a half in any bowl game."
+   }
+  },
+  {
+   "id": "vegas-hnida",
+   "bowl": "Las Vegas Bowl",
+   "teams": [
+    "New Mexico",
+    "UCLA"
+   ],
+   "tags": [
+    "2000s"
+   ],
+   "text": "In the 2002 Las Vegas Bowl, New Mexico sent Katie Hnida in to kick an extra point, the first time a woman played in a Division I-A game. The kick was blocked.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Las_Vegas_Bowl"
+   ],
+   "quote": "New Mexico sent Katie Hnida in to kick an extra point which was the first time a woman played",
+   "quiz": {
+    "question": "In the 2002 Las Vegas Bowl, Katie Hnida became the first woman to play in a Division I-A game. Which school did she kick for?",
+    "answer": "New Mexico",
+    "wrong": [
+     "UCLA",
+     "Colorado",
+     "UNLV"
+    ],
+    "fun": "New Mexico's Katie Hnida kicked an extra point in the 2002 Las Vegas Bowl, the first woman to play in a Division I-A game."
+   }
+  },
+  {
+   "id": "vegas-first-ot",
+   "bowl": "Las Vegas Bowl",
+   "teams": [
+    "Toledo",
+    "Nevada"
+   ],
+   "tags": [
+    "1990s"
+   ],
+   "text": "The 1995 Las Vegas Bowl was the first overtime game ever in Division I-A: Toledo beat Nevada 40-37.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Las_Vegas_Bowl"
+   ],
+   "quote": "Toledo defeated Nevada, 40–37, in the first ever overtime game in Division I-A college football",
+   "quiz": {
+    "question": "The 1995 Las Vegas Bowl was the first overtime game ever in Division I-A. Who won it?",
+    "answer": "Toledo",
+    "wrong": [
+     "Nevada",
+     "BYU",
+     "Fresno State"
+    ],
+    "fun": "The 1995 Las Vegas Bowl was the first overtime game in Division I-A: Toledo beat Nevada 40-37."
+   }
+  },
+  {
+   "id": "vegas-slow-christmas",
+   "bowl": "Las Vegas Bowl",
+   "teams": [],
+   "tags": [
+    "1990s"
+   ],
+   "text": "The Las Vegas Bowl started in 1992 because Christmas was a slow stretch for Vegas hotels and casinos, and organizers wanted to boost hotel revenue.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Las_Vegas_Bowl"
+   ],
+   "quote": "the Christmas season was a slow period for Las Vegas hotels and casinos",
+   "quiz": {
+    "question": "Why did Las Vegas start a bowl game in 1992?",
+    "answer": "Christmas was slow for the hotels",
+    "wrong": [
+     "To launch a new casino",
+     "Because UNLV wanted a home bowl",
+     "To test a new stadium"
+    ],
+    "fun": "The Las Vegas Bowl started because Christmas was a slow stretch for Vegas hotels and casinos."
+   }
+  },
+  {
+   "id": "cfp-r1-matchups",
+   "bowl": "CFP First Round",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "CFP first-round games are 5 vs 12, 6 vs 11, 7 vs 10 and 8 vs 9, played at the better seed's home field or a venue of its choosing.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff"
+   ],
+   "quote": "the match-ups are 5–12, 6–11, 7–10, and 8–9",
+   "quiz": {
+    "question": "In the 12-team CFP's first round, which seed hosts No. 12?",
+    "answer": "No. 5",
+    "wrong": [
+     "No. 1",
+     "No. 4",
+     "No. 8"
+    ],
+    "fun": "CFP first-round games are 5 vs 12, 6 vs 11, 7 vs 10 and 8 vs 9, at the better seed's place."
+   }
+  },
+  {
+   "id": "cfp-r1-nfl-tripleheader",
+   "bowl": "CFP First Round",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "In the first 12-team season, the NFL suggested the CFP play its first-round games as weeknight doubleheaders. The CFP said no and scheduled a Saturday tripleheader anyway.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff"
+   ],
+   "quote": "Rejecting the NFL's suggestion, a CFP tripleheader was scheduled anyway",
+   "quiz": {
+    "question": "In 2024 the NFL asked the CFP to play its first-round games on weeknights. What did the CFP do?",
+    "answer": "Scheduled a Saturday tripleheader anyway",
+    "wrong": [
+     "Moved them all to Friday",
+     "Moved them to Sunday",
+     "Split them over two weeks"
+    ],
+    "fun": "The NFL suggested weeknight doubleheaders. The CFP said no and scheduled a Saturday tripleheader anyway."
+   }
+  },
+  {
+   "id": "cfp-r1-byes-2024",
+   "bowl": "CFP First Round",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "In 2024 the four first-round byes went to the four highest-ranked conference champions. Since 2025 they go to the top four teams overall, champs or not.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff"
+   ],
+   "quote": "For the 2024 season, the four highest-ranked conference champions received first-round byes",
+   "quiz": {
+    "question": "In 2024, the first 12-team year, who got the four first-round byes?",
+    "answer": "The four highest-ranked conference champions",
+    "wrong": [
+     "The top four teams overall",
+     "The four Power conference champs",
+     "The top four in the AP poll"
+    ],
+    "fun": "In 2024 the byes went to the four highest-ranked conference champions. Since 2025, the top four teams overall get them."
+   }
+  },
+  {
+   "id": "cfp-r1-tnt",
+   "bowl": "CFP First Round",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "TNT Sports sublicensed two CFP first-round games a year from ESPN.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff"
+   ],
+   "quote": "TNT Sports signed a five-year sublicensing agreement to broadcast two first-round games per year",
+   "quiz": {
+    "question": "Which network sublicensed two CFP first-round games a year from ESPN?",
+    "answer": "TNT Sports",
+    "wrong": [
+     "CBS",
+     "Fox",
+     "NBC"
+    ],
+    "fun": "TNT Sports sublicensed two CFP first-round games a year from ESPN."
+   }
+  },
+  {
+   "id": "cfp-r1-24-teams",
+   "bowl": "CFP First Round",
+   "teams": [],
+   "tags": [
+    "2020s"
+   ],
+   "text": "This is the last 12-team bracket: the CFP expands to 24 teams starting with the 2027 season.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff"
+   ],
+   "quote": "The CFP will expand to a 24-team format beginning with the 2027 season",
+   "quiz": {
+    "question": "This is the last 12-team bracket. How many teams make the CFP starting in 2027?",
+    "answer": "24",
+    "wrong": [
+     "16",
+     "14",
+     "32"
+    ],
+    "fun": "This is the last 12-team bracket: the CFP expands to 24 teams starting with the 2027 season."
+   }
+  },
+  {
+   "id": "cfp-ncg-first-osu",
+   "bowl": "CFP National Championship",
+   "teams": [
+    "Ohio State"
+   ],
+   "tags": [
+    "2010s"
+   ],
+   "text": "The first CFP National Championship was played at AT&T Stadium in Arlington on January 12, 2015, and Ohio State won it.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff_National_Championship"
+   ],
+   "quote": "The inaugural game was held at AT&T Stadium in Arlington, Texas, on January 12, 2015, and was won by Ohio State",
+   "quiz": {
+    "question": "Who won the very first CFP National Championship in January 2015?",
+    "answer": "Ohio State",
+    "wrong": [
+     "Oregon",
+     "Alabama",
+     "Florida State"
+    ],
+    "fun": "The first CFP title game was at AT&T Stadium in Arlington on January 12, 2015, and Ohio State won it."
+   }
+  },
+  {
+   "id": "cfp-ncg-lsu-top",
+   "bowl": "CFP National Championship",
+   "teams": [
+    "LSU"
+   ],
+   "tags": [
+    "2020s"
+   ],
+   "text": "A No. 1 ranked team didn't win the CFP title game until the sixth one, when LSU did it in January 2020.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff_National_Championship"
+   ],
+   "quote": "A top-ranked team did not win the College Football Playoff National Championship until LSU won the sixth edition of the game",
+   "quiz": {
+    "question": "It took six CFP title games for a No. 1 team to win one. Who finally did it?",
+    "answer": "LSU",
+    "wrong": [
+     "Alabama",
+     "Clemson",
+     "Georgia"
+    ],
+    "fun": "A No. 1 team didn't win the CFP title game until the sixth one, when LSU did it in January 2020."
+   }
+  },
+  {
+   "id": "cfp-ncg-drumroll",
+   "bowl": "CFP National Championship",
+   "teams": [],
+   "tags": [
+    "2010s"
+   ],
+   "text": "The title game's national anthem usually starts with a drum roll by two snare drummers, one for each team.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/College_Football_Playoff_National_Championship"
+   ],
+   "quote": "a drum roll by two snare drummers, with one member representing each team",
+   "quiz": {
+    "question": "The title game's anthem usually starts with a drum roll by two snare drummers. Why two?",
+    "answer": "One for each team",
+    "wrong": [
+     "One for each semifinal",
+     "One for each conference",
+     "One for each network"
+    ],
+    "fun": "The title game's anthem usually starts with a drum roll by two snare drummers, one for each team."
+   }
   }
  ]
 }

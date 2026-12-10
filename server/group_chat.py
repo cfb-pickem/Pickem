@@ -110,6 +110,7 @@ import group_voice  # noqa: E402  (how the league group talks: a style rider on 
 import humanize  # noqa: E402  (AI-tell scrub on every outgoing reply and post; PICKY_HUMANIZE=0 turns it off)
 import line_rail  # noqa: E402  (pool-line rail inside humanize.reply: every spread checked vs the real lines, 12-08)
 import bowl_trivia  # noqa: E402  (bowl trivia card: the in-passing tail; its rail runs in humanize.reply, 12-09)
+import bowl_quiz  # noqa: E402  (Picky's Bowl Trivia: live multiple choice, one open at a time, 15-min reveal, 12-09)
 import answer_first  # noqa: E402  (helpful first: insist follow-ups, tone asks, honest data gaps)
 import dm_memes  # noqa: E402  (per-member meme GIF on 1-on-1 DM replies only, never the group or the site)
 import picky_brain  # noqa: E402
@@ -1545,6 +1546,19 @@ def bowl_tail(reply: str, q: str, s: "Sender", mode: str, g: dict | None, chat_i
     return bowl_trivia.tail(reply, q)
 
 
+def bowl_quiz_reply(q: str, route, mode: str, g: dict | None, chat_id: str) -> str | None:
+    """Picky's Bowl Trivia on demand (12-09), the league group only (its reveal reads that chat): a trivia ask opens a
+    multiple-choice question under the one-open lock (bowl_quiz.ask); a bare answer while one is open gets a short
+    receipt. DMs, the site, extra groups and test asks keep the plain fact lane. Fails open (None)."""
+    if mode != "group" or g or TEST_REQ.get() or not chat_id or chat_id != (group_outbox.config().get("group_guid") or ""):
+        return None
+    try:
+        return bowl_quiz.ask(q) if route.kind == "bowl_trivia" else bowl_quiz.ack(q)
+    except Exception:  # noqa: BLE001  the quiz never blocks a reply
+        log.warning("bowl quiz reply failed", exc_info=True)
+        return None
+
+
 async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                   allowlisted: bool = False, recent: list | None = None, web: dict | None = None) -> dict | None:
     """`web` (POST /web): {"sender": Sender, "jwt": the caller's own site session, "history": the widget's
@@ -1616,6 +1630,10 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             # Charlie's test texts always get a (warm) answer: no mute, no brush-off
             route.lane, route.kind, route.level, route.why = "banter", "insult", 1, f"charlie ({route.why})"
         log.info("route: %s (%s)%s", route.label(), route.why, " mixed" if route.mixed else "")
+        quiz = bowl_quiz_reply(q, route, mode, g, chat_id)
+        if quiz:  # '@Picky bowl trivia?' = a live question (or which one is open); '@Picky B' while one is open = a receipt
+            await save_turn(key, q_hist, quiz, who, lane="bowl_quiz")
+            return {"reply": quiz, "image": None, "mode": mode, "lane": "bowl_quiz"}
         if route.lane == "ignore":  # pile-on cap / spiral mute: a real member doesn't answer every jab
             return {"reply": None, "image": None, "mode": mode, "lane": route.label()}
         if route.lane == "jailbreak" or (route.lane == "banter" and route.kind == "spiral" and route.level >= 3):

@@ -1,0 +1,596 @@
+"""
+Picky's Bowl Trivia: a live multiple-choice question during every bowl game (Charlie, 2026-12-09: "give people
+options ... During each bowl game this bowl season picky should send a trivia about that specific bowl during the
+game and have people answer. Make sure he doesn't send 2 at the same time and gives people 15mins to answer the
+first before revealing the answer. And congratulate those that are correct and make fun of those incorrect. Keep
+congrats and roast texts super short").
+
+All code, no model. Every question comes from a sourced fact on the bowl trivia card (server/bowl_trivia.json): each
+fact carries "quiz": {"question", "answer", "wrong": [3], "fun"}. The answer is from the fact, the 3 wrong answers
+are written into the card, the letters are shuffled at send time, and the reveal's fun line is the fact, trimmed.
+
+How it runs (LaunchAgent com.pickem.bowl-quiz, `bowl_quiz.py tick` every 60 s):
+  1. A question is open: wait until it shows up in the group (Picky's own message in his chat.db, else the outbox's
+     delivered row), then OPEN_MIN minutes later grade the group's answers and queue the reveal (answer letter + fun
+     line, one short line naming who got it, one short line roasting who missed). Then the lock is free.
+  2. Nothing open (and GAP_MIN since the last reveal): the next bowl or CFP game that's live in the data feed
+     (ESPN state "in", at least START_AFTER_MIN past kickoff), oldest kickoff first, gets one question about its
+     bowl. Overlapping games wait their turn; a game that ends first is dropped. One question per game, and a fact
+     is never quizzed twice in a season.
+On-demand ('@Picky bowl trivia?' in the league group, group_chat.py) uses the same lock and reveal: ask() opens a
+question and returns it as the reply, or says which one is still open. Answers: a member's first message in the
+window that is a letter A-D (or the answer's text); late answers don't count.
+
+Lines: CONGRATS / ROAST / NOBODY / SWEEP, fill-in templates, at most 10 words each (test-pinned), football and
+trivia jokes only, rotated so a line doesn't come back within ROTATE_DAYS.
+
+State (the global lock): picky_bowl_quiz.json next to rare_bits' budget file (PICKY_BITS_STATE moves it,
+PICKY_BOWL_QUIZ_STATE overrides), so tests never touch the live one. Off switch: PICKY_BOWL_TRIVIA=0 (with the rest
+of bowl trivia). Kill switch PICKY_GROUP_PAUSE holds every post (group_outbox).
+
+  bowl_quiz.py tick            the LaunchAgent
+  bowl_quiz.py status          the open question, this season's asked games
+  bowl_quiz.py demo [--at ISO] the next game's question + a sample reveal, nothing sent or saved
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import fcntl
+import json
+import logging
+import os
+import random
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the CLI under python3 -I
+import bowl_trivia as bt  # noqa: E402
+import rare_bits  # noqa: E402
+
+log = logging.getLogger("picky.bowl_quiz")
+
+CT = bt.CT
+STATE = Path(os.environ.get("PICKY_BOWL_QUIZ_STATE", str(rare_bits.STATE.parent / "picky_bowl_quiz.json")))
+OPEN_MIN = 15          # minutes to answer
+START_AFTER_MIN = 8    # a game's question goes out once it's live and this far past kickoff (1st quarter)
+GAP_MIN = 2            # after a reveal, before the next question
+SEEN_WAIT_MIN = 10     # a queued question not delivered by then is dropped (the lock frees)
+ROTATE_DAYS = 3        # a congrats / roast line doesn't repeat within this
+Q_KIND, R_KIND = "trivia_q", "trivia_reveal"   # group_outbox kinds (no daily cap, no coach rewrite)
+LETTERS = "ABCD"
+HEADER = "Picky's Bowl Trivia, {label}:"
+FOOTER = "Reply A, B, C or D. Answer in 15 min."
+
+CONGRATS = (
+    "{names} got it. Look at the big brains.",
+    "Nailed it: {names}. Somebody frame that.",
+    "{names} with the right answer. Respect.",
+    "Correct: {names}. Worth zero points, still cool.",
+    "{names} knew it. Suspiciously fast, but fine.",
+    "Big brain energy from {names}.",
+    "{names} cashed in. Nicely done.",
+    "Gold star for {names}.",
+    "{names} got it right. I'm almost proud.",
+    "{names}, correct. Bowl history nerds, respectfully.",
+    "Right answer from {names}. Fine, I'm impressed.",
+    "{names} got it. Sharper than your weekly picks.",
+    "Clean catch by {names}.",
+    "{names} got it. Touchdown, extra point good.",
+    "{names} called it. Mayo bath earned.",
+    "{names}: correct. Your toaster trophy is in the mail.",
+)
+ROAST = (
+    "{names} missed. Bold guess, terrible result.",
+    "{names}, wrong. Stick to picking games. Actually, don't.",
+    "{names} whiffed like a punter in a hurricane.",
+    "Wrong: {names}. Flagged for holding the wrong answer.",
+    "{names} went with that? Brutal.",
+    "{names} swung and missed. Bowl history isn't for everyone.",
+    "{names}, incorrect. Fumbled it at the goal line.",
+    "{names} got it wrong. Take a knee.",
+    "Wrong answer from {names}. Pick six.",
+    "{names} picked wrong. Shocking absolutely nobody.",
+    "{names} guessed like it was a coin toss. Lost it.",
+    "{names}, nope. Ten yards, unsportsmanlike guessing.",
+    "{names} blew it. Upon review, still wrong.",
+    "{names}, wrong. That answer belongs in the Toilet Bowl.",
+    "{names} went for it on fourth down. Stuffed.",
+    "{names} missed it. Even the ref knew that one.",
+)
+NOBODY = (
+    "Zero answers. Scared of a little trivia?",
+    "Nobody answered. Tough crowd.",
+    "Not one guess? Cowards, all of you.",
+    "No answers. I'll assume you were all googling.",
+    "Crickets. Next time somebody at least guess.",
+    "Nobody even tried. Delay of game on everyone.",
+)
+SWEEP = (
+    "Everybody got it. Fine. Next one's harder.",
+    "All correct. Who leaked the answer key?",
+    "Clean sweep. I hate it here.",
+    "Everyone right? Ugh. Writing harder ones.",
+    "Perfect score, group. Don't get used to it.",
+)
+BANKS = {"congrats": CONGRATS, "roast": ROAST, "nobody": NOBODY, "sweep": SWEEP}
+
+# the card's bowl name -> how the header says it
+LABELS = {"CFP First Round": "CFP first round edition", "CFP National Championship": "title game edition"}
+
+
+def enabled() -> bool:
+    return bt.enabled()
+
+
+def season_of(now: dt.datetime) -> int:
+    return now.year if now.month >= 7 else now.year - 1
+
+
+def quiz_facts() -> list[dict]:
+    return [f for f in bt.facts() if isinstance(f.get("quiz"), dict)]
+
+
+# ---- state (the global one-open lock) -----------------------------------------------------------------------
+
+@contextlib.contextmanager
+def locked():
+    """An exclusive file lock around a read-modify-write of the state (the tick and the sidecar both write it)."""
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    with open(STATE.with_name(STATE.name + ".lock"), "a+") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def load(now: dt.datetime | None = None) -> dict:
+    now = now or dt.datetime.now(CT)
+    try:
+        st = json.loads(STATE.read_text())
+        st = st if isinstance(st, dict) else {}
+    except (OSError, ValueError):
+        st = {}
+    season = season_of(now)
+    if st.get("season") != season:  # a new season: every game and fact is fresh (lines keep rotating)
+        st = {"season": season, "open": None, "games": {}, "facts": {}, "lines": st.get("lines") or {},
+              "last_reveal": 0, "history": []}
+    for k, v in (("open", None), ("games", {}), ("facts", {}), ("lines", {}), ("last_reveal", 0), ("history", [])):
+        st.setdefault(k, v)
+    return st
+
+
+def save(st: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    st["history"] = st.get("history", [])[-60:]
+    fd, tmp = tempfile.mkstemp(dir=STATE.parent, prefix=".quiz-", suffix=".json")
+    with os.fdopen(fd, "w") as f:
+        json.dump(st, f, indent=1)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, STATE)
+
+
+# ---- questions ----------------------------------------------------------------------------------------------
+
+def label(bowl: str) -> str:
+    return LABELS.get(bowl) or f"{bowl} edition"
+
+
+def build(f: dict, rng=random) -> dict:
+    """A question from a card fact: the 4 options shuffled, the right letter, and the text Picky sends."""
+    qz = f["quiz"]
+    opts = [qz["answer"], *qz["wrong"]]
+    rng.shuffle(opts)
+    letter = LETTERS[opts.index(qz["answer"])]
+    return {"fact": f["id"], "bowl": f["bowl"], "options": opts, "letter": letter, "text": render(f, opts)}
+
+
+def render(f: dict, opts: list[str]) -> str:
+    lines = [HEADER.format(label=label(f["bowl"])), f["quiz"]["question"]]
+    lines += [f"{LETTERS[i]}) {o}" for i, o in enumerate(opts)]
+    return "\n".join(lines + [FOOTER])
+
+
+def quiz_bowl(g: dict) -> str | None:
+    """The card bowl a feed game is quizzed on (its ESPN note names it: 'CFP First Round', 'Rose Bowl' ...)."""
+    return bt.game_bowl(g)
+
+
+def game_cands(g: dict, st: dict) -> list[dict]:
+    """Unquizzed card facts for this game: its bowl's, else facts about its teams."""
+    b = quiz_bowl(g)
+    fs = [f for f in quiz_facts() if f["id"] not in st["facts"]]
+    hit = [f for f in fs if f["bowl"] == b] if b else []
+    if not hit:
+        ts = {bt._side(g, "away"), bt._side(g, "home")} - {"", "TBD"}
+        hit = [f for f in fs if set(f["teams"]) & ts]
+    return hit
+
+
+def pick(cands: list[dict], rng=random) -> dict | None:
+    """Prefer facts the group hasn't already heard from the fact lane or the tail."""
+    if not cands:
+        return None
+    heard = bt.used()
+    fresh = [f for f in cands if f["id"] not in heard]
+    return rng.choice(fresh or cands)
+
+
+def _gid(g: dict) -> str:
+    return str(g.get("id") or f"{g.get('start')}|{bt._side(g, 'away')}|{bt._side(g, 'home')}")
+
+
+def live_game(g: dict, now: dt.datetime) -> bool:
+    k = bt._kick(g)
+    return bool(k and g.get("state") == "in" and not g.get("final") and now >= k + dt.timedelta(minutes=START_AFTER_MIN))
+
+
+def ended(g: dict) -> bool:
+    return bool(g.get("final") or g.get("state") == "post")
+
+
+def season_games(games: list[dict], now: dt.datetime) -> list[dict]:
+    """This season's bowl / CFP games in the feed (postseason, a card bowl or a CFP note)."""
+    out = []
+    for g in games:
+        k = bt._kick(g)
+        if not k or season_of(k) != season_of(now):
+            continue
+        if g.get("season_type") == 3 or quiz_bowl(g) or re.search(r"\bbowl\b|college football playoff", g.get("note") or "", re.I):
+            out.append(g)
+    return out
+
+
+# ---- answers ------------------------------------------------------------------------------------------------
+
+_MENTION = re.compile(r"@?\bpicky\b[:,]?|@?pickempicky(@gmail\.com)?", re.I)
+_LETTER = re.compile(r"^\W*\(?([abcd])\)?(?:\s*$|[.!?)\]:,\-]+(?:\s.{0,60})?$|\s+(?:is|for sure|final answer|obviously|duh|easy|lol|lmao)\b.{0,40}$)", re.I)
+_SAY = re.compile(r"^\W*(?:i'?m going|i'?ll go|i'?ll say|going|go|gotta be|has to be|it'?s|its|i say|i think|answer|final answer|my answer|my pick|i pick|i'?ll take|lock in)\W*(?:with\s+|is\s+)?\(?([abcd])\)?(?:\W*$|[.!,]\s.{0,40}$)", re.I)
+
+
+def _n(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", bt._norm(s).lower()).strip()
+
+
+def parse_answer(text: str, options: list[str]) -> str | None:
+    """'B', 'b)', 'C!', 'going with D', or the answer's own text ('Arlington, Texas') -> its letter, else None."""
+    t = _MENTION.sub(" ", bt._norm(text or "")).strip()
+    if not t or len(t) > 90:
+        return None
+    m = _LETTER.match(t) or _SAY.match(t)
+    if m:
+        return m.group(1).upper()
+    nt = _n(t)
+    hits = [LETTERS[i] for i, o in enumerate(options) if len(_n(o)) >= 3 and re.search(rf"\b{re.escape(_n(o))}\b", nt)]
+    if len(hits) == 1 and len(nt) <= len(_n(options[LETTERS.index(hits[0])])) + 25:
+        return hits[0]
+    return None
+
+
+def grade(msgs: list[dict], q: dict) -> tuple[list[str], list[str], int]:
+    """(names right, names wrong, how many answered) from the group's messages: each member's FIRST answer inside
+    [posted, deadline] counts, later ones and non-answers are ignored. msgs: group_voice.read_chat rows."""
+    names = member_names()
+    seen, right, wrong = set(), [], []
+    for m in sorted(msgs, key=lambda r: (r.get("ts") or 0, r.get("rowid") or 0)):
+        who = m.get("who") or ""
+        if who in ("Picky", "a guest", "") or m.get("reaction") or who in seen:
+            continue
+        if not (q["posted"] - 1 <= (m.get("ts") or 0) <= q["deadline"]):
+            continue
+        letter = parse_answer(m.get("text") or "", q["options"])
+        if not letter:
+            continue
+        seen.add(who)
+        (right if letter == q["letter"] else wrong).append(names.get(who, who))
+    return right, wrong, len(seen)
+
+
+def member_names() -> dict[str, str]:
+    """team -> what the group calls them."""
+    try:
+        import group_outbox
+        return group_outbox.member_names()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def read_group(after_ts: float) -> list[dict] | None:
+    """The league group's messages since after_ts from Picky's chat.db (None = unreadable)."""
+    try:
+        import group_voice
+        return [r for r in group_voice.read_chat(0) if (r.get("ts") or 0) >= after_ts - 5]
+    except Exception as e:  # noqa: BLE001
+        log.warning("bowl quiz: chat.db unreadable: %r", e)
+        return None
+
+
+def seen_at(msgs: list[dict] | None, q: dict) -> float | None:
+    """When Picky's question landed in the group (his own message holding its question line)."""
+    want = _n(bt.facts_by_id()[q["fact"]]["quiz"]["question"])[:60]
+    for m in msgs or []:
+        if m.get("who") == "Picky" and want and want in _n(m.get("text") or ""):
+            return float(m["ts"])
+    return None
+
+
+def delivered_at(key: str) -> float | None:
+    """The outbox's delivered row for this key (a fallback when chat.db can't be read)."""
+    try:
+        import group_outbox
+        lines = group_outbox.SEND_LOG.read_text().splitlines()[-300:]
+    except (OSError, ImportError):
+        return None
+    for ln in reversed(lines):
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if r.get("key") == key and r.get("event") == "delivered" and r.get("sent"):
+            return dt.datetime.fromisoformat(r["ts"]).timestamp()
+    return None
+
+
+# ---- the reveal ---------------------------------------------------------------------------------------------
+
+def join_names(names: list[str]) -> str:
+    names = list(dict.fromkeys(names))
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def line(bank: str, st: dict, now: float, rng=random, **kw) -> str:
+    """A line from a bank, not one used in the last ROTATE_DAYS (else the one used longest ago). Marks it used."""
+    lines, used = BANKS[bank], st.setdefault("lines", {})
+    keys = [f"{bank}:{i}" for i in range(len(lines))]
+    fresh = [k for k in keys if now - used.get(k, 0) > ROTATE_DAYS * 86400]
+    k = rng.choice(fresh) if fresh else min(keys, key=lambda x: used.get(x, 0))
+    used[k] = now
+    return lines[int(k.split(":")[1])].format(**kw)
+
+
+def reveal_text(q: dict, right: list[str], wrong: list[str], answered: int, st: dict, now: float, rng=random,
+                read_ok: bool = True) -> str:
+    f = bt.facts_by_id()[q["fact"]]
+    i = LETTERS.index(q["letter"])
+    out = [f"Answer: {q['letter']}) {q['options'][i]}. {f['quiz']['fun']}"]
+    if not read_ok:
+        return out[0]
+    if not answered:
+        out.append(line("nobody", st, now, rng))
+    else:
+        if right:
+            out.append(line("congrats", st, now, rng, names=join_names(right)))
+        if wrong:
+            out.append(line("roast", st, now, rng, names=join_names(wrong)))
+        elif answered >= 2:
+            out.append(line("sweep", st, now, rng))
+    return "\n".join(out)
+
+
+# ---- the tick (LaunchAgent) ---------------------------------------------------------------------------------
+
+def _post(kind: str, text: str, key: str, expires_s: int, now: dt.datetime) -> str:
+    import group_outbox
+    if group_outbox.paused():
+        return "paused"
+    return group_outbox.post(kind, [text], key, expires_s=expires_s, now=now, echo=lambda *_: None)
+
+
+def tick(now: dt.datetime | None = None, games: list[dict] | None = None, read=read_group, post=_post,
+         rng=random) -> str:
+    """One pass. Returns what it did (for the log and tests)."""
+    if not enabled():
+        return "off"
+    now = now or dt.datetime.now(CT)
+    ts = now.timestamp()
+    games = bt.feed_games() if games is None else games
+    with locked():
+        st = load(now)
+        q = st.get("open")
+        if q:
+            if not q.get("posted"):
+                msgs = read(q["created"])
+                when = seen_at(msgs, q) or (delivered_at(q["key"]) if q.get("key") else None)
+                if when:
+                    q["posted"], q["deadline"] = when, when + OPEN_MIN * 60
+                    save(st)
+                    log.info("bowl quiz %s live in the group at %s", q["qid"], _hm(when))
+                    return "posted"
+                if ts - q["created"] > SEEN_WAIT_MIN * 60:
+                    st["open"] = None
+                    _end(st, q, "never-delivered", ts)
+                    save(st)
+                    log.warning("bowl quiz %s never showed up in the group: dropped", q["qid"])
+                    return "dropped-undelivered"
+                return "waiting-delivery"
+            if ts < q["deadline"]:
+                return "open"
+            msgs = read(q["posted"])
+            right, wrong, n = grade(msgs or [], q)
+            text = reveal_text(q, right, wrong, n, st, ts, rng, read_ok=msgs is not None)
+            r = post(R_KIND, text, f"bowlquiz-reveal:{q['qid']}", 30 * 60, now)
+            st["open"], st["last_reveal"] = None, ts
+            _end(st, q, f"revealed:{r}", ts, right=right, wrong=wrong)
+            save(st)
+            log.info("bowl quiz %s revealed (%s): right=%s wrong=%s -> %s", q["qid"], q["letter"], right, wrong, r)
+            return "revealed"
+        # nothing open: drop games that ended unasked, then the next live one
+        for g in season_games(games, now):
+            gid = _gid(g)
+            if gid not in st["games"] and ended(g) and (quiz_bowl(g) or game_cands(g, st)):
+                st["games"][gid] = {"status": "dropped", "ts": ts, "bowl": quiz_bowl(g)}
+                log.info("bowl quiz: %s ended before its question: dropped", quiz_bowl(g) or gid)
+        if ts - (st.get("last_reveal") or 0) < GAP_MIN * 60:
+            save(st)
+            return "gap"
+        live = sorted((g for g in season_games(games, now) if _gid(g) not in st["games"] and live_game(g, now)),
+                      key=lambda g: bt._kick(g))
+        for g in live:
+            f = pick(game_cands(g, st), rng)
+            gid = _gid(g)
+            if not f:
+                st["games"][gid] = {"status": "no-fact", "ts": ts, "bowl": quiz_bowl(g)}
+                log.warning("bowl quiz: no fresh card question for %s", quiz_bowl(g) or gid)
+                continue
+            b = build(f, rng)
+            key = f"bowlquiz:{gid}"
+            r = post(Q_KIND, b["text"], key, SEEN_WAIT_MIN * 60, now)
+            if r == "paused":
+                save(st)
+                return "paused"
+            if r != "queued":
+                st["games"][gid] = {"status": f"post-{r}", "ts": ts, "bowl": b["bowl"], "fact": f["id"]}
+                save(st)
+                log.warning("bowl quiz %s: post %s", key, r)
+                return f"post-{r}"
+            st["open"] = b | {"qid": f"g{gid}", "game": gid, "via": "game", "key": key, "created": ts,
+                              "posted": None, "deadline": None}
+            st["games"][gid] = {"status": "asked", "ts": ts, "bowl": b["bowl"], "fact": f["id"]}
+            st["facts"][f["id"]] = ts
+            bt.mark_used(f["id"], ts)
+            save(st)
+            log.info("bowl quiz %s queued: %s (%s)", key, f["id"], b["letter"])
+            return "asked"
+        save(st)
+        return "idle"
+
+
+def _end(st: dict, q: dict, how: str, ts: float, right=(), wrong=()) -> None:
+    st.setdefault("history", []).append({"qid": q["qid"], "fact": q["fact"], "bowl": q["bowl"], "letter": q["letter"],
+                                         "via": q.get("via"), "how": how, "ts": ts, "right": list(right),
+                                         "wrong": list(wrong)})
+
+
+def _hm(ts: float) -> str:
+    return dt.datetime.fromtimestamp(ts, CT).strftime("%-I:%M %p").lower()
+
+
+# ---- on demand (group_chat.py) ------------------------------------------------------------------------------
+
+def reserved(st: dict, games: list[dict], now: dt.datetime) -> set[str]:
+    """Bowls whose unquizzed facts are all needed for this season's games still to come (not for on-demand)."""
+    need: dict[str, int] = {}
+    for g in season_games(games, now):
+        if _gid(g) not in st["games"] and not ended(g) and quiz_bowl(g):
+            need[quiz_bowl(g)] = need.get(quiz_bowl(g), 0) + 1
+    left: dict[str, int] = {}
+    for f in quiz_facts():
+        if f["id"] not in st["facts"]:
+            left[f["bowl"]] = left.get(f["bowl"], 0) + 1
+    return {b for b, n in need.items() if left.get(b, 0) <= n}
+
+
+def ask(q: str = "", now: dt.datetime | None = None, games: list[dict] | None = None, rng=random) -> str | None:
+    """'@Picky bowl trivia?' in the league group: a new question (the reply), or which one is still open.
+    None = off (the caller falls back to the fact lane)."""
+    if not enabled():
+        return None
+    now = now or dt.datetime.now(CT)
+    ts = now.timestamp()
+    games = bt.feed_games() if games is None else games
+    with locked():
+        st = load(now)
+        o = st.get("open")
+        if o:
+            if o.get("deadline"):
+                return f"One at a time. This one's still open, answer drops at {_hm(o['deadline'])}.\n" + o["text"]
+            return "One at a time. A question is already on its way, answer that one first."
+        res = reserved(st, games, now)
+        fs = [f for f in quiz_facts() if f["id"] not in st["facts"] and f["bowl"] not in res]
+        named = [f for f in fs if f["bowl"] in bt.bowls_named(q)]
+        sched = {quiz_bowl(g) for g in season_games(games, now)}
+        off_sched = [f for f in fs if f["bowl"] not in sched]
+        f = pick(named or off_sched or fs, rng)
+        if not f:
+            return "Fresh out of trivia for now. Ask me during the next bowl game."
+        b = build(f, rng)
+        st["open"] = b | {"qid": f"a{int(ts)}", "game": None, "via": "ask", "key": None, "created": ts,
+                          "posted": ts, "deadline": ts + OPEN_MIN * 60}
+        st["facts"][f["id"]] = ts
+        bt.mark_used(f["id"], ts)
+        save(st)
+        log.info("bowl quiz on demand: %s (%s)", f["id"], b["letter"])
+        return b["text"]
+
+
+def ack(q: str, now: dt.datetime | None = None) -> str | None:
+    """'@Picky B' while a question is open: a short receipt (the answer itself is read from the chat at reveal)."""
+    if not enabled():
+        return None
+    try:
+        st = load(now)
+    except Exception:  # noqa: BLE001
+        return None
+    o = st.get("open")
+    if not o or not o.get("deadline") or not parse_answer(q, o["options"]):
+        return None
+    if (now or dt.datetime.now(CT)).timestamp() > o["deadline"]:
+        return None
+    return f"Locked in. Answer at {_hm(o['deadline'])}."
+
+
+# ---- CLI ----------------------------------------------------------------------------------------------------
+
+def demo(now: dt.datetime | None = None, games: list[dict] | None = None, rng=None) -> str:
+    """The first upcoming bowl's question, when it would go out, and a sample reveal. Saves and sends nothing."""
+    rng = rng or random.Random(7)
+    now = now or dt.datetime.now(CT)
+    games = bt.feed_games() if games is None else games
+    st = load(now)
+    st = json.loads(json.dumps(st))
+    up = sorted((g for g in season_games(games, now) if not ended(g) and bt._kick(g) and bt._kick(g) >= now - dt.timedelta(hours=4)),
+                key=lambda g: bt._kick(g))
+    if not up:
+        return "No bowl games ahead in the feed."
+    g = up[0]
+    f = pick(game_cands(g, st), rng)
+    b = build(f, rng)
+    k = bt._kick(g)
+    ask_t = k + dt.timedelta(minutes=START_AFTER_MIN)
+    q = b | {"qid": "demo", "posted": ask_t.timestamp() + 30, "deadline": ask_t.timestamp() + 30 + OPEN_MIN * 60}
+    names = list(member_names().values()) or ["Kevin", "TG", "Ackbar", "Blinky"]
+    wrong_letters = [x for x in LETTERS if x != b["letter"]]
+    msgs = [{"who": t, "ts": q["posted"] + 60 * (i + 1), "text": (b["letter"] if i % 2 == 0 else wrong_letters[i % 3])}
+            for i, t in enumerate(list(member_names())[:4] or names)]
+    right, wrong, n = grade(msgs, q)
+    rev = reveal_text(q, right, wrong, n, st, q["deadline"], rng)
+    return (f"First bowl: {g.get('note')} ({bt._side(g, 'away')} vs {bt._side(g, 'home')}), kickoff "
+            f"{k.strftime('%a %b %-d %-I:%M %p CT')}\n"
+            f"Question goes out once ESPN shows it live, ~{ask_t.strftime('%-I:%M %p')} (kickoff + {START_AFTER_MIN} min)\n"
+            f"Reveal {OPEN_MIN} min after it lands, ~{dt.datetime.fromtimestamp(q['deadline'], CT).strftime('%-I:%M %p')}\n\n"
+            f"--- question ---\n{b['text']}\n\n--- sample reveal ---\n{rev}")
+
+
+def main(argv: list[str]) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "tick":
+        r = tick()
+        if r not in ("idle", "open", "waiting-delivery", "gap", "off"):
+            log.info("tick: %s", r)
+        return 0
+    if cmd == "demo":
+        at = None
+        if "--at" in argv:
+            at = dt.datetime.fromisoformat(argv[argv.index("--at") + 1]).replace(tzinfo=CT)
+        print(demo(at))
+        return 0
+    if cmd == "status":
+        st = load()
+        o = st.get("open")
+        print(f"season {st['season']}: {sum(v['status'] == 'asked' for v in st['games'].values())} games asked, "
+              f"{len(st['facts'])} facts used, open: {o['qid'] + ' ' + o['fact'] if o else 'none'}")
+        for h in st.get("history", [])[-5:]:
+            print(" ", _hm(h["ts"]), h["bowl"], h["fact"], h["how"], "right", h["right"], "wrong", h["wrong"])
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -97,7 +97,6 @@ import httpx
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import bowl_trivia  # noqa: E402
 import group_outbox as ob  # noqa: E402
 import playoff_race as pr  # noqa: E402
 import rare_bits  # noqa: E402
@@ -1046,23 +1045,6 @@ def _due_recap(lg: League) -> int | None:
     return None
 
 
-def tick_bowl_trivia(now: dt.datetime, dry_run=None, echo=print) -> str | None:
-    """Bowl trivia (Charlie 2026-12-09): on a bowl / CFP game day, one card fact about today's games before the first
-    kickoff, once a day (bowl_trivia.post_due has the window and the budget). Never blocks the rest of the tick."""
-    try:
-        due = bowl_trivia.post_due(now)
-        if not due or ob.done(due["key"]):
-            return None
-        r = ob.post("trivia", [due["text"]], due["key"], expires_s=due["expires_s"], dry_run=dry_run, now=now, echo=echo)
-        if r == "queued":
-            bowl_trivia.posted(due, now.timestamp())
-        log.info("trivia %s (%s, %s) -> %s", due["key"], due["fact"], due["game"], r)
-        return r
-    except Exception as e:  # noqa: BLE001
-        log.warning("bowl trivia failed: %r", e)
-        return None
-
-
 def tick(dry_run: bool | None = None, now: dt.datetime | None = None, echo=print) -> int:
     ob.detect()
     if ob.paused() and not dry_run:
@@ -1125,7 +1107,7 @@ def tick(dry_run: bool | None = None, now: dt.datetime | None = None, echo=print
         except Exception as e:  # noqa: BLE001  never let it block the rest of the tick
             log.warning("nudges failed: %r", e)
 
-    tick_bowl_trivia(now, dry_run=dry_run, echo=echo)
+    # bowl trivia: the live in-game quiz is its own LaunchAgent now (bowl_quiz.py, com.pickem.bowl-quiz, 12-09)
 
     # Final-score pings are OFF (Charlie, 2026-11-17: "No need to send final scores to the group").
     # Turn back on by creating cfb-pickem-private/PICKY_FINAL_PINGS.
