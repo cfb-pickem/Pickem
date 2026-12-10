@@ -33,3 +33,7 @@ tools/harness/js/blackjack.js
 __pycache__/
 *.safetensors
 *.gguf
+
+# Casino agents scratch pages (never served)
+tools/casino/scratch/
+tools/casino/e2e/node_modules

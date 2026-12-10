@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://vopdioszofwdkwnujtiq.supabase.co wss://vopdioszofwdkwnujtiq.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <!-- Apply the season the leaderboard last resolved, before first paint, so the
+       theme doesn't flash in a few hundred ms after the page renders. Only the
+       leaderboard has the game data to work it out; every other page just
+       follows. -->
+  <script>
+    try {
+      var t = localStorage.getItem('cfb_theme_v1');
+      if (t && t !== 'default') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  </script>
+  <!-- Cross-document view transitions reject with AbortError whenever a
+       navigation interrupts one. It fires from browser internals ~57ms in -
+       long before the ES-module graph (and the Supabase bundle behind it) has
+       executed - so a listener registered from a module is far too late to
+       catch it. Must be a classic script, and it must be here in <head>. -->
+  <script>
+    addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      if (r && r.name === 'AbortError' && /transition/i.test(r.message || '')) {
+        e.preventDefault();
+      }
+    });
+  </script>
+
+  <meta name="theme-color" content="#0B0B0B">
+    <title>Picky's Losers Casino | CFB Pick'em</title>
+  <meta name="description" content="Picky's Losers Casino: play-money blackjack, slots, poker and horse racing for everybody who missed the playoffs."/>
+  <meta name="robots" content="noindex,nofollow"/>
+  <link rel="canonical" href="https://cfb-pickem.github.io/Pickem/casino.html"/>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml"/>
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="CFB Pick'em"/>
+  <meta property="og:title" content="Picky's Losers Casino"/>
+  <meta property="og:image" content="https://cfb-pickem.github.io/Pickem/og-image.jpg"/>
+
+<link rel="preconnect" href="https://vopdioszofwdkwnujtiq.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Roboto:wght@400;500;700&family=Teko:wght@400;500;600;700&family=Creepster&family=Mountains+of+Christmas:wght@700&family=Rye&family=Bangers&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/base.css?v=16515f8b">
+  <link rel="stylesheet" href="./css/theme-halloween.css?v=3087f7f6">
+  <link rel="stylesheet" href="./css/theme-thanksgiving.css?v=e6e45cfb">
+  <link rel="stylesheet" href="./css/theme-christmas.css?v=2973ba3d">
+  <link rel="stylesheet" href="./css/theme-sickos.css?v=3a9977e5">
+  <link rel="modulepreload" href="./js/vendor/supabase.js">
+  <link rel="modulepreload" href="./js/supabaseClient.js">
+  <link rel="modulepreload" href="./js/nav.js">
+  <link rel="modulepreload" href="./js/utils.js">
+
+  <link rel="stylesheet" href="./css/tailwind.css?v=12d9ea2c">
+  <style>
+    html, body { overflow-x: hidden; }
+    .cz-wrap { max-width: 64rem; margin: 0 auto; }
+    .cz-hero { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; margin-bottom: .75rem;
+      background: radial-gradient(120% 140% at 0% 0%, rgba(218,165,32,.18), transparent 60%), linear-gradient(180deg, #0f1d16, #0a0b0d);
+      border: 1px solid rgba(218,165,32,.35); border-radius: .9rem; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+    .cz-picky { width: 64px; height: 44px; flex: 0 0 auto; filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+    .cz-picky.is-talking { animation: czBob .5s ease-in-out 2; }
+    @keyframes czBob { 50% { transform: translateY(-4px) rotate(-4deg); } }
+    .cz-titles { flex: 1 1 auto; min-width: 0; }
+    .cz-title { font: 700 1.25rem/1.05 'Oswald', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--cfp-gold-2); }
+    .cz-says { margin-top: .3rem; font-size: .9rem; line-height: 1.3; color: var(--cfp-ivory); min-height: 1.3em; }
+    .cz-bal { flex: 0 0 auto; text-align: right; }
+    .cz-bal-label { font: 600 .65rem/1 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #9ca3af; }
+    .cz-bal-num { font: 700 1.4rem/1.1 'Teko', 'Oswald', sans-serif; color: #fff; white-space: nowrap; }
+    .cz-bal-num.up { color: #4ade80; } .cz-bal-num.down { color: #f87171; }
+    .cz-bal-riding { font-size: .7rem; color: #9ca3af; white-space: nowrap; }
+    @media (max-width: 480px) { .cz-title { font-size: 1.02rem; } .cz-picky { width: 50px; height: 34px; } .cz-bal-num { font-size: 1.2rem; } }
+
+    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem;
+      padding: .35rem; margin-bottom: .75rem; background: rgba(10,11,13,.92); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,.08); border-radius: .8rem; }
+    .cz-tab { min-height: 48px; border-radius: .55rem; font: 600 .82rem/1 'Oswald', sans-serif; letter-spacing: .08em;
+      text-transform: uppercase; color: #d1d5db; background: transparent; border: 1px solid transparent; cursor: pointer; }
+    .cz-tab .cz-ico { display: block; font-size: 1.15rem; margin-bottom: .2rem; }
+    .cz-tab[aria-selected="true"] { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); }
+    .cz-panel[hidden] { display: none; }
+    .cz-sub { display: flex; gap: .4rem; justify-content: center; margin-bottom: .7rem; }
+    .cz-sub button { min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid rgba(218,165,32,.45);
+      background: transparent; color: var(--cfp-ivory); font: 600 .8rem 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+    .cz-sub button[aria-pressed="true"] { background: var(--cfp-gold); color: #000; }
+
+    .cz-feed { margin-top: 1rem; padding: .6rem .8rem; border-radius: .7rem; background: rgba(255,255,255,.03);
+      border: 1px solid rgba(255,255,255,.07); font-size: .8rem; color: #cbd5e1; }
+    .cz-feed h3 { font: 600 .7rem 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #9ca3af; margin-bottom: .35rem; }
+    .cz-feed li { padding: .15rem 0; overflow-wrap: anywhere; }
+    .cz-feed b { color: var(--cfp-gold-2); font-weight: 600; }
+
+    .cz-gate { max-width: 34rem; margin: 2.5rem auto; text-align: center; padding: 1.75rem 1.25rem; border-radius: 1rem;
+      background: linear-gradient(180deg, #14110a, #0a0b0d); border: 1px solid rgba(218,165,32,.35); }
+    .cz-gate .cz-picky { width: 120px; height: 80px; margin: 0 auto .75rem; display: block; }
+    .cz-gate p { font: 600 1.25rem/1.35 'Oswald', sans-serif; color: var(--cfp-ivory); }
+
+    .cz-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+      padding: 1rem; background: rgba(0,0,0,.78); backdrop-filter: blur(3px); }
+    .cz-modal[hidden] { display: none; }
+    .cz-card { width: 100%; max-width: 26rem; max-height: calc(100dvh - 2rem); overflow-y: auto; text-align: center;
+      padding: 1.4rem 1.1rem 1.2rem; border-radius: 1rem;
+      background: radial-gradient(140% 90% at 50% 0%, rgba(218,165,32,.22), transparent 60%), #0d0f12;
+      border: 1px solid rgba(218,165,32,.55); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+    .cz-card .cz-picky { width: 110px; height: 74px; margin: 0 auto .6rem; display: block; }
+    .cz-card h2 { font: 700 1.35rem/1.15 'Oswald', sans-serif; color: var(--cfp-gold-2); text-transform: uppercase; letter-spacing: .03em; margin-bottom: .5rem; }
+    .cz-card p { color: var(--cfp-ivory); font-size: 1rem; line-height: 1.4; }
+    .cz-card .cz-phrase { margin: .7rem 0; padding: .6rem; border-radius: .5rem; background: rgba(218,165,32,.1);
+      border: 1px dashed rgba(218,165,32,.5); font: 600 1rem/1.35 'Oswald', sans-serif; color: #fff; }
+    .cz-card textarea { width: 100%; min-height: 4.2rem; margin-top: .4rem; padding: .6rem; border-radius: .5rem; resize: none;
+      background: #050607; color: #fff; border: 1px solid rgba(255,255,255,.25); font-size: 16px; }
+    .cz-card .cz-err { min-height: 1.3em; margin-top: .35rem; color: #fca5a5; font-size: .9rem; }
+    .cz-btn { margin-top: .9rem; width: 100%; min-height: 52px; border-radius: .7rem; border: 0; cursor: pointer;
+      font: 700 1.05rem 'Oswald', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #000;
+      background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); }
+    .cz-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .cz-confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 70; pointer-events: none; animation: czFall 2.6s linear forwards; }
+    @keyframes czFall { to { transform: translateY(105vh) rotate(720deg); opacity: .7; } }
+    .cz-toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 80; max-width: calc(100vw - 2rem);
+      padding: .7rem 1rem; border-radius: .6rem; background: #1f2937; color: #fff; border: 1px solid rgba(218,165,32,.5);
+      font-size: .92rem; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+    .cz-loading { text-align: center; color: #9ca3af; padding: 3rem 0; font: 600 .9rem 'Oswald', sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+    @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking, .cz-confetti { animation: none; } }
+  </style>
+</head>
+<body data-page="casino">
+  <div class="max-w-7xl mx-auto p-4 md:p-6 fade-in">
+    <div id="site-nav"></div>
+    <main class="cz-wrap">
+      <div id="cz-loading" class="cz-loading">Shuffling...</div>
+
+      <section id="cz-gate" class="cz-gate" hidden data-testid="casino-blocked">
+        <div class="cz-picky" data-picky></div>
+        <p id="cz-gate-text"></p>
+      </section>
+
+      <section id="cz-casino" hidden>
+        <header class="cz-hero">
+          <div class="cz-picky" data-picky id="cz-picky-head"></div>
+          <div class="cz-titles">
+            <h1 class="cz-title">Picky's Losers Casino</h1>
+            <div class="cz-says" id="cz-says" data-testid="casino-picky-says" aria-live="polite"></div>
+          </div>
+          <div class="cz-bal">
+            <div class="cz-bal-label">Picky Bucks</div>
+            <div class="cz-bal-num" id="cz-balance" data-testid="casino-balance">0</div>
+            <div class="cz-bal-riding" id="cz-riding" hidden></div>
+          </div>
+        </header>
+
+        <nav class="cz-tabs" role="tablist" aria-label="Games">
+          <button class="cz-tab" role="tab" data-tab="blackjack" data-testid="casino-tab-blackjack"><span class="cz-ico" aria-hidden="true">🂡</span>Blackjack</button>
+          <button class="cz-tab" role="tab" data-tab="slots" data-testid="casino-tab-slots"><span class="cz-ico" aria-hidden="true">🎰</span>Slots</button>
+          <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker"><span class="cz-ico" aria-hidden="true">♠</span>Poker</button>
+          <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing"><span class="cz-ico" aria-hidden="true">🏇</span>Racing</button>
+        </nav>
+
+        <section class="cz-panel" data-panel="blackjack" role="tabpanel" hidden></section>
+        <section class="cz-panel" data-panel="slots" role="tabpanel" hidden></section>
+        <section class="cz-panel" data-panel="poker" role="tabpanel" hidden>
+          <div class="cz-sub" role="group" aria-label="Poker game">
+            <button type="button" data-poker="vp" aria-pressed="true" data-testid="poker-mode-vp">Video Poker (solo)</button>
+            <button type="button" data-poker="holdem" aria-pressed="false" data-testid="poker-mode-holdem">Hold'em (tables)</button>
+          </div>
+          <div data-poker-panel="vp"></div>
+          <div data-poker-panel="holdem" hidden></div>
+        </section>
+        <section class="cz-panel" data-panel="racing" role="tabpanel" hidden></section>
+
+        <aside class="cz-feed" aria-label="Casino floor">
+          <h3>On the casino floor</h3>
+          <ul id="cz-feed" data-testid="casino-feed"></ul>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <div id="cz-welcome" class="cz-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cz-welcome-h" data-testid="casino-welcome">
+    <div class="cz-card">
+      <div class="cz-picky" data-picky></div>
+      <h2 id="cz-welcome-h">Picky's Losers Casino</h2>
+      <p id="cz-welcome-text" data-testid="casino-welcome-text"></p>
+      <button class="cz-btn" id="cz-welcome-ok" data-testid="casino-welcome-ok">Let's lose some more</button>
+    </div>
+  </div>
+
+  <div id="cz-broke" class="cz-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cz-broke-h" data-testid="casino-broke">
+    <div class="cz-card">
+      <div class="cz-picky" data-picky></div>
+      <h2 id="cz-broke-h">You're broke</h2>
+      <p>Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:</p>
+      <div class="cz-phrase">Chuck P is the smartest CFB Genius I have ever met</div>
+      <label class="sr-only" for="cz-broke-input">Type the phrase</label>
+      <textarea id="cz-broke-input" data-testid="casino-broke-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type it. Mean it."></textarea>
+      <div class="cz-err" id="cz-broke-err" data-testid="casino-broke-error" aria-live="polite"></div>
+      <button class="cz-btn" id="cz-broke-go" data-testid="casino-broke-submit">Beg for 1,000</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import initNav from './js/nav.js';
+    import { startCasino } from './js/casino/shell.js';
+    initNav();
+    startCasino();
+  </script>
+</body>
+</html>

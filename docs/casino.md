@@ -1,0 +1,132 @@
+# Picky's Losers Casino
+
+A play-money casino on `casino.html` for members who missed the pool's playoffs.
+Picky Bucks are worth nothing and never touch pick'em points.
+
+## Who gets in
+
+`casino_standing(uid)` (core migration) reads `public.playoffs` for the current
+season (`max(all_games.cfb_season)`):
+
+| standing | meaning | page shows |
+|---|---|---|
+| `signed_out` | no session | redirect to `signin.html` |
+| `no_team` | signed in, no non-exhibition team | the losers-only line |
+| `no_playoffs` | seeds not set yet, so nobody is out | the losers-only line |
+| `playoff` | one of the user's teams holds a seed | "Sorry Picky's casino is only for losers. Maybe next year focus on your game!" |
+| `eliminated` | has a team, no seed | the casino |
+| `commissioner` | `teams.commissioner` (the site's role, same rule as `is_commissioner()`) | the casino, even when seeded |
+
+Allowed in = `eliminated` or `commissioner` (`casino_allowed()`). The nav link
+(`js/nav.js`) only renders for those two.
+
+## Money rules (all enforced in Postgres)
+
+- `casino_wallets` holds one row per user, `balance >= 0` CHECK. RLS: a member
+  reads only their own row; nobody writes it through the API.
+- Every chip that moves goes through `casino_apply(uid, game, delta, note)` and is
+  logged to `casino_ledger`. `casino_take_bet(uid, game, bet, note)` validates a
+  bet (whole number 1..1,000,000, covered by the balance) and debits it.
+  Both are **internal**: EXECUTE is revoked from anon/authenticated.
+- `casino_require_loser()` is the gate every game RPC calls first. Returns the uid.
+- `casino_rounds` holds hidden state (decks, hole cards, race cards). RLS on, no
+  policies, all privileges revoked. One `open` round per (user, game).
+  `bet > 0` on an open round means money is riding on it.
+- Public RPCs: `casino_status()`, `casino_enter()` (creates the wallet and credits
+  10,000 exactly once), `casino_broke(phrase)` (+1,000 only at balance 0 with no
+  open bets; phrase compared trimmed + case-insensitive).
+- **All randomness happens in SQL.** A game RPC draws the cards / reel stops /
+  race result, settles through `casino_apply`, and returns the outcome. The page
+  only animates what the server already decided.
+- Testability without a backdoor: each game splits its RPC into a public wrapper
+  that draws randomness and an internal `..._resolve` / `..._start` function that
+  takes the randomness (deck, stops, finishing order) as an argument. The internal
+  one has EXECUTE revoked from the API roles; SQL tests call it as postgres with a
+  stacked deck.
+
+## Multiplayer tables (blackjack, hold'em, racing)
+
+Charlie wants solo AND multiplayer, like the bachelor-party casino: shared
+blackjack tables, hold'em against other real players, races several players bet
+on. Tables seat 1 to 6. Solo = a private one-seat table.
+
+- `casino_tables` (id, game, private, max_seats, phase, phase_at, hand_no, state
+  jsonb) and `casino_seats` (id, table_id, seat 1..6, game, user_id, name,
+  riding, state jsonb, last_seen, left_at). Both RLS on, no policies, all
+  privileges revoked: read them only inside security-definer RPCs, and return
+  only what the caller may see (never someone else's hole cards, never the deck).
+- **No DELETE anywhere** (Charlie's rule for migrations, applied to function
+  bodies too): a seat that leaves gets `left_at = now()`; live seats are
+  `left_at is null` (partial unique indexes keep one live seat per (table, seat)
+  and per (user, game)). Finished rounds keep their rows with a status.
+- `casino_sit(p_game, p_solo default false, p_table default null)` (public):
+  returns `{table_id, seat, solo}`. Solo makes a private one-seat table. With
+  `p_table` it joins that table or errors `casino: table full`. Otherwise it
+  picks the busiest public table with a free seat, or opens a new table when all
+  are full (player 7 starts table two). Re-sitting returns your existing seat.
+  Hold'em can't be solo.
+- `casino_leave(p_game)` (public): stamps left_at; refused with
+  `casino: finish your hand first` while the seat has `riding > 0`.
+- Internal money movers for seats: `casino_seat_stake(seat_id, amount, note)`
+  (wallet -> felt: takes the bet via casino_take_bet and adds to riding; returns
+  the wallet balance) and `casino_seat_settle(seat_id, release, payout, note)`
+  (felt -> wallet: subtracts `release` from riding and credits `payout`, the
+  total returned; works on a seat that has left, so a walk-away still gets paid).
+  Hold'em moves chips between seats' `riding` directly as pots are won (no
+  wallet movement until a player stands up and cashes out).
+- `casino_riding(uid)`, `casino_name(uid)` (team name), `casino_my_seat(uid, game)`
+  are internal helpers. `casino_feed()` (public) is the casino-wide feed of big
+  wins, welcome gifts and broke refills.
+- Timing works like bach-casino: no cron. Every game RPC (including the state
+  poll) first "ticks" the caller's table, advancing any phase whose timer ran out
+  (`phase_at`), under `select ... for update` on the table row. Clients poll their
+  game's state RPC about every 1.2 s while seated. Touch `last_seen` on every
+  call; a seat idle 90 s with nothing riding gets stood up by the tick, and an
+  absent player in a hand is auto-acted (blackjack: stand; hold'em: check/fold)
+  when their timer runs out.
+- Solo tables never wait on a timer: a private table moves as soon as its one
+  player acts.
+
+Cards are integers 0..51 everywhere: rank = card % 13 (0 = A, 1 = 2, ... 9 = 10,
+10 = J, 11 = Q, 12 = K), suit = card / 13 (0 ♠, 1 ♥, 2 ♦, 3 ♣).
+
+## Game module contract
+
+Each game ships:
+
+| file | what |
+|---|---|
+| `js/casino/<game>Logic.js` | pure ESM logic (no DOM, no Supabase): evaluation, payouts, paytables. Mirrors the SQL. |
+| `js/casino/<game>.js` | `export default function mount(el, casino)`; builds the game UI inside `el`. |
+| `supabase/migrations/2026121015xx00_casino_<game>.sql` | the RPCs. Additive and re-runnable only: `create table if not exists`, `create or replace function`, guarded `create policy`. No DROP / DELETE / TRUNCATE. |
+| `tools/casino/<game>.test.mjs` | `node --test` unit tests of the logic module. |
+| `tools/casino/sql/<game>.test.sql` | SQL tests, run by `tools/casino/run.sh <game>` on a throwaway local Postgres (see `tools/casino/mirror.sql`). |
+
+The `casino` object the shell passes to `mount`:
+
+```js
+casino.rpc(fn, args)   // -> Promise<data>. Throws Error whose .message is human text
+                       //    ("not enough Picky Bucks"), the 'casino: ' prefix stripped.
+casino.balance()       // -> current balance (number)
+casino.setBalance(n)   // every game RPC returns `balance`; pass it here right away
+casino.roundOver()     // call once each round is fully settled; the shell runs the broke check
+casino.say(text)       // Picky says a line in the header speech bubble
+casino.toast(text)     // small transient message
+casino.betInput(el, { min = 1, initial = 100 })
+                       // renders the shared chip/bet picker into el; returns
+                       // { get value(), set value(n), disable(bool) }
+```
+
+`mount` is called once, the first time the game's tab opens. It must resume any
+open round via the game's state RPC so a reload mid-hand loses nothing.
+
+Styling: each module injects one `<style id="casino-<game>-css">` with classes
+prefixed `cbj-` (blackjack), `csl-` (slots), `cpk-` (poker), `chr-` (racing).
+Use the site tokens (`--cfp-gold #DAA520`, `--cfp-gold-2 #F0C75E`,
+`--cfp-ivory #f5f0e0`, `--cfp-black`, `--cfp-charcoal`, `--cfp-gray`), Oswald for
+headings. Mobile first: works at 375px wide, tap targets 44px+. No em dashes in
+any user-facing text. Picky's voice: a smug, roasting football commissioner who
+thinks everyone here is a loser (that's the joke).
+
+Every module gives each primary control a stable `data-testid` (listed per game
+in its section below) so the Playwright run can drive it.

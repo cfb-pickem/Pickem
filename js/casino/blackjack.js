@@ -1,0 +1,427 @@
+// js/casino/blackjack.js: the blackjack felt for Picky's Losers Casino.
+//
+// export default mount(el, casino). Shared tables of 1 to 6 seats (solo is a
+// private one-seat table). NOTHING HERE DECIDES ANYTHING: the cards, the timers
+// and the money all live in Postgres (20261210150100_casino_blackjack.sql). This
+// file sits you down (casino_sit), polls casino_bj_state about every 1.2 s while
+// you're seated and the tab is visible, sends bets and moves, and draws whatever
+// the server says happened.
+import { cardRank, cardSuit, isRed, RANKS, SUITS } from './blackjackLogic.js';
+
+const CSS = `
+.cbj{--felt:#0b5d3b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:radial-gradient(ellipse at 50% 20%,#13804f 0%,#0b5d3b 55%,#073d27 100%);border-radius:1rem;
+  border:2px solid rgba(218,165,32,.55);box-shadow:inset 0 0 40px rgba(0,0,0,.45);padding:.6rem .6rem .8rem;
+  max-width:760px;margin:0 auto;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.cbj *{box-sizing:border-box}
+.cbj-top{display:flex;align-items:center;gap:.5rem;min-height:44px;flex-wrap:wrap}
+.cbj-tinfo{flex:1;min-width:0;font:600 .8rem/1.2 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cfp-gold-2,#F0C75E)}
+.cbj-tinfo span{white-space:nowrap}
+.cbj-clock{font:600 .85rem 'Oswald',sans-serif;color:var(--cfp-ivory,#f5f0e0);background:rgba(0,0,0,.35);border-radius:999px;padding:.3rem .7rem;white-space:nowrap}
+.cbj-clock:empty{display:none}
+.cbj-clock.cbj-hurry{color:#ffb4b4}
+.cbj-btn{min-height:48px;border:0;border-radius:.7rem;font:600 1rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;
+  color:#fff;background:#1d1d1d;box-shadow:0 3px 0 rgba(0,0,0,.5);cursor:pointer;touch-action:manipulation;padding:0 .8rem}
+.cbj-btn:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.5)}
+.cbj-btn:disabled{opacity:.35;cursor:not-allowed}
+.cbj-gold{background:linear-gradient(180deg,var(--cfp-gold-2,#F0C75E),var(--cfp-gold,#DAA520));color:#000}
+.cbj-hit{background:#1e9c4a}.cbj-stand{background:#c62a3a}.cbj-dbl{background:#2a6ad1}.cbj-spl{background:#7b2fbf}
+.cbj-ghost{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.25);box-shadow:none;font-size:.8rem;min-height:44px}
+.cbj-lobby{text-align:center;padding:1.2rem .4rem}
+.cbj-lobby h3{font:700 1.6rem/1.1 'Oswald',sans-serif;color:var(--cfp-gold-2,#F0C75E);margin:.2rem 0 .4rem;letter-spacing:.04em}
+.cbj-lobby p{margin:.2rem auto .9rem;max-width:30rem;color:#e5e7eb;font-size:.95rem}
+.cbj-lobby .cbj-row{max-width:26rem;margin:0 auto}
+.cbj-row{display:flex;gap:.5rem}.cbj-row>*{flex:1}
+.cbj-area{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.3rem 0}
+.cbj-label{font:600 .7rem 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;opacity:.75}
+.cbj-total{display:inline-block;min-width:44px;padding:.1rem .6rem;border-radius:999px;background:rgba(0,0,0,.45);font-weight:800;font-size:1rem;text-align:center}
+.cbj-total:empty{visibility:hidden}
+.cbj-cards{display:flex;justify-content:center;min-height:82px;perspective:600px}
+.cbj-card{position:relative;width:56px;height:80px;border-radius:7px;background:#fff;color:#111;box-shadow:0 3px 8px rgba(0,0,0,.5);flex:none}
+.cbj-card+.cbj-card{margin-left:-20px}
+.cbj-card.cbj-red{color:#d0142c}
+.cbj-rk{position:absolute;top:3px;left:5px;font-size:21px;font-weight:900;line-height:1;letter-spacing:-1px}
+.cbj-st{position:absolute;top:24px;left:6px;font-size:15px;line-height:1}
+.cbj-big{position:absolute;bottom:4px;right:6px;font-size:30px;line-height:1}
+.cbj-back{background:repeating-linear-gradient(45deg,#8b0d1e 0 6px,#b3142b 6px 12px);border:3px solid #fff}
+.cbj-back::after{content:"";position:absolute;inset:5px;border:2px solid var(--cfp-gold,#DAA520);border-radius:4px}
+@keyframes cbj-in{from{transform:translate(90px,-140px) rotate(20deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes cbj-flip{from{transform:rotateY(90deg)}to{transform:rotateY(0)}}
+@keyframes cbj-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.cbj-in{animation:cbj-in .35s cubic-bezier(.2,.8,.3,1) both}
+.cbj-flip{animation:cbj-flip .3s ease-out both}
+.cbj-others{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:.35rem;margin:.2rem 0}
+.cbj-others:empty{display:none}
+.cbj-seat{background:rgba(0,0,0,.28);border:2px solid transparent;border-radius:.6rem;padding:.3rem .4rem;min-width:0}
+.cbj-seat.cbj-on{border-color:rgba(240,199,94,.75)}
+.cbj-sname{display:flex;justify-content:space-between;gap:.3rem;font-size:.75rem;font-weight:700}
+.cbj-sname b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbj-sname i{font-style:normal;color:var(--cfp-gold-2,#F0C75E);white-space:nowrap}
+.cbj-shand{display:flex;align-items:center;gap:.25rem;margin-top:.2rem;min-height:30px}
+.cbj-mini{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:28px;padding:0 2px;background:#fff;color:#111;
+  border-radius:4px;font-weight:800;font-size:.8rem;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.cbj-mini+.cbj-mini{margin-left:-6px}
+.cbj-mini.cbj-red{color:#d0142c}
+.cbj-mtot{margin-left:auto;font-weight:800;font-size:.8rem}
+.cbj-res{font:600 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cfp-gold-2,#F0C75E)}
+.cbj-res.cbj-bad{color:#ff9aa5}
+.cbj-swait{font-size:.72rem;opacity:.7;margin-top:.2rem}
+.cbj-mine{border-top:1px dashed rgba(255,255,255,.18);margin-top:.3rem;padding-top:.3rem}
+.cbj-hands{display:flex;justify-content:center;gap:.5rem;width:100%}
+.cbj-hand{display:flex;flex-direction:column;align-items:center;gap:.25rem;padding:.35rem;border-radius:.8rem;border:2px solid transparent;min-width:0}
+.cbj-hand.cbj-act{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(240,199,94,.08)}
+.cbj-hbet{font-size:.75rem;opacity:.85}
+.cbj-msg{text-align:center;font-size:.9rem;opacity:.85;padding:.4rem 0;min-height:1.6rem}
+.cbj-result{text-align:center;font:700 1.35rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cfp-gold-2,#F0C75E);
+  min-height:1.7rem;animation:cbj-fade .3s ease-out both}
+.cbj-result.cbj-bad{color:#ff9aa5}.cbj-result.cbj-even{color:#fff}
+.cbj-result:empty{animation:none}
+.cbj-ctrl{display:flex;flex-direction:column;gap:.5rem;margin-top:.3rem}
+.cbj-betrow{display:flex;flex-direction:column;gap:.5rem;background:rgba(0,0,0,.25);border-radius:.8rem;padding:.5rem}
+.cbj-rules{margin:.6rem 0 0;text-align:center;font-size:.72rem;line-height:1.35;opacity:.75}
+.cbj-mine .cbj-cards{min-height:82px}
+.cbj-split .cbj-card{width:48px;height:70px}.cbj-split .cbj-card+.cbj-card{margin-left:-22px}
+.cbj-split .cbj-rk{font-size:18px}.cbj-split .cbj-st{top:21px;font-size:13px}.cbj-split .cbj-big{font-size:25px}
+@media (min-width:640px){
+  .cbj{padding:1rem 1.2rem 1.2rem}
+  .cbj-card{width:66px;height:94px}.cbj-rk{font-size:24px}.cbj-st{top:28px;font-size:17px}.cbj-big{font-size:36px}
+  .cbj-cards,.cbj-mine .cbj-cards{min-height:96px}
+  .cbj-others{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+}
+`;
+
+const RULES = 'House rules: 6 decks, fresh shuffle every hand. Dealer stands on all 17s and peeks for blackjack. ' +
+  'Blackjack pays 3:2. Double any first two cards (after a split too, not split aces). Split once on equal value; ' +
+  'split aces get one card. No insurance, no surrender.';
+
+const QUIPS = {
+  blackjack: [
+    'Blackjack. A blind squirrel finds a natural. Do not let it go to your head.',
+    'Twenty-one off the deal. First time all year you were dealt anything good.',
+    'Blackjack. Shame the pool does not take Picky Bucks, you could use the points.',
+  ],
+  bust: [
+    'Busted. Most consistent thing you have done all season.',
+    'Over 21. You hit like you picked: with your eyes closed.',
+    'Bust. Somewhere a playoff team is laughing at you.',
+  ],
+  dealerBust: [
+    'Dealer busted. You won by doing nothing, which tracks with your whole draft strategy.',
+    'Dealer went over. Even I cannot pin that one on you. Enjoy it.',
+  ],
+  big: [
+    'Look who finally won something. Frame it, it will not happen again.',
+    'Big win. Still not a playoff team though.',
+  ],
+  dealerBj: ['Dealer blackjack. The house sends its regards.'],
+};
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
+const fmt = n => Number(n || 0).toLocaleString('en-US');
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + fmt(Math.abs(n));
+
+function injectCss() {
+  if (document.getElementById('casino-blackjack-css')) return;
+  const s = document.createElement('style');
+  s.id = 'casino-blackjack-css';
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+
+export default function mount(el, casino) {
+  injectCss();
+  let view = null;           // last table view, or null when not seated
+  let busy = false;          // a user action is in flight
+  let seq = 0, applied = 0;  // drop poll answers older than the newest one shown
+  let polling = false;
+  let lastPoll = 0;
+  let reported = null;       // "table:hand" whose result we already announced
+  let firstView = true;
+  const seen = new Set();    // card keys already on the felt (only new ones animate)
+
+  el.innerHTML = `
+    <div class="cbj" data-testid="bj-root">
+      <div class="cbj-top">
+        <div class="cbj-tinfo"></div>
+        <span class="cbj-clock"></span>
+        <button type="button" class="cbj-btn cbj-ghost" data-testid="bj-leave" hidden>Leave</button>
+      </div>
+      <div class="cbj-lobby">
+        <h3>Picky's Blackjack</h3>
+        <p>Sit alone with your shame or join a table and lose in front of up to five other losers.</p>
+        <div class="cbj-row">
+          <button type="button" class="cbj-btn cbj-gold" data-testid="bj-solo">Play solo</button>
+          <button type="button" class="cbj-btn cbj-gold" data-testid="bj-join">Join a table</button>
+        </div>
+      </div>
+      <div class="cbj-felt" hidden>
+        <div class="cbj-area"><div class="cbj-label">Dealer</div><div class="cbj-cards cbj-dcards"></div><div class="cbj-total cbj-dtotal"></div></div>
+        <div class="cbj-others"></div>
+        <div class="cbj-area cbj-mine"><div class="cbj-label cbj-mylabel">You</div><div class="cbj-hands"></div></div>
+        <div class="cbj-result" data-testid="bj-result"></div>
+        <div class="cbj-msg"></div>
+        <div class="cbj-ctrl">
+          <div class="cbj-row">
+            <button type="button" class="cbj-btn cbj-hit" data-act="hit" data-testid="bj-hit" disabled>Hit</button>
+            <button type="button" class="cbj-btn cbj-stand" data-act="stand" data-testid="bj-stand" disabled>Stand</button>
+            <button type="button" class="cbj-btn cbj-dbl" data-act="double" data-testid="bj-double" disabled>Double</button>
+            <button type="button" class="cbj-btn cbj-spl" data-act="split" data-testid="bj-split" disabled>Split</button>
+          </div>
+          <div class="cbj-betrow">
+            <div class="cbj-bet"></div>
+            <button type="button" class="cbj-btn cbj-gold" data-testid="bj-deal" disabled>Deal</button>
+          </div>
+        </div>
+      </div>
+      <p class="cbj-rules">${RULES}</p>
+    </div>`;
+  const $ = s => el.querySelector(s);
+  const root = $('.cbj');
+  const tinfo = $('.cbj-tinfo'), clock = $('.cbj-clock'), leaveBtn = $('[data-testid="bj-leave"]');
+  const lobby = $('.cbj-lobby'), felt = $('.cbj-felt');
+  const dCards = $('.cbj-dcards'), dTotal = $('.cbj-dtotal'), others = $('.cbj-others');
+  const handsEl = $('.cbj-hands'), myLabel = $('.cbj-mylabel'), resultEl = $('[data-testid="bj-result"]'), msg = $('.cbj-msg');
+  const dealBtn = $('[data-testid="bj-deal"]');
+  const actBtns = [...el.querySelectorAll('[data-act]')];
+  const bet = casino.betInput($('.cbj-bet'), { initial: 100, testid: 'bj-bet' });
+
+  // ---------- server ----------
+  async function call(fn, args, { quiet = false } = {}) {
+    const my = ++seq;
+    try {
+      const data = await casino.rpc(fn, args || {});
+      if (data && typeof data.balance === 'number') casino.setBalance(data.balance);
+      return { data, my };
+    } catch (err) {
+      if (!quiet) casino.toast(err.message);
+      return { err, my };
+    }
+  }
+  function apply(data, my) {
+    if (my < applied) return;
+    applied = my;
+    if (!data || data.table === null || data.table_id == null) { view = null; render(); return; }
+    view = data;
+    render();
+  }
+  async function refresh() {
+    const r = await call('casino_bj_state', {}, { quiet: true });
+    if (r.data) apply(r.data, r.my);
+  }
+  async function act(fn, args) {
+    if (busy) return;
+    busy = true; render();
+    const r = await call(fn, args);
+    busy = false;
+    if (r.data) apply(r.data, r.my);
+    else if (r.err && /sit down|no hand/.test(r.err.message)) await refresh();
+    else render();
+  }
+
+  // ---------- polling + clock (one timer) ----------
+  const timer = setInterval(() => {
+    if (!el.isConnected) { clearInterval(timer); return; }
+    if (!view || document.hidden) return;
+    drawClock();
+    if (!busy && !polling && Date.now() - lastPoll >= 1200) {
+      polling = true; lastPoll = Date.now();
+      refresh().finally(() => { polling = false; });
+    }
+  }, 250);
+
+  // ---------- helpers ----------
+  const mySeat = () => (view ? view.seats.find(s => s.me) : null) || null;
+  function riding(s) {
+    if (!s || !s.bet) return false;
+    return s.hands.length === 0 || s.payout === null;
+  }
+  function bigCard(c, key, delay, extra = '') {
+    let cls = extra;
+    if (key && !seen.has(key)) { seen.add(key); cls = ' cbj-in'; }
+    const style = cls && delay ? ` style="animation-delay:${delay.toFixed(2)}s"` : '';
+    if (c === null) return `<div class="cbj-card cbj-back${cls}"${style} aria-label="face down"></div>`;
+    const s = SUITS[cardSuit(c)];
+    return `<div class="cbj-card${isRed(c) ? ' cbj-red' : ''}${cls}"${style} aria-label="${RANKS[cardRank(c)]}${s}">` +
+      `<span class="cbj-rk">${RANKS[cardRank(c)]}</span><span class="cbj-st">${s}</span><span class="cbj-big">${s}</span></div>`;
+  }
+  const mini = c => `<span class="cbj-mini${isRed(c) ? ' cbj-red' : ''}">${RANKS[cardRank(c)]}${SUITS[cardSuit(c)]}</span>`;
+  const totalText = h => (h.soft && h.total < 21 ? `${h.total - 10}/${h.total}` : String(h.total));
+
+  function resultLine(s) {
+    const staked = s.hands.reduce((a, h) => a + h.bet, 0);
+    const net = s.payout - staked;
+    const rs = s.hands.map(h => h.result);
+    let text;
+    if (rs.length === 1) {
+      text = { blackjack: 'Blackjack!', win: 'You win', push: 'Push', lose: 'Dealer wins', bust: 'Bust' }[rs[0]];
+    } else {
+      text = rs.map(r => LABEL[r]).join(' / ');
+    }
+    if (net !== 0) text += ` ${signed(net)}`;
+    else if (rs.length > 1) text += ', even';
+    return { text, net };
+  }
+
+  // ---------- rendering ----------
+  function render() {
+    lobby.hidden = !!view;
+    felt.hidden = !view;
+    leaveBtn.hidden = !view;
+    if (!view) {
+      tinfo.innerHTML = '';
+      clock.textContent = '';
+      el.querySelectorAll('[data-testid="bj-solo"],[data-testid="bj-join"]').forEach(b => { b.disabled = busy; });
+      return;
+    }
+    const me = mySeat();
+    const hk = `${view.table_id}:${view.hand_no}`;
+    root.dataset.hand = view.hand_no;
+    tinfo.innerHTML = `<span>${view.solo ? 'Solo table' : 'Table'} #<span data-testid="bj-table-id">${view.table_id}</span></span>` +
+      ` &middot; <span><span data-testid="bj-seat-count">${view.seats.length}</span> seated</span>`;
+    leaveBtn.disabled = busy || riding(me);
+    drawClock();
+
+    // card animation order: dealer first, then seats in seat order
+    let n = 0;
+    const delay = () => (n++) * 0.12;
+
+    // dealer
+    const dc = view.dealer.cards;
+    dCards.innerHTML = dc.map((c, i) => {
+      if (i === 1) {
+        if (c === null) { const k = `${hk}:d:1:down`; return bigCard(null, k, seen.has(k) ? 0 : delay()); }
+        const k = `${hk}:d:1:up`;
+        if (!seen.has(k) && seen.has(`${hk}:d:1:down`)) { seen.add(k); return bigCard(c, null, 0, ' cbj-flip'); }
+        return bigCard(c, k, seen.has(k) ? 0 : delay());
+      }
+      const k = `${hk}:d:${i}`;
+      return bigCard(c, k, seen.has(k) ? 0 : delay());
+    }).join('');
+    dTotal.textContent = dc.length ? String(view.dealer.total) : '';
+
+    // other seats
+    others.innerHTML = view.seats.filter(s => !s.me).map(s => {
+      const on = view.phase === 'playing' && s.active !== null;
+      let body;
+      if (s.hands.length) {
+        body = s.hands.map(h => `<div class="cbj-shand">${h.cards.map(mini).join('')}<span class="cbj-mtot">${totalText(h)}</span></div>` +
+          (h.result ? `<div class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}${h.doubled ? ' (2x)' : ''}</div>` : '')).join('');
+      } else {
+        body = `<div class="cbj-swait">${s.bet ? 'Bet in' : view.phase === 'playing' ? 'Sitting out' : 'Thinking...'}</div>`;
+      }
+      return `<div class="cbj-seat${on ? ' cbj-on' : ''}"><div class="cbj-sname"><b>${esc(s.name)}</b><i>${s.bet ? fmt(s.bet) : ''}</i></div>${body}</div>`;
+    }).join('');
+
+    // my hands
+    myLabel.textContent = me ? `${me.name} (you)` : 'You';
+    const split = me && me.hands.length > 1;
+    handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '');
+    if (me && me.hands.length) {
+      handsEl.innerHTML = me.hands.map((h, i) => {
+        const on = view.phase === 'playing' && me.active === i && split;
+        const cards = h.cards.map((c, j) => {
+          const key = `${hk}:s${me.seat}:${i}:${j}`;
+          return bigCard(c, key, seen.has(key) ? 0 : delay());
+        }).join('');
+        const res = h.result && split ? `<div class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}</div>` : '';
+        return `<div class="cbj-hand${on ? ' cbj-act' : ''}"><div class="cbj-cards">${cards}</div>` +
+          `<div class="cbj-total">${totalText(h)}</div><div class="cbj-hbet">Bet ${fmt(h.bet)}${h.doubled ? ' (doubled)' : ''}</div>${res}</div>`;
+      }).join('');
+    } else {
+      handsEl.innerHTML = `<div class="cbj-hand"><div class="cbj-cards"></div><div class="cbj-hbet">${me && me.bet ? `In for ${fmt(me.bet)}` : ''}</div></div>`;
+    }
+
+    // result line + Picky + broke check, once per hand
+    const done = me && me.hands.length > 0 && me.payout !== null;
+    if (done) {
+      const { text, net } = resultLine(me);
+      resultEl.textContent = text;
+      resultEl.className = 'cbj-result' + (net > 0 ? '' : net < 0 ? ' cbj-bad' : ' cbj-even');
+      const rk = `${view.table_id}:${view.hand_no}`;
+      if (reported !== rk) {
+        reported = rk;
+        if (!firstView) quip(me, net);
+        casino.roundOver();
+      }
+    } else {
+      resultEl.textContent = '';
+      resultEl.className = 'cbj-result';
+    }
+    firstView = false;
+
+    // message line
+    let m = '';
+    if (view.phase === 'betting') {
+      if (view.can.bet) m = view.solo ? 'Place your bet. The dealer is already bored.' : 'Place your bet for the next hand.';
+      else if (me && me.bet && !me.hands.length) m = 'Bet in. Waiting on the other losers.';
+      else if (view.balance < 1) m = 'Out of Picky Bucks. Hit the broke button up top.';
+    } else if (view.phase === 'playing') {
+      if (view.can.hit) m = split ? `Hand ${me.active + 1} of 2. Your move.` : 'Your move.';
+      else if (me && me.hands.length && !done) m = 'Done. Waiting on the table.';
+      else if (!me || !me.hands.length) m = 'Sitting this one out. Next hand soon.';
+    } else if (view.phase === 'done') {
+      m = 'Next hand in a moment.';
+    }
+    msg.textContent = m;
+
+    // controls
+    for (const b of actBtns) b.disabled = busy || !view.can[b.dataset.act];
+    dealBtn.textContent = view.solo ? 'Deal' : 'Place bet';
+    dealBtn.disabled = busy || !view.can.bet;
+    bet.disable(busy || !view.can.bet);
+  }
+
+  function drawClock() {
+    if (!view || !view.phase_ends_at) { clock.textContent = ''; return; }
+    const left = Math.max(0, Math.ceil((new Date(view.phase_ends_at).getTime() - Date.now()) / 1000));
+    const me = mySeat();
+    let label;
+    if (view.phase === 'betting') label = `Deal in ${left}s`;
+    else if (view.phase === 'playing') label = view.can.hit ? `Your move: ${left}s` : `Table: ${left}s`;
+    else label = `Next hand ${left}s`;
+    clock.textContent = label;
+    clock.classList.toggle('cbj-hurry', left <= 5 && view.phase === 'playing' && !!(me && view.can.hit));
+  }
+
+  function quip(me, net) {
+    const rs = me.hands.map(h => h.result);
+    const dc = view.dealer.cards;
+    const dealerBj = dc.length === 2 && view.dealer.total === 21;
+    if (rs.includes('blackjack')) casino.say(pick(QUIPS.blackjack));
+    else if (net >= 1000) casino.say(pick(QUIPS.big));
+    else if (dealerBj) casino.say(pick(QUIPS.dealerBj));
+    else if (view.dealer.total > 21 && rs.some(r => r === 'win')) casino.say(pick(QUIPS.dealerBust));
+    else if (rs.every(r => r === 'bust')) casino.say(pick(QUIPS.bust));
+  }
+
+  // ---------- controls ----------
+  async function sit(solo) {
+    if (busy) return;
+    busy = true; render();
+    const r = await call('casino_sit', { p_game: 'blackjack', p_solo: solo });
+    busy = false;
+    if (r.data) {
+      if (!solo) casino.say('Pull up a chair. Everybody at this table missed the playoffs, so you will fit right in.');
+      await refresh();
+    } else render();
+  }
+  $('[data-testid="bj-solo"]').addEventListener('click', () => sit(true));
+  $('[data-testid="bj-join"]').addEventListener('click', () => sit(false));
+  leaveBtn.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true; render();
+    const r = await call('casino_leave', { p_game: 'blackjack' });
+    busy = false;
+    if (r.data) { view = null; applied = r.my; render(); } else render();
+  });
+  actBtns.forEach(b => b.addEventListener('click', () => act('casino_bj_act', { p_action: b.dataset.act })));
+  dealBtn.addEventListener('click', () => {
+    const v = bet.value;
+    if (!(v >= 1)) { casino.toast('Pick a bet first'); return; }
+    act('casino_bj_bet', { p_bet: v });
+  });
+
+  render();
+  refresh();
+}

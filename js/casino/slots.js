@@ -1,0 +1,447 @@
+// js/casino/slots.js: Picky's slot machine for the Losers Casino.
+//
+// THE SERVER DECIDES, THE REELS PERFORM. casino_slots_spin draws the stops and
+// settles the money before this file animates anything; each reel is then
+// spun onto the stop it was handed (same strips as slotsLogic.js, which mirrors
+// the SQL). Nothing here can change an outcome.
+//
+// The reel itself borrows from js/slots.js: a column of symbols in an
+// overflow-hidden window, animated on `top` (Safari will not animate a transform
+// and a filter on one element together) with blur peaking mid-spin, each reel
+// with its own duration so they land left to right, and a small detent bounce
+// at the end. Sound is the leaderboard's synthesized set from slotsound.js, off
+// by default, toggled here.
+
+import { STRIPS, SYMBOLS, PAYTABLE, gridFor, resultText, rtp } from './slotsLogic.js';
+import { scheduleClick, scheduleStop, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
+
+// --- symbols ---------------------------------------------------------------
+
+const SVG = {
+  // Picky: the mascot from js/picky.js, centered in a square.
+  picky: `<svg viewBox="4 -6 112 92" aria-hidden="true"><g>
+    <ellipse cx="60" cy="40" rx="52" ry="28" fill="#8B4A1C" stroke="#4a2810" stroke-width="2.5"/>
+    <ellipse cx="46" cy="30" rx="18" ry="6" fill="#a7622a" opacity=".55"/>
+    <path d="M10 40 Q18 28 18 40 Q18 52 10 40" fill="#f5efe4" opacity=".9"/>
+    <path d="M110 40 Q102 28 102 40 Q102 52 110 40" fill="#f5efe4" opacity=".9"/>
+    <rect x="56" y="34" width="8" height="12" rx="1.5" fill="#f5efe4"/>
+    <line x1="52" y1="38" x2="68" y2="38" stroke="#f5efe4" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="52" y1="42" x2="68" y2="42" stroke="#f5efe4" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="48" cy="26" r="6" fill="#fff"/><circle cx="72" cy="26" r="6" fill="#fff"/>
+    <circle cx="49" cy="27" r="2.5" fill="#111"/><circle cx="73" cy="27" r="2.5" fill="#111"/>
+    <path d="M42 18 L54 21 M78 18 L66 21" stroke="#2a1708" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M52 52 Q60 58 68 52" fill="none" stroke="#2a1708" stroke-width="2.5" stroke-linecap="round"/>
+  </g></svg>`,
+  trophy: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M30 18h40v14c0 16-8 28-20 30-12-2-20-14-20-30z" fill="#E8B923" stroke="#8a6410" stroke-width="2.5"/>
+    <path d="M30 24H18c0 14 6 20 14 22M70 24h12c0 14-6 20-14 22" fill="none" stroke="#C8961A" stroke-width="5" stroke-linecap="round"/>
+    <rect x="45" y="61" width="10" height="12" fill="#C8961A"/>
+    <rect x="32" y="73" width="36" height="9" rx="2" fill="#7a4a1c" stroke="#3d240c" stroke-width="2"/>
+    <ellipse cx="42" cy="30" rx="4" ry="8" fill="#fff6c8" opacity=".7"/>
+    <path d="M50 30l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z" fill="#fff6c8"/>
+  </svg>`,
+  helmet: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M18 58c-2-24 14-40 36-40 18 0 30 12 30 30v8H62l-4 10H28c-6 0-10-3-10-8z" fill="#9b1c1c" stroke="#4a0d0d" stroke-width="2.5"/>
+    <path d="M30 22c10-4 24-4 34 2" stroke="#f5f0e0" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="44" cy="50" r="5" fill="#2a0a0a"/>
+    <path d="M62 56h26M66 56v14M76 56v14M62 70h28" stroke="#d1d5db" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <path d="M60 46h24" stroke="#4a0d0d" stroke-width="2"/>
+  </svg>`,
+  football: `<svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-35 50 50)">
+    <ellipse cx="50" cy="50" rx="40" ry="22" fill="#7a3e14" stroke="#3d1f0a" stroke-width="2.5"/>
+    <path d="M17 50 Q23 40 23 50 Q23 60 17 50M83 50 Q77 40 77 50 Q77 60 83 50" fill="#f5efe4"/>
+    <line x1="34" y1="50" x2="66" y2="50" stroke="#f5efe4" stroke-width="3" stroke-linecap="round"/>
+    <path d="M38 44v12M44 44v12M50 44v12M56 44v12M62 44v12" stroke="#f5efe4" stroke-width="2.5" stroke-linecap="round"/>
+  </g></svg>`,
+  goalpost: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="12" y="84" width="76" height="6" rx="3" fill="#2f7d32"/>
+    <path d="M50 86V56M22 56h56M22 56V12M78 56V12" stroke="#F2C230" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <path d="M50 86V56M22 56h56M22 56V12M78 56V12" stroke="#a37f0e" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".6"/>
+    <path d="M30 24c6-10 14-12 20-6" stroke="#7a3e14" stroke-width="0" fill="none"/>
+    <ellipse cx="50" cy="28" rx="9" ry="5.5" fill="#7a3e14" transform="rotate(-25 50 28)"/>
+  </svg>`,
+  finger: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="44" y="8" width="16" height="38" rx="8" fill="#5b21b6" stroke="#2e1065" stroke-width="2.5"/>
+    <path d="M26 46c0-6 4-8 8-8h30c6 0 10 4 10 10v20c0 14-8 22-22 22S26 82 26 68z" fill="#6d28d9" stroke="#2e1065" stroke-width="2.5"/>
+    <path d="M30 46c4-3 8-3 12 0M30 54c4-3 8-3 12 0" stroke="#2e1065" stroke-width="2" fill="none"/>
+    <text x="57" y="74" font-family="Oswald,Impact,sans-serif" font-weight="700" font-size="22" text-anchor="middle" fill="#F0C75E">#1</text>
+  </svg>`,
+  hotdog: `<svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-20 50 50)">
+    <path d="M12 54c0-8 6-12 12-12h52c6 0 12 4 12 12 0 10-8 14-14 14H26c-6 0-14-4-14-14z" fill="#E3A857" stroke="#8a5a1c" stroke-width="2.5"/>
+    <rect x="8" y="42" width="84" height="14" rx="7" fill="#b5401f" stroke="#5a1d0c" stroke-width="2.5"/>
+    <path d="M16 49c5-5 9 5 14 0s9 5 14 0 9 5 14 0 9 5 14 0 9 5 14 0" stroke="#F7D21E" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <path d="M14 58c0 6 6 10 12 10h48c6 0 12-4 12-10" fill="#d99a4a" stroke="#8a5a1c" stroke-width="2.5"/>
+  </g></svg>`,
+};
+
+const symHTML = id => `<div class="csl-sym csl-s-${id}" data-sym="${id}" title="${SYMBOLS[id].name}">${SVG[id]}</div>`;
+
+// --- Picky's mouth -----------------------------------------------------------
+
+const QUIPS = {
+  jackpot: [
+    'PICKY JACKPOT! Three of me. First time all year you picked right.',
+    'Three Pickys! Frame it. This is your national title.',
+  ],
+  big: [
+    'Closest you will ever get to a trophy. Enjoy it.',
+    'A real win! Don\'t worry, I\'ll get it back by halftime.',
+    'Even a loser hits one sometimes. Do not get used to it.',
+  ],
+  mid: [
+    'Look at you, winning at the kids\' table.',
+    'Nice. Now do that with your picks next season.',
+    'A win! Somebody check the reels, that can\'t be right.',
+  ],
+  hotdog: [
+    'A hot dog. Congrats, you won lunch.',
+    'Mustard on the payline. That\'s about your ceiling.',
+  ],
+  twoPicky: [
+    'Two of me. One short. Story of your season.',
+  ],
+  loss: [
+    'The house thanks you for your donation.',
+    'Missed the playoffs and the payline. Consistent.',
+    'Spinning reels, same as your picks: all wrong.',
+    'That\'s the most consistent thing you\'ve done all season.',
+    'Keep pulling. I\'ll keep laughing.',
+    'Not even a hot dog. Brutal.',
+  ],
+};
+const pick1 = a => a[Math.floor(Math.random() * a.length)];
+
+function quipFor(win, losses) {
+  if (!win) return Math.random() < (losses >= 3 ? 0.35 : 0.15) ? pick1(QUIPS.loss) : null;
+  if (win.name === 'Picky Jackpot') return pick1(QUIPS.jackpot);
+  if (win.name === 'Two Pickys') return pick1(QUIPS.twoPicky);
+  if (win.multiplier >= 25) return pick1(QUIPS.big);
+  if (win.name === 'Hot Dog' || win.name === 'Two Hot Dogs') return Math.random() < 0.5 ? pick1(QUIPS.hotdog) : null;
+  return pick1(QUIPS.mid);
+}
+
+// --- styles ------------------------------------------------------------------
+
+const CSS = `
+.csl{position:relative;max-width:460px;margin:0 auto;padding:.25rem 22px 1rem 4px;color:var(--cfp-ivory,#f5f0e0);overflow:hidden;--csl-h:clamp(64px,19vw,88px)}
+.csl *{box-sizing:border-box}
+.csl-cab{position:relative;margin:0 auto;padding:.7rem .7rem .9rem;border-radius:1.4rem;
+  background:linear-gradient(180deg,#2a1d10 0%,#140d07 55%,#0b0806 100%);
+  border:3px solid var(--cfp-gold,#DAA520);
+  box-shadow:0 0 0 2px #000,0 0 0 5px rgba(218,165,32,.35),inset 0 2px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.6)}
+.csl-marquee{position:relative;text-align:center;padding:.45rem .5rem .55rem;margin:0 .2rem .6rem;border-radius:.9rem;
+  background:radial-gradient(ellipse at 50% 0%,#5a1010 0%,#2a0606 70%);border:2px solid var(--cfp-gold-2,#F0C75E)}
+.csl-title{font:700 clamp(1.05rem,5.4vw,1.45rem)/1.05 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--cfp-gold-2,#F0C75E);text-shadow:0 2px 0 #000,0 0 12px rgba(240,199,94,.45)}
+.csl-sub{font:600 .66rem/1.2 'Oswald',sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#f5d9a0;opacity:.8;margin-top:.15rem}
+.csl-bulbs{display:flex;justify-content:space-between;padding:0 .3rem;margin-top:.35rem}
+.csl-bulbs i{width:7px;height:7px;border-radius:50%;background:#7a5a10;box-shadow:none}
+.csl-bulbs i.on{background:#ffe9a8;box-shadow:0 0 6px 2px rgba(255,214,102,.8)}
+.csl-window{position:relative;display:flex;gap:.4rem;padding:.45rem;border-radius:.9rem;
+  background:linear-gradient(180deg,#000,#1a1209 50%,#000);border:2px solid #6b4f12;box-shadow:inset 0 4px 12px rgba(0,0,0,.9)}
+.csl-reel{position:relative;flex:1;height:calc(var(--csl-h) * 3);overflow:hidden;border-radius:.55rem;
+  background:linear-gradient(180deg,#bfb6a0 0%,#fbf7ec 22%,#fffdf6 50%,#fbf7ec 78%,#bfb6a0 100%)}
+.csl-reel::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0) 26%,rgba(0,0,0,0) 74%,rgba(0,0,0,.55))}
+.csl-col{position:absolute;left:0;right:0;top:0;will-change:top}
+.csl-sym{height:var(--csl-h);display:flex;align-items:center;justify-content:center;padding:10%}
+.csl-sym svg{width:100%;height:100%;max-width:78px;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25))}
+.csl-s-picky svg{max-width:96px}
+.csl-payline{position:absolute;left:.15rem;right:.15rem;top:50%;height:calc(var(--csl-h) + 4px);transform:translateY(-50%);
+  border-top:2px solid rgba(218,165,32,.85);border-bottom:2px solid rgba(218,165,32,.85);pointer-events:none;border-radius:.3rem}
+.csl-payline::before,.csl-payline::after{content:'';position:absolute;top:50%;width:0;height:0;border:8px solid transparent;transform:translateY(-50%)}
+.csl-payline::before{left:-.5rem;border-left-color:var(--cfp-gold,#DAA520)}
+.csl-payline::after{right:-.5rem;border-right-color:var(--cfp-gold,#DAA520)}
+.csl-hit{animation:csl-hit .5s ease-in-out 4 alternate}
+@keyframes csl-hit{from{transform:scale(1);filter:none}to{transform:scale(1.13);filter:drop-shadow(0 0 10px #ffd34d) brightness(1.1)}}
+.csl-win .csl-payline{border-color:#ffe28a;box-shadow:0 0 14px rgba(255,214,102,.75),inset 0 0 14px rgba(255,214,102,.35);animation:csl-glow .35s linear 6 alternate}
+@keyframes csl-glow{to{box-shadow:0 0 26px rgba(255,214,102,.95),inset 0 0 20px rgba(255,214,102,.5)}}
+.csl-jackpot .csl-cab{animation:csl-shake .09s linear 10}
+@keyframes csl-shake{0%{transform:translateX(-2px)}50%{transform:translateX(2px)}100%{transform:translateX(0)}}
+.csl-result{min-height:2.4rem;margin:.6rem 0 .5rem;text-align:center;font:700 1.25rem/2.4rem 'Oswald',sans-serif;letter-spacing:.04em;
+  color:#d1d5db;background:#050505;border:1px solid #3a2b0c;border-radius:.6rem;text-transform:uppercase;font-variant-numeric:tabular-nums}
+.csl-result.is-win{color:#ffe28a;text-shadow:0 0 10px rgba(255,214,102,.6)}
+.csl-result.is-loss{color:#9ca3af}
+.csl-bet{margin:.25rem 0 .6rem}
+.csl-row{display:flex;align-items:stretch;gap:.6rem}
+.csl-spin{flex:1;min-height:64px;border:0;border-radius:999px;cursor:pointer;
+  font:700 1.6rem/1 'Oswald',sans-serif;letter-spacing:.14em;color:#2a1600;text-transform:uppercase;
+  background:radial-gradient(ellipse at 50% 30%,#fff1b8 0%,#F0C75E 35%,#DAA520 70%,#a8770f 100%);
+  box-shadow:0 5px 0 #6b4a06,0 8px 18px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.6)}
+.csl-spin:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #6b4a06,0 4px 10px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.6)}
+.csl-spin:disabled{filter:grayscale(.55) brightness(.7);cursor:not-allowed}
+.csl-spin:focus-visible,.csl-mute:focus-visible,.csl-pay summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.csl-mute{width:56px;min-height:64px;border-radius:1rem;border:1px solid rgba(218,165,32,.5);background:#0a0b0d;color:var(--cfp-gold-2,#F0C75E);
+  font-size:1.4rem;cursor:pointer}
+.csl-lever{position:absolute;right:-14px;top:30%;width:12px;height:110px;pointer-events:none}
+.csl-lever b{position:absolute;left:3px;top:14px;width:6px;height:96px;border-radius:3px;background:linear-gradient(90deg,#9ca3af,#f3f4f6,#6b7280);transform-origin:50% 100%;transition:transform .25s}
+.csl-lever i{position:absolute;left:-6px;top:0;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a8a,#b91c1c 60%,#5a0b0b);transition:transform .25s}
+.csl-pulled .csl-lever b{transform:scaleY(.25)}.csl-pulled .csl-lever i{transform:translateY(72px)}
+.csl-pay{margin:.9rem auto 0;border:1px solid rgba(218,165,32,.4);border-radius:.8rem;background:#0b0b0d}
+.csl-pay summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 1rem;cursor:pointer;list-style:none;
+  font:600 .9rem 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--cfp-gold-2,#F0C75E)}
+.csl-pay summary::-webkit-details-marker{display:none}
+.csl-pay summary::after{content:'+';font-size:1.3rem}.csl-pay[open] summary::after{content:'\\2212'}
+.csl-pay table{width:100%;border-collapse:collapse;font:500 .95rem 'Oswald',sans-serif}
+.csl-pay td{padding:.3rem .6rem;border-top:1px solid #1f1f22;vertical-align:middle}
+.csl-pay td:last-child{text-align:right;color:var(--cfp-gold-2,#F0C75E);font-weight:700;white-space:nowrap}
+.csl-pay .csl-mini{display:inline-flex;gap:2px;vertical-align:middle;margin-right:.4rem}
+.csl-pay .csl-mini span{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;background:#f6f1e3;border-radius:5px;padding:2px}
+.csl-pay .csl-mini span.any{background:#26262a;color:#9ca3af;font-size:.7rem}
+.csl-pay .csl-mini svg{width:100%;height:100%}
+.csl-pay-name{color:#e5e7eb;font-size:.85rem}
+.csl-pay p{margin:0;padding:.55rem .9rem .8rem;color:#9ca3af;font:400 .8rem/1.4 system-ui,sans-serif}
+.csl-coins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.csl-coin{position:absolute;width:26px;height:26px;border-radius:50%;left:50%;top:38%;
+  background:radial-gradient(circle at 35% 35%,#fff3b0,#F0C75E 40%,#b8860b 80%);border:2px solid #8a6410;
+  font:700 13px/22px 'Oswald',sans-serif;color:#7a5508;text-align:center;
+  animation:csl-coin var(--t,1.3s) cubic-bezier(.2,.6,.4,1) var(--d,0s) forwards;opacity:0}
+@keyframes csl-coin{0%{opacity:1;transform:translate(0,0) rotate(0) scale(.6)}
+  30%{opacity:1;transform:translate(calc(var(--dx)*.55),var(--up)) rotate(200deg) scale(1)}
+  100%{opacity:0;transform:translate(var(--dx),340px) rotate(540deg) scale(.9)}}
+@media (min-width:700px){.csl{--csl-h:96px}}
+@media (prefers-reduced-motion:reduce){.csl-hit,.csl-win .csl-payline,.csl-jackpot .csl-cab{animation:none}
+  .csl-coin{animation-duration:.01s}.csl-lever b,.csl-lever i{transition:none}}
+`;
+
+function injectCss() {
+  if (document.getElementById('casino-slots-css')) return;
+  const s = document.createElement('style');
+  s.id = 'casino-slots-css';
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+
+// --- reel motion ---------------------------------------------------------------
+
+const EASE = [0.15, 0.55, 0.22, 1];              // quick start, long slow finish
+
+function bezAt(t, a, b) { const u = 1 - t; return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t; }
+/** Fraction of the TIME at which the reel has covered fraction y of its distance. */
+function timeOfProgress(y) {
+  const [x1, y1, x2, y2] = EASE;
+  let lo = 0, hi = 1, t = y;
+  for (let i = 0; i < 22; i++) { t = (lo + hi) / 2; if (bezAt(t, y1, y2) < y) lo = t; else hi = t; }
+  return bezAt(t, x1, x2);
+}
+
+function scheduleReelSound(turns, ms, offsetMs) {
+  if (!soundEnabled()) return;
+  const MIN_GAP = 0.05;
+  let last = -1;
+  for (let k = 1; k < turns; k++) {
+    const at = (offsetMs + timeOfProgress(k / turns) * ms) / 1000;
+    const gap = at - last;
+    if (last >= 0 && gap < MIN_GAP) continue;
+    scheduleClick(at, Math.min(1, 0.4 + gap * 3), Math.max(0, Math.min(1, (gap - 0.08) / 0.5)));
+    last = at;
+  }
+  scheduleStop((offsetMs + ms) / 1000);
+}
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// --- mount ---------------------------------------------------------------------
+
+export default function mount(el, casino) {
+  injectCss();
+  const odds = rtp();
+  const fmt = n => Number(n || 0).toLocaleString('en-US');
+
+  el.innerHTML = `
+    <div class="csl" data-state="idle">
+      <div class="csl-cab">
+        <div class="csl-lever" aria-hidden="true"><b></b><i></i></div>
+        <div class="csl-marquee">
+          <div class="csl-title">Picky's Loser Slots</div>
+          <div class="csl-sub">Three Pickys pays 250x</div>
+          <div class="csl-bulbs" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
+        </div>
+        <div class="csl-window" role="img" aria-label="Slot reels">
+          ${[0, 1, 2].map(r => `<div class="csl-reel" data-testid="slots-reel-${r}" data-reel="${r}"><div class="csl-col"></div></div>`).join('')}
+          <div class="csl-payline" aria-hidden="true"></div>
+        </div>
+        <div class="csl-result" data-testid="slots-result" aria-live="polite">Pull it, loser</div>
+        <div class="csl-bet"></div>
+        <div class="csl-row">
+          <button type="button" class="csl-spin" data-testid="slots-spin">Spin</button>
+          <button type="button" class="csl-mute" data-testid="slots-mute" aria-pressed="false"></button>
+        </div>
+      </div>
+      <details class="csl-pay" data-testid="slots-paytable">
+        <summary>Paytable</summary>
+        <table><tbody>
+          ${PAYTABLE.map(p => `<tr><td><span class="csl-mini">${p.show.map(s => s
+            ? `<span>${SVG[s]}</span>` : '<span class="any">any</span>').join('')}</span>
+            <span class="csl-pay-name">${p.name}${p.any ? ' (any spot)' : ''}</span></td><td>${p.multiplier}x</td></tr>`).join('')}
+        </tbody></table>
+        <p>Center line only. Pays are total returned, bet included. One pay per spin, the biggest. Returns ${(odds.rtp * 100).toFixed(1)}% over the long run and about 1 spin in ${(1 / odds.hitRate).toFixed(1)} pays something. The house always wins. So does Picky.</p>
+      </details>
+      <div class="csl-coins" aria-hidden="true"></div>
+    </div>`;
+
+  const root = el.querySelector('.csl');
+  const reels = [...root.querySelectorAll('.csl-reel')];
+  const cols = reels.map(r => r.querySelector('.csl-col'));
+  const resultEl = root.querySelector('.csl-result');
+  const spinBtn = root.querySelector('.csl-spin');
+  const muteBtn = root.querySelector('.csl-mute');
+  const coins = root.querySelector('.csl-coins');
+  const bulbs = [...root.querySelectorAll('.csl-bulbs i')];
+  const bet = casino.betInput(root.querySelector('.csl-bet'), { initial: 100, testid: 'slots-bet' });
+
+  // Idle face: a fixed, non-paying line.
+  let current = [1, 5, 9];
+  gridFor(current).forEach((cells, r) => { cols[r].innerHTML = cells.map(symHTML).join(''); });
+
+  // Marquee bulbs: a slow chase, fast while spinning or winning.
+  let chase = 0, chaseFast = false;
+  const tick = () => {
+    chase++;
+    bulbs.forEach((b, i) => b.classList.toggle('on', (i + chase) % 3 === 0));
+  };
+  let bulbTimer = null;
+  const setChase = fast => {
+    if (reducedMotion()) { bulbs.forEach((b, i) => b.classList.toggle('on', i % 2 === 0)); return; }
+    if (bulbTimer && fast === chaseFast) return;
+    clearInterval(bulbTimer);
+    chaseFast = fast;
+    bulbTimer = setInterval(tick, fast ? 90 : 450);
+  };
+  setChase(false);
+
+  const paintMute = () => {
+    const on = soundEnabled();
+    muteBtn.textContent = on ? '\u{1F50A}' : '\u{1F507}';
+    muteBtn.setAttribute('aria-pressed', String(on));
+    muteBtn.setAttribute('aria-label', on ? 'Sound on, tap to mute' : 'Sound off, tap to unmute');
+  };
+  paintMute();
+  muteBtn.addEventListener('click', () => { setSoundEnabled(!soundEnabled()); paintMute(); });
+
+  /** Spin reel r from `from` to `to`, landing after ms. */
+  function spinReel(r, from, to, minTurns, ms) {
+    const strip = STRIPS[r], n = strip.length;
+    const h = reels[r].clientHeight / 3;
+    // Symbols fall downward: the column, read top to bottom, ends (at top 0)
+    // showing to-1, to, to+1 and starts `turns` rows further down showing
+    // from-1, from, from+1.
+    const turns = minTurns + (((from - to - minTurns) % n) + n) % n;
+    const items = [];
+    for (let j = 0; j <= turns + 2; j++) items.push(strip[(((to - 1 + j) % n) + n) % n]);
+    cols[r].innerHTML = items.map(symHTML).join('');
+    const start = -turns * h;
+    cols[r].style.top = '0px';
+    if (!cols[r].animate) return Promise.resolve();
+    const blur = reducedMotion() ? 0 : 3;
+    const anim = cols[r].animate([
+      { top: start + 'px', filter: 'blur(0px)', offset: 0 },
+      { filter: `blur(${blur}px)`, offset: 0.25 },
+      { filter: `blur(${blur * 0.6}px)`, offset: 0.6 },
+      { top: '0px', filter: 'blur(0px)', offset: 1 },
+    ], { duration: ms, easing: `cubic-bezier(${EASE.join(',')})`, fill: 'none' });
+    return anim.finished.then(() => {
+      if (reducedMotion() || !cols[r].animate) return;
+      // detent: a little drop past the stop and back
+      return cols[r].animate([{ top: '0px' }, { top: Math.round(h * 0.07) + 'px' }, { top: '0px' }],
+        { duration: 170, easing: 'ease-out' }).finished;
+    }).catch(() => {});
+  }
+
+  function burstCoins(mult) {
+    if (reducedMotion()) return;
+    const count = Math.min(48, 6 + Math.round(mult * 1.2));
+    for (let i = 0; i < count; i++) {
+      const c = document.createElement('div');
+      c.className = 'csl-coin';
+      c.textContent = 'P';
+      c.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 380)}px`);
+      c.style.setProperty('--up', `${-Math.round(80 + Math.random() * 160)}px`);
+      c.style.setProperty('--d', `${(Math.random() * 0.5).toFixed(2)}s`);
+      c.style.setProperty('--t', `${(1.1 + Math.random() * 0.7).toFixed(2)}s`);
+      coins.appendChild(c);
+    }
+    setTimeout(() => { coins.innerHTML = ''; }, 2600);
+  }
+
+  function highlight(line, win) {
+    if (!win) return;
+    let idx = [0, 1, 2];
+    if (win.name === 'Two Pickys') idx = idx.filter(i => line[i] === 'picky');
+    else if (win.name === 'Two Hot Dogs' || win.name === 'Hot Dog') idx = idx.filter(i => line[i] === 'hotdog');
+    for (const i of idx) cols[i].children[1]?.classList.add('csl-hit');
+  }
+
+  let spinning = false;
+  let losses = 0;
+
+  async function doSpin() {
+    if (spinning) return;
+    const amount = bet.value;
+    spinning = true;
+    spinBtn.disabled = true;
+    bet.disable(true);
+    root.dataset.state = 'spinning';
+    root.classList.remove('csl-win', 'csl-jackpot');
+    root.classList.add('csl-pulled');
+    setTimeout(() => root.classList.remove('csl-pulled'), 380);
+    const prev = [resultEl.className, resultEl.textContent];
+    resultEl.className = 'csl-result';
+    resultEl.textContent = 'Spinning...';
+    unlock();
+    lever();
+    setChase(true);
+
+    let res;
+    try {
+      res = await casino.rpc('casino_slots_spin', { p_bet: amount });
+    } catch (err) {
+      casino.toast(err.message);
+      [resultEl.className, resultEl.textContent] = prev;
+      finish();
+      return;
+    }
+
+    // The bet left the wallet in Postgres already; show it while the reels run.
+    casino.setBalance(Number(res.balance) - Number(res.payout));
+
+    const quick = reducedMotion();
+    const plan = quick
+      ? [{ turns: 3, ms: 260 }, { turns: 4, ms: 380 }, { turns: 5, ms: 500 }]
+      : [{ turns: 23, ms: 1300 }, { turns: 32, ms: 1800 }, { turns: 41, ms: 2350 }];
+    plan.forEach(p => scheduleReelSound(p.turns, p.ms, 0));
+    await Promise.all(res.stops.map((s, r) => spinReel(r, current[r], s, plan[r].turns, plan[r].ms)));
+    current = res.stops.slice();
+
+    casino.setBalance(Number(res.balance));
+    resultEl.textContent = resultText(res);
+    if (res.win) {
+      losses = 0;
+      resultEl.classList.add('is-win');
+      root.classList.add('csl-win');
+      if (res.win.name === 'Picky Jackpot') root.classList.add('csl-jackpot');
+      highlight(res.line, res.win);
+      burstCoins(res.win.multiplier);
+      if (res.win.multiplier >= 5) fanfare();
+    } else {
+      losses++;
+      resultEl.classList.add('is-loss');
+    }
+    const q = quipFor(res.win, losses);
+    if (q) casino.say(q);
+    if (!quick && res.win) await wait(400);
+    finish();
+    casino.roundOver();
+  }
+
+  function finish() {
+    spinning = false;
+    spinBtn.disabled = false;
+    bet.disable(false);
+    root.dataset.state = 'idle';
+    setChase(false);
+  }
+
+  spinBtn.addEventListener('click', doSpin);
+}

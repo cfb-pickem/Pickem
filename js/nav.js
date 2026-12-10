@@ -9,6 +9,9 @@ const LINKS = [
   { href: './picks.html',        key: 'picks',        label: 'Make Picks', authOnly: true, id: 'nav-picks' },
   { href: './cfb-genius.html',   key: 'genius',       label: 'League Info' },
   { href: './stats.html',        key: 'stats',        label: 'Stats' },
+  // Picky's Losers Casino: only for members who missed the playoffs (and the
+  // commissioner). Postgres decides who that is (casino_status); see docs/casino.md.
+  { href: './casino.html',       key: 'casino',       label: "Picky's Casino", authOnly: true, id: 'nav-casino', casinoOnly: true },
   { href: './commissioner.html', key: 'commissioner', label: 'Commissioner', authOnly: true, id: 'nav-commissioner', commissionerOnly: true },
   // The sandbox is index.html with an overlay switched on, not a second copy of
   // the leaderboard — see js/sandbox.js.
@@ -28,7 +31,15 @@ export default async function initNav(){
   const mount = document.getElementById('site-nav');
   if (!mount) return;
 
-  const { signedIn, isCommissioner } = await sessionInfo();
+  // Asked alongside sessionInfo, not after it, so the casino check costs no
+  // extra round trip. Fails closed: any error means no casino link.
+  const casinoCheck = (async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return false;
+    const { data, error } = await supabase.rpc('casino_status');
+    return !error && !!data?.allowed;
+  })().catch(() => false);
+  const [{ signedIn, isCommissioner }, casinoAllowed] = await Promise.all([sessionInfo(), casinoCheck]);
 
   // WHICH PAGE ARE WE ON. The sandbox has no page of its own: it is index.html
   // with an overlay switched on, so the body still reports "leaderboard". Relabel
@@ -46,13 +57,14 @@ export default async function initNav(){
   const PAGE_LABELS = {
     leaderboard: 'Leaderboard', picks: 'Make Picks', genius: 'League Info',
     stats: 'Stats', commissioner: 'Commissioner', tiebreakers: 'Tiebreakers',
-    sandbox: 'Sandbox'
+    sandbox: 'Sandbox', casino: "Picky's Casino"
   };
   const currentLabel = PAGE_LABELS[current] || 'CFB Pick&rsquo;em';
 
   // Build nav items
   const visibleLinks = LINKS.filter(l => {
     if (l.commissionerOnly && !isCommissioner) return false;
+    if (l.casinoOnly && !casinoAllowed) return false;
     return !l.authOnly || signedIn;
   });
 
