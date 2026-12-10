@@ -28,6 +28,7 @@ import time
 import httpx
 
 import chat
+import ground_check
 import number_rail
 import ollama_gate
 import picky_tools
@@ -765,6 +766,17 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
             text = best[0]
         else:
             text = fixed
+    if ground_check.on():  # C2 (eval-only): a small checker on the non-number claims
+        async def ground_repair(bad_sents: list[str]) -> str | None:
+            res = await chat_fn(msgs + [{"role": "assistant", "content": text}, {
+                "role": "user", "content": "CHECK FAILED (checker): these sentences aren't backed by the tool results: "
+                + " | ".join(f'"{s[:160]}"' for s in bad_sents) + ". Rewrite the reply keeping only what the tool "
+                "results support. Send only the corrected text, same voice."}], None, False, 400)
+            fixed = _clean((res.get("message") or {}).get("content") or "")
+            if not fixed or _LEAK.search(fixed) or check(fixed) or claims(fixed):
+                return None
+            return fixed
+        text = await ground_check.apply(text, corpus, ground_repair)
     text = privacy_trim(text, D, q)
     if not text:
         log.info("tools: privacy check left no answer -> classic")

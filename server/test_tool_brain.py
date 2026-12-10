@@ -736,6 +736,43 @@ def test_number_rail_team_claims():
     assert rows[0][1] == [], rows
 
 
+def test_ground_check_rewrite_then_drop():
+    """PICKY_GROUND_CHECK=1 (12-09 C2): flagged non-number sentences get one rewrite; still flagged -> dropped, never
+    the first sentence; checker down -> reply unchanged."""
+    import ground_check as G
+    old = {k: os.environ.get(k) for k in ("PICKY_GROUND_CHECK", "PICKY_GROUND_URL")}
+    verdicts = {}
+
+    async def fake_ask(context, sentence):
+        return verdicts.get(sentence, True)
+    real = G._ask
+    G._ask = fake_ask
+    try:
+        os.environ["PICKY_GROUND_CHECK"], os.environ["PICKY_GROUND_URL"] = "1", "http://127.0.0.1:9"
+        base = [{"content": "", "tool_calls": [call("get_tiebreakers", member="Delta")]},
+                {"content": "You're 1 for 1 on slots, champ. Bravo has been sandbagging his picks all year long."}]
+        verdicts["Bravo has been sandbagging his picks all year long."] = False
+        verdicts["Bravo is still sandbagging his picks every single week."] = False
+        f = Fake(*base, {"content": "You're 1 for 1 on slots, champ. Bravo is still sandbagging his picks every single week."})
+        out = run("what's my record on slots?", f)
+        assert out and "1 for 1" in out[0] and "sandbagging" not in out[0], out
+        assert "CHECK FAILED (checker)" in f.reqs[-1]["messages"][-1]["content"]
+        f = Fake(*base, {"content": "You're 1 for 1 on slots, champ. Bravo just keeps pulling."})
+        out = run("what's my record on slots?", f)
+        assert out and "keeps pulling" in out[0], "a clean rewrite is taken"
+        verdicts.clear()
+        f = Fake(*base)
+        out = run("what's my record on slots?", f)
+        assert out and "sandbagging" in out[0] and len(f.reqs) == 2, "nothing flagged: no rewrite"
+    finally:
+        G._ask = real
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):
