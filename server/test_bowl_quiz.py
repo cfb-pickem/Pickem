@@ -642,7 +642,7 @@ def test_dm_timeout_reveals_with_a_jab_and_late_answers_stay_out_of_the_brain():
         assert Q.dm_tick(t0 + dt.timedelta(minutes=16), post=post) == 0  # once
         late = Q.dm_answer("TG", "A", t0 + dt.timedelta(minutes=20))
     assert posts[0][1].split("\n")[1] in Q.DM_NOBODY and posts[0][2].startswith("bowlquiz-dm-reveal:")
-    assert late.startswith("Too late, that one's closed. It was " + o["letter"] + ")")
+    assert late == "Too late, that one's closed."  # the tick already sent him the answer: never twice
     with names():
         Q.dm_tick(t0 + dt.timedelta(hours=7), post=post)
         assert "TG" not in Q.load(t0)["dms"]
@@ -717,6 +717,141 @@ def test_sidecar_dm_answer_never_reaches_the_brain():
     with patch.object(gc.group_outbox, "member_handles", lambda: {"+14105550123": "TG"}), \
             patch.object(gc.bowl_quiz, "dm_answer", lambda *a, **k: 1 / 0):
         assert asyncio.run(gc.bowl_quiz_dm("+14105550123", "A", "x")) is None  # fails open
+
+
+# ---- one reveal per question per recipient (12-09: TG's DM answer revealed at 6:54, a one-off script tried again at
+# 7:00) ------------------------------------------------------------------------------------------------------------
+
+def _answer_texts(o, texts):
+    ans = f"{o['letter']}) {o['options'][Q.LETTERS.index(o['letter'])]}"
+    return [t for t in texts if t and ans in t]
+
+
+def test_every_dm_reveal_path_checks_the_one_record():
+    fresh()
+    t0, _, _, dms = _dm_open(("TG",))
+    o = dms["TG"]
+    posts = []
+    post = lambda team, text, key, exp, now: posts.append(text) or "queued"  # noqa: E731
+    with names():
+        first = Q.dm_answer("TG", "A", t0 + dt.timedelta(minutes=9), rng=random.Random(1))  # the sidecar's reveal
+        assert Q.dm_tick(t0 + dt.timedelta(minutes=15, seconds=5), post=post) == 0
+        assert Q.reveal_dm("TG", "my bad", t0 + dt.timedelta(minutes=15, seconds=6), post=post) == "already-revealed"
+        assert Q.dm_answer("TG", "B", t0 + dt.timedelta(minutes=16)) == "Already locked in."
+    assert len(_answer_texts(o, [first] + posts)) == 1 and not posts
+    assert list(Q.load(t0)["revealed"]) == [f"{o['fact']}|TG"]
+
+
+def test_a_manual_reveal_blocks_the_answer_and_the_tick():
+    fresh()
+    t0, _, _, dms = _dm_open(("TG",))
+    o = dms["TG"]
+    posts = []
+    post = lambda team, text, key, exp, now: posts.append((text, key)) or "queued"  # noqa: E731
+    with names():
+        assert Q.reveal_dm("TG", "My bad, here you go:", t0 + dt.timedelta(minutes=3), post=post,
+                           rng=random.Random(1)) == "queued"
+        assert Q.reveal_dm("TG", "", t0 + dt.timedelta(minutes=4), post=post) == "already-revealed"
+        late = Q.dm_answer("TG", "A", t0 + dt.timedelta(minutes=5))
+        assert Q.dm_tick(t0 + dt.timedelta(minutes=16), post=post) == 0
+    assert late == "Too late, that one's closed." and len(posts) == 1
+    assert posts[0][0].startswith("My bad, here you go:\nAnswer: ") and posts[0][1] == f"bowlquiz-dm-reveal:{o['fact']}:TG"
+    assert Q.reveal_dm("Kevin", "", t0, post=post) == "no-question"
+
+
+def test_an_answer_past_the_deadline_before_the_tick_is_the_one_reveal():
+    fresh()
+    t0, _, _, dms = _dm_open(("TG",))
+    o = dms["TG"]
+    posts = []
+    post = lambda team, text, key, exp, now: posts.append(text) or "queued"  # noqa: E731
+    with names():
+        late = Q.dm_answer("TG", "A", t0 + dt.timedelta(minutes=15, seconds=20))  # tick hasn't run yet
+        assert Q.dm_tick(t0 + dt.timedelta(minutes=15, seconds=40), post=post) == 0
+        again = Q.dm_answer("TG", "B", t0 + dt.timedelta(minutes=17))
+    assert late.startswith("Too late, that one's closed. It was " + o["letter"] + ")") and not posts
+    assert again == "Too late, that one's closed."
+
+
+def test_legacy_revealed_flag_without_a_record_still_counts():
+    fresh()
+    t0, *_ = _dm_open(("TG",))
+    with Q.locked():  # tonight's live state: "revealed" set on the DM entry, no ledger row
+        st = Q.load(t0)
+        st["dms"]["TG"]["revealed"] = (t0 + dt.timedelta(minutes=9)).timestamp()
+        st["revealed"] = {}
+        Q.save(st)
+    posts = []
+    post = lambda *a: posts.append(a) or "queued"  # noqa: E731
+    with names():
+        assert Q.reveal_dm("TG", "", t0 + dt.timedelta(minutes=10), post=post) == "already-revealed"
+        assert Q.dm_answer("TG", "A", t0 + dt.timedelta(minutes=10)) == "Too late, that one's closed."
+        assert Q.dm_tick(t0 + dt.timedelta(minutes=16), post=post) == 0
+    assert not posts
+
+
+def test_group_reveal_claims_the_group_record_once():
+    fresh()
+    t0 = at("2026-12-20 12:00")
+    with names():
+        Q.ask("", t0, DAY, rng=random.Random(2))
+    q = Q.load(t0)["open"]
+    with Q.locked():  # some other path already revealed this question to the group
+        st = Q.load(t0)
+        Q._claim(st, q["fact"], "group", "other", t0.timestamp())
+        Q.save(st)
+    posts = []
+    with names():
+        r = Q.tick(t0 + dt.timedelta(minutes=16), DAY, read=lambda after: [], post=lambda *a: posts.append(a) or "queued")
+    st = Q.load(t0)
+    assert r == "revealed" and not posts and st["open"] is None
+    assert st["history"][-1]["how"] == "revealed:already-revealed"
+
+
+def _race(roles, at_min):
+    """Separate processes (the sidecar and the LaunchAgent are), released together, each running one reveal path
+    for TG. Returns every text that would reach TG: the outbox posts plus dm_answer's reply (the sidecar sends it)."""
+    import subprocess
+    fresh()
+    t0, _, _, dms = _dm_open(("TG",))
+    when = (t0 + dt.timedelta(minutes=at_min)).isoformat()
+    out, go, child = TMP / "race.jsonl", TMP / "race.go", TMP / "race_child.py"
+    out.unlink(missing_ok=True)
+    go.unlink(missing_ok=True)
+    child.write_text(
+        "import datetime as dt, json, os, sys, time\n"
+        f"sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})\n"
+        "import bowl_quiz as Q\n"
+        "Q.member_names = lambda: {'TG': 'TG'}\n"
+        "role, when, out, go = sys.argv[1:5]\n"
+        "now = dt.datetime.fromisoformat(when)\n"
+        "def emit(t):\n"
+        "    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_APPEND)\n"
+        "    os.write(fd, (json.dumps({'by': role, 'text': t}) + '\\n').encode()); os.close(fd)\n"
+        "post = lambda team, text, key, exp, now: emit(text) or 'queued'\n"
+        "print('ready', flush=True)\n"
+        "while not os.path.exists(go): time.sleep(0.0005)\n"
+        "if role == 'answer': emit(Q.dm_answer('TG', 'A', now))\n"
+        "elif role == 'tick': Q.dm_tick(now, post=post)\n"
+        "elif role == 'manual': Q.reveal_dm('TG', '', now, post=post)\n")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    ps = [subprocess.Popen([sys.executable, str(child), r, when, str(out), str(go)], stdout=subprocess.PIPE, text=True,
+                           env=env) for r in roles]
+    for p in ps:
+        assert p.stdout.readline().strip() == "ready"
+    go.touch()
+    for p in ps:
+        assert p.wait(60) == 0
+    texts = [json.loads(ln)["text"] for ln in out.read_text().splitlines()]
+    return dms["TG"], texts
+
+
+def test_two_reveal_paths_racing_for_one_recipient_send_exactly_one_answer():
+    for roles, at_min in ((("answer", "tick"), 15.5), (("answer", "manual"), 2), (("tick", "manual"), 15.5),
+                          (("answer", "tick", "manual", "tick", "manual"), 15.5)):
+        for _ in range(2):
+            o, texts = _race(roles, at_min)
+            assert len(_answer_texts(o, texts)) == 1, (roles, texts)
 
 
 if __name__ == "__main__":
