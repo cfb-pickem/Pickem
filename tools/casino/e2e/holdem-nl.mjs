@@ -9,7 +9,7 @@ import * as L from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const cfg = L.config(argv[0] || 'local');
-if (cfg.target !== 'local') throw new Error('holdem-nl runs on the local stack only');
+// prod: zz loser users only (the casino isn't announced, so the public table is empty).
 cfg.teamBase = Number(process.env.TEAM_BASE || 2600);
 const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : '/tmp/casino-adv/holdem-build';
 mkdirSync(SHOTS, { recursive: true });

@@ -182,7 +182,9 @@ async function raceOnce(page, horse, bet) {
   return prev;
 }
 async function waitRaceResult(page, prev) {
-  await page.waitForFunction(p => { const t = document.querySelector('[data-testid="race-result"]').textContent.trim(); return t && t !== p; }, prev, { timeout: 60000 });
+  // races run about a minute and pay a few seconds after the horses cross the line
+  await page.waitForFunction(p => { const t = document.querySelector('[data-testid="race-result"]').textContent.trim(); return t && t !== p; }, prev, { timeout: 120000 });
+  await page.waitForTimeout(5000);
   return text(page, 'race-result');
 }
 

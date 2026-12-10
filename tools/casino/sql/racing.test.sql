@@ -101,6 +101,22 @@ do $$ begin perform public.casino_race_view(1, '11111111-1111-1111-1111-11111111
 exception when insufficient_privilege then null; end $$;
 do $$ begin perform public.casino_seat_settle(1, 0, 99999, null); raise exception 'FAIL: client settle';
 exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_settle(1); raise exception 'FAIL: client settle race';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_odds('[]'); raise exception 'FAIL: client odds';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_norm_bet('win', array[1], 1); raise exception 'FAIL: client norm';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_bet_payout('{}', array[1,2,3,4,5,6], '{}'); raise exception 'FAIL: client bet payout';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_price(0.5); raise exception 'FAIL: client price';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_seat_bets('{}'); raise exception 'FAIL: client seat bets';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_my_open_seat('11111111-1111-1111-1111-111111111111'); raise exception 'FAIL: client open seat';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_race_after_bet(1, '11111111-1111-1111-1111-111111111111'); raise exception 'FAIL: client after bet';
+exception when insufficient_privilege then null; end $$;
 do $$ begin perform * from public.casino_tables; raise exception 'FAIL: client read tables';
 exception when insufficient_privilege then null; end $$;
 do $$ begin perform * from public.casino_seats; raise exception 'FAIL: client read seats';
@@ -113,12 +129,16 @@ select pg_temp.check(v->>'phase' = 'racing' and jsonb_array_length(v->'order') =
                      and (v->'bets'->0->>'bet')::bigint = 250
                      and (v->'bets'->0->>'payout')::bigint =
                          case when (v->'order'->>0)::int = 3 then pg_temp.pays(v->'horses', 3, 250) else 0 end
-                     and (v->>'balance')::bigint = 10000 - 250 + (v->'bets'->0->>'payout')::bigint
-                     and pg_temp.bal(1) = (v->>'balance')::bigint and pg_temp.riding(1) = 0
-                     and (v->>'riding')::bigint = 0,
-                     'solo settled: ' || v::text) from ctx where k = 'solo_run';
-select pg_temp.check((select sum(delta) from public.casino_ledger where user_id = pg_temp.u(1)) = pg_temp.bal(1), 'ledger sums to balance');
-select pg_temp.check((select count(*) from public.casino_rounds where user_id = pg_temp.u(1) and game = 'race' and status = 'done') = 1, 'bet recorded');
+                     and (v->>'balance')::bigint = 10000 - 250
+                     and pg_temp.bal(1) = 9750 and pg_temp.riding(1) = 250
+                     and (v->>'riding')::bigint = 250 and not (v->>'settled')::boolean
+                     and (v->>'race_secs')::int = 64,
+                     'solo racing, not paid until the finish: ' || v::text) from ctx where k = 'solo_run';
+select pg_temp.check((select phase_at between now() + interval '63 seconds' and now() + interval '65 seconds'
+                        from public.casino_tables where id = (select (v->>'table_id')::bigint from ctx where k = 'solo')), 'race runs 64 s');
+select pg_temp.check((select count(*) from public.casino_rounds where user_id = pg_temp.u(1) and game = 'race') = 0, 'no round before the finish');
+do $$ begin perform casino_test.as_user(pg_temp.u(1)); perform public.casino_leave('race'); raise exception 'FAIL: left mid race';
+exception when raise_exception then if sqlerrm not like 'casino: finish your hand%' then raise; end if; end $$;
 select pg_temp.check(not exists (select 1 from public.casino_rounds where status = 'open'), 'no open rounds');
 -- leaving mid-race is fine (nothing riding); before that, betting is closed during the race
 do $$ begin perform pg_temp.bet(1, 1, 10); raise exception 'FAIL: bet while racing';
@@ -132,6 +152,10 @@ select pg_temp.check(v->>'phase' = 'betting' and (v->>'race_no')::int = 2
                      and (v->'last_result'->'bets'->0->>'me')::boolean
                      and not (v->'last_result'->'bets'->0 ? 'uid') and not (v->'bets' ? 'uid'),
                      'solo race 2: ' || v::text) from ctx where k = 'solo2';
+select pg_temp.check(pg_temp.bal(1) = 9750 + (v->'bets'->0->>'payout')::bigint and pg_temp.riding(1) = 0, 'solo paid at the finish')
+  from ctx where k = 'solo_run';
+select pg_temp.check((select sum(delta) from public.casino_ledger where user_id = pg_temp.u(1)) = pg_temp.bal(1), 'ledger sums to balance');
+select pg_temp.check((select count(*) from public.casino_rounds where user_id = pg_temp.u(1) and game = 'race' and status = 'done') = 1, 'bet recorded');
 set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111');
 select pg_temp.check((public.casino_leave('race')->>'ok')::boolean, 'leave solo');
@@ -182,8 +206,11 @@ select public.casino_race_resolve((select id from ta), array[3, 2, 1, 4, 5, 6], 
 insert into ctx select 'A1', pg_temp.state(7);
 select pg_temp.check(v->>'phase' = 'racing' and v->'order' = '[3,2,1,4,5,6]'::jsonb and (v->>'seed')::bigint = 42,
                      'A1 racing with order and seed') from ctx where k = 'A1';
+select pg_temp.check(pg_temp.bal(1) = (select b from before_a1 where n = 1) and pg_temp.riding(1) = 300, 'nobody paid at post time');
+select public.casino_race_settle((select id from ta));
+select public.casino_race_settle((select id from ta));   -- idempotent
 select pg_temp.check(pg_temp.bal(1) = (select b from before_a1 where n = 1) + pg_temp.pays((select v->'horses' from ctx where k = 'A1'), 3, 300),
-                     'winner paid exactly');
+                     'winner paid exactly (once)');
 select pg_temp.check(pg_temp.bal(4) = (select b from before_a1 where n = 4), 'loser gets nothing back');
 select pg_temp.check(pg_temp.bal(n) = 10000, 'non-bettor unaffected ' || n) from unnest(array[7, 8, 9, 10]) n;
 select pg_temp.check(pg_temp.riding(n) = 0, 'nothing riding ' || n) from unnest(array[1, 4, 7, 8, 9, 10]) n;
@@ -215,6 +242,8 @@ select pg_temp.check(pg_temp.state(1)->>'phase' = 'betting', 'five of six: still
 select pg_temp.check(exists (select 1 from public.casino_seats where user_id = pg_temp.u(9) and left_at is null), 'riding walk-away not stood up');
 insert into ctx select 'A2', pg_temp.bet(10, 6, 350);
 select pg_temp.check(v->>'phase' = 'racing' and jsonb_array_length(v->'bets') = 6, 'all six in: posted') from ctx where k = 'A2';
+select pg_temp.expire((select id from ta));
+select pg_temp.check(pg_temp.state(1)->>'phase' = 'done' and (pg_temp.state(1)->>'settled')::boolean, 'race over: done and paid');
 select pg_temp.check(pg_temp.bal(a.n) = x.b - a.b + case when (c.v->'order'->>0)::int = a.h then pg_temp.pays(c.v->'horses', a.h, a.b) else 0 end,
                      format('player %s settled independently', a.n))
   from a2bets a join before_a2 x using (n), ctx c where c.k = 'A2';
@@ -227,16 +256,16 @@ select pg_temp.check(not exists (select 1 from public.casino_seats where user_id
 select pg_temp.check((select sum(delta) from public.casino_ledger where user_id = pg_temp.u(9)) = pg_temp.bal(9), 'walk-away ledger exact');
 
 -- 5c. Race A3: one bet, nobody else -> posts at the 20 s timer.
-select pg_temp.expire((select id from ta)); select pg_temp.state(1);
-select pg_temp.expire((select id from ta)); select pg_temp.state(1);
+select pg_temp.expire((select id from ta)); select pg_temp.state(1);   -- results over -> race 3
 select pg_temp.check(pg_temp.state(1)->>'phase' = 'betting' and (pg_temp.state(1)->>'race_no')::int = 3, 'race A3 open');
 create temp table before_a3 as select n, pg_temp.bal(n) b from unnest(array[1, 4, 7, 8, 10]) n;
 select pg_temp.bet(7, 4, 500);
 select pg_temp.check(pg_temp.state(4)->>'phase' = 'betting', 'timer not up yet');
-select pg_temp.check((select phase_at between now() + interval '19 seconds' and now() + interval '21 seconds' from public.casino_tables where id = (select id from ta)), 'timer is 20 s');
+select pg_temp.check((select phase_at between now() + interval '29 seconds' and now() + interval '31 seconds' from public.casino_tables where id = (select id from ta)), 'timer is 30 s');
 select pg_temp.expire((select id from ta));
 insert into ctx select 'A3', pg_temp.state(4);
 select pg_temp.check(v->>'phase' = 'racing' and jsonb_array_length(v->'bets') = 1, 'posted at the timer') from ctx where k = 'A3';
+select public.casino_race_settle((select id from ta));
 select pg_temp.check(pg_temp.bal(7) = (select b from before_a3 where n = 7) - 500
                        + case when (v->'order'->>0)::int = 4 then pg_temp.pays(v->'horses', 4, 500) else 0 end, 'timer bettor settled')
   from ctx where k = 'A3';
@@ -249,6 +278,7 @@ select pg_temp.bet(11, 1, 400);
 select pg_temp.check(pg_temp.state(12)->>'phase' = 'betting', 'B waits for the second player');
 insert into ctx select 'B1', pg_temp.bet(12, 2, 600);
 select pg_temp.check(v->>'phase' = 'racing', 'B posted when both bet') from ctx where k = 'B1';
+select public.casino_race_settle((select id from tb));
 select pg_temp.check(pg_temp.bal(11) = (select b from before_b where n = 11) - 400
                        + case when (v->'order'->>0)::int = 1 then pg_temp.pays(v->'horses', 1, 400) else 0 end
                      and pg_temp.bal(12) = (select b from before_b where n = 12) - 600
@@ -278,12 +308,190 @@ begin
     if (v->'order'->>0)::int = lng then lngw := lngw + 1; end if;
     perform pg_temp.expire(tid);
   end loop;
+  v := pg_temp.state(6);   -- the last race ends and pays
   raise notice 'favorite won %, longest shot won %, returned % of %', favw, lngw, back, spent;
   perform pg_temp.check(favw > lngw * 3, format('favorite %s vs long shot %s', favw, lngw));
   perform pg_temp.check(favw between 500 and 1000, 'favorite win rate plausible ' || favw);
   perform pg_temp.check(pg_temp.bal(6) = start - spent + back, 'stats balance exact');
   perform pg_temp.check((select count(*) from public.casino_rounds where user_id = pg_temp.u(6)) = 2000, '2000 bets recorded');
 end $$;
+
+
+-- 8. Every bet type on a fixed card and a fixed order (vectors shared with racing.test.mjs).
+create temp table gold (k text primary key, v jsonb);
+insert into gold values ('card', '[{"n":1,"num":3,"den":2,"name":"Hook ''Em Hustle","color":"#e53935"},{"n":2,"num":5,"den":2,"name":"Pylon Cam","color":"#1e88e5"},{"n":3,"num":4,"den":1,"name":"Sack Lunch","color":"#fdd835"},{"n":4,"num":8,"den":1,"name":"Muffed Punt","color":"#43a047"},{"n":5,"num":10,"den":1,"name":"Flea Flicker","color":"#8e24aa"},{"n":6,"num":15,"den":1,"name":"Rivalry Week","color":"#ff7a00"}]'),
+  ('odds', '{"win": {"1": 250, "2": 350, "3": 500, "4": 900, "5": 1100, "6": 1600}, "show": {"1": 105, "2": 119, "3": 146, "4": 233, "5": 278, "6": 393}, "place": {"1": 136, "2": 171, "3": 231, "4": 396, "5": 480, "6": 690}, "exacta": {"1-2": 641, "1-3": 916, "1-4": 1650, "1-5": 2017, "1-6": 2934, "2-1": 739, "2-3": 1479, "2-4": 2662, "2-5": 3254, "2-6": 4733, "3-1": 1161, "3-2": 1625, "3-4": 4180, "3-5": 5109, "3-6": 7432, "4-1": 2285, "4-2": 3200, "4-3": 4571, "4-5": 10057, "4-6": 14629, "5-1": 2848, "5-2": 3987, "5-3": 5696, "5-4": 10253, "5-6": 18228, "6-1": 4253, "6-2": 5955, "6-3": 8507, "6-4": 15314, "6-5": 18717}, "quinella": {"1-2": 343, "1-3": 512, "1-4": 958, "1-5": 1180, "1-6": 1736, "2-3": 774, "2-4": 1453, "2-5": 1791, "2-6": 2637, "3-4": 2183, "3-5": 2693, "3-6": 3966, "4-5": 5077, "4-6": 7482, "5-6": 9234}, "trifecta": {"1-2-3": 1490, "1-2-4": 2683, "1-2-5": 3279, "1-2-6": 4770, "1-3-2": 1765, "1-3-4": 4540, "1-3-5": 5549, "1-3-6": 8071, "1-4-2": 3691, "1-4-3": 5273, "1-4-5": 11602, "1-4-6": 16876, "1-5-2": 4654, "1-5-3": 6649, "1-5-4": 11969, "1-5-6": 21279, "1-6-2": 7062, "1-6-3": 10089, "1-6-4": 18160, "1-6-5": 22196, "2-1-3": 1717, "2-1-4": 3091, "2-1-5": 3779, "2-1-6": 5496, "2-3-1": 2457, "2-3-4": 8846, "2-3-5": 10812, "2-3-6": 15727, "2-4-1": 5014, "2-4-3": 10029, "2-4-5": 22065, "2-4-6": 32095, "2-5-1": 6293, "2-5-3": 12587, "2-5-4": 22657, "2-5-6": 40279, "2-6-1": 9490, "2-6-3": 18981, "2-6-4": 34166, "2-6-5": 41758, "3-1-2": 2236, "3-1-4": 5750, "3-1-5": 7028, "3-1-6": 10223, "3-2-1": 2700, "3-2-4": 9723, "3-2-5": 11884, "3-2-6": 17286, "3-4-1": 8770, "3-4-2": 12278, "3-4-5": 38589, "3-4-6": 56129, "3-5-1": 10977, "3-5-2": 15368, "3-5-4": 39518, "3-5-6": 70254, "3-6-1": 16494, "3-6-2": 23092, "3-6-4": 59381, "3-6-5": 72577, "4-1-2": 5113, "4-1-3": 7304, "4-1-5": 16070, "4-1-6": 23375, "4-2-1": 6027, "4-2-3": 12055, "4-2-5": 26522, "4-2-6": 38577, "4-3-1": 9590, "4-3-2": 13426, "4-3-5": 42199, "4-3-6": 61380, "4-5-1": 23842, "4-5-2": 33379, "4-5-3": 47685, "4-5-6": 152592, "4-6-1": 35719, "4-6-2": 50006, "4-6-3": 71438, "4-6-5": 157164, "5-1-2": 6572, "5-1-3": 9389, "5-1-4": 16900, "5-1-6": 30046, "5-2-1": 7711, "5-2-3": 15423, "5-2-4": 27762, "5-2-6": 49355, "5-3-1": 12237, "5-3-2": 17132, "5-3-4": 44055, "5-3-6": 78320, "5-4-1": 24306, "5-4-2": 34028, "5-4-3": 48612, "5-4-6": 155559, "5-6-1": 45426, "5-6-2": 63596, "5-6-3": 90852, "5-6-4": 163534, "6-1-2": 10239, "6-1-3": 14627, "6-1-4": 26330, "6-1-5": 32181, "6-2-1": 11941, "6-2-3": 23882, "6-2-4": 42987, "6-2-5": 52540, "6-3-1": 18881, "6-3-2": 26434, "6-3-4": 67974, "6-3-5": 83079, "6-4-1": 37390, "6-4-2": 52346, "6-4-3": 74780, "6-4-5": 164516, "6-5-1": 46644, "6-5-2": 65302, "6-5-3": 93288, "6-5-4": 167920}}');
+select pg_temp.check(public.casino_race_odds((select v from gold where k = 'card')) = (select v from gold where k = 'odds'), 'odds = golden table (same as the JS mirror)');
+select pg_temp.check((select count(*) from jsonb_object_keys(v->'trifecta')) = 120 and (select count(*) from jsonb_object_keys(v->'exacta')) = 30
+                     and (select count(*) from jsonb_object_keys(v->'quinella')) = 15, 'price table sizes') from gold where k = 'odds';
+create temp table bv (type text, horses int[], unit bigint, want bigint, cost bigint);
+insert into bv values
+  ('win', '{3}', 100, 500, 100), ('win', '{1}', 100, 0, 100), ('win', '{3}', 7, 35, 7),
+  ('place', '{3}', 100, 231, 100), ('place', '{1}', 100, 136, 100), ('place', '{2}', 100, 0, 100), ('place', '{1}', 3, 4, 3),
+  ('show', '{2}', 100, 119, 100), ('show', '{1}', 50, 52, 50), ('show', '{6}', 100, 0, 100),
+  ('exacta', '{3,1}', 10, null, 10), ('exacta', '{1,3}', 10, 0, 10), ('exacta_box', '{1,3}', 10, null, 20), ('exacta_box', '{1,2,3}', 10, null, 60),
+  ('trifecta', '{3,1,2}', 10, 223, 10), ('trifecta', '{1,3,2}', 10, 0, 10),
+  ('trifecta_box', '{1,2,3}', 10, 223, 60), ('trifecta_box', '{1,2,3,4}', 1, 22, 24), ('trifecta_box', '{1,2,4}', 10, 0, 60),
+  ('quinella', '{1,3}', 10, null, 10), ('quinella', '{3,1}', 10, null, 10), ('quinella', '{2,3}', 10, 0, 10);
+update bv set want = (select floor(unit * (v->'exacta'->>'3-1')::numeric / 100) from gold where k = 'odds') where type in ('exacta', 'exacta_box') and want is null;
+update bv set want = (select floor(unit * (v->'quinella'->>'1-3')::numeric / 100) from gold where k = 'odds') where type = 'quinella' and want is null;
+select pg_temp.check(public.casino_race_bet_payout(public.casino_race_norm_bet(type, horses, unit), array[3,1,2,6,5,4], (select v from gold where k = 'odds')) = want,
+                     format('pays %s %s x%s', type, horses, unit))
+  from bv;
+select pg_temp.check((public.casino_race_norm_bet(type, horses, unit)->>'cost')::bigint = cost, format('cost %s %s x%s', type, horses, unit)) from bv;
+-- bad bets
+do $$ declare b record; begin
+  for b in select * from (values ('nope', '{1}'::int[], 10::bigint, 'pick a bet type'), ('win', '{1,2}', 10, 'needs 1 horses'),
+      ('exacta', '{2,2}', 10, 'each horse once'), ('trifecta', '{1,2}', 10, 'needs 3'), ('trifecta_box', '{1,2}', 10, 'needs 3 to 6'),
+      ('exacta_box', '{1,2,3,4,5,6,7}', 10, 'horse 1 to 6'), ('show', '{0}', 10, 'horse 1 to 6'), ('place', '{2}', 0, 'bets are 1'),
+      ('quinella', null, 10, 'horse 1 to 6'), ('win', '{null}', 10, 'horse 1 to 6'), ('win', '{1}', null, 'bets are 1')) x(t, h, u, msg) loop
+    begin perform public.casino_race_norm_bet(b.t, b.h, b.u); raise exception 'FAIL: bad bet accepted % %', b.t, b.h;
+    exception when raise_exception then if sqlerrm not like '%' || b.msg || '%' then raise; end if; end;
+  end loop;
+end $$;
+
+-- 8b. The same bets through the public RPCs on a solo table holding the golden card.
+select pg_temp.sit(4, true) from (select casino_test.as_user(pg_temp.u(4)), public.casino_leave('race')) q;
+insert into ctx select 'G', pg_temp.state(4);
+update public.casino_tables set state = jsonb_build_object('horses', (select v from gold where k = 'card'), 'odds', (select v from gold where k = 'odds'))
+ where id = (select (v->>'table_id')::bigint from ctx where k = 'G');
+create temp table gb as select pg_temp.bal(4) b;
+create or replace function pg_temp.add(n int, t text, h int[], u bigint) returns jsonb language plpgsql as $$
+begin perform casino_test.as_user(pg_temp.u(n)); return public.casino_race_add_bet(t, h, u); end $$;
+create or replace function pg_temp.ready(n int) returns jsonb language plpgsql as $$
+begin perform casino_test.as_user(pg_temp.u(n)); return public.casino_race_ready(); end $$;
+create or replace function pg_temp.cancel(n int, i int) returns jsonb language plpgsql as $$
+begin perform casino_test.as_user(pg_temp.u(n)); return public.casino_race_cancel(i); end $$;
+do $$ begin perform pg_temp.ready(4); raise exception 'FAIL: ready with no bets';
+exception when raise_exception then if sqlerrm not like 'casino: place a bet first%' then raise; end if; end $$;
+select pg_temp.add(4, type, horses, unit) from (select * from bv limit 10) q;
+select pg_temp.check(pg_temp.state(4)->>'phase' = 'betting', 'solo: adding bets never posts');
+do $$ begin perform pg_temp.add(4, 'win', array[1], 1); raise exception 'FAIL: 11th bet';
+exception when raise_exception then if sqlerrm not like 'casino: ten bets%' then raise; end if; end $$;
+select pg_temp.check(pg_temp.riding(4) = (select sum(cost) from (select cost from bv limit 10) q)
+                     and pg_temp.bal(4) = (select b from gb) - pg_temp.riding(4), 'ten bets staked');
+-- take back bets 0..9 one at a time from the front until the slip is empty, then re-add all 22 in two races
+select pg_temp.cancel(4, 0) from generate_series(1, 10);
+select pg_temp.check(pg_temp.riding(4) = 0 and pg_temp.bal(4) = (select b from gb), 'every bet refunded exactly');
+do $$ begin perform pg_temp.cancel(4, 0); raise exception 'FAIL: cancel nothing';
+exception when raise_exception then if sqlerrm not like 'casino: no such bet%' then raise; end if; end $$;
+-- a box that costs more than the wallet is refused and changes nothing
+select public.casino_apply(pg_temp.u(4), 'test', 100 - (select b from gb), null);
+do $$ begin perform pg_temp.add(4, 'trifecta_box', array[1,2,3,4,5,6], 1); raise exception 'FAIL: overbet box';
+exception when raise_exception then if sqlerrm not like 'casino: not enough%' then raise; end if; end $$;
+select pg_temp.check(pg_temp.bal(4) = 100 and pg_temp.riding(4) = 0, 'refused box changed nothing');
+select pg_temp.add(4, 'trifecta_box', array[1,2,3,4], 4);   -- 24 x 4 = 96
+select pg_temp.check(pg_temp.bal(4) = 4 and pg_temp.riding(4) = 96, 'box costs every combo up front');
+do $$ begin perform pg_temp.add(4, 'exacta_box', array[1,2,3], 1); raise exception 'FAIL: 6 > 4';
+exception when raise_exception then if sqlerrm not like 'casino: not enough%' then raise; end if; end $$;
+select pg_temp.cancel(4, 0);
+select public.casino_apply(pg_temp.u(4), 'test', (select b from gb) - 100, null);
+-- race G1: bets 1..11 of the vectors; race G2: bets 12..22. Fixed order 3-1-2-6-5-4.
+do $$ declare part int; tid bigint := (select (v->>'table_id')::bigint from ctx where k = 'G'); b0 bigint; vv jsonb; want bigint; cost bigint;
+begin
+  for part in 0..1 loop
+    if part = 1 then
+      update public.casino_tables set state = jsonb_build_object('horses', (select v from gold where k = 'card'), 'odds', (select v from gold where k = 'odds'),
+             'last_result', state->'last_result') where id = tid;
+    end if;
+    b0 := pg_temp.bal(4);
+    perform pg_temp.add(4, type, horses, unit) from (select *, row_number() over () r from bv) q where r > part * 11 and r <= part * 11 + 10;
+    select sum(q.want), sum(q.cost) into want, cost from (select *, row_number() over () r from bv) q where r > part * 11 and r <= part * 11 + 10;
+    perform pg_temp.check(pg_temp.riding(4) = cost, 'riding = all costs');
+    perform public.casino_race_resolve(tid, array[3,1,2,6,5,4], 9);
+    vv := pg_temp.state(4);
+    perform pg_temp.check(vv->>'phase' = 'racing' and (vv->'bets'->0->>'payout')::bigint = want and jsonb_array_length(vv->'bets'->0->'bets') = 10,
+                          format('part %s priced %s: %s', part, want, vv->'bets'));
+    perform pg_temp.check((select bool_and((b->>'payout')::bigint = q.want) from jsonb_array_elements(vv->'bets'->0->'bets') with ordinality e(b, i)
+                             join (select *, row_number() over () r from bv) q on q.r = part * 11 + e.i), 'each ticket priced right');
+    perform pg_temp.check(pg_temp.bal(4) = b0 - cost, 'not paid while racing');
+    perform pg_temp.expire(tid);
+    vv := pg_temp.state(4);
+    perform pg_temp.check(vv->>'phase' = 'betting' and pg_temp.bal(4) = b0 - cost + want and pg_temp.riding(4) = 0, format('part %s paid at the finish', part));
+  end loop;
+end $$;
+select pg_temp.check((select sum(delta) from public.casino_ledger where user_id = pg_temp.u(4)) = pg_temp.bal(4), 'G ledger exact');
+
+-- 9. Shared table, different bet types on one race; ready flags; a bettor who walks away is paid.
+do $$ declare n int; begin
+  foreach n in array array[1, 7, 8, 9, 10, 11, 12] loop perform casino_test.as_user(pg_temp.u(n)); perform public.casino_leave('race'); end loop;
+end $$;
+-- a fresh shared table (the busiest-table pick could land on table A mid-race: timing dependent)
+create temp table tm as with t as (insert into public.casino_tables (game, private, max_seats) values ('race', false, 6) returning id) select id from t;
+do $$ declare n int; begin
+  foreach n in array array[7, 8] loop
+    perform casino_test.as_user(pg_temp.u(n)); perform public.casino_sit('race', false, (select id from tm));
+  end loop;
+end $$;
+select pg_temp.check((pg_temp.state(7)->>'table_id')::bigint = (select id from tm) and (pg_temp.state(8)->>'seat_count')::int = 2, 'two at one table');
+update public.casino_tables set state = jsonb_build_object('horses', (select v from gold where k = 'card'), 'odds', (select v from gold where k = 'odds'))
+ where id = (select id from tm);
+create temp table before_m as select n, pg_temp.bal(n) b from unnest(array[7, 8]) n;
+select pg_temp.add(7, 'exacta_box', array[1,3], 50);     -- 100, hits 3-1
+select pg_temp.add(8, 'trifecta', array[3,1,2], 5);      -- hits
+select pg_temp.add(8, 'show', array[6], 20);             -- misses
+select pg_temp.check((select phase_at between now() + interval '29 seconds' and now() + interval '31 seconds' from public.casino_tables where id = (select id from tm)), 'shared: 30 s clock from the first bet');
+select pg_temp.ready(7);
+insert into ctx select 'M1', pg_temp.state(8);
+select pg_temp.check(v->>'phase' = 'betting' and (select bool_and((b->>'name' = 'Loser 7') = (b->>'ready')::boolean) from jsonb_array_elements(v->'bets') b)
+                     and (select jsonb_array_length(b->'bets') from jsonb_array_elements(v->'bets') b where (b->>'me')::boolean) = 2,
+                     'one ready, one not: still betting ' || (v->'bets')::text) from ctx where k = 'M1';
+-- player 7 walks away (stops polling); player 8 says ready -> post (random order, so fix it by resolving first)
+update public.casino_seats set last_seen = now() - interval '10 minutes' where user_id = pg_temp.u(7) and left_at is null;
+select public.casino_race_resolve((select id from tm), array[3,1,2,6,5,4], 5);
+do $$ begin perform pg_temp.ready(8); raise exception 'FAIL: ready after post';
+exception when raise_exception then if sqlerrm not like 'casino: betting is closed%' then raise; end if; end $$;
+select pg_temp.state(8);   -- 7 is idle but riding: must NOT be stood up
+select pg_temp.check(exists (select 1 from public.casino_seats where user_id = pg_temp.u(7) and left_at is null), 'riding walk-away keeps the seat');
+select pg_temp.expire((select id from tm));
+select pg_temp.state(8);   -- the race ends: everyone is paid, 7 included
+select pg_temp.check(pg_temp.bal(7) = (select b from before_m where n = 7) - 100 + (select floor(50 * (v->'exacta'->>'3-1')::numeric / 100) from gold where k = 'odds'),
+                     'walk-away exacta box paid');
+select pg_temp.check(pg_temp.bal(8) = (select b from before_m where n = 8) - 25 + (select floor(5 * (v->'trifecta'->>'3-1-2')::numeric / 100) from gold where k = 'odds'),
+                     'trifecta paid, show lost');
+select pg_temp.state(8);
+select pg_temp.check(not exists (select 1 from public.casino_seats where user_id = pg_temp.u(7) and left_at is null), 'paid walk-away stood up');
+select pg_temp.check((select sum(delta) from public.casino_ledger where user_id = pg_temp.u(n)) = pg_temp.bal(n), 'M ledger ' || n) from unnest(array[7, 8]) n;
+select pg_temp.check((select count(*) from public.casino_wallets where balance < 0) = 0, 'no negative wallet anywhere');
+
+-- 10. Old-format seat caught mid-bet by the deploy ({race_no, horse, bet}) still settles.
+select pg_temp.sit(9, true);
+create temp table to_ as select table_id id from public.casino_seats where user_id = pg_temp.u(9) and left_at is null;
+select pg_temp.state(9);
+update public.casino_tables set state = jsonb_build_object('horses', (select v from gold where k = 'card')) where id = (select id from to_);
+create temp table b9 as select pg_temp.bal(9) b;
+select public.casino_apply(pg_temp.u(9), 'race', -40, null);
+update public.casino_seats set riding = 40, state = jsonb_build_object('race_no', (select hand_no from public.casino_tables where id = (select id from to_)), 'horse', 3, 'bet', 40)
+ where user_id = pg_temp.u(9) and left_at is null;
+select public.casino_race_resolve((select id from to_), array[3,1,2,6,5,4], 1);
+select public.casino_race_settle((select id from to_));
+select pg_temp.check(pg_temp.bal(9) = (select b from b9) - 40 + 200 and pg_temp.riding(9) = 0, 'old-format win bet paid 4-1');
+
+-- 12. Post clock resets when every bet is taken back (else the next bet posts at once).
+create temp table tc as with t as (insert into public.casino_tables (game, private, max_seats) values ('race', false, 6) returning id) select id from t;
+do $$ declare n int; begin
+  foreach n in array array[11, 12] loop
+    perform casino_test.as_user(pg_temp.u(n)); perform public.casino_sit('race', false, (select id from tc));
+  end loop;
+end $$;
+select pg_temp.state(11);
+select pg_temp.check((select count(*) from public.casino_seats where table_id = (select id from tc) and left_at is null) = 2, 'clock table: two seats');
+select pg_temp.add(11, 'win', array[1], 10);
+select pg_temp.check((select phase_at <> 'infinity' from public.casino_tables where id = (select id from tc)), 'clock started');
+select pg_temp.cancel(11, 0);
+select pg_temp.state(12);
+select pg_temp.check((select phase_at = 'infinity' from public.casino_tables where id = (select id from tc)), 'no bets left: clock stopped');
+update public.casino_tables set updated_at = now() where id = (select id from tc);
+select pg_temp.add(12, 'show', array[2], 10);
+select pg_temp.check(pg_temp.state(11)->>'phase' = 'betting'
+                     and (select phase_at between now() + interval '29 seconds' and now() + interval '31 seconds' from public.casino_tables where id = (select id from tc)),
+                     'next bet: fresh 30 s clock, no instant post');
+
+-- 11. Lock order (deadlock seen 2026-12-10: a poll locked its seat, then waited on the
+-- table while the end-of-race payout held the table and waited on that seat).
+-- Every racing function that touches a seat's last_seen locks the table first.
+select pg_temp.check(position('for update' in prosrc) between 1 and position('last_seen = now()' in prosrc), 'table locked before seat: ' || proname)
+  from pg_proc where proname in ('casino_race_state', 'casino_race_my_open_seat');
 
 -- 7. No DELETE anywhere in the racing functions.
 select pg_temp.check(not exists (select 1 from pg_proc where proname like 'casino_race%' and prosrc ~* '\mdelete\M'), 'no DELETE in racing functions');

@@ -129,47 +129,218 @@ export function validOrder(order) {
     && [...order].sort((a, b) => a - b).every((v, i) => v === i + 1);
 }
 
-// ---------------- animation plan ----------------
-// Each lane i (horse n = i + 1) has a finish time T[i] (seconds) and a speed-curve
-// shape: s(u) = u + sum a_k sin(k*pi*u)/(k*pi), u = t/T[i]. s is strictly increasing
-// while sum |a_k| < 1 and hits exactly 1 at u = 1, so horse i crosses the line at
-// T[i] and never before. T is sorted by the server's order, so the finish matches it.
-export const TRACK_M = 1000;
-const LENGTH_M = 2.5;
-const AMP = [0.16, 0.12, 0.08, 0.05]; // sum 0.41 < 1
+// ---------------- bet types (mirror 20261210170600_casino_fix_racing.sql) ----------------
+// pick = horses needed (min..max). ordered = the tap order is the finish order.
+export const BET_TYPES = [
+  { key: 'win', label: 'Win', min: 1, max: 1, help: 'Your horse wins.' },
+  { key: 'place', label: 'Place', min: 1, max: 1, help: 'Your horse finishes 1st or 2nd.' },
+  { key: 'show', label: 'Show', min: 1, max: 1, help: 'Your horse finishes top 3.' },
+  { key: 'exacta', label: 'Exacta', min: 2, max: 2, ordered: true, help: 'Pick 1st and 2nd in order.' },
+  { key: 'exacta_box', label: 'Exacta box', min: 2, max: 6, box: true, help: 'Any order for the top 2. Every combo costs one unit.' },
+  { key: 'trifecta', label: 'Trifecta', min: 3, max: 3, ordered: true, help: 'Pick 1st, 2nd and 3rd in order.' },
+  { key: 'trifecta_box', label: 'Trifecta box', min: 3, max: 6, box: true, help: 'Any order for the top 3. Every combo costs one unit.' },
+  { key: 'quinella', label: 'Quinella', min: 2, max: 2, help: 'Pick the top 2 in either order.' },
+];
+export const betType = key => BET_TYPES.find(b => b.key === key);
 
-export function racePlan(order, { rng = Math.random, duration = 7.5 } = {}) {
+// Price of 0.85 / chance in hundredths: floor 105 (1.05x), cap 500000 (5,000x).
+export const priceOf = p => Math.min(500000, Math.max(105, Math.floor(85 / p)));
+
+// Every price on a card, same loops and float math as casino_race_odds().
+export function oddsTable(horses) {
+  const w = [0, 0, 0, 0, 0, 0], p = [0, 0, 0, 0, 0, 0], pl = [0, 0, 0, 0, 0, 0], sh = [0, 0, 0, 0, 0, 0];
+  const win = {}, place = {}, show = {}, exacta = {}, quinella = {}, trifecta = {};
+  for (const h of horses) {
+    w[h.n - 1] = h.den / (h.num + h.den);
+    win[h.n] = 100 + Math.trunc((100 * h.num) / h.den);
+  }
+  let s = 0;
+  for (let i = 0; i < 6; i++) s += w[i];
+  for (let i = 0; i < 6; i++) p[i] = w[i] / s;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+    if (j === i) continue;
+    const pij = p[i] * p[j] / (1 - p[i]);
+    exacta[`${i + 1}-${j + 1}`] = priceOf(pij);
+    pl[i] += pij; pl[j] += pij;
+    for (let k = 0; k < 6; k++) {
+      if (k === i || k === j) continue;
+      const pijk = pij * p[k] / (1 - p[i] - p[j]);
+      trifecta[`${i + 1}-${j + 1}-${k + 1}`] = priceOf(pijk);
+      sh[i] += pijk; sh[j] += pijk; sh[k] += pijk;
+    }
+  }
+  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 6; j++) {
+    quinella[`${i + 1}-${j + 1}`] = priceOf(p[i] * p[j] / (1 - p[i]) + p[j] * p[i] / (1 - p[j]));
+  }
+  for (let i = 0; i < 6; i++) { place[i + 1] = priceOf(pl[i]); show[i + 1] = priceOf(sh[i]); }
+  return { win, place, show, exacta, quinella, trifecta };
+}
+
+// True chance a ticket hits (Plackett-Luce, the model the server draws with).
+export function hitChance(horses, type, picks) {
+  const s = overround(horses);
+  const p = n => implied(horses[n - 1].num, horses[n - 1].den) / s;
+  const P2 = (a, b) => p(a) * p(b) / (1 - p(a));
+  const P3 = (a, b, c) => P2(a, b) * p(c) / (1 - p(a) - p(b));
+  return comboList(type, picks).reduce((sum, c) => {
+    if (type === 'win') return sum + p(c[0]);
+    const others = [1, 2, 3, 4, 5, 6].filter(n => n !== c[0]);
+    if (type === 'place') return sum + p(c[0]) + others.reduce((a, j) => a + P2(j, c[0]), 0);
+    if (type === 'show') {
+      let t = p(c[0]) + others.reduce((a, j) => a + P2(j, c[0]), 0);
+      for (const a of others) for (const b of others) if (a !== b) t += P3(a, b, c[0]);
+      return sum + t;
+    }
+    if (type === 'quinella') return sum + P2(c[0], c[1]) + P2(c[1], c[0]);
+    if (c.length === 2) return sum + P2(c[0], c[1]);
+    return sum + P3(c[0], c[1], c[2]);
+  }, 0);
+}
+
+// Normalized picks the way the server stores them (boxes and quinella sorted).
+export function normPicks(type, horses) {
+  const t = betType(type);
+  return t && (t.ordered || t.max === 1) ? horses.slice() : horses.slice().sort((a, b) => a - b);
+}
+
+export function validPick(type, horses) {
+  const t = betType(type);
+  return !!t && Array.isArray(horses) && horses.length >= t.min && horses.length <= t.max
+    && new Set(horses).size === horses.length && horses.every(h => Number.isInteger(h) && h >= 1 && h <= 6);
+}
+
+export function combos(type, n) {
+  if (type === 'exacta_box') return n * (n - 1);
+  if (type === 'trifecta_box') return n * (n - 1) * (n - 2);
+  return 1;
+}
+
+export const betCost = (type, horses, unit) => combos(type, horses.length) * unit;
+
+// Every single ticket a bet covers, as finish-order arrays (or the one horse).
+export function comboList(type, horses) {
+  if (type === 'exacta_box') {
+    const out = [];
+    for (const a of horses) for (const b of horses) if (a !== b) out.push([a, b]);
+    return out;
+  }
+  if (type === 'trifecta_box') {
+    const out = [];
+    for (const a of horses) for (const b of horses) for (const c of horses) if (a !== b && b !== c && a !== c) out.push([a, b, c]);
+    return out;
+  }
+  return [horses.slice()];
+}
+
+function priceKey(type, c) {
+  if (type === 'win' || type === 'place' || type === 'show') return [type, String(c[0])];
+  if (type === 'quinella') return ['quinella', `${Math.min(c[0], c[1])}-${Math.max(c[0], c[1])}`];
+  if (c.length === 2) return ['exacta', c.join('-')];
+  return ['trifecta', c.join('-')];
+}
+export const priceFor = (odds, type, c) => { const [t, k] = priceKey(type, c); return odds[t][k]; };
+export const ret = (unit, mult) => Math.floor((unit * mult) / 100);
+
+// Total returned by one bet (stake included) for a finishing order. 0 = lost.
+export function betPayout(bet, order, odds) {
+  const h = bet.horses, [o1, o2, o3] = order;
+  let c = null;
+  switch (bet.type) {
+    case 'win': if (h[0] === o1) c = [h[0]]; break;
+    case 'place': if (h[0] === o1 || h[0] === o2) c = [h[0]]; break;
+    case 'show': if ([o1, o2, o3].includes(h[0])) c = [h[0]]; break;
+    case 'exacta': if (h[0] === o1 && h[1] === o2) c = [o1, o2]; break;
+    case 'exacta_box': if (h.includes(o1) && h.includes(o2)) c = [o1, o2]; break;
+    case 'trifecta': if (h[0] === o1 && h[1] === o2 && h[2] === o3) c = [o1, o2, o3]; break;
+    case 'trifecta_box': if (h.includes(o1) && h.includes(o2) && h.includes(o3)) c = [o1, o2, o3]; break;
+    case 'quinella': if (new Set([o1, o2, ...h]).size === 2) c = [o1, o2]; break;
+  }
+  return c ? ret(bet.unit, priceFor(odds, bet.type, c)) : 0;
+}
+
+// What a winning ticket pays, lowest and highest (a box pays whichever combo hits).
+export function payoutRange(type, horses, unit, odds) {
+  const pays = comboList(type, horses).map(c => ret(unit, priceFor(odds, type, c)));
+  return { min: Math.min(...pays), max: Math.max(...pays) };
+}
+
+export function betLabel(bet) {
+  const t = betType(bet.type);
+  const sep = t && t.ordered ? '-' : ',';
+  return `${t ? t.label : bet.type} ${bet.horses.map(n => '#' + n).join(sep)}`;
+}
+
+// ---------------- animation plan ----------------
+// Each lane i (horse n = i + 1) has a finish time T[i] (seconds). Its track
+// position is f(e(u)), u = t / T[i]:
+//   e(u): the gate break, speed ramps from 0 over the first ACCEL of the race,
+//   f(x) = x + sum a_k sin(k*pi*x)/(k*pi), strictly increasing while sum |a_k| < 1,
+//   with f(0) = 0 and f(1) = 1.
+// So every horse leaves the gate standing, never runs backwards, crosses the line
+// exactly at T[i] and never before. T is sorted by the server's order, so the
+// finish matches it. A minute long (Charlie, 2026-12-10), with lead changes.
+export const TRACK_M = 1200;
+export const RACE_SECS = 64;    // the server's 'racing' phase
+export const PLAN_SECS = 60;    // the animation inside it
+const LENGTH_M = 2.5;
+const ACCEL = 0.07;
+const AMP = [0.06, 0.05, 0.04, 0.03, 0.02, 0.015]; // sum 0.215 < 1
+
+function ease(u) {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  const raw = u < ACCEL ? (u * u) / (2 * ACCEL) : u - ACCEL / 2;
+  return raw / (1 - ACCEL / 2);
+}
+
+export function racePlan(order, { rng = Math.random, duration = PLAN_SECS } = {}) {
   if (!validOrder(order)) throw new Error('bad order');
   let best = null;
-  for (let attempt = 0; attempt < 30; attempt++) {
+  const wantLate = rng() < 0.6;   // most races: the winner comes from off the lead
+  for (let attempt = 0; attempt < 40; attempt++) {
     const T = new Array(6);
-    const t0 = duration * (0.84 + rng() * 0.04);
+    const t0 = duration * (0.915 + rng() * 0.02);
     T[order[0] - 1] = t0;
+    const photo = rng() < 0.22;
     const gaps = [];
-    for (let i = 1; i < 6; i++) gaps.push(rng() < 0.2 ? 0.0015 + rng() * 0.004 : 0.008 + rng() * 0.035);
+    for (let i = 1; i < 6; i++) {
+      if (i === 1 && photo) gaps.push(0.012 + rng() * 0.025);          // a nose or a head
+      else gaps.push(rng() < 0.25 ? 0.03 + rng() * 0.05 : 0.07 + rng() * 0.3); // a neck .. a few lengths
+    }
     const span = gaps.reduce((a, b) => a + b, 0);
-    const maxSpan = (duration * 0.985) / t0 - 1;
+    const maxSpan = duration * 0.985 - t0;
     const sc = span > maxSpan ? maxSpan / span : 1;
     let acc = t0;
-    for (let i = 1; i < 6; i++) { acc += gaps[i - 1] * sc * t0; T[order[i] - 1] = acc; }
+    for (let i = 1; i < 6; i++) { acc += gaps[i - 1] * sc; T[order[i] - 1] = acc; }
     const shape = [];
     for (let i = 0; i < 6; i++) shape.push(AMP.map(a => (rng() * 2 - 1) * a));
-    const plan = { order: order.slice(), T, shape, duration, end: Math.max(...T) + 0.35, photo: gaps[0] * sc < 0.006 };
+    const hold = photo && gaps[0] * sc < 0.05 ? 1.4 : 0;
+    const plan = { order: order.slice(), T, shape, duration, end: Math.max(...T) + 1.6, photo: hold > 0, hold };
+    plan.total = plan.end + hold;
     const changes = leadChanges(plan);
-    if (!best || changes > best.changes) best = { plan, changes };
-    if (changes >= 2) break;
+    const late = standings(plan, t0 * 0.8)[0] !== order[0];   // winner comes from off the lead
+    const score = Math.min(changes, 7) + (late === wantLate ? 2 : 0) - (changes > 10 ? 3 : 0);
+    if (!best || score > best.score) best = { plan, score };
+    if (changes >= 4 && changes <= 9 && (late === wantLate || attempt > 20)) break;
   }
   return best.plan;
+}
+
+// Race clock for a wall-clock t: a photo finish freezes on the line for plan.hold s.
+export function raceTime(plan, t) {
+  const t0 = plan.T[plan.order[0] - 1];
+  if (!plan.hold || t <= t0) return t;
+  return t < t0 + plan.hold ? t0 : t - plan.hold;
 }
 
 // Fraction of the track covered by lane i at t seconds. Past the line it eases on.
 export function pos(plan, i, t) {
   if (t <= 0) return 0;
   const Ti = plan.T[i];
-  if (t >= Ti) return 1 + ((t - Ti) / Ti) * 0.75;
-  const u = t / Ti, a = plan.shape[i];
-  let s = u;
-  for (let k = 0; k < 4; k++) s += (a[k] * Math.sin((k + 1) * Math.PI * u)) / ((k + 1) * Math.PI);
+  if (t >= Ti) return 1 + ((t - Ti) / Ti) * 0.6;
+  const x = ease(t / Ti), a = plan.shape[i];
+  let s = x;
+  for (let k = 0; k < a.length; k++) s += (a[k] * Math.sin((k + 1) * Math.PI * x)) / ((k + 1) * Math.PI);
   return s;
 }
 
@@ -183,11 +354,11 @@ export function standings(plan, t) {
   return arr.map(x => x.i + 1);
 }
 
-function leadChanges(plan) {
+export function leadChanges(plan) {
   const t0 = plan.T[plan.order[0] - 1];
   let prev = 0, n = 0;
-  for (let s = 0; s <= 60; s++) {
-    const t = t0 * (0.12 + (0.86 * s) / 60);
+  for (let s = 0; s <= 120; s++) {
+    const t = t0 * (0.1 + (0.89 * s) / 120);
     const lead = standings(plan, t)[0];
     if (prev && lead !== prev) n++;
     prev = lead;
@@ -200,46 +371,58 @@ export function lengthsText(dp) {
   if (l < 0.3) return 'a nose';
   if (l < 0.6) return 'a head';
   if (l < 1) return 'a neck';
-  return `${Math.round(l * 2) / 2} lengths`;
+  const v = Math.round(l * 2) / 2;
+  return `${v} length${v === 1 ? '' : 's'}`;
 }
 
-// Track-side calls (time-stamped), ported from the bachelor-party race.
+// Track-side calls (time-stamped) for the minute-long race: the break, the
+// early leader, the quarter, half and far turn, lead changes and movers, the
+// stretch, the finish. Deterministic from (plan, rng).
 export function raceCalls(plan, horses, rng = Math.random) {
   const name = n => `#${n} ${horses[n - 1].name}`;
   const pick = a => a[Math.floor(rng() * a.length)];
-  const LEAD = ['{h} takes the lead!', '{h} grabs the front!', '{h} noses ahead!', '{h} goes to the front, and the cheap seats lose it!'];
-  const MOVE = ['{h} making a move on the outside!', 'Here comes {h}!', '{h} finds a gap along the rail!'];
+  const LEAD = ['{h} takes the lead!', '{h} grabs the front!', '{h} noses ahead!', '{h} goes to the front, and the cheap seats lose it!', '{h} sticks a head in front!'];
+  const MOVE = ['{h} making a move on the outside!', 'Here comes {h}!', '{h} finds a gap along the rail!', '{h} is rolling now!', '{h} wakes up and starts picking them off!'];
+  const FADE = ['{h} is backing up like your playoff hopes.', '{h} has nothing left.', '{h} is cooked.'];
   const t0 = plan.T[plan.order[0] - 1];
-  const gap = Math.max(0.8, t0 / 8);
-  const ev = [{ t: 0, text: "And they're off!" }];
-  let last = 0, prevLead = 0;
-  const step = t0 / 40;
-  let prevRank = null;
-  for (let s = 1; s <= 40; s++) {
-    const t = s * step, st = standings(plan, t);
-    if (!prevLead && t >= t0 * 0.12) {
-      ev.push({ t, text: `${name(st[0])} breaks sharp and takes the early lead.` }); last = t; prevLead = st[0]; continue;
-    }
-    if (!prevLead) continue;
-    if (Math.abs(t - t0 * 0.75) < step / 2) { ev.push({ t, text: 'Down the stretch they come!' }); last = t; prevLead = st[0]; continue; }
-    if (t - last >= gap && t < t0 * 0.96) {
-      if (st[0] !== prevLead) { ev.push({ t, text: pick(LEAD).replace('{h}', name(st[0])) }); last = t; }
-      else if (prevRank) {
-        const mover = st.slice(1, 3).find(n => prevRank.indexOf(n) - st.indexOf(n) >= 2);
-        if (mover) { ev.push({ t, text: pick(MOVE).replace('{h}', name(mover)) }); last = t; }
-      }
+  const lens = (a, b, t) => lengthsText(Math.max(0, pos(plan, a - 1, t) - pos(plan, b - 1, t)));
+  const ev = [{ t: 0.2, text: "And they're off!" }];
+  const marks = [
+    [0.08, t => `${name(standings(plan, t)[0])} breaks sharp and takes the early lead.`],
+    [0.25, t => { const s = standings(plan, t); return `At the quarter pole it's ${name(s[0])} by ${lens(s[0], s[1], t)}, ${name(s[1])} second.`; }],
+    [0.38, t => { const s = standings(plan, t); return `Down the backstretch, ${name(s[0])} still in front. ${name(s[3])} is fourth and waiting.`; }],
+    [0.5, t => { const s = standings(plan, t); return `Halfway: ${name(s[0])}, then ${name(s[1])}, then ${name(s[2])}. ${name(s[5])} trails.`; }],
+    [0.58, t => { const s = standings(plan, t); return `${name(s[1])} is right on the leader's flank.`; }],
+    [0.66, () => 'Into the far turn, and the whips are coming out.'],
+    [0.78, () => 'Down the stretch they come!'],
+    [0.9, t => { const s = standings(plan, t); return `${name(s[0])} and ${name(s[1])} in a battle to the wire!`; }],
+  ];
+  for (const [f, fn] of marks) ev.push({ t: t0 * f, text: fn(t0 * f), mark: true });
+  // lead changes and big moves between the fixed calls, at least 2.5 s apart
+  let prevLead = standings(plan, t0 * 0.08)[0], prevRank = standings(plan, t0 * 0.08), lastT = t0 * 0.08;
+  const step = t0 / 120;
+  for (let t = t0 * 0.1; t < t0 * 0.97; t += step) {
+    const st = standings(plan, t);
+    const near = ev.some(e => Math.abs(e.t - t) < 2.5);
+    if (st[0] !== prevLead && t - lastT > 2.5 && !near) {
+      ev.push({ t, text: pick(LEAD).replace('{h}', name(st[0])) }); lastT = t;
+    } else if (t - lastT > 4 && !near) {
+      const mover = st.slice(0, 4).find(n => prevRank.indexOf(n) - st.indexOf(n) >= 2);
+      const fader = st.slice(3).find(n => st.indexOf(n) - prevRank.indexOf(n) >= 3);
+      if (mover) { ev.push({ t, text: pick(MOVE).replace('{h}', name(mover)) }); lastT = t; prevRank = st; }
+      else if (fader) { ev.push({ t, text: pick(FADE).replace('{h}', name(fader)) }); lastT = t; prevRank = st; }
     }
     prevLead = st[0];
-    if (s % 6 === 0) prevRank = st;
+    if (t - lastT > 4) prevRank = st;
   }
   const [w, sec] = plan.order;
   if (plan.photo) {
     ev.push({ t: t0, text: `PHOTO FINISH between #${w} and #${sec}!` });
-    ev.push({ t: t0 + 0.9, text: `The camera says ${name(w)} by a nose!` });
+    ev.push({ t: t0 + 1.1, text: `The camera says ${name(w)} by ${lens(w, sec, t0) === 'a nose' ? 'a nose' : lens(w, sec, t0)}!` });
   } else {
     ev.push({ t: t0, text: `${name(w)} wins it by ${lengthsText(1 - pos(plan, sec - 1, t0))}!` });
   }
-  return ev.sort((a, b) => a.t - b.t);
+  return ev.sort((a, b) => a.t - b.t).map(({ t, text }) => ({ t, text }));
 }
 
 export function ordinal(n) {
