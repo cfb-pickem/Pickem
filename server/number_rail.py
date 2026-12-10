@@ -1,0 +1,79 @@
+"""
+Number rail for the tool path (12-09 swarm night, arm C1; flag PICKY_NUMBER_RAIL=1, default OFF, eval-only).
+
+The tool path already checks every number token against the tool results + question (tool_brain.bad_numbers) and
+asks for one repair; if the repair still fails, the whole tool answer is thrown away and classic answers instead.
+Classic drafts also run chat.py's sentence rails (team W-L / score / rank vs the CFBD cache, stat ranks, ATS splits),
+which tool-path replies never see. With the flag on:
+
+  1. the tool path also runs those team rails on its draft (fact_guard.team_fact_check / stat_rank_check /
+     ats_split_check, fed the tool corpus), so a wrong team record, score, 'No. N' rank or ATS split counts as a bad
+     claim next to the bad numbers;
+  2. the one repair turn names those claims too;
+  3. a repair that still fails no longer throws the answer away: the sentences that still carry a bad number or a
+     bad claim are dropped (from whichever draft has fewer bad sentences). If the first sentence (the answer) would
+     go, or nothing is left, the path returns None (classic answers), same as before.
+
+Pure code, no model call.
+"""
+from __future__ import annotations
+
+import logging
+import os
+
+import chat
+import fact_guard
+
+log = logging.getLogger("picky.number_rail")
+
+
+def on() -> bool:
+    return os.environ.get("PICKY_NUMBER_RAIL", "0") == "1"
+
+
+def _preds(D: dict, corpus: str) -> list[tuple[str, object]]:
+    ctx = D.get("ctx") or {}
+    try:
+        idx = chat._cfbd_index()
+        members = [r.get("team") for r in ctx.get("standings_ytd") or [] if r.get("team")]
+        out = [("team_fact", fact_guard.team_fact_check(idx, corpus, members, finals=chat._finals_overrides())),
+               ("stat_rank", fact_guard.stat_rank_check(idx, corpus)),
+               ("ats_split", fact_guard.ats_split_check(corpus))]
+    except Exception as e:  # noqa: BLE001  a broken rail never blocks a reply
+        log.warning("number rail: checks unavailable (%r)", e)
+        return []
+    return [(n, f) for n, f in out if f is not None]
+
+
+def sentence_problems(text: str, D: dict, corpus: str, numbers) -> list[tuple[str, list[str]]]:
+    """[(sentence, problems)] for every sentence; `numbers(sentence)` = the tool path's own number check."""
+    preds = _preds(D, corpus)
+    out = []
+    for s in chat._sentences(text):
+        probs = list(numbers(s))
+        for n, f in preds:
+            try:
+                if not f(s):
+                    probs.append(n)
+            except Exception as e:  # noqa: BLE001
+                log.warning("number rail: %s failed on %r (%r)", n, s[:80], e)
+        out.append((s, probs))
+    return out
+
+
+def claim_problems(text: str, D: dict, corpus: str) -> list[str]:
+    """Sentences failing a team rail (not the number check: the caller already has those), for the repair turn."""
+    return [f'"{s[:140]}"' for s, p in sentence_problems(text, D, corpus, lambda _s: []) if p]
+
+
+def drop_bad(text: str, D: dict, corpus: str, numbers) -> tuple[str | None, int]:
+    """(text without its bad sentences, or None when the first sentence or everything would go; # bad)."""
+    rows = sentence_problems(text, D, corpus, numbers)
+    bad = [i for i, (_, p) in enumerate(rows) if p]
+    if not bad:
+        return text, 0
+    if 0 in bad or len(bad) == len(rows):
+        return None, len(bad)
+    for i in bad:
+        log.info("number rail dropped %s: %r", rows[i][1], rows[i][0][:120])
+    return " ".join(s for i, (s, _) in enumerate(rows) if i not in bad), len(bad)

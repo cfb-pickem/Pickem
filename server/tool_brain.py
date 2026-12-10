@@ -28,6 +28,7 @@ import time
 import httpx
 
 import chat
+import number_rail
 import ollama_gate
 import picky_tools
 import rawcall
@@ -727,19 +728,43 @@ async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dic
 
     def check(t: str) -> list[str]:
         return bad_numbers(t, corpus) + (you_records(t, corpus, D, sender) if strict else [])
-    bad = check(text)
-    if bad:
-        log.info("tools: number check failed %s -> one repair", bad)
+    rail = number_rail.on()
+
+    def claims(t: str) -> list[str]:
+        return number_rail.claim_problems(t, D, corpus) if rail else []
+    bad, bad_claims = check(text), claims(text)
+    if bad or bad_claims:
+        log.info("tools: number check failed %s %s -> one repair", bad, bad_claims)
+        why = []
+        if bad:
+            why.append(f"these numbers are not in any tool result or the question: {', '.join(bad)}.")
+        if bad_claims:
+            why.append(f"these claims don't match the data (a team record, score, rank or ATS split): "
+                       f"{'; '.join(bad_claims)}.")
         msgs += [{"role": "assistant", "content": text},
-                 {"role": "user", "content": "CHECK FAILED (code): these numbers are not in any tool result or the "
-                  f"question: {', '.join(bad)}. Rewrite the reply with only numbers from the tool results (or drop "
-                  "them). Send only the corrected text, same voice."}]
+                 {"role": "user", "content": "CHECK FAILED (code): " + " ".join(why) + " Rewrite the reply with "
+                  "only numbers from the tool results (or drop them). Send only the corrected text, same voice."}]
         res = await chat_fn(msgs, None, False, 400)
         fixed = _clean((res.get("message") or {}).get("content") or "")
-        if not fixed or check(fixed) or _LEAK.search(fixed):
-            log.info("tools: repair still bad -> classic")
-            return None
-        text = fixed
+        if not fixed or check(fixed) or claims(fixed) or _LEAK.search(fixed):
+            if not rail:
+                log.info("tools: repair still bad -> classic")
+                return None
+            # number rail: drop the sentences that still carry a bad number/claim instead of throwing the answer away
+            cands = [t for t in (fixed, text) if t and not _LEAK.search(t)]
+            best = None
+            for t in cands:
+                kept, nbad = number_rail.drop_bad(t, D, corpus, lambda s: bad_numbers(s, corpus) + (
+                    you_records(s, corpus, D, sender) if strict else []))
+                if kept and (best is None or nbad < best[1]):
+                    best = (kept, nbad)
+            if not best:
+                log.info("tools: repair still bad, the answer sentence itself is wrong -> classic")
+                return None
+            log.info("tools: repair still bad -> number rail kept %r", best[0][:160])
+            text = best[0]
+        else:
+            text = fixed
     text = privacy_trim(text, D, q)
     if not text:
         log.info("tools: privacy check left no answer -> classic")

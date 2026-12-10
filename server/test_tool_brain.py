@@ -688,6 +688,54 @@ def test_strict_numbers_on_non_gemma_chat_model():
             os.environ["PICKY_TOOLS_MODEL"] = oldt
 
 
+def test_number_rail_drops_bad_sentence_instead_of_classic():
+    """PICKY_NUMBER_RAIL=1 (12-09 C1): a repair that still fails keeps the answer minus its bad sentences; a wrong
+    first sentence (the answer) still goes to classic; flag off = the old fallback."""
+    turns = lambda: [{"content": "", "tool_calls": [call("get_tiebreakers", member="Delta")]},
+                     {"content": "You're 1 for 1 on slots, champ. Bravo is 9 for 9 and nobody can touch him."},
+                     {"content": "You're 1 for 1 on slots. Bravo went 9 for 9, legend."}]
+    old = os.environ.get("PICKY_NUMBER_RAIL")
+    try:
+        os.environ["PICKY_NUMBER_RAIL"] = "0"
+        assert run("what's my record on slots?", Fake(*turns())) is None, "flag off: still bad -> classic"
+        os.environ["PICKY_NUMBER_RAIL"] = "1"
+        out = run("what's my record on slots?", Fake(*turns()))
+        assert out and "1 for 1" in out[0] and "9 for 9" not in out[0], out
+        bad_first = [{"content": "", "tool_calls": [call("get_tiebreakers", member="Delta")]},
+                     {"content": "You're 3 for 4 on slots. Keep pulling."}, {"content": "Still 3 for 4. Keep pulling."}]
+        assert run("what's my record on slots?", Fake(*bad_first)) is None, "the answer sentence wrong -> classic"
+        good = [{"content": "", "tool_calls": [call("get_tiebreakers", member="Delta")]},
+                {"content": "You're 1 for 1 on slots, champ."}]
+        f = Fake(*good)
+        out = run("what's my record on slots?", f)
+        assert out and "1 for 1" in out[0] and len(f.reqs) == 2, "a clean draft: no repair turn"
+    finally:
+        if old is None:
+            os.environ.pop("PICKY_NUMBER_RAIL", None)
+        else:
+            os.environ["PICKY_NUMBER_RAIL"] = old
+
+
+def test_number_rail_team_claims():
+    """The rail runs the classic team rails on tool drafts: a wrong team W-L next to an FBS team is a bad claim."""
+    import number_rail as NR
+    idx = chat._cfbd_index()
+    if not idx:
+        print("skip test_number_rail_team_claims: no CFBD cache")
+        return
+    name, t = next((x["name"], x) for x in idx["teams"].values() if x.get("record") and x.get("name") == "Auburn") \
+        if isinstance(idx.get("teams"), dict) else (None, None)
+    if not name:
+        print("skip test_number_rail_team_claims: unexpected index shape")
+        return
+    w, l = (int(v) for v in t["record"].split("-")[:2])
+    wrong = f"{w + 3}-{l}"
+    rows = NR.sentence_problems(f"Bravo is up 2. {name} is {wrong} this year.", {"ctx": {}}, "", lambda s: [])
+    assert rows[0][1] == [] and "team_fact" in rows[1][1], rows
+    rows = NR.sentence_problems(f"{name} is {t['record']} this year.", {"ctx": {}}, "", lambda s: [])
+    assert rows[0][1] == [], rows
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):
