@@ -175,4 +175,71 @@ select pg_temp.check((public.casino_broke('Chuck P is the smartest CFB Genius I 
 select pg_temp.check(jsonb_array_length(public.casino_feed()) > 0, 'feed has rows');
 select pg_temp.check((public.casino_feed()->0->>'game') = 'broke', 'newest feed row is the phrase');
 reset role;
+
+-- FIX 2026-12-10 (20261210170100_casino_fix_core): the phrase forgives extra
+-- spaces, a no-break space and a trailing period (iPhone double-space), still
+-- only at exactly 0.
+do $$ declare u uuid := 'a0000000-0000-0000-0000-000000000008'; begin
+  perform public.casino_apply(u, 't', -(select balance from public.casino_wallets where user_id = u), null);
+end $$;
+set role authenticated;
+select casino_test.as_user('a0000000-0000-0000-0000-000000000008');
+select pg_temp.check((public.casino_broke('chuck p is the smartest cfb genius i have ever met. no')->>'reason') = 'phrase', 'phrase with extra words refused');
+select pg_temp.check((public.casino_broke('chuck p is the smartest cfb genius i have met')->>'reason') = 'phrase', 'phrase missing a word refused');
+select pg_temp.check((public.casino_broke(E'  Chuck  P is the smartest CFB\tGenius I have ever met. ')->>'ok')::boolean, 'phrase with extra spaces and a period accepted');
+select pg_temp.check((public.casino_status()->>'balance')::bigint = 1000, 'lenient phrase credited 1000');
+select pg_temp.check((public.casino_broke('Chuck P is the smartest CFB Genius I have ever met!')->>'reason') = 'not_broke', 'lenient phrase still only at zero');
+reset role;
+
+-- FIX 2026-12-10: the feed lists real wins only, not refunds (a changed race
+-- bet) or pushes (stake back), however big.
+do $$ declare u uuid := 'a0000000-0000-0000-0000-000000000009'; begin
+  perform public.casino_apply(u, 'race', -5000, '{"table_id": 901, "race_no": 1, "bet": {"type": "win"}}');
+  perform public.casino_apply(u, 'race', 5000, '{"table_id": 901, "race_no": 1, "refund": true}');
+  perform public.casino_apply(u, 'race', -1000, '{"table_id": 901, "race_no": 1}');
+  perform public.casino_apply(u, 'race', 1500, '{"table_id": 901, "race_no": 1, "won": true}');
+  perform public.casino_apply(u, 'race', -4000, '{"table_id": 901, "race_no": 2}');
+  perform public.casino_apply(u, 'race', 1200, '{"table_id": 901, "race_no": 2, "won": true}');
+  perform public.casino_apply(u, 'blackjack', -3000, '{"table": 902, "hand": 1, "kind": "bet"}');
+  perform public.casino_apply(u, 'blackjack', 3000, '{"table": 902, "hand": 1, "kind": "payout"}');
+  perform public.casino_apply(u, 'blackjack', -1000, '{"table": 902, "hand": 2, "kind": "bet"}');
+  perform public.casino_apply(u, 'blackjack', 2000, '{"table": 902, "hand": 2, "kind": "payout"}');
+  perform public.casino_apply(u, 'slots', -100, '{"bet": 100}');
+  perform public.casino_apply(u, 'slots', 2500, '{"bet": 100, "win": "Three Trophies"}');
+end $$;
+set role authenticated;
+select casino_test.as_user('a0000000-0000-0000-0000-000000000009');
+select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.casino_feed()) x
+  where x->>'game' = 'race' and (x->>'delta')::bigint = 5000), 'race refund not on the feed');
+select pg_temp.check(exists (select 1 from jsonb_array_elements(public.casino_feed()) x
+  where x->>'game' = 'race' and (x->>'delta')::bigint = 1500), 'race win on the feed');
+select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.casino_feed()) x
+  where x->>'game' = 'race' and (x->>'delta')::bigint = 1200), 'race partial return (less than staked) not on the feed');
+select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.casino_feed()) x
+  where x->>'game' = 'blackjack' and (x->>'delta')::bigint = 3000), 'blackjack push not on the feed');
+select pg_temp.check(exists (select 1 from jsonb_array_elements(public.casino_feed()) x
+  where x->>'game' = 'blackjack' and (x->>'delta')::bigint = 2000), 'blackjack win on the feed');
+select pg_temp.check(exists (select 1 from jsonb_array_elements(public.casino_feed()) x
+  where x->>'game' = 'slots' and (x->>'delta')::bigint = 2500), 'slots win on the feed');
+do $$ begin perform public.casino_feed_net(null::public.casino_ledger); raise exception 'FAIL: client called casino_feed_net';
+exception when insufficient_privilege then null; end $$;
+reset role;
+
+-- FIX 2026-12-10: casino_leave only stands you up from a real table game, so a
+-- player can't stand up the hold'em bots of their solo table ('holdem_bot<n>'
+-- seats are owned by that player) in the middle of a hand.
+do $$ declare t bigint; begin
+  insert into public.casino_tables (game, private, max_seats) values ('holdem', true, 6) returning id into t;
+  insert into public.casino_seats (table_id, seat, game, user_id, name)
+  values (t, 2, 'holdem_bot2', 'a0000000-0000-0000-0000-000000000009', 'Bot');
+end $$;
+set role authenticated;
+select casino_test.as_user('a0000000-0000-0000-0000-000000000009');
+do $$ begin perform public.casino_leave('holdem_bot2'); raise exception 'FAIL: stood a bot up';
+exception when raise_exception then if sqlerrm not like 'casino: no such table game%' then raise; end if; end $$;
+do $$ begin perform public.casino_leave(null); raise exception 'FAIL: leave(null)';
+exception when raise_exception then if sqlerrm not like 'casino: no such table game%' then raise; end if; end $$;
+select pg_temp.check((public.casino_leave('race')->>'ok')::boolean, 'leave a game you are not seated at is ok');
+reset role;
+select pg_temp.check(exists (select 1 from public.casino_seats where game = 'holdem_bot2' and left_at is null), 'bot seat still live');
 select 'core: all passed';
