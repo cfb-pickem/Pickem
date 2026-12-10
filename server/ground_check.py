@@ -19,7 +19,7 @@ import re
 
 import httpx
 
-import chat
+from number_rail import sentences as _sents
 import ollama_gate
 
 log = logging.getLogger("picky.ground_check")
@@ -34,7 +34,7 @@ def on() -> bool:
 
 def candidates(text: str) -> list[int]:
     """Indexes of sentences worth checking: no digit, MIN_WORDS+ words."""
-    sents = chat._sentences(text)
+    sents = _sents(text)
     return [i for i, s in enumerate(sents) if not re.search(r"\d", s) and len(s.split()) >= MIN_WORDS]
 
 
@@ -68,7 +68,7 @@ async def _ask(context: str, sentence: str) -> bool | None:
 
 async def flagged(text: str, context: str) -> list[int]:
     """Indexes of sentences the checker calls ungrounded."""
-    sents = chat._sentences(text)
+    sents = _sents(text)
     out = []
     for i in candidates(text)[: int(os.environ.get("PICKY_GROUND_MAX", "4"))]:
         if await _ask(context, sents[i]) is False:
@@ -82,7 +82,7 @@ async def apply(text: str, context: str, repair) -> str:
     bad = await flagged(text, context)
     if not bad:
         return text
-    sents = chat._sentences(text)
+    sents = _sents(text)
     log.info("ground check flagged %r -> one rewrite", [sents[i][:100] for i in bad])
     fixed = await repair([sents[i] for i in bad])
     if fixed:
@@ -90,7 +90,7 @@ async def apply(text: str, context: str, repair) -> str:
         if not bad2:
             return fixed
         if len(bad2) < len(bad) or (len(bad2) == len(bad) and 0 not in bad2):
-            text, bad, sents = fixed, bad2, chat._sentences(fixed)
+            text, bad, sents = fixed, bad2, _sents(fixed)
     keep = [s for i, s in enumerate(sents) if i not in bad or i == 0]
     for i in bad:
         if i:

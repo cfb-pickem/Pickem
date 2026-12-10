@@ -39,6 +39,17 @@ _LEAGUE = re.compile(r"\b(seeds?|seeded|playoffs?|pot|buy-?in|payouts?|place|pts
                      r"standings|league|pool|picks?|you(?:'re|'d|r)?)\b|\$\s?\d", re.I)
 
 
+# v3: chat._sentences splits at 'No.' ('you're the No. 1 seed ...' -> 'you're the No.' + '1 seed ...'); the rail then
+# dropped the '1 seed ... $875' half and kept a stub (eval-v2 12-10 c1-1/c2-3, ev2-t15 hard fail). Abbreviations stay
+# inside their sentence, and a kept reply must still have MIN_KEEP_WORDS words.
+_SPLIT = re.compile(r"(?<!\bNo\.)(?<!\bvs\.)(?<!\bSt\.)(?<!\bJr\.)(?<!\bSr\.)(?<!\bMr\.)(?<=[.!?])\s+|\n+")
+MIN_KEEP_WORDS = 6
+
+
+def sentences(text: str) -> list[str]:
+    return [x for x in _SPLIT.split(text or "") if x and x.strip()]
+
+
 def _preds(D: dict, corpus: str) -> list[tuple[str, object]]:
     ctx = D.get("ctx") or {}
     try:
@@ -61,7 +72,7 @@ def sentence_problems(text: str, D: dict, corpus: str, numbers) -> list[tuple[st
     """[(sentence, problems)] for every sentence; `numbers(sentence)` = the tool path's own number check."""
     preds = _preds(D, corpus)
     out = []
-    for s in chat._sentences(text):
+    for s in sentences(text):
         probs = list(numbers(s))
         for n, f in preds:
             try:
@@ -86,6 +97,9 @@ def drop_bad(text: str, D: dict, corpus: str, numbers) -> tuple[str | None, int]
         return text, 0
     if 0 in bad or len(bad) == len(rows):
         return None, len(bad)
+    kept = " ".join(s for i, (s, _) in enumerate(rows) if i not in bad)
+    if len(kept.split()) < MIN_KEEP_WORDS:
+        return None, len(bad)
     for i in bad:
         log.info("number rail dropped %s: %r", rows[i][1], rows[i][0][:120])
-    return " ".join(s for i, (s, _) in enumerate(rows) if i not in bad), len(bad)
+    return kept, len(bad)

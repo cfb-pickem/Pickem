@@ -779,6 +779,18 @@ def test_ground_check_rewrite_then_drop():
                 os.environ[k] = v
 
 
+def test_number_rail_keeps_abbreviations_together():
+    """v3 (eval-v2 12-10 ev2-t15): 'No. 1 seed' stays one sentence; a stub under MIN_KEEP_WORDS is never kept."""
+    import number_rail as NR
+    assert NR.sentences("You're the No. 1 seed, and you win $875. Nice.") == ["You're the No. 1 seed, and you win $875.", "Nice."]
+    kept, n = NR.drop_bad("Yes, you're in. You win $875 and Bravo $9.", {"ctx": {}}, "",
+                          lambda s: ["$9"] if "$9" in s else [])
+    assert kept is None and n == 1, (kept, n)
+    kept, n = NR.drop_bad("Yes, Charlie, you're the No. 1 seed and the favorite. Bravo won $9.", {"ctx": {}}, "",
+                          lambda s: ["$9"] if "$9" in s else [])
+    assert kept == "Yes, Charlie, you're the No. 1 seed and the favorite." and n == 1, (kept, n)
+
+
 if __name__ == "__main__":
     n = 0
     for k, fn in list(globals().items()):
