@@ -53,3 +53,17 @@ picky-night's replay (already ~1 h a pass) on the tool path. Scope is the code d
 `PICKY_TOOLS_SCOPE=gap` in the picky-group plist);
 any miss/error/budget falls back to the classic brain. To turn it off: delete the key and reload
 (`launchctl bootout gui/$(id -u)/com.pickem.picky-group; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.pickem.picky-group.plist`).
+
+## Picky's Bowl Trivia, live in-game quiz (2026-12-09, Charlie: one MC question during every bowl game)
+
+New LaunchAgent `com.pickem.bowl-quiz` (server/com.pickem.bowl-quiz.plist, `bowl_quiz.py tick` every 60 s from
+/Users/Agent/picky-live). Applied by the job that shipped it, right after its release:
+```
+cp server/com.pickem.bowl-quiz.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.pickem.bowl-quiz.plist
+```
+It only reads the data feed cache + Picky's chat.db and queues outbox posts (kinds trivia_q / trivia_reveal); the
+picky-group sidecar must run the release that knows those kinds (no daily cap, no coach rewrite, 450-char text).
+Log: server/logs/bowl_quiz.log. State: cfb-pickem-private/picky_bowl_quiz.json. Off: `launchctl bootout
+gui/$(id -u)/com.pickem.bowl-quiz` (or PICKY_BOWL_TRIVIA=0 in its plist). The old once-a-day trivia post in
+group_posts.py is gone.

@@ -1,8 +1,8 @@
 """
 Bowl trivia (bowl_trivia.py, Charlie 2026-12-09: "super obscure knowledge about bowl history not even the stats").
 Card integrity (every fact sourced and quoted), the fact lane (verbatim card facts, no repeats, honest misses), the
-rail (off-card bowl history can't be sent, card facts and schedule talk pass), the rationed in-passing tail and the
-once-a-day game-day post. No model, no network; never the live state.
+rail (off-card bowl history can't be sent, card facts and schedule talk pass) and the rationed in-passing tail. The
+live game-day quiz that replaced the once-a-day post is test_bowl_quiz.py. No model, no network; never the live state.
 Run:  ./.venv/bin/python3 -I test_bowl_trivia.py
 """
 from __future__ import annotations
@@ -191,8 +191,8 @@ def test_no_repeats_until_the_bowl_runs_out():
 def test_honest_miss_for_a_bowl_the_card_lacks():
     fresh()
     with feed():
-        out = B.answer({}, "any trivia on the Puerto Rico Bowl?", now=NOW)
-        assert out.startswith("Nothing in my bowl book on the Puerto Rico Bowl. Here is one I do have: "), out
+        out = B.answer({}, "any trivia on the Hula Bowl?", now=NOW)
+        assert out.startswith("Nothing in my bowl book on the Hula Bowl. Here is one I do have: "), out
         _fact_of(out)
 
 
@@ -210,7 +210,6 @@ def test_lane_off_switch():
         import router
         assert B.answer({}, "bowl trivia?") is None
         assert router.fact_intent("bowl trivia?") != ("bowl_trivia", "BOWL_TRIVIA")
-        assert B.post_due(at("2026-12-21 09:40"), GAMES) is None
         assert B.tail("ok.", "who you got in the myrtle beach bowl", now=NOW, games=GAMES) == "ok."
 
 
@@ -230,8 +229,8 @@ def test_coach_and_outbox_leave_it_verbatim():
     import group_chat
     import group_outbox
     assert "bowl_trivia" in group_chat.CODE_EXACT
-    assert "trivia" in group_outbox.VERBATIM_KINDS
-    assert group_outbox._coach_post("trivia", "k", ["x"], ["x"], 280) == ["x"]
+    assert {"trivia_q", "trivia_reveal"} <= set(group_outbox.VERBATIM_KINDS)
+    assert group_outbox._coach_post("trivia_q", "k", ["x"], ["x"], 280) == ["x"]
 
 
 # ---- the rail -------------------------------------------------------------------------------------------------
@@ -384,60 +383,6 @@ def test_tail_through_the_group_path_group_only():
     out = _group(q)["reply"]
     assert out.startswith("Clemson -3.5, I like Clemson. ") and _fact_of(out)["bowl"] == "Pop-Tarts Bowl", out
     assert _group(q)["reply"] == "Clemson -3.5, I like Clemson."  # rationed
-
-
-# ---- 3) the game-day post -------------------------------------------------------------------------------------
-
-def test_post_window_once_a_day():
-    fresh()
-    with feed():
-        assert B.post_due(at("2026-12-21 09:00"), GAMES) is None  # before 09:30
-        d = B.post_due(at("2026-12-21 09:35"), GAMES, rng=random.Random(0))
-        assert d and d["key"] == "bowltrivia:2026-12-21" and d["game"] == "Myrtle Beach Bowl", d
-        assert d["text"].startswith("Bowl trivia for today's Myrtle Beach Bowl: ") and len(d["text"]) <= B.POST_MAX
-        assert d["expires_s"] == 25 * 60
-        assert _fact_of(d["text"])["bowl"] == "Myrtle Beach Bowl"
-        assert B.post_due(at("2026-12-21 10:05"), GAMES) is None  # the first kickoff passed
-        B.posted(d, at("2026-12-21 09:35").timestamp())
-        assert d["fact"] in B.used()
-        assert B.post_due(at("2026-12-21 09:50"), GAMES) is None  # spent
-        d2 = B.post_due(at("2026-12-22 13:30"), GAMES)  # next day's game: due again
-        assert d2 and d2["key"] == "bowltrivia:2026-12-22", d2
-
-
-def test_post_budget_and_quiet_days():
-    fresh()
-    with feed():
-        assert B.post_due(at("2026-12-13 10:00"), GAMES) is None  # no bowl today
-        assert B.post_due(at("2026-12-22 09:40"), GAMES) is None  # Puerto Rico (no facts) at 11 doesn't count
-        assert B.post_due(at("2026-12-22 13:30"), GAMES) is not None  # Cure Bowl 16:00: from 13:00
-        rare_bits.spend("bowl_post", at("2026-12-22 13:00").timestamp())
-        assert B.post_due(at("2026-12-22 13:30"), GAMES) is None  # spent 30 min ago
-        fresh()
-        d = B.post_due(at("2026-12-19 12:00"), GAMES)  # CFP first round on campus: a fact about its teams
-        assert d and d["text"].startswith("Bowl trivia for Boise State vs Texas today: "), d
-        assert set(_fact_of(d["text"])["teams"]) & {"Boise State", "Texas"}
-        assert B.post_due(at("2026-12-19 10:00"), GAMES) is None  # 14:30 kickoff: from 11:30 (3 h before)
-
-
-def test_group_posts_tick_queues_once_and_marks_the_fact():
-    import group_posts as gp
-    fresh()
-    calls = []
-
-    def post(kind, texts, key, **kw):
-        calls.append((kind, texts, key))
-        return "queued" if len(calls) == 1 else "dup"
-    done = set()
-    with feed(), patch.object(gp.ob, "post", post), patch.object(gp.ob, "done", lambda k: k in done):
-        r = gp.tick_bowl_trivia(at("2026-12-26 16:40"))
-        assert r == "queued" and calls[0][0] == "trivia" and calls[0][2] == "bowltrivia:2026-12-26", calls
-        assert _fact_of(calls[0][1][0])["id"] in B.used()
-        assert not rare_bits.available("bowl_post", at("2026-12-26 17:00").timestamp())
-        done.add("bowltrivia:2026-12-26")
-        assert gp.tick_bowl_trivia(at("2026-12-26 17:00")) is None and len(calls) == 1
-    with patch.object(gp.bowl_trivia, "post_due", lambda now: 1 / 0):
-        assert gp.tick_bowl_trivia(at("2026-12-26 17:00")) is None  # never breaks the tick
 
 
 if __name__ == "__main__":

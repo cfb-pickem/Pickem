@@ -83,7 +83,11 @@ DEFAULTS = {
 LONG_KINDS = ("recap", "announce", "breakdown")    # max_chars_long, up to LONG_MAX_TEXTS texts
 LONG_MAX_TEXTS = 2
 PRIORITY_KINDS = ("recap", "remind", "saturday")   # may use the last slot under the daily cap
-VERBATIM_KINDS = ("trivia",)  # a bowl trivia card fact (bowl_trivia.py) goes out as written: no coach rewrite
+# Picky's Bowl Trivia (bowl_quiz.py, Charlie 2026-12-09): the live question and its reveal go out as written (card
+# text + the pre-written congrats/roast bank: no coach rewrite), as one text up to max_chars_long, and outside the
+# daily cap (one question + one reveal per bowl game is the schedule Charlie asked for; they don't use up its slots).
+QUIZ_KINDS = ("trivia_q", "trivia_reveal")
+VERBATIM_KINDS = QUIZ_KINDS
 
 
 # -----------------------------------------------------------------------------
@@ -304,7 +308,8 @@ def _posts_last_day() -> int:
             r = json.loads(ln)
         except ValueError:
             continue
-        if r.get("event") == "queued" and dt.datetime.fromisoformat(r["ts"]).timestamp() > cutoff:
+        if r.get("event") == "queued" and r.get("kind") not in QUIZ_KINDS \
+                and dt.datetime.fromisoformat(r["ts"]).timestamp() > cutoff:
             n += 1
     return n
 
@@ -314,6 +319,8 @@ def limits(kind: str, cfg: dict | None = None) -> tuple[int, int]:
     cfg = cfg or config()
     if kind in LONG_KINDS:
         return int(cfg["max_chars_long"]), LONG_MAX_TEXTS
+    if kind in QUIZ_KINDS:
+        return int(cfg["max_chars_long"]), 1
     return int(cfg["max_chars"]), 1
 
 
@@ -387,7 +394,7 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
         log_event("skipped", why="no-group", **base)
         return "no-group"
     room = int(cfg["daily_cap"]) - (0 if kind in PRIORITY_KINDS else 1)
-    if _posts_last_day() >= room:
+    if kind not in QUIZ_KINDS and _posts_last_day() >= room:
         log_event("skipped", why="daily-cap", **base)
         mark(key, "capped")  # skipped for good: no backlog posting it hours late
         return "capped"

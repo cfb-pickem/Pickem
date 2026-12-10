@@ -10,21 +10,21 @@ fact was checked against a page that was actually fetched on 2026-12-09 (the res
 ~/.imessage-claude/delegate-cwd/bowlr: drafts, fetched texts, verify.py, build_card.py). Add a fact = add it there
 with its quote, verify, rebuild; test_bowl_trivia.py pins the card's shape (every fact sourced and quoted).
 
-Three ways it reaches the group, all code, no model:
+Ways it reaches the group, all code, no model:
   answer(ctx, q)   router fact lane "bowl_trivia" ('bowl trivia?', 'fun fact about the Rose Bowl', 'why is it
                    called the Duke's Mayo Bowl'): one card fact, verbatim after a short opener. Any chat. No model
                    voice line (picky_brain.fact_reply skips it), so nothing can be added to it.
   tail(reply, q)   a member names one of this season's bowls in the league group: one card fact about that bowl
                    rides after the real answer, at most once per TAIL_HOURS (rare_bits "bowl_tail").
-  post_due(now)    group_posts tick: on a day with a bowl or CFP game in the data feed, one fact about today's
-                   games, 09:30 CT (or 3 h before the first kickoff, if later) until that kickoff, once a day
-                   (key bowltrivia:<date>, rare_bits "bowl_post" as a backstop).
+  bowl_quiz.py     the live multiple-choice question during every bowl / CFP game, and on demand in the league
+                   group (12-09, replaced the once-a-day game-day post): each fact's "quiz" (question, answer,
+                   3 wrong answers, fun line) is on the card too.
 A fact the group has heard isn't repeated until every candidate has been used (state file STATE).
 
 The rail: rail(text, q) runs in humanize.reply (every member send point, after line_rail). A sentence that
 names a bowl AND makes a history claim (a year before last season, 'first ever', 'named after', 'used to be',
-'sponsored', 'trophy' ...) must match a card fact (its numbers all in the fact, most of its words in the fact),
-else it is dropped; a reply that would go empty gets a real card fact instead. So the model can't send bowl
+'sponsored', 'trophy' ...) must match a card fact (its numbers all in the fact, most of its words in the fact) or be
+card quiz text word for word (a question, an option, a fun line: in_quiz), else it is dropped; a reply that would go empty gets a real card fact instead. So the model can't send bowl
 trivia that isn't on the card, whichever brain wrote it. Schedule talk (who plays in what bowl, when, the line)
 has no history marker and passes untouched.
 
@@ -57,9 +57,7 @@ CARD_FILE = HERE / "bowl_trivia.json"
 FEED_FILE = Path(os.environ.get("PICKY_DATA_FEED", str(HERE / "cache" / "data_feed.json")))
 STATE = Path(os.environ.get("PICKY_BOWL_TRIVIA_STATE", str(rare_bits.STATE.parent / "picky_bowl_trivia.json")))
 CT = zoneinfo.ZoneInfo("America/Chicago")
-POST_MAX = 280            # group_outbox max_chars for a one-text post
-POST_FROM = (9, 30)       # earliest post time CT
-POST_LEAD_H = 3           # ... or this long before the day's first kickoff, whichever is later
+POST_MAX = 280            # group_outbox max_chars for a one-text post (a fact must fit one)
 TAIL_DAYS_AHEAD = 30      # a bowl counts as "this season's" while its game is in the feed and not over
 
 OPENERS = ("Bowl trivia:", "Deep cut:", "Real one, look it up:", "Here's one:")
@@ -76,6 +74,9 @@ ALIASES = {
     "Armed Forces Bowl": ["fort worth bowl"], "Birmingham Bowl": ["papajohns.com bowl"],
     "68 Ventures Bowl": ["godaddy bowl", "dollar general bowl"], "Frisco Bowl": ["miami beach bowl"],
     "First Responder Bowl": ["heart of dallas bowl", "ticketcity bowl"],
+    "Frisco Football Classic": ["xbox bowl"], "Boca Raton Bowl": ["bowl of beans"],
+    "CFP First Round": ["college football playoff first round", "cfp first-round"],
+    "CFP National Championship": ["college football playoff national championship", "cfp national title game"],
 }
 # bowls whose name is also a school or a state: in passing they count only as "the X Bowl" or with a capital B
 # ('the Texas bowl game' is Texas's bowl game, not the Texas Bowl)
@@ -97,6 +98,12 @@ def facts() -> list[dict]:
     if _memo["facts"] is None:
         _memo["facts"] = json.loads(CARD_FILE.read_text())["facts"]
     return _memo["facts"]
+
+
+def facts_by_id() -> dict:
+    if "by_id" not in _memo:
+        _memo["by_id"] = {f["id"]: f for f in facts()}
+    return _memo["by_id"]
 
 
 def bowls() -> list[str]:
@@ -367,51 +374,6 @@ def tail(reply: str, q: str, rng=random, now: dt.datetime | None = None, games: 
         return reply
 
 
-# ---- 3) the game-day post ------------------------------------------------------------------------------------
-
-def post_due(now: dt.datetime | None = None, games: list[dict] | None = None, rng=random) -> dict | None:
-    """{"key", "text", "fact", "expires_s"} when today's trivia post is due, else None. Due on a day with a card
-    bowl or a CFP / bowl game whose teams have card facts, from max(09:30, first kickoff - 3 h) until that kickoff.
-    Once a day (the key), at most one per 20 h (rare_bits "bowl_post")."""
-    if not enabled():
-        return None
-    now = now or dt.datetime.now(CT)
-    games = feed_games() if games is None else games
-    todays = []
-    for g in games:
-        k = _kick(g)
-        if not k or k.date() != now.date() or g.get("final") or g.get("state") == "post":
-            continue
-        b = game_bowl(g)
-        ts = {_side(g, "away"), _side(g, "home")}
-        fs = [f for f in facts() if f["bowl"] == b] if b else []
-        fs = fs or [f for f in facts() if set(f["teams"]) & ts]
-        if fs:
-            todays.append((k, g, b, fs))
-    if not todays:
-        return None
-    todays.sort(key=lambda x: x[0])
-    first = todays[0][0]
-    start = max(now.replace(hour=POST_FROM[0], minute=POST_FROM[1], second=0, microsecond=0),
-                first - dt.timedelta(hours=POST_LEAD_H))
-    if not (start <= now < first) or not rare_bits.available("bowl_post", now.timestamp()):
-        return None
-    for k, g, b, fs in todays:
-        name = b or f"{_side(g, 'away')} vs {_side(g, 'home')}"
-        for lead in (f"Bowl trivia for today's {name}:" if b else f"Bowl trivia for {name} today:", "Bowl trivia for today:"):
-            f = pick(fs, rng=rng, max_len=POST_MAX - len(lead) - 1)
-            if f:
-                return {"key": f"bowltrivia:{now.date().isoformat()}", "text": f"{lead} {f['text']}", "fact": f["id"],
-                        "game": name, "expires_s": max(600, int((first - now).total_seconds()))}
-    return None
-
-
-def posted(due: dict, now: float | None = None) -> None:
-    """The post went into the outbox: the fact is used and the daily budget spent."""
-    mark_used(due["fact"], now)
-    rare_bits.spend("bowl_post", now)
-
-
 # ---- the rail ------------------------------------------------------------------------------------------------
 
 _SENT = re.compile(r"(?:[^.!?\n]|\.(?=\d)|(?<=\w)\.(?=com\b)|(?<=\bNo)\.(?=\s\d)|(?<=\bvs)\.|(?<=\bSt)\.|(?<=\bDr)\.|(?<=\bJr)\.)+"
@@ -455,13 +417,37 @@ def history_claim(sent: str, year: int | None = None) -> bool:
 
 _LEAD = re.compile(r"^\s*(?:bowl trivia[^:]{0,45}|deep cut|real one, look it up|here'?s one|here is one i do have"
                    r"|random [^:]{0,45} trivia while we're here|since you brought up the [^:]{0,45}|[^:]{0,45} deep cut"
-                   r"|can't back that one up, so here's a real one)\s*:\s*", re.I)
+                   r"|can't back that one up, so here's a real one|picky'?s bowl trivia[^:\n]{0,45}|answer)\s*:\s*"
+                   r"(?:[A-D]\)\s*)?|^\s*[A-D]\)\s*", re.I)
+
+
+def _qn(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", _norm(s).lower()).strip()
+
+
+def quiz_strings() -> list[str]:
+    """Every card quiz question, option and fun line, normalized (the rail lets these through word for word)."""
+    if "quiz" not in _memo:
+        out = []
+        for f in facts():
+            qz = f.get("quiz") or {}
+            out += [_qn(x) for x in [qz.get("question"), qz.get("answer"), qz.get("fun"), *(qz.get("wrong") or [])] if x]
+        _memo["quiz"] = out
+    return _memo["quiz"]
+
+
+def in_quiz(sent: str) -> bool:
+    """The sentence is (a piece of) card quiz text: a question, an option ('B) The 1962 Gotham Bowl'), a fun line."""
+    n = _qn(_LEAD.sub("", _norm(sent)))
+    return len(n) >= 4 and any(n in x for x in quiz_strings())
 
 
 def on_card(sent: str, q: str = "") -> bool:
     """The sentence says a card fact (lightly reworded is fine): every number in it is in one fact and most of its
     words are too. Words the member's own text used count as given (they can be quoted back). Picky's own lead-ins
-    ('Bowl trivia:', 'Since you brought up the Rose Bowl:') don't count."""
+    ('Bowl trivia:', 'Since you brought up the Rose Bowl:') don't count. Card quiz text passes as is (in_quiz)."""
+    if in_quiz(sent):
+        return True
     s = _LEAD.sub("", _norm(sent))
     nums = set(_NUM.findall(s))
     words, given = _words(s), _words(q)
@@ -527,8 +513,6 @@ if __name__ == "__main__":
         print(f"{len(facts())} facts on {len(bowls())} bowls, {len(u)} used; lane/tail/post "
               f"{'on' if enabled() else 'OFF'}, rail {'on' if rail_enabled() else 'OFF'}; this season's card bowls: "
               f"{', '.join(dict.fromkeys(season_bowls())) or 'none'}")
-        print("tail budget free:", rare_bits.available("bowl_tail"), "| post budget free:", rare_bits.available("bowl_post"))
-    elif cmd == "due":
-        print(json.dumps(post_due(), indent=1))
+        print("tail budget free:", rare_bits.available("bowl_tail"))
     elif cmd == "ask":
         print(answer({}, " ".join(sys.argv[2:])))

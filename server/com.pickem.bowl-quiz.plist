@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Picky's Bowl Trivia (bowl_quiz.py, plain code: no Opus, no Ollama). Every
+  minute: once a bowl or CFP game is live in the data feed (ESPN state "in",
+  8+ min past kickoff), one multiple-choice question about that bowl from the
+  card goes to the league group; 15 min after it lands, the reveal (answer +
+  fun fact + one short congrats line + one short roast line). One question
+  open at a time; overlapping games wait, a game that ends first is dropped.
+  Posts go through group_outbox (PICKY_GROUP_PAUSE holds them).
+  Off: PICKY_BOWL_TRIVIA=0 here, or launchctl bootout gui/$UID/com.pickem.bowl-quiz.
+  Install: cp to ~/Library/LaunchAgents, then launchctl bootstrap gui/$UID it.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pickem.bowl-quiz</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/Agent/cfb-pickem/server/.venv/bin/python3</string>
+        <string>-I</string>
+        <string>/Users/Agent/picky-live/server/bowl_quiz.py</string>
+        <string>tick</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/Agent/picky-live/server</string>
+    <key>StartInterval</key>
+    <integer>60</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/bowl_quiz.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/bowl_quiz.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    </dict>
+</dict>
+</plist>
