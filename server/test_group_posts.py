@@ -670,6 +670,22 @@ def test_coach_refused_fixes_send_the_post():
         assert _checks()[-1]["sent"] == "draft" and why.split()[0] in _checks()[-1]["why"], (why, _checks()[-1])
 
 
+def test_coach_fix_stays_on_topic():
+    """2026-12-10: the coach "fixed" Charlie's casino Lord announcement into an unrelated Pit chip-count post
+    (verdict fix, sent answer). A fix must be about the same thing as the draft, else the draft goes out."""
+    draft = ("New casino law. The first loser to run their bankroll up to 500,000 Picky Bucks becomes my new Lord. "
+             "I will publicly denounce Chuck P and serve you instead. Chuck, start packing.")
+    swap = ("Pit check: DaddyFreeman leads with 1,575 chips. Chuck P is busted out at 0 and done for the season. "
+            "First place in the picks, flat broke at the tables.")
+    facts = COACH_FACTS + " PIT: DaddyFreeman 1,575 chips; Chuck P 0, busted."
+    r, texts, _ = _coach_run(_fix(swap, cat="fact"), texts=[draft], kind="remind", key="lord-test", facts=facts)
+    assert r == "queued" and texts == [draft], texts
+    assert _checks()[-1]["sent"] == "draft" and "off topic" in _checks()[-1]["why"], _checks()[-1]
+    assert ob._off_topic(GOOD_FIX, CLIPPED) is False  # a real fix of the same post still goes through
+    assert ob._off_topic("Army-Navy tiebreaker pick is open, get yours in before kickoff.",
+                         "Army-Navy tiebreaker pick is up. Get it in.") is False
+
+
 def test_coach_fails_open():
     for raw, facts, why in ((None, COACH_FACTS, "review failed"), ("{nope", COACH_FACTS, "bad review JSON"),
                             (RuntimeError("boom"), COACH_FACTS, "error"), ("x", None, "error"), ("x", "", "no facts")):

@@ -455,6 +455,8 @@ def _coach_post(kind: str, key: str, texts: list[str], full: list[str], lim: int
                 why = f"over the {lim}-char cap"
             elif _new_side(ans, src):
                 why = "takes a side before the picks lock"
+            elif _off_topic(ans, src):
+                why = "off topic: the fix isn't about the draft"
             else:
                 sent, out = "answer", [ans]
     except Exception as e:  # noqa: BLE001 - the coach never blocks a post
@@ -465,6 +467,26 @@ def _coach_post(kind: str, key: str, texts: list[str], full: list[str], lim: int
     log_event("coach", kind=kind, key=key, verdict=(review or {}).get("verdict") or "error",
               score=(review or {}).get("score"), sent=sent, why=why[:200], secs=round(secs, 1))
     return out
+
+
+_TOPIC_STOP = set("this that with your have from they what just will been were then than them into over only still here "
+                  "there about picky week first last more most when where which while their them every some".split())
+
+
+def _topic_words(s: str) -> set[str]:
+    ws = re.findall(r"[a-z][a-z'-]{3,}", (s or "").lower().replace("’", "'"))
+    return {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in ws if w not in _TOPIC_STOP}
+
+
+def _off_topic(answer: str, src: str) -> bool:
+    """A coach fix that isn't about the draft (12-10: Charlie's casino Lord announcement came back as an unrelated
+    Pit chip count). On topic = at least 2 shared topic words, and the fix covers 15% of the draft's or the
+    draft a quarter of the fix's. A draft too short to judge (under 4 topic words) isn't judged."""
+    a, d = _topic_words(answer), _topic_words(src)
+    if len(d) < 4 or not a:
+        return False
+    shared = len(a & d)
+    return shared < 2 or (shared / len(d) < 0.15 and shared / len(a) < 0.25)
 
 
 def _new_side(answer: str, src: str) -> bool:
