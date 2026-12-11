@@ -77,8 +77,8 @@ Public rule (Charlie, 2026-12-10): the first player whose wallet reaches
 
 ## Leaderboard tab (`casino_leaderboard()`, migration 20261211030000)
 
-Casino balances are public (Charlie, 2026-12-10). The fifth tab on casino.html
-lists every wallet ranked by balance (`js/casino/leaderboard.js`, polls every
+Casino balances are public (Charlie, 2026-12-10). The first tab on casino.html (and the default when it opens)
+lists every wallet ranked by balance, ties in a stable order (higher peak, then name), progress as one decimal ("<0.1%" tiny, "0%" none) (`js/casino/leaderboard.js`, polls every
 10 s while open). `casino_leaderboard()` (security definer, read-only, EXECUTE
 for anon + authenticated) returns `{lord_at, lord, players: [{rank, team_id,
 name, balance, peak, broke, biggest_win, progress, is_lord, commissioner,

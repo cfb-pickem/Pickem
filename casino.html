@@ -105,9 +105,11 @@
       background: transparent; color: var(--cfp-ivory); font: 600 .8rem 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
     .cz-sub button[aria-pressed="true"] { background: var(--cfp-gold); color: #000; }
 
-    .cz-feed { margin-top: 1rem; padding: .6rem .8rem; border-radius: .7rem; background: rgba(255,255,255,.03);
-      border: 1px solid rgba(255,255,255,.07); font-size: .8rem; color: #cbd5e1; }
-    .cz-feed h3 { font: 600 .7rem 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #9ca3af; margin-bottom: .35rem; }
+    .cz-feed { margin-top: 1rem; padding: .6rem .8rem; border-radius: .7rem; background: rgba(10,11,13,.92);
+      -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,.14); font-size: .8rem; color: #e5e7eb; }
+    .cz-feed h3 { font: 600 .7rem 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #b4b9c2; margin-bottom: .35rem; }
+    .cz-feed .cz-ago { color: #b4b9c2; }
     .cz-feed li { padding: .15rem 0; overflow-wrap: anywhere; }
     .cz-feed b { color: var(--cfp-gold-2); font-weight: 600; }
 
@@ -179,13 +181,14 @@
         <div class="cz-lord" id="cz-lord" data-testid="casino-lord-banner" aria-live="polite"><span class="cz-crown" aria-hidden="true">👑</span><span id="cz-lord-text" data-testid="casino-lord-text">First to 1,000,000 Picky Bucks becomes the new Lord</span></div>
 
         <nav class="cz-tabs" role="tablist" aria-label="Games">
+          <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Leaderboard</button>
           <button class="cz-tab" role="tab" data-tab="blackjack" data-testid="casino-tab-blackjack"><span class="cz-ico" aria-hidden="true">🂡</span>Blackjack</button>
           <button class="cz-tab" role="tab" data-tab="slots" data-testid="casino-tab-slots"><span class="cz-ico" aria-hidden="true">🎰</span>Slots</button>
           <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker"><span class="cz-ico" aria-hidden="true">♠</span>Poker</button>
           <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing"><span class="cz-ico" aria-hidden="true">🏇</span>Racing</button>
-          <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Leaderboard</button>
         </nav>
 
+        <section class="cz-panel" data-panel="leaderboard" role="tabpanel" hidden></section>
         <section class="cz-panel" data-panel="blackjack" role="tabpanel" hidden></section>
         <section class="cz-panel" data-panel="slots" role="tabpanel" hidden></section>
         <section class="cz-panel" data-panel="poker" role="tabpanel" hidden>
@@ -197,7 +200,6 @@
           <div data-poker-panel="vp" hidden></div>
         </section>
         <section class="cz-panel" data-panel="racing" role="tabpanel" hidden></section>
-        <section class="cz-panel" data-panel="leaderboard" role="tabpanel" hidden></section>
 
         <aside class="cz-feed" aria-label="Casino floor">
           <h3>On the casino floor</h3>

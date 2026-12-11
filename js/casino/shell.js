@@ -298,7 +298,7 @@ function setPokerMode(mode) {
 
 function openTab(want) {
   let [tab, sub] = String(want || '').split('/');
-  if (!document.querySelector(`[data-panel="${tab}"]`)) tab = 'blackjack';
+  if (!document.querySelector(`[data-panel="${tab}"]`)) tab = 'leaderboard';
   document.querySelectorAll('.cz-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   document.querySelectorAll('.cz-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
   if (tab === 'poker') {
@@ -339,7 +339,7 @@ async function refreshFeed() {
     const rows = await rpc('casino_feed');
     const ul = $('cz-feed');
     ul.innerHTML = (rows || []).slice(0, 8).map(r =>
-      `<li>${feedLine(r)} <span style="color:#6b7280">${relTime(r.at)}</span></li>`).join('')
+      `<li>${feedLine(r)} <span class="cz-ago">${relTime(r.at)}</span></li>`).join('')
       || '<li>Quiet in here. Go lose something.</li>';
   } catch (e) { /* the feed is decoration */ }
 }
@@ -401,7 +401,7 @@ export async function startCasino() {
     say(IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)]);
   }
 
-  openTab(location.hash.slice(1) || 'blackjack');
+  openTab(location.hash.slice(1) || 'leaderboard');
   refreshFeed();
   setInterval(refreshFeed, 15000);
   if (!entered.first_visit) roundOver();
