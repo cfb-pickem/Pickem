@@ -72,7 +72,7 @@ const PUBLIC = {
   casino_race_state: {}, casino_race_bet: { p_horse: 1, p_bet: 10 },
   casino_race_add_bet: { p_type: 'win', p_horses: [1], p_unit: 10 }, casino_race_cancel: { p_idx: 0 }, casino_race_ready: {},
   casino_holdem_state: {}, casino_holdem_buyin: { p_amount: 400 }, casino_holdem_act: { p_action: 'fold' },
-  casino_holdem_stand: {}, casino_holdem_solo: { p_bots: 1 },
+  casino_holdem_stand: {}, casino_holdem_solo: { p_bots: 1, p_buyin: 100 },
 };
 
 async function main() {

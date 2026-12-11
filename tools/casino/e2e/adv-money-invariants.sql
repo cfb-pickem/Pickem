@@ -19,7 +19,8 @@ select 'stranded_riding', s.user_id, s.riding, s.id from casino_seats s where s.
 -- 7. hold'em conservation: per table, chips on the felt == stakes in - cash outs (all seats' users still exist)
 -- (solo tables against Picky's bots take in house chips by design: skipped)
 with felt as (select table_id, sum(riding) r from casino_seats where game = 'holdem'
-               and table_id not in (select table_id from casino_seats where game like 'holdem\_bot%') group by 1),
+               and table_id not in (select table_id from casino_seats where game like 'holdem\_bot%')
+               and table_id not in (select table_id from public.casino_holdem_nl_players where bot) group by 1),
      led as (select (note->>'table')::bigint table_id, -sum(delta) net from casino_ledger
               where game = 'holdem' and note ? 'table' group by 1)
 select 'holdem_conservation', null::uuid, f.table_id, f.r - coalesce(l.net, 0)

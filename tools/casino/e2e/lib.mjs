@@ -56,7 +56,7 @@ export async function makeUser(cfg, n, kind = 'loser') {
   created.teams.push(team_id);
   if (kind !== 'loser') {
     if (cfg.target !== 'local') throw new Error('playoff/commish fixtures are local-only');
-    await http(cfg, 'POST', '/rest/v1/playoffs', [{ season: 2026, team_id, seed: 10 + n, source: 'e2e' }],
+    await http(cfg, 'POST', '/rest/v1/playoffs', [{ season: 2026, team_id, seed: team_id, source: 'e2e' }],
       { headers: { Prefer: 'return=minimal' } });
     created.playoffs.push(team_id);
   }

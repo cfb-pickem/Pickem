@@ -25,7 +25,9 @@ export async function spinOnce(page) {
   await page.waitForFunction(() => {
     const b = document.querySelector('[data-testid="slots-spin"]');
     const r = document.querySelector('[data-testid="slots-result"]').textContent.trim();
-    return !b.disabled && r && !/spinning/i.test(r);
+    // At $0 the Spin button stays disabled by design (the broke prompt takes over).
+    const broke = document.querySelector('[data-testid="casino-balance"]').textContent.replace(/[^0-9]/g, '') === '0';
+    return (!b.disabled || broke) && r && !/spinning/i.test(r);
   }, null, { timeout: 20000 });
   return (await tid(page, 'slots-result').textContent()).trim();
 }
