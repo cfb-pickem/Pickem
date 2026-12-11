@@ -457,6 +457,8 @@ def _coach_post(kind: str, key: str, texts: list[str], full: list[str], lim: int
                 why = "takes a side before the picks lock"
             elif _off_topic(ans, src):
                 why = "off topic: the fix isn't about the draft"
+            elif _protected(draft, names) and not _wording_edit(ans, draft):
+                why = "names a member or is short: wording edits only, the fix changed the message"
             else:
                 sent, out = "answer", [ans]
     except Exception as e:  # noqa: BLE001 - the coach never blocks a post
@@ -480,13 +482,34 @@ def _topic_words(s: str) -> set[str]:
 
 def _off_topic(answer: str, src: str) -> bool:
     """A coach fix that isn't about the draft (12-10: Charlie's casino Lord announcement came back as an unrelated
-    Pit chip count). On topic = at least 2 shared topic words, and the fix covers 15% of the draft's or the
-    draft a quarter of the fix's. A draft too short to judge (under 4 topic words) isn't judged."""
+    Pit chip count). On topic = at least 2 shared topic words, and the fix covers a quarter of the draft's
+    or the draft a quarter of the fix's. A draft under 4 topic words isn't judged here
+    (it's short, so _protected/_wording_edit decide)."""
     a, d = _topic_words(answer), _topic_words(src)
     if len(d) < 4 or not a:
         return False
     shared = len(a & d)
-    return shared < 2 or (shared / len(d) < 0.15 and shared / len(a) < 0.25)
+    return shared < 2 or (shared / len(d) < 0.25 and shared / len(a) < 0.25)
+
+
+SHORT_DRAFT = 100  # chars: a one-liner (often a direct reply) the coach may reword, never replace
+
+
+def _protected(draft: str, names) -> bool:
+    """A post the coach may only reword (12-10: "Ackbar, no, that was just a regular season tiebreaker." went out as
+    an unrelated group correction): it's short, or it names a member (a direct reply / a claim about someone)."""
+    if len((draft or "").strip()) < SHORT_DRAFT:
+        return True
+    low = (draft or "").lower()
+    return any(re.search(r"(?<![a-z])" + re.escape(n.lower()) + r"(?![a-z])", low) for n in (names or []) if n)
+
+
+def _wording_edit(answer: str, draft: str) -> bool:
+    """Same message, new words: keeps at least 70% of the draft's topic words and adds few of its own."""
+    a, d = _topic_words(answer), _topic_words(draft)
+    if not d:
+        return len(answer or "") <= 1.5 * len(draft or "") + 40
+    return len(a & d) / len(d) >= 0.7 and len(a - d) <= max(3, len(d) // 2)
 
 
 def _new_side(answer: str, src: str) -> bool:

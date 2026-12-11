@@ -686,6 +686,25 @@ def test_coach_fix_stays_on_topic():
                          "Army-Navy tiebreaker pick is up. Get it in.") is False
 
 
+def test_coach_never_replaces_a_reply_to_a_member():
+    """2026-12-10 19:26, reached the group: Charlie's "Ackbar, no, that was just a regular season tiebreaker." came
+    back from the coach as an unrelated group correction about conference title games. A short draft or one naming
+    a member gets wording edits only."""
+    draft = "Ackbar, no, that was just a regular season tiebreaker."
+    swap = ("Quick correction for the group: this week's four pool games weren't regular season, they were all "
+            "conference title games. Utah-Texas Tech was the Big 12 title game, Wake-Miami the ACC, Georgia-Texas "
+            "the SEC and Indiana-UCLA the Big Ten. Week 14 is in the books with Chuck P still on top at 40-20.")
+    facts = COACH_FACTS + " Week 14: Utah-Texas Tech Big 12, Wake-Miami ACC, Georgia-Texas SEC, Indiana-UCLA Big Ten. 40-20"
+    r, texts, _ = _coach_run(_fix(swap, cat="fact"), texts=[draft], kind="announce", key="ackbar-test", facts=facts)
+    assert r == "queued" and texts == [draft], texts
+    assert _checks()[-1]["sent"] == "draft", _checks()[-1]
+    assert ob._protected(draft, []) and ob._protected("x " * 100 + "Ackbar is cooked", ["Ackbar"])
+    assert not ob._protected("Week 13 update: " + "the market moved lines around a lot this week. " * 4, ["Ackbar"])
+    # a real wording edit of a short draft still goes through
+    assert ob._wording_edit("Ackbar, nope, that was only a regular season tiebreaker.", draft)
+    assert not ob._wording_edit(swap, draft)
+
+
 def test_coach_fails_open():
     for raw, facts, why in ((None, COACH_FACTS, "review failed"), ("{nope", COACH_FACTS, "bad review JSON"),
                             (RuntimeError("boom"), COACH_FACTS, "error"), ("x", None, "error"), ("x", "", "no facts")):
