@@ -71,7 +71,7 @@ CTX = re.compile(
     r"|\b(?:gone|went|go|going) broke\b|\bwho(?:'s|s| is| are)? (?:\w+ )?broke\b|\b(?:anyone|anybody|someone) (?:\w+ )?broke\b"
     r"|\bam i broke\b|\bi(?:'m| am) (?:so |flat |dead )?broke\b"
     # money talk = Picky Bucks now (12-10, Bub's "how do I get more funds?" went to the old Pit's chips)
-    r"|\bfunds?\b|\breload(?:s|ed|ing)?\b|\btop(?:ped|ping)? ?up\b|\b(?:more|extra|free) (?:money|cash)\b"
+    r"|\bfunds?\b|\breload(?:s|ed|ing)?\b|\btop(?:ped|ping)? ?up\b|\b(?:get|need|give me|want|grab) (?:more|extra|some) (?:money|cash)\b"
     r"|\bout of (?:money|cash|funds)\b"
     r"|\bnew lord\b|\blord and leader\b|\bwho(?:'s|s| is) (?:the |your |our )?lord\b|\bdeposed\b"
     r"|\b(?:my|your|his|\w+['’]s) (?:casino )?balance\b"

@@ -97,7 +97,8 @@ def test_funds_asks_go_to_the_casino():
     for q in ("I'm out of funds, what's my balance", "how many funds do I have left"):
         assert router.classify(q).label() == "fact:casino", (q, router.classify(q).label())
     for q in ("what are the payouts", "how much money does first place get", "who has the most chips in the pit",
-              "what's the buy-in"):
+              "what's the buy-in", "With Julian Sayin back under center, Ohio State -10.5 is free money, right?",
+              "more money on the line this week", "Texas at -3 is extra cash"):
         assert "casino" not in router.classify(q).kind, (q, router.classify(q).label())
 
 
