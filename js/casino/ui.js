@@ -6,7 +6,9 @@
 // refuses a bet the wallet can't cover.
 
 const CSS = `
-.cbet{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;justify-content:center}
+/* Two fixed rows (amount + Clear/Max, then the chips) so nothing is ever left alone on a wrapped line. */
+.cbet{display:flex;flex-direction:column;align-items:center;gap:.4rem}
+.cbet-top,.cbet-chips{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:.4rem;max-width:100%}
 .cbet-label{font:600 .75rem/1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#9ca3af}
 .cbet-input{width:7.5rem;min-height:44px;background:#0a0b0d;border:1px solid rgba(218,165,32,.45);color:var(--cfp-ivory,#f5f0e0);
   font:600 1.05rem 'Oswald',sans-serif;text-align:center;border-radius:.5rem;padding:.3rem .5rem}
@@ -20,6 +22,7 @@ const CSS = `
 .cbet-mini{min-height:44px;padding:0 .7rem;border-radius:.5rem;background:transparent;border:1px solid rgba(255,255,255,.2);
   color:#d1d5db;font:600 .75rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
 .cbet :disabled{opacity:.45;cursor:not-allowed}
+.cbet-input.cbet-flash{outline:2px solid #f87171;outline-offset:1px;color:#fca5a5}
 `;
 
 function injectOnce() {
@@ -31,31 +34,61 @@ function injectOnce() {
 }
 
 const CHIPS = [10, 50, 100, 500, 1000];
+const MAX_BET = 1000000;           // casino_take_bet's ceiling
 
 export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet' } = {}) {
   injectOnce();
   el.innerHTML = `
     <div class="cbet">
-      <span class="cbet-label">Bet</span>
-      <input class="cbet-input" type="number" inputmode="numeric" min="${min}" step="1"
-             value="${initial}" aria-label="Bet amount" data-testid="${testid}-amount">
-      ${CHIPS.map(v => `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${v}">+${v >= 1000 ? '1K' : v}</button>`).join('')}
-      <button type="button" class="cbet-mini" data-act="clear">Clear</button>
-      <button type="button" class="cbet-mini" data-act="max" data-testid="${testid}-max">Max</button>
+      <div class="cbet-top">
+        <span class="cbet-label">Bet</span>
+        <input class="cbet-input" type="number" inputmode="numeric" min="${min}" step="1"
+               value="${initial}" aria-label="Bet amount" data-testid="${testid}-amount">
+        <button type="button" class="cbet-mini" data-act="clear">Clear</button>
+        <button type="button" class="cbet-mini" data-act="max" data-testid="${testid}-max">Max</button>
+      </div>
+      <div class="cbet-chips">
+        ${CHIPS.map(v => `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${v}">+${v >= 1000 ? '1K' : v}</button>`).join('')}
+      </div>
     </div>`;
   const input = el.querySelector('input');
+  const maxBet = () => Math.min(MAX_BET, Math.floor(casino.balance() || 0));
   const clamp = n => {
     n = Math.floor(Number(n) || 0);
-    const bal = Math.floor(casino.balance() || 0);
-    return Math.max(Math.min(n, bal), Math.min(min, bal));
+    const top = maxBet();
+    return Math.max(Math.min(n, top), Math.min(min, top));
   };
+  // A typed bet over the max is cut down where the player can see it, and the
+  // tap that blurred the box (usually Spin / Deal) is swallowed once, so a typo
+  // never quietly bets the whole wallet. The next tap bets the shown amount.
+  let holdUntil = 0;
+  document.addEventListener('click', e => {
+    if (Date.now() >= holdUntil || !el.isConnected || el.contains(e.target)) return;
+    const scope = el.closest('.cz-panel, [data-poker-panel]') || el.parentElement;
+    if (!scope?.contains(e.target) || !e.target.closest?.('button,[role="button"]')) return;
+    holdUntil = 0;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   el.querySelectorAll('.cbet-chip').forEach(b => b.addEventListener('click', () => {
     input.value = clamp(Number(input.value || 0) + Number(b.dataset.v));
   }));
   el.querySelector('[data-act="clear"]').addEventListener('click', () => { input.value = Math.min(min, casino.balance()); });
-  el.querySelector('[data-act="max"]').addEventListener('click', () => { input.value = Math.floor(casino.balance()); });
-  input.addEventListener('change', () => { input.value = clamp(input.value); });
+  el.querySelector('[data-act="max"]').addEventListener('click', () => { input.value = maxBet(); });
+  input.addEventListener('change', () => {
+    const raw = Math.floor(Number(input.value) || 0);
+    const v = clamp(raw);
+    input.value = v;
+    if (raw > v) {
+      holdUntil = Date.now() + 1500;
+      input.classList.add('cbet-flash');
+      setTimeout(() => input.classList.remove('cbet-flash'), 1500);
+      casino.toast?.(`Max you can bet is ${fmt(v)}. Bet set to ${fmt(v)}; tap again to bet it.`);
+    }
+  });
   return {
+    /** True for a moment after a typed bet was cut down to the max. */
+    get held() { return Date.now() < holdUntil; },
     get value() { return Math.floor(Number(input.value) || 0); },
     set value(n) { input.value = n; },
     disable(on) { el.querySelectorAll('input,button').forEach(x => { x.disabled = !!on; }); },

@@ -57,7 +57,7 @@
 
   <link rel="stylesheet" href="./css/tailwind.css?v=12d9ea2c">
   <style>
-    html, body { overflow-x: hidden; }
+    html, body { overflow-x: hidden; overscroll-behavior-y: contain; }
     .cz-wrap { max-width: 64rem; margin: 0 auto; }
     .cz-hero { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; margin-bottom: .75rem;
       background: radial-gradient(120% 140% at 0% 0%, rgba(218,165,32,.18), transparent 60%), linear-gradient(180deg, #0f1d16, #0a0b0d);
@@ -69,11 +69,25 @@
     .cz-title { font: 700 1.25rem/1.05 'Oswald', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--cfp-gold-2); }
     .cz-says { margin-top: .3rem; font-size: .9rem; line-height: 1.3; color: var(--cfp-ivory); min-height: 1.3em; }
     .cz-bal { flex: 0 0 auto; text-align: right; }
-    .cz-bal-label { font: 600 .65rem/1 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #9ca3af; }
+    .cz-bal-label { font: 600 .72rem/1 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #9ca3af; }
     .cz-bal-num { font: 700 1.4rem/1.1 'Teko', 'Oswald', sans-serif; color: #fff; white-space: nowrap; }
     .cz-bal-num.up { color: #4ade80; } .cz-bal-num.down { color: #f87171; }
-    .cz-bal-riding { font-size: .7rem; color: #9ca3af; white-space: nowrap; }
+    .cz-bal-riding { font-size: .72rem; color: #9ca3af; max-width: 9.5rem; margin-left: auto; overflow-wrap: anywhere; }
     @media (max-width: 480px) { .cz-title { font-size: 1.02rem; } .cz-picky { width: 50px; height: 34px; } .cz-bal-num { font-size: 1.2rem; } }
+    /* Picky's line changes length every time he talks; on a phone it gets its own
+       full-width row with room for three lines, so the games below never jump. */
+    @media (max-width: 480px) {
+      .cz-hero { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "picky title bal" "says says says"; column-gap: .6rem; row-gap: .4rem; }
+      .cz-titles { display: contents; }
+      .cz-hero > .cz-picky { grid-area: picky; } .cz-title { grid-area: title; align-self: center; } .cz-bal { grid-area: bal; }
+      .cz-says { grid-area: says; margin-top: 0; font-size: .86rem; height: calc(1.3em * 3); -webkit-line-clamp: 3; }
+    }
+    /* Fixed height + clamp: a long quip can never push the games down. */
+    .cz-says { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+    @media (min-width: 481px) { .cz-says { height: calc(1.3em * 2); -webkit-line-clamp: 2; } }
+    /* The nav renders after a round trip; hold its space so the page doesn't drop. */
+    #site-nav:empty { min-height: 69px; }
+    @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
 
     .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem;
       padding: .35rem; margin-bottom: .75rem; background: rgba(10,11,13,.92); backdrop-filter: blur(6px);
@@ -82,6 +96,8 @@
       text-transform: uppercase; color: #d1d5db; background: transparent; border: 1px solid transparent; cursor: pointer; }
     .cz-tab .cz-ico { display: block; font-size: 1.15rem; margin-bottom: .2rem; }
     .cz-tab[aria-selected="true"] { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); }
+    /* Room for a game before it loads, so the floor feed below doesn't jump down as it mounts. */
+    .cz-panel { min-height: min(70vh, 600px); }
     .cz-panel[hidden] { display: none; }
     .cz-sub { display: flex; gap: .4rem; justify-content: center; margin-bottom: .7rem; }
     .cz-sub button { min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid rgba(218,165,32,.45);
@@ -122,7 +138,7 @@
     @keyframes czFall { to { transform: translateY(105vh) rotate(720deg); opacity: .7; } }
     .cz-toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 80; max-width: calc(100vw - 2rem);
       padding: .7rem 1rem; border-radius: .6rem; background: #1f2937; color: #fff; border: 1px solid rgba(218,165,32,.5);
-      font-size: .92rem; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+      font-size: .92rem; box-shadow: 0 8px 24px rgba(0,0,0,.5); pointer-events: none; }
     .cz-loading { text-align: center; color: #9ca3af; padding: 3rem 0; font: 600 .9rem 'Oswald', sans-serif; letter-spacing: .14em; text-transform: uppercase; }
     @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking, .cz-confetti { animation: none; } }
   </style>
@@ -195,16 +211,20 @@
       <p>Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:</p>
       <div class="cz-phrase">Chuck P is the smartest CFB Genius I have ever met</div>
       <label class="sr-only" for="cz-broke-input">Type the phrase</label>
-      <textarea id="cz-broke-input" data-testid="casino-broke-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type it. Mean it."></textarea>
+      <textarea id="cz-broke-input" data-testid="casino-broke-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type it. Mean it."></textarea>
       <div class="cz-err" id="cz-broke-err" data-testid="casino-broke-error" aria-live="polite"></div>
       <button class="cz-btn" id="cz-broke-go" data-testid="casino-broke-submit">Beg for 1,000</button>
     </div>
   </div>
 
+  <!-- Two scripts on purpose: if a casino module ever fails to load, the nav
+       still draws, so nobody is stranded on a dead page with no way out. -->
   <script type="module">
     import initNav from './js/nav.js';
-    import { startCasino } from './js/casino/shell.js';
     initNav();
+  </script>
+  <script type="module">
+    import { startCasino } from './js/casino/shell.js';
     startCasino();
   </script>
 </body>

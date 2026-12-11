@@ -46,16 +46,46 @@ const IDLE_LINES = [
 
 const $ = (id) => document.getElementById(id);
 
-const state = { balance: 0, riding: 0, mounted: new Set(), brokeOpen: false, brokeChecking: false };
+const state = { balance: 0, riding: 0, mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set() };
 
-function cleanError(err) {
+// Which games moved money since the felt was last empty, so "riding" can say
+// where to go finish ("+500 riding at Blackjack"). Learned from the moves this
+// page made; after a reload it falls back to "on the felt".
+const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vp_/, 'Video Poker'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing']];
+
+export const NETWORK_TEXT = 'Lost the connection. Check your signal and try again.';
+
+export function cleanError(err) {
   const m = (err && (err.message || err.error_description || err.details)) || String(err || 'Something broke');
+  // supabase-js hands back the raw fetch failure ("TypeError: Failed to fetch",
+  // Safari's "Load failed"): nobody should see that.
+  if (/failed to fetch|load failed|networkerror|network request failed|fetch failed/i.test(m)) return NETWORK_TEXT;
   return m.replace(/^casino:\s*/i, '').replace(/^./, c => c.toUpperCase());
 }
 
+// After any failed move, ask the server what the balance really is: a request
+// whose response was lost (signal drop mid-bet) may still have moved money, and
+// the header must never show a balance the server doesn't have. State polls and
+// the feed are left out (they fail every tick while offline).
+let resyncTimer = null;
+function resyncSoon() {
+  clearTimeout(resyncTimer);
+  resyncTimer = setTimeout(roundOver, 400);
+}
+
 async function rpc(fn, args) {
-  const { data, error } = await supabase.rpc(fn, args || {});
-  if (error) throw new Error(cleanError(error));
+  let res;
+  try {
+    res = await supabase.rpc(fn, args || {});
+  } catch (e) {
+    res = { error: e };
+  }
+  const { data, error } = res;
+  if (error) {
+    if (!/^casino_(status|feed|enter)$|_state$/.test(fn)) resyncSoon();
+    throw Object.assign(new Error(cleanError(error)), { code: error.code, raw: String(error.message || '') });
+  }
+  if (!/_state$/.test(fn)) for (const [re, name] of RIDE_GAMES) if (re.test(fn)) state.rideGames.add(name);
   return data;
 }
 
@@ -71,7 +101,7 @@ function toast(text) {
 
 function say(text) {
   const el = $('cz-says');
-  if (el) el.textContent = text;
+  if (el) { el.textContent = text; el.title = text; }
   const head = $('cz-picky-head');
   if (head) { head.classList.remove('is-talking'); void head.offsetWidth; head.classList.add('is-talking'); }
 }
@@ -86,16 +116,31 @@ function setBalance(n) {
     el.classList.add(n > state.balance ? 'up' : 'down');
     setTimeout(() => el.classList.remove('up', 'down'), 900);
   }
+  const was = state.balance;
   state.balance = n;
   if (el) el.textContent = fmt(n);
+  // Down to zero mid-hand: show what is still on the felt ("+50 on the felt")
+  // so a 0 in the header doesn't read as broke while a bet is riding.
+  if (n === 0 && was !== 0) refreshRidingSoon();
+  document.dispatchEvent(new CustomEvent('casino:balance', { detail: n }));
+}
+
+let ridingTimer = null;
+function refreshRidingSoon() {
+  clearTimeout(ridingTimer);
+  ridingTimer = setTimeout(async () => {
+    try { showRiding((await rpc('casino_status')).riding); } catch (e) { /* header decoration */ }
+  }, 500);
 }
 
 function showRiding(r) {
   state.riding = Number(r || 0);
   const el = $('cz-riding');
   if (!el) return;
+  if (!state.riding) state.rideGames.clear();
   el.hidden = !state.riding;
-  el.textContent = state.riding ? `+${fmt(state.riding)} on the felt` : '';
+  const where = [...state.rideGames];
+  el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} on the felt`;
 }
 
 function confetti() {
@@ -143,7 +188,12 @@ function openBroke() {
 function wireBroke() {
   const go = $('cz-broke-go');
   const input = $('cz-broke-input');
+  let busy = false;
   const submit = async () => {
+    // Enter and the button share this; a second press while the first is in
+    // flight would come back "not broke" and close the modal over the win.
+    if (busy) return;
+    busy = true;
     go.disabled = true;
     $('cz-broke-err').textContent = '';
     try {
@@ -168,6 +218,7 @@ function wireBroke() {
     } catch (e) {
       $('cz-broke-err').textContent = cleanError(e);
     } finally {
+      busy = false;
       go.disabled = false;
     }
   };
@@ -196,27 +247,36 @@ async function mountGame(key, el) {
   }
 }
 
-function openTab(tab) {
+function setHash(h) {
+  if (location.hash.slice(1) !== h) history.replaceState(null, '', '#' + h);
+}
+
+// Poker has two games behind one tab; the hash keeps which one (#poker/vp,
+// #poker/holdem) so a reload mid-hand lands back on the open hand.
+function setPokerMode(mode) {
+  if (!document.querySelector(`[data-poker-panel="${mode}"]`)) mode = document.querySelector('[data-poker][aria-pressed="true"]')?.dataset.poker || 'holdem';
+  document.querySelectorAll('[data-poker]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.poker === mode)));
+  document.querySelectorAll('[data-poker-panel]').forEach(p => { p.hidden = p.dataset.pokerPanel !== mode; });
+  setHash('poker/' + mode);
+  mountGame(mode, document.querySelector(`[data-poker-panel="${mode}"]`));
+}
+
+function openTab(want) {
+  let [tab, sub] = String(want || '').split('/');
   if (!document.querySelector(`[data-panel="${tab}"]`)) tab = 'blackjack';
   document.querySelectorAll('.cz-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   document.querySelectorAll('.cz-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
-  if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   if (tab === 'poker') {
-    const mode = document.querySelector('[data-poker][aria-pressed="true"]')?.dataset.poker || 'holdem';
-    mountGame(mode, document.querySelector(`[data-poker-panel="${mode}"]`));
+    setPokerMode(sub || document.querySelector('[data-poker][aria-pressed="true"]')?.dataset.poker || 'holdem');
   } else {
+    setHash(tab);
     mountGame(tab, document.querySelector(`[data-panel="${tab}"]`));
   }
 }
 
 function wireTabs() {
   document.querySelectorAll('.cz-tab').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
-  document.querySelectorAll('[data-poker]').forEach(b => b.addEventListener('click', () => {
-    const mode = b.dataset.poker;
-    document.querySelectorAll('[data-poker]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    document.querySelectorAll('[data-poker-panel]').forEach(p => { p.hidden = p.dataset.pokerPanel !== mode; });
-    mountGame(mode, document.querySelector(`[data-poker-panel="${mode}"]`));
-  }));
+  document.querySelectorAll('[data-poker]').forEach(b => b.addEventListener('click', () => setPokerMode(b.dataset.poker)));
 }
 
 function relTime(at) {
@@ -259,21 +319,30 @@ function gate(text) {
   $('cz-gate').hidden = false;
 }
 
+const SIGNIN = './signin.html?next=casino.html';
+// A dead or mangled token in storage: PostgREST answers 401 / PGRST30x / "JWT ...".
+const isAuthError = e => /^PGRST30\d$/.test(e?.code || '') || /jwt|jws|invalid claim|unauthori[sz]ed|token/i.test(e?.raw || '');
+
 export async function startCasino() {
   paintPicky();
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) { location.replace('./signin.html'); return; }
+  if (!session) { location.replace(SIGNIN); return; }
 
   let entered;
   try {
     entered = await rpc('casino_enter');
   } catch (e) {
+    if (isAuthError(e)) {
+      try { await supabase.auth.signOut({ scope: 'local' }); } catch (_) { /* leaving anyway */ }
+      location.replace(SIGNIN);
+      return;
+    }
     console.error('casino_enter failed', e);
     gate('The casino is having technical difficulties. Picky blames the refs.');
     return;
   }
   if (!entered.allowed) {
-    if (entered.standing === 'signed_out') { location.replace('./signin.html'); return; }
+    if (entered.standing === 'signed_out') { location.replace(SIGNIN); return; }
     gate(entered.standing === 'no_playoffs' ? NOT_YET_TEXT : BLOCKED_TEXT);
     return;
   }
@@ -300,4 +369,8 @@ export async function startCasino() {
   refreshFeed();
   setInterval(refreshFeed, 15000);
   if (!entered.first_visit) roundOver();
+  // Back online, or back to this tab (maybe after playing in another one): the
+  // header re-reads the balance from the server.
+  addEventListener('online', roundOver);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) roundOver(); });
 }

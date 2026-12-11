@@ -199,6 +199,15 @@ begin
   perform pg_temp.check(pg_temp.bal(u) = b0, 'refused bet took nothing');
   begin perform public.casino_vp_start(u, 0, pg_temp.deck('AS')); raise exception 'FAIL: zero bet';
   exception when raise_exception then if sqlerrm not like 'casino: bets are%' then raise; end if; end;
+  -- adversarial bets (tester #3): null, negative, over the 1,000,000 cap, all refused, nothing moved
+  begin perform public.casino_vp_start(u, null, pg_temp.deck('AS')); raise exception 'FAIL: null bet';
+  exception when raise_exception then if sqlerrm not like 'casino: %' then raise; end if; end;
+  begin perform public.casino_vp_start(u, -5, pg_temp.deck('AS')); raise exception 'FAIL: negative bet';
+  exception when raise_exception then if sqlerrm not like 'casino: %' then raise; end if; end;
+  begin perform public.casino_vp_start(u, 1000001, pg_temp.deck('AS')); raise exception 'FAIL: bet over the cap';
+  exception when raise_exception then if sqlerrm not like 'casino: %' then raise; end if; end;
+  perform pg_temp.check(pg_temp.bal(u) = b0 and not exists (select 1 from public.casino_rounds where user_id = u and status = 'open'),
+    'adversarial bets moved nothing');
   begin perform public.casino_vp_start(u, 10, array[1, 2, 3, 4, 5]); raise exception 'FAIL: short deck';
   exception when raise_exception then if sqlerrm not like 'casino: bad deck%' then raise; end if; end;
 
@@ -211,6 +220,9 @@ begin
   exception when raise_exception then if sqlerrm not like 'casino: holds are%' then raise; end if; end;
   begin perform public.casino_vp_finish(u, array[-1]); raise exception 'FAIL: hold -1';
   exception when raise_exception then if sqlerrm not like 'casino: holds are%' then raise; end if; end;
+  begin perform public.casino_vp_finish(u, array[null]::int[]); raise exception 'FAIL: hold null';
+  exception when raise_exception then if sqlerrm not like 'casino: holds are%' then raise; end if; end;
+  perform pg_temp.check(public.casino_riding(u) = 10, 'refused holds left the hand open');
   perform public.casino_vp_finish(u, '{}');
 end $$;
 

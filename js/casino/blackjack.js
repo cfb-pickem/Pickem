@@ -91,7 +91,7 @@ const CSS = `
 `;
 
 const RULES = 'House rules: 6 decks, fresh shuffle every hand. Dealer stands on all 17s and peeks for blackjack. ' +
-  'Blackjack pays 3:2. Double any first two cards (after a split too, not split aces). Split once on equal value; ' +
+  'Blackjack pays 3:2 (odd chips round down). Double any first two cards (after a split too, not split aces). Split once on equal value; ' +
   'split aces get one card. No insurance, no surrender.';
 
 const QUIPS = {
@@ -244,7 +244,8 @@ export default function mount(el, casino) {
     // Over on another game's tab with nothing riding at a shared table: stop
     // polling so the seat goes idle and the 90 s sweep frees it, instead of a
     // "Thinking..." seat holding up every deal for 12 s forever.
-    if (el.offsetParent === null && !view.solo && !riding(mySeat())) return;
+    // A solo table never moves without you, so it doesn't poll from another tab either.
+    if (el.offsetParent === null && (view.solo || !riding(mySeat()))) return;
     drawClock();
     if (!busy && !polling && Date.now() - lastPoll >= 1200) {
       polling = true; lastPoll = Date.now();

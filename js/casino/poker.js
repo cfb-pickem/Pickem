@@ -15,10 +15,10 @@ const CSS = `
   padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
 .cpk-title{text-align:center;font:700 1.15rem/1.1 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;
   color:var(--cpk-gold-2);text-shadow:0 0 12px rgba(240,199,94,.35);margin:2px 0 8px}
-.cpk-title small{display:block;font:500 .68rem/1.4 'Oswald',sans-serif;letter-spacing:.22em;color:#9ca3af}
+.cpk-title small{display:block;font:500 .7rem/1.4 'Oswald',sans-serif;letter-spacing:.22em;color:#9ca3af}
 .cpk-pay{width:100%;border-collapse:separate;border-spacing:0;background:#06103d;border:2px solid var(--cpk-gold);
   border-radius:10px;overflow:hidden;font:600 .8rem/1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase}
-.cpk-pay th{font-weight:600;font-size:.62rem;letter-spacing:.14em;color:#c7cbe0;padding:5px 8px;text-align:right;
+.cpk-pay th{font-weight:600;font-size:.7rem;letter-spacing:.14em;color:#c7cbe0;padding:5px 8px;text-align:right;
   background:rgba(255,255,255,.05);border-bottom:1px solid rgba(218,165,32,.4)}
 .cpk-pay th:first-child{text-align:left}
 .cpk-pay td{padding:3px 8px;color:#f5d77a;text-align:right;white-space:nowrap}

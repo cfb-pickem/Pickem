@@ -116,6 +116,14 @@ async function stacked(browser, vp, n) {
     const bust = /Dealer busted|Dealer went over/.test(s.says), dbj = /Dealer blackjack|ran into mine/.test(s.says);
     if ((bust && s.dtotal <= 21) || (dbj && !(s.dcards === 2 && s.dtotal === 21)))
       fail(`[${vp}] ${sc.name}: Picky says "${s.says}" but the dealer has ${s.dtotal} in ${s.dcards} cards`);
+    if (i === 0) {
+    // a solo table never moves without you: no polling from another game's tab
+    await page.getByTestId('casino-tab-slots').click();
+    const q0 = await page.evaluate(() => window.__bj.reqs.casino_bj_state || 0); await sleep(4000);
+    const q1 = await page.evaluate(() => window.__bj.reqs.casino_bj_state || 0);
+    if (q1 !== q0) fail(`[${vp}] solo table kept polling from the Slots tab (${q1 - q0} calls in 4 s)`);
+    await page.getByTestId('casino-tab-blackjack').click();
+    }
     if (sc.broke) {
       await page.getByTestId('casino-broke').waitFor({ state: 'visible', timeout: 8000 }).catch(() => fail(`[${vp}] broke prompt did not open at 0`));
       if (/broke button/i.test(s.msg)) fail(`[${vp}] message points at a broke button that doesn't exist: ${s.msg}`);

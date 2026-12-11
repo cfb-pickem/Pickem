@@ -44,7 +44,7 @@ const CSS = `
 .chr-lp span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chr-lp.chr-me{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(240,199,94,.14)}
 .chr-lp.chr-me em{color:var(--cfp-gold-2,#F0C75E)}
-.chr-sw{width:16px;height:16px;border-radius:3px;border:1px solid #000;flex:none;font:700 .62rem/14px 'Oswald',sans-serif;text-align:center}
+.chr-sw{width:16px;height:16px;border-radius:3px;border:1px solid #000;flex:none;font:700 .7rem/14px 'Oswald',sans-serif;text-align:center}
 .chr-comm{background:#111;border-left:4px solid var(--cfp-gold,#DAA520);border-radius:.4rem;padding:.35rem .5rem;font-size:.82rem;min-height:3.1rem}
 .chr-comm div{opacity:.55}.chr-comm div:last-child{opacity:1;font-weight:700;font-size:.92rem}
 .chr-result{margin:.6rem 0;border-radius:.8rem;padding:.7rem .75rem;background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px);

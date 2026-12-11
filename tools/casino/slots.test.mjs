@@ -141,3 +141,45 @@ test('result text', () => {
   assert.equal(resultText({ win: null, payout: 0 }), 'No win');
   assert.equal(resultText({ win: { name: 'Three Trophies', multiplier: 50 }, payout: 2500 }), 'Three Trophies! +2,500');
 });
+
+// ---- page-side regressions (adversarial UX pass, 2026-12-10) ----
+const src = p => readFileSync(root + p, 'utf8');
+
+test('shell: raw fetch failures become plain text, casino: prefix stripped', async () => {
+  const { cleanError, NETWORK_TEXT } = await import('../../js/casino/shell.js');
+  for (const m of ['TypeError: Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.', 'TypeError: fetch failed'])
+    assert.equal(cleanError({ message: m }), NETWORK_TEXT, m);
+  assert.equal(cleanError({ message: 'casino: not enough Picky Bucks' }), 'Not enough Picky Bucks');
+  assert.doesNotMatch(NETWORK_TEXT, /[–—]/);
+});
+
+test('shell: failed moves resync the balance; broke submit is single-flight', () => {
+  const s = src('js/casino/shell.js');
+  assert.match(s, /resyncSoon\(\)/, 'a failed RPC asks casino_status for the real balance');
+  assert.match(s, /addEventListener\('online', roundOver\)/, 'back online re-reads the balance');
+  assert.match(s, /if \(busy\) return;/, 'Enter + button cannot double-submit the phrase');
+});
+
+test('slots: reels move on transform (no layout shift), lever is a real touch control', () => {
+  const s = src('js/casino/slots.js');
+  assert.doesNotMatch(s, /animate\(\[\s*\{\s*top:/, 'reels must not animate top');
+  assert.match(s, /\.csl-lever\{[^}]*touch-action:none/, 'lever blocks scroll / pull-to-refresh');
+  assert.match(s, /data-testid="slots-lever"/);
+  assert.match(s, /pointerdown/); assert.match(s, /pointercancel/);
+  assert.match(s, /const CATCH = 0\.6/, 'short pulls spring back without spinning');
+  assert.match(s, /if \(!ready\(\)\)/, 'button and lever share one guard');
+});
+
+test('bet picker: amount + Clear/Max on one row, chips on another', () => {
+  const s = src('js/casino/ui.js');
+  assert.match(s, /class="cbet-top"[\s\S]*data-act="clear"[\s\S]*data-act="max"[\s\S]*class="cbet-chips"/);
+  assert.match(s, /\.cbet-top,\.cbet-chips\{[^}]*flex-wrap:nowrap/);
+  assert.match(s, /Max you can bet is/, 'an over-max typed bet is cut down visibly, never silently');
+  assert.match(s, /stopImmediatePropagation/, 'the tap that blurred an over-max bet is swallowed once');
+});
+
+test('casino page copy has no em or en dashes', () => {
+  for (const f of ['casino.html', 'js/casino/shell.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/ui.js',
+    'js/casino/blackjack.js', 'js/casino/poker.js', 'js/casino/holdem.js', 'js/casino/racing.js'])
+    assert.doesNotMatch(src(f), /[–—]|&mdash;|&ndash;/, f);
+});

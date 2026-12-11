@@ -123,7 +123,7 @@ function quipFor(win, losses) {
 // --- styles ------------------------------------------------------------------
 
 const CSS = `
-.csl{position:relative;max-width:460px;margin:0 auto;padding:.25rem 22px 1rem 4px;color:var(--cfp-ivory,#f5f0e0);overflow:hidden;--csl-h:clamp(64px,19vw,88px)}
+.csl{position:relative;max-width:460px;margin:0 auto;padding:.25rem 36px 1rem 4px;color:var(--cfp-ivory,#f5f0e0);overflow:hidden;--csl-h:clamp(64px,19vw,88px)}
 .csl *{box-sizing:border-box}
 .csl-cab{position:relative;margin:0 auto;padding:.7rem .7rem .9rem;border-radius:1.4rem;
   background:linear-gradient(180deg,#2a1d10 0%,#140d07 55%,#0b0806 100%);
@@ -133,7 +133,7 @@ const CSS = `
   background:radial-gradient(ellipse at 50% 0%,#5a1010 0%,#2a0606 70%);border:2px solid var(--cfp-gold-2,#F0C75E)}
 .csl-title{font:700 clamp(1.05rem,5.4vw,1.45rem)/1.05 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;
   color:var(--cfp-gold-2,#F0C75E);text-shadow:0 2px 0 #000,0 0 12px rgba(240,199,94,.45)}
-.csl-sub{font:600 .66rem/1.2 'Oswald',sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#f5d9a0;opacity:.8;margin-top:.15rem}
+.csl-sub{font:600 .72rem/1.2 'Oswald',sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#f5d9a0;opacity:.8;margin-top:.15rem}
 .csl-bulbs{display:flex;justify-content:space-between;padding:0 .3rem;margin-top:.35rem}
 .csl-bulbs i{width:7px;height:7px;border-radius:50%;background:#7a5a10;box-shadow:none}
 .csl-bulbs i.on{background:#ffe9a8;box-shadow:0 0 6px 2px rgba(255,214,102,.8)}
@@ -143,7 +143,11 @@ const CSS = `
   background:linear-gradient(180deg,#bfb6a0 0%,#fbf7ec 22%,#fffdf6 50%,#fbf7ec 78%,#bfb6a0 100%)}
 .csl-reel::after{content:'';position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0) 26%,rgba(0,0,0,0) 74%,rgba(0,0,0,.55))}
-.csl-col{position:absolute;left:0;right:0;top:0;will-change:top}
+/* The column moves on transform (no layout per frame, no layout shift); the blur
+   sits on its own wrapper because Safari won't animate a transform and a filter
+   on one element together. */
+.csl-blur{position:absolute;inset:0}
+.csl-col{position:absolute;left:0;right:0;top:0;will-change:transform}
 .csl-sym{height:var(--csl-h);display:flex;align-items:center;justify-content:center;padding:10%}
 .csl-sym svg{width:100%;height:100%;max-width:78px;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25))}
 .csl-s-picky svg{max-width:96px}
@@ -173,10 +177,24 @@ const CSS = `
 .csl-spin:focus-visible,.csl-mute:focus-visible,.csl-pay summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .csl-mute{width:56px;min-height:64px;border-radius:1rem;border:1px solid rgba(218,165,32,.5);background:#0a0b0d;color:var(--cfp-gold-2,#F0C75E);
   font-size:1.4rem;cursor:pointer}
-.csl-lever{position:absolute;right:-14px;top:30%;width:12px;height:110px;pointer-events:none}
-.csl-lever b{position:absolute;left:3px;top:14px;width:6px;height:96px;border-radius:3px;background:linear-gradient(90deg,#9ca3af,#f3f4f6,#6b7280);transform-origin:50% 100%;transition:transform .25s}
-.csl-lever i{position:absolute;left:-6px;top:0;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a8a,#b91c1c 60%,#5a0b0b);transition:transform .25s}
-.csl-pulled .csl-lever b{transform:scaleY(.25)}.csl-pulled .csl-lever i{transform:translateY(72px)}
+.csl-lever{position:absolute;right:-34px;top:20%;width:30px;height:140px;z-index:2;--pull:0;cursor:grab;
+  touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.csl-lever::before{content:'';position:absolute;left:-14px;right:-6px;top:-10px;bottom:-6px}
+.csl-lever.is-drag{cursor:grabbing}
+.csl-lv-mount{position:absolute;left:-7px;bottom:-4px;width:26px;height:36px;border-radius:6px 11px 11px 6px;
+  background:linear-gradient(90deg,#3a2b0c,#8a6410 40%,#F0C75E 58%,#6b4f12);border:2px solid #000;box-shadow:0 3px 6px rgba(0,0,0,.6)}
+.csl-lv-mount::after{content:'';position:absolute;left:8px;top:6px;width:6px;height:20px;border-radius:3px;background:#120c05}
+.csl-lv-rod{position:absolute;left:12px;top:15px;bottom:14px;width:6px;border-radius:3px;
+  background:linear-gradient(90deg,#6b7280,#f3f4f6 45%,#9ca3af);transform-origin:50% 100%;
+  transform:scaleY(calc(1 - var(--pull) * .865));transition:transform .45s cubic-bezier(.3,1.45,.5,1)}
+.csl-lv-knob{position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffd6d6 0,#ff6b6b 18%,#b91c1c 58%,#5a0b0b 100%);
+  box-shadow:0 3px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.35);
+  transform:translateY(calc(var(--pull) * 96px));transition:transform .45s cubic-bezier(.3,1.45,.5,1)}
+.csl-lever.is-drag .csl-lv-rod,.csl-lever.is-drag .csl-lv-knob{transition:none}
+.csl-pulled .csl-lever{--pull:1}
+.csl-lever.is-off{cursor:not-allowed}.csl-lever.is-off .csl-lv-knob{filter:grayscale(.7) brightness(.7)}
+.csl-lever:focus-visible{outline:3px solid #fff;outline-offset:6px;border-radius:8px}
 .csl-pay{margin:.9rem auto 0;border:1px solid rgba(218,165,32,.4);border-radius:.8rem;background:#0b0b0d}
 .csl-pay summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 1rem;cursor:pointer;list-style:none;
   font:600 .9rem 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--cfp-gold-2,#F0C75E)}
@@ -201,7 +219,7 @@ const CSS = `
   100%{opacity:0;transform:translate(var(--dx),340px) rotate(540deg) scale(.9)}}
 @media (min-width:700px){.csl{--csl-h:96px}}
 @media (prefers-reduced-motion:reduce){.csl-hit,.csl-win .csl-payline,.csl-jackpot .csl-cab{animation:none}
-  .csl-coin{animation-duration:.01s}.csl-lever b,.csl-lever i{transition:none}}
+  .csl-coin{animation-duration:.01s}.csl-lv-rod,.csl-lv-knob{transition:none}}
 `;
 
 function injectCss() {
@@ -252,14 +270,14 @@ export default function mount(el, casino) {
   el.innerHTML = `
     <div class="csl" data-state="idle">
       <div class="csl-cab">
-        <div class="csl-lever" aria-hidden="true"><b></b><i></i></div>
+        <div class="csl-lever" data-testid="slots-lever" role="button" tabindex="0" aria-label="Pull the lever to spin"><span class="csl-lv-mount"></span><span class="csl-lv-rod"></span><span class="csl-lv-knob"></span></div>
         <div class="csl-marquee">
           <div class="csl-title">Picky's Loser Slots</div>
           <div class="csl-sub">Three Pickys pays 250x</div>
           <div class="csl-bulbs" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
         </div>
         <div class="csl-window" role="img" aria-label="Slot reels">
-          ${[0, 1, 2].map(r => `<div class="csl-reel" data-testid="slots-reel-${r}" data-reel="${r}"><div class="csl-col"></div></div>`).join('')}
+          ${[0, 1, 2].map(r => `<div class="csl-reel" data-testid="slots-reel-${r}" data-reel="${r}"><div class="csl-blur"><div class="csl-col"></div></div></div>`).join('')}
           <div class="csl-payline" aria-hidden="true"></div>
         </div>
         <div class="csl-result" data-testid="slots-result" aria-live="polite">Pull it, loser</div>
@@ -284,6 +302,7 @@ export default function mount(el, casino) {
   const root = el.querySelector('.csl');
   const reels = [...root.querySelectorAll('.csl-reel')];
   const cols = reels.map(r => r.querySelector('.csl-col'));
+  const blurs = reels.map(r => r.querySelector('.csl-blur'));
   const resultEl = root.querySelector('.csl-result');
   const spinBtn = root.querySelector('.csl-spin');
   const muteBtn = root.querySelector('.csl-mute');
@@ -298,6 +317,8 @@ export default function mount(el, casino) {
   // Marquee bulbs: a slow chase, fast while spinning or winning.
   let chase = 0, chaseFast = false;
   const tick = () => {
+    // Nothing to chase on a hidden tab or a game tab nobody is looking at.
+    if (document.hidden || root.offsetParent === null) return;
     chase++;
     bulbs.forEach((b, i) => b.classList.toggle('on', (i + chase) % 3 === 0));
   };
@@ -332,19 +353,24 @@ export default function mount(el, casino) {
     for (let j = 0; j <= turns + 2; j++) items.push(strip[(((to - 1 + j) % n) + n) % n]);
     cols[r].innerHTML = items.map(symHTML).join('');
     const start = -turns * h;
-    cols[r].style.top = '0px';
     if (!cols[r].animate) return Promise.resolve();
     const blur = reducedMotion() ? 0 : 3;
+    if (blur) {
+      blurs[r].animate([
+        { filter: 'blur(0px)', offset: 0 },
+        { filter: `blur(${blur}px)`, offset: 0.25 },
+        { filter: `blur(${blur * 0.6}px)`, offset: 0.6 },
+        { filter: 'blur(0px)', offset: 1 },
+      ], { duration: ms, easing: 'linear', fill: 'none' });
+    }
     const anim = cols[r].animate([
-      { top: start + 'px', filter: 'blur(0px)', offset: 0 },
-      { filter: `blur(${blur}px)`, offset: 0.25 },
-      { filter: `blur(${blur * 0.6}px)`, offset: 0.6 },
-      { top: '0px', filter: 'blur(0px)', offset: 1 },
+      { transform: `translateY(${start}px)` },
+      { transform: 'translateY(0px)' },
     ], { duration: ms, easing: `cubic-bezier(${EASE.join(',')})`, fill: 'none' });
     return anim.finished.then(() => {
       if (reducedMotion() || !cols[r].animate) return;
       // detent: a little drop past the stop and back
-      return cols[r].animate([{ top: '0px' }, { top: Math.round(h * 0.07) + 'px' }, { top: '0px' }],
+      return cols[r].animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${Math.round(h * 0.07)}px)` }, { transform: 'translateY(0px)' }],
         { duration: 170, easing: 'ease-out' }).finished;
     }).catch(() => {});
   }
@@ -376,12 +402,27 @@ export default function mount(el, casino) {
   let spinning = false;
   let losses = 0;
 
+  // Same guard for the button and the lever: not while the reels run, not
+  // broke, not without a bet. The server still refuses anything bad.
+  const ready = () => !spinning && Math.floor(casino.balance() || 0) >= 1 && bet.value >= 1;
+  const leverEl = root.querySelector('.csl-lever');
+  function paintReady() {
+    const ok = ready();
+    if (!spinning) spinBtn.disabled = !ok;
+    leverEl.classList.toggle('is-off', !ok);
+    leverEl.setAttribute('aria-disabled', String(!ok));
+  }
+  const betHost = root.querySelector('.csl-bet');
+  ['input', 'change', 'click'].forEach(ev => betHost.addEventListener(ev, () => setTimeout(paintReady, 0)));
+  document.addEventListener('casino:balance', paintReady);
+
   async function doSpin() {
-    if (spinning) return;
+    if (!ready()) { paintReady(); return; }
     const amount = bet.value;
     spinning = true;
     spinBtn.disabled = true;
     bet.disable(true);
+    paintReady();
     root.dataset.state = 'spinning';
     root.classList.remove('csl-win', 'csl-jackpot');
     root.classList.add('csl-pulled');
@@ -437,11 +478,52 @@ export default function mount(el, casino) {
 
   function finish() {
     spinning = false;
-    spinBtn.disabled = false;
     bet.disable(false);
     root.dataset.state = 'idle';
     setChase(false);
+    paintReady();
   }
 
   spinBtn.addEventListener('click', doSpin);
+  paintReady();
+
+  // THE LEVER. Grab the handle, drag it down past the catch and let go to spin;
+  // let go short of it and it springs back with nothing spent. Pointer events
+  // cover mouse, pen and touch; touch-action:none on the lever keeps a pull from
+  // scrolling the page or starting pull-to-refresh.
+  const TRAVEL = 96;          // px the knob can travel (matches the CSS)
+  const CATCH = 0.6;          // fraction of TRAVEL that counts as a pull
+  let drag = null;
+  const setPull = p => leverEl.style.setProperty('--pull', p.toFixed(3));
+  const letGo = () => { leverEl.classList.remove('is-drag'); leverEl.style.removeProperty('--pull'); };
+  leverEl.addEventListener('pointerdown', e => {
+    if (drag || e.button > 0) return;
+    e.preventDefault();
+    if (!ready()) { if (!spinning && Math.floor(casino.balance() || 0) < 1) casino.toast('No Picky Bucks, no pull.'); return; }
+    drag = { id: e.pointerId, y: e.clientY, pull: 0 };
+    try { leverEl.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+    leverEl.classList.add('is-drag');
+    setPull(0);
+  });
+  leverEl.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    drag.pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / TRAVEL));
+    setPull(drag.pull);
+  });
+  const release = (e, cancelled) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const pulled = !cancelled && drag.pull >= CATCH;
+    drag = null;
+    letGo();
+    if (pulled && !bet.held) doSpin();   // a just-clamped bet waits for the next pull
+  };
+  leverEl.addEventListener('pointerup', e => release(e, false));
+  leverEl.addEventListener('pointercancel', e => release(e, true));
+  leverEl.addEventListener('lostpointercapture', e => release(e, true));
+  leverEl.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    doSpin();
+  });
 }
