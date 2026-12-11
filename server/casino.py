@@ -60,7 +60,10 @@ CTX = re.compile(
     r"|\b(?:type[ds]?|typing|said|say|saying|use[ds]?|using) (?:the|that) (?:phrase|line)\b|\bthe (?:chuck p|magic|refill) phrase\b"
     r"|\brefills?\b|\b(?:on|at) the (?:casino )?tables\b"
     r"|\b(?:gone|went|go|going) broke\b|\bwho(?:'s|s| is| are)? (?:\w+ )?broke\b|\b(?:anyone|anybody|someone) (?:\w+ )?broke\b"
-    r"|\bam i broke\b"
+    r"|\bam i broke\b|\bi(?:'m| am) (?:so |flat |dead )?broke\b"
+    # money talk = Picky Bucks now (12-10, Bub's "how do I get more funds?" went to the old Pit's chips)
+    r"|\bfunds?\b|\breload(?:s|ed|ing)?\b|\btop(?:ped|ping)? ?up\b|\b(?:more|extra|free) (?:money|cash)\b"
+    r"|\bout of (?:money|cash|funds)\b"
     r"|\b(?:my|your|his|\w+['’]s) (?:casino )?balance\b"
     r"|^\W*(?:@?picky\W+)?why (?:can'?t|cant|can not|won'?t (?:it|you) let) (?:i|me|we) (?:get in|in|play)\W*$", re.I)
 _PIT = re.compile(r"\b(?:the pit|pit|chips?|bankrolls?)\b", re.I)
@@ -72,7 +75,9 @@ _LORE_FIRST = re.compile(
     r"|\bhow (?:do|does|can|would) (?:i|you|we|it|one|someone|people|a \w+) (?:get|earn|win|make)\b(?! (?:to|the) (?:link|site|page))"
     r"|\bhow (?:does|do) (?:it|the casino|this|that) work\b|what happens (?:when|if)\b|\bwhy\b|\bwho (?:made|built|runs|owns)\b"
     r"|\bwhat(?:'s| is) the (?:chuck p |magic |refill )?phrase\b|\bwhat (?:do|should) i (?:type|say)\b"
-    r"|\bwhat games\b|\bcan i (?:get in|play|join)\b|\bam i (?:allowed|in|eligible)\b", re.I)
+    r"|\bwhat games\b|\bcan i (?:get in|play|join)\b|\bam i (?:allowed|in|eligible)\b"
+    r"|\bhouse edge\b|\bedge\b|\bspread\b|\bodds\b|\brigged\b|\brtp\b|\bpayback\b|\breturn to player\b"
+    r"|\bhow (?:do|does|can|would) (?:i|you|we|one) (?:top|reload|refill|re-?up)\b", re.I)
 _LINK = re.compile(r"\b(?:link|url|address|web ?site|web ?page|the page|casino\.html)\b|\bwhere(?:'s| is| do i find| can i find)\b"
                    r"|\bhow do (?:i|you|we) (?:get to|find|open|access)\b|\bsend (?:me|us) (?:it|the casino)\b", re.I)
 _WHO_CAN = re.compile(r"\bwho (?:can|can'?t|cant|gets? to|is allowed to|isn'?t allowed to|'?s allowed to|all can)\b"
@@ -535,6 +540,10 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         f"Broke means exactly 0 Picky Bucks. Then you type \"{PHRASE}\" to get {_n(REFILL)} (1k) more. That and the "
         "one-time welcome gift are the only ways to get Picky Bucks besides winning them at the tables.",
         "Picky Bucks are worth nothing: no cash, no prizes, no pick'em points. Pure pride.",
+        "House edge (the 'spread' at the casino), from the game code: blackjack about 0.5% (6-deck shoe, dealer "
+        "stands on all 17s, blackjack pays 3:2, double after a split); video poker is 9/6 Jacks or Better, about "
+        "0.5% with perfect play; slots 4.3% (95.7% back over the long run); horse racing 10-15% built into the "
+        "odds; hold'em 0%, no rake, players against players.",
     ]
     if snap and not snap.get("error"):
         facts.append(asker_line(snap, ctx or {}))

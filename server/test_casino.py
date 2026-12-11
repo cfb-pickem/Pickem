@@ -85,6 +85,32 @@ def test_routing():
         os.environ.pop("PICKY_CASINO")
 
 
+def test_funds_asks_go_to_the_casino():
+    """2026-12-10: Bub's "Picky how do I get more funds?" had no rule, went to the full pipeline and the coach
+    answered from the old tiebreaker Pit (800 chips, 4 busts). Money/refill/broke asks are the Losers Casino now
+    (the Pit is off in the playoffs and never reloads)."""
+    for q in ("Picky how do I get more funds?", "picky how do i get more funds", "how do I get more money",
+              "I'm out of money, how do I reload?", "can I get more funds", "how do I top up",
+              "I'm broke, how do I get more?", "how do refills work"):
+        r = router.classify(q)
+        assert r.label() == "full:casino_lore", (q, r.label(), r.why)
+    for q in ("I'm out of funds, what's my balance", "how many funds do I have left"):
+        assert router.classify(q).label() == "fact:casino", (q, router.classify(q).label())
+    for q in ("what are the payouts", "how much money does first place get", "who has the most chips in the pit",
+              "what's the buy-in"):
+        assert "casino" not in router.classify(q).kind, (q, router.classify(q).label())
+
+
+def test_house_edge_in_lore():
+    """Steve asked the casino's 'spread' (house edge): the lore facts carry the numbers from the game code."""
+    f = C.lore_facts(ctx("Brian"), "what's the spread at the casino", rng=random.Random(1))
+    for must in ("blackjack about 0.5%", "6-deck", "stands on all 17s", "9/6 Jacks or Better", "slots 4.3%",
+                 "95.7%", "horse racing 10-15%", "hold'em 0%", "no rake"):
+        assert must in f, (must, f)
+    for q in ("what's the spread at the casino?", "what's the house edge in the casino", "is the casino rigged"):
+        assert router.classify(q).label() == "full:casino_lore", (q, router.classify(q).label())
+
+
 def test_standing_like_casino_standing():
     s = {p["team"]: p for p in snap()["players"]}
     assert "Picky" not in s, "the exhibition team never counts"
