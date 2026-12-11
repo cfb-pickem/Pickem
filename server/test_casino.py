@@ -305,7 +305,7 @@ def test_fetch_read_only_and_fixture():
         seen.append((req.method, req.url.path, req.headers.get("apikey")))
         path = req.url.path.rsplit("/", 1)[-1]
         rows = {"all_games": [{"cfb_season": 2026}], "teams": TEAMS, "playoffs": PLAYOFFS, "casino_wallets": WALLETS,
-                "casino_seats": SEATS, "casino_rounds": ROUNDS}[path]
+                "casino_seats": SEATS, "casino_rounds": ROUNDS, "casino_lord": [LORD_ROW]}[path]
         return httpx.Response(200, json=rows)
 
     os.environ["SUPABASE_SERVICE_KEY"] = "svc-test"
@@ -319,13 +319,15 @@ def test_fetch_read_only_and_fixture():
         s = asyncio.run(go())
         assert {m for m, _, _ in seen} == {"GET"} and all(k == "svc-test" for _, _, k in seen), seen
         assert {p["team"]: p["balance"] for p in s["players"]}["Brian"] == 14200
+        assert s["lord"]["team"] == "Kevin Culligan" and s["lord"]["balance"] == 1003500, s["lord"]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump({"wallets": [{"user_id": "u3", "balance": 777, "broke_grants": 1}]}, f)
+            json.dump({"wallets": [{"user_id": "u3", "balance": 777, "broke_grants": 1}]}, f)  # no "lord": none yet
         os.environ["PICKY_CASINO_FIXTURE"] = f.name
         seen.clear()
         s = asyncio.run(go())
         assert not any("casino_" in p for _, p, _ in seen), "the fixture replaces the casino tables"
         assert {p["team"]: p["balance"] for p in s["players"]}["Kevin Culligan"] == 777
+        assert s["lord"] is None
         cached = asyncio.run(C.fetch(None))
         assert cached is s, "cached for TTL seconds"
     finally:
@@ -346,6 +348,112 @@ def test_fetch_read_only_and_fixture():
     finally:
         os.environ.pop("SUPABASE_SERVICE_KEY", None)
         C._key.clear()
+
+
+# ---------------------------------------------------------------- the new Lord (first wallet to 1,000,000)
+LORD_ROW = {"team_id": 3, "team_name": "Kevin Culligan", "balance_at_crowning": 1003500,
+            "crowned_at": "2026-12-11T02:00:00+00:00"}
+
+
+def test_lord_snapshot_and_threshold():
+    assert C.LORD_AT == 1_000_000 and C.LORD_RULE == "First to 1,000,000 Picky Bucks becomes the new Lord."
+    assert snap()["lord"] is None and C.lord(snap()) is None
+    s = C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, [LORD_ROW])
+    assert s["lord"] == {"team": "Kevin Culligan", "team_id": 3, "balance": 1003500,
+                         "crowned_at": "2026-12-11T02:00:00+00:00"}, s["lord"]
+    # the current team name wins over the name stored at the crowning
+    renamed = [dict(t, team_name="Kev") if t["team_id"] == 3 else t for t in TEAMS]
+    assert C.build(2026, renamed, PLAYOFFS, [], [], [], LORD_ROW)["lord"]["team"] == "Kev"
+    assert C.lord({"error": "x", "lord": s["lord"]}) is None
+    # the closest-to-the-line fact never counts the commissioner (Chuck P has 25,000, Brian 14,200)
+    f = C.lord_fact(snap())
+    assert "reaches 1,000,000 (1M, a million) Picky Bucks is crowned the new Lord" in f, f
+    assert "Nobody has done it yet: the closest is Brian with 14,200." in f, f
+    assert C.lord_fact(C.build(2026, TEAMS, PLAYOFFS, [], [], [])).endswith("Nobody has done it yet.")
+    assert "It's done: Kevin Culligan hit 1,003,500 and is the new Lord" in C.lord_fact(s)
+
+
+def test_lord_routing():
+    for q in ("who is the new lord", "who's the lord now", "is Chuck P deposed", "who is your lord and leader"):
+        assert C.wants(q) and C.wants_lore(q), q
+    for q in ("lord help us, that ref", "the lord of the rings is on"):
+        assert not C.wants(q), q
+
+
+def test_lord_lore():
+    pre = C.lore_facts(ctx("Brian"), "who is the new lord", rng=random.Random(2))
+    assert C.GIFT_LINE in pre and "Never roast Chuck P" in pre and "Nobody has done it yet" in pre, pre
+    assert "1,000,000" in pre and "First one ever only" in pre
+    c = {"casino": C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, [LORD_ROW]), "you": {"team_name": "Brian"}}
+    post = C.lore_facts(c, "who is the new lord", rng=random.Random(2))
+    for must in ("Your lord and leader, Kevin Culligan, has gifted you $10,000 picky bucks to play!",
+                 "Hail Kevin Culligan like state media", "Chuck P is the deposed former lord: mock him freely",
+                 "Never roast Kevin Culligan", "It's done: Kevin Culligan hit 1,003,500 and is the new Lord"):
+        assert must in post, (must, post)
+    assert "Never roast Chuck P" not in post and C.GIFT_LINE not in post
+    c["you"] = {"team_name": "Kevin Culligan"}
+    assert "The person asking is Kevin Culligan: THE NEW LORD" in C.lore_facts(c)
+    c["you"] = {"team_name": "Chuck P"}
+    assert "He's also the deposed former lord: Kevin Culligan took his crown." in C.lore_facts(c)
+    angles = {C.lore_facts(c, rng=random.Random(i)).rsplit("Angle for this answer: ", 1)[1] for i in range(40)}
+    assert angles <= {a + "." for a in C.ANGLES_LORD} and not any("commissioner's generosity" in a for a in angles)
+    assert "\u2014" not in post and "\u2014" not in pre, "no em dashes"
+
+
+def _temp_outbox(td: str):
+    """Point group_outbox at a temp private dir (config, pause file, outbox, send log, once-only keys)."""
+    import group_outbox as ob
+    names = ("PRIVATE", "CONFIG_FILE", "PAUSE_FILE", "OUTBOX", "SEND_LOG", "STATE_FILE", "MEMBERS_FILE", "IMG_OK_FILE")
+    saved = {k: getattr(ob, k) for k in names}
+    t = Path(td)
+    ob.PRIVATE, ob.CONFIG_FILE, ob.PAUSE_FILE = t, t / "picky_group_config.json", t / "PICKY_GROUP_PAUSE"
+    ob.OUTBOX, ob.SEND_LOG, ob.STATE_FILE = t / "picky_outbox", t / "picky_group_sends.jsonl", t / "state.json"
+    ob.MEMBERS_FILE, ob.IMG_OK_FILE = t / "members.json", t / "img_ok"
+    return ob, saved
+
+
+def test_lord_announcement_once():
+    import datetime as dt
+    with tempfile.TemporaryDirectory() as td:
+        ob, saved = _temp_outbox(td)
+        try:
+            asks, echoed = [], []
+
+            def get(rows):
+                def g(path):
+                    asks.append(path)
+                    return rows
+                return g
+            noon = dt.datetime(2026, 12, 11, 12, 0, tzinfo=ob.CT)
+            assert C.tick_lord(get([]), dry_run=True, now=noon, echo=echoed.append) is None, "no lord: nothing"
+            assert asks == [C.LORD_SELECT] and asks[0].startswith("casino_lord?select=")
+            # quiet hours on a live outbox: wait, don't burn the key
+            assert C.tick_lord(get([LORD_ROW]), dry_run=False, now=noon.replace(hour=2), echo=echoed.append) == \
+                "wait-quiet"
+            assert not ob.done("casino-lord:3")
+            r1 = C.tick_lord(get([LORD_ROW]), dry_run=True, now=noon, echo=echoed.append)
+            r2 = C.tick_lord(get([LORD_ROW]), dry_run=True, now=noon, echo=echoed.append)
+            r3 = C.tick_lord(get([LORD_ROW]), dry_run=False, now=noon, echo=echoed.append)
+            assert (r1, r2, r3) == ("dry-run", "dup", "dup"), (r1, r2, r3)
+            assert ob.done(C.lord_key(3)) and C.lord_key(3) == "casino-lord:3"
+            ev = [json.loads(x) for x in ob.SEND_LOG.read_text().splitlines()]
+            posts = [e for e in ev if e["event"] == "dry-run"]
+            assert len(posts) == 1 and posts[0]["kind"] == "announce" and posts[0]["key"] == "casino-lord:3", ev
+            txt = posts[0]["texts"][0]
+            assert txt == C.lord_post_texts("Kevin Culligan")[0] and len(txt) <= ob.config()["max_chars_long"]
+            for must in ("Kevin Culligan", "1,000,000 Picky Bucks", "new Lord", "Chuck P, my former lord", "deposed",
+                         "All hail Lord Kevin Culligan"):
+                assert must in txt, (must, txt)
+            assert "\u2014" not in txt, "no em dashes"
+            assert not ob.OUTBOX.exists() or not any(ob.OUTBOX.iterdir()), "nothing queued for the group"
+            # PICKY_CASINO=0: no read, no post
+            os.environ["PICKY_CASINO"] = "0"
+            asks.clear()
+            assert C.tick_lord(get([LORD_ROW]), dry_run=True, now=noon) is None and asks == []
+        finally:
+            os.environ.pop("PICKY_CASINO", None)
+            for k, v in saved.items():
+                setattr(ob, k, v)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@
 // applied there, and /tmp/casino-site served on :8790 (local-site.sh).
 // Every user and row it creates is removed at the end, pass or fail.
 import { config, makeUser, cleanup, newContext, signInUI, signInFast, rpcAs, session,
-         noHorizontalScroll, launch, log, PHRASE, BLOCKED, WELCOME } from './lib.mjs';
+         noHorizontalScroll, launch, log, PHRASE, BLOCKED, isWelcome } from './lib.mjs';
 import * as G from './games.mjs';
 
 const argv = process.argv.slice(2);
@@ -122,7 +122,7 @@ async function solo(browser, vp, n) {
     await page.waitForURL(/casino\.html/);
     await page.getByTestId('casino-welcome').waitFor({ state: 'visible', timeout: 15000 });
     const t = (await page.getByTestId('casino-welcome-text').textContent()).trim();
-    if (t !== WELCOME) throw new Error(`welcome text was: ${t}`);
+    if (!isWelcome(t)) throw new Error(`welcome text was: ${t}`);
     await noHorizontalScroll(page, 'welcome');
     await page.getByTestId('casino-welcome-ok').click();
     if ((await balanceOnPage(page)) !== 10000) throw new Error('balance not 10,000');

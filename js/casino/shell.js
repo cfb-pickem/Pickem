@@ -10,6 +10,10 @@ import { betInput, fmt } from './ui.js';
 
 export const BLOCKED_TEXT = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
+export const LORD_RULE_TEXT = 'First to 1,000,000 Picky Bucks becomes the new Lord';
+export const welcomeText = lord => (lord && lord.name
+  ? `Welcome to Picky's loser casino! Your lord and leader, ${lord.name}, has gifted you $10,000 picky bucks to play!`
+  : WELCOME_TEXT);
 export const NOT_YET_TEXT = "The casino opens once the playoff field is set. Until then nobody is officially a loser. Officially.";
 
 export const PICKY_SVG = `
@@ -46,7 +50,7 @@ const IDLE_LINES = [
 
 const $ = (id) => document.getElementById(id);
 
-const state = { balance: 0, riding: 0, mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set() };
+const state = { balance: 0, riding: 0, mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set(), lord: null };
 
 // Which games moved money since the felt was last empty, so "riding" can say
 // where to go finish ("+500 riding at Blackjack"). Learned from the moves this
@@ -166,12 +170,42 @@ async function roundOver() {
     const st = await rpc('casino_status');
     setBalance(st.balance);
     showRiding(st.riding);
+    showLord(st.lord);
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
   } finally {
     state.brokeChecking = false;
   }
+}
+
+// THE NEW LORD. The first wallet to 1,000,000 is crowned in Postgres (casino_lord,
+// once ever); the page only shows it. The banner names the lord for everyone; the
+// lord gets the crowning moment once per browser, the round they cross or their
+// next visit.
+const CROWN_SEEN = 'casino_lord_crowned_v1';
+function showLord(lord) {
+  if (lord === undefined) return;
+  state.lord = lord || null;
+  const banner = $('cz-lord');
+  if (!banner) return;
+  banner.classList.toggle('is-crowned', !!state.lord);
+  $('cz-lord-text').textContent = !state.lord ? LORD_RULE_TEXT
+    : lord.is_me ? 'You are the new Lord. Chuck P has been deposed.'
+    : `All hail ${lord.name}, the new Lord. Chuck P has been deposed.`;
+  if (!state.lord || !lord.is_me) return;
+  let seen = null;
+  try { seen = localStorage.getItem(CROWN_SEEN); } catch (e) { /* private mode: show it every visit */ }
+  if (seen === String(lord.team_id) || !$('cz-crowned').hidden) return;
+  $('cz-crowned-text').textContent = `${fmt(lord.balance)} Picky Bucks. You did what no loser has ever done. `
+    + `Chuck P is deposed and you are the new Lord, ${lord.name}. Picky serves you now.`;
+  $('cz-crowned').hidden = false;
+  confetti();
+  say(`All hail Lord ${lord.name}. Chuck P who? Never heard of him.`);
+  $('cz-crowned-ok').addEventListener('click', () => {
+    $('cz-crowned').hidden = true;
+    try { localStorage.setItem(CROWN_SEEN, String(lord.team_id)); } catch (e) { /* fine */ }
+  }, { once: true });
 }
 
 function openBroke() {
@@ -352,9 +386,10 @@ export async function startCasino() {
   setBalance(entered.balance);
   wireTabs();
   wireBroke();
+  showLord(entered.lord);
 
   if (entered.first_visit) {
-    $('cz-welcome-text').textContent = WELCOME_TEXT;
+    $('cz-welcome-text').textContent = welcomeText(entered.lord);
     $('cz-welcome').hidden = false;
     confetti();
     $('cz-welcome-ok').addEventListener('click', () => {

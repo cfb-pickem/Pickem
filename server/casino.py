@@ -7,6 +7,12 @@ commissioner by override) get 10,000 Picky Bucks once, play blackjack / slots / 
 racing solo or at tables of up to 6, and get 1,000 more at exactly 0 by typing the Chuck P phrase. Picky Bucks are
 worth nothing.
 
+THE NEW LORD (Charlie, 2026-12-10, public rule): the first player whose wallet reaches 1,000,000 Picky Bucks is crowned
+the new Lord, once ever (supabase migration 20261211020000_casino_lord.sql: table casino_lord, crowned server-side by a
+trigger on the wallet; the commissioner, Chuck P, can't crown himself). The snapshot carries it ("lord"); once crowned,
+Picky treats that player as his lord and mocks Chuck P as the deposed one (lore TONE), and group_posts' tick queues ONE
+group announcement (tick_lord -> group_outbox.post kind "announce", key casino-lord:<team_id>).
+
 Two kinds of asks:
   data  (router fact lane "casino", tool picky_tools.casino_balances): balances, the richest, who went broke and how
         many refills (broke_grants), money riding on the tables, who can get in, the link. Code writes the answer
@@ -40,6 +46,9 @@ WELCOME = 10000
 REFILL = 1000
 MAX_SEATS = 6
 GIFT_LINE = "Your lord and leader has gifted you $10,000 picky bucks to play!"
+LORD_AT = 1_000_000
+OLD_LORD = "Chuck P"
+LORD_RULE = "First to 1,000,000 Picky Bucks becomes the new Lord."
 LOCKOUT_LINE = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!"
 GAMES = {"blackjack": "blackjack", "slots": "slots", "poker": "video poker", "holdem": "Texas Hold'em",
          "race": "horse racing"}
@@ -64,6 +73,7 @@ CTX = re.compile(
     # money talk = Picky Bucks now (12-10, Bub's "how do I get more funds?" went to the old Pit's chips)
     r"|\bfunds?\b|\breload(?:s|ed|ing)?\b|\btop(?:ped|ping)? ?up\b|\b(?:more|extra|free) (?:money|cash)\b"
     r"|\bout of (?:money|cash|funds)\b"
+    r"|\bnew lord\b|\blord and leader\b|\bwho(?:'s|s| is) (?:the |your |our )?lord\b|\bdeposed\b"
     r"|\b(?:my|your|his|\w+['’]s) (?:casino )?balance\b"
     r"|^\W*(?:@?picky\W+)?why (?:can'?t|cant|can not|won'?t (?:it|you) let) (?:i|me|we) (?:get in|in|play)\W*$", re.I)
 _PIT = re.compile(r"\b(?:the pit|pit|chips?|bankrolls?)\b", re.I)
@@ -159,9 +169,10 @@ def _service_key() -> str | None:
 
 
 def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], seats: list[dict],
-          rounds: list[dict]) -> dict:
+          rounds: list[dict], lord: list[dict] | dict | None = None) -> dict:
     """Raw rows -> the snapshot every answer reads. Standing per user, the same order as casino_standing():
-    commissioner, no team, no seeds yet, seeded (locked out), else eliminated (in)."""
+    commissioner, no team, no seeds yet, seeded (locked out), else eliminated (in). `lord`: the casino_lord row
+    (or a list holding it) -> snap["lord"] = {"team", "team_id", "balance", "crowned_at"} or None."""
     seeded = {int(p["team_id"]) for p in playoffs or []}
     by_user: dict[str, list[dict]] = {}
     commish: set[str] = set()
@@ -199,7 +210,36 @@ def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], 
             g = r.get("game") or "table"
             p["games"][g] = p["games"].get(g, 0) + amt
     return {"season": season, "seeded": bool(seeded), "players": sorted(players.values(), key=lambda p: p["team"]),
-            "at": time.time()}
+            "lord": _lord_row(lord, teams), "at": time.time()}
+
+
+def _lord_row(lord, teams: list[dict]) -> dict | None:
+    """The casino_lord row -> {"team", "team_id", "balance", "crowned_at"}, the team's current name when it still
+    exists (the row keeps the name it had at the crowning)."""
+    row = (lord[0] if lord else None) if isinstance(lord, list) else lord
+    if not row:
+        return None
+    tid = row.get("team_id")
+    name = next((t["team_name"] for t in teams or [] if tid is not None and int(t["team_id"]) == int(tid)), None)
+    return {"team": name or row.get("team_name") or "A loser", "team_id": tid,
+            "balance": int(row.get("balance_at_crowning") or LORD_AT), "crowned_at": row.get("crowned_at")}
+
+
+def lord(snap: dict | None) -> dict | None:
+    """The new Lord in a snapshot, or None (nobody has hit 1,000,000 yet)."""
+    return ((snap or {}).get("lord") or None) if not (snap or {}).get("error") else None
+
+
+LORD_SELECT = "casino_lord?select=team_id,team_name,balance_at_crowning,crowned_at&limit=1"
+
+
+async def _get_lord(c, h: dict, rest: str) -> list[dict]:
+    """The casino_lord row ([] when nobody's crowned). A failed read is no lord, never a broken snapshot."""
+    try:
+        return await _get(c, h, rest, LORD_SELECT)
+    except Exception as e:  # noqa: BLE001
+        log.warning("casino lord read failed: %r", e)
+        return []
 
 
 async def _get(c, h: dict, rest: str, path: str) -> list[dict]:
@@ -228,7 +268,8 @@ async def fetch(client=None) -> dict:
         if not fx:
             reads += [_get(c, h, chat.REST, "casino_wallets?select=user_id,balance,broke_grants"),
                       _get(c, h, chat.REST, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
-                      _get(c, h, chat.REST, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0")]
+                      _get(c, h, chat.REST, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
+                      _get_lord(c, h, chat.REST)]
         got = await asyncio.gather(*reads)
         season = (got[0] or [{}])[0].get("cfb_season")
         playoffs = await _get(c, h, chat.REST, f"playoffs?select=team_id,seed&season=eq.{int(season)}") if season else []
@@ -236,9 +277,10 @@ async def fetch(client=None) -> dict:
             with open(fx) as f:
                 rows = json.load(f)
             wallets, seats, rounds = rows.get("wallets") or [], rows.get("seats") or [], rows.get("rounds") or []
+            lord_rows = rows.get("lord") or []
         else:
-            wallets, seats, rounds = got[2], got[3], got[4]
-        snap = build(season, got[1], playoffs, wallets, seats, rounds)
+            wallets, seats, rounds, lord_rows = got[2], got[3], got[4], got[5]
+        snap = build(season, got[1], playoffs, wallets, seats, rounds, lord_rows)
     except Exception as e:  # noqa: BLE001  a casino read never breaks a reply
         log.warning("casino read failed: %r", e)
         return {"error": f"{type(e).__name__}"}
@@ -483,6 +525,16 @@ TONE = ("TONE: you run this place and you're smug about it. Roast the asker for 
         "what they asked, with the one or two facts that answer it (never the whole list), in your own words: one or "
         "two short sentences, then one joke. Never invent a number, a game, a prize or a rule that isn't above, and "
         "never say someone got the welcome gift if they haven't opened the casino.")
+# Once a player is crowned (the new Lord rule), the state media switches sides: that player is Picky's lord now and
+# Chuck P is the deposed former lord, fair game.
+TONE_LORD = ("TONE: you run this place and you're smug about it. Roast the asker for being a loser (that's the whole "
+             "joke: it's a casino for people who missed the playoffs). Hail {lord} like state media: {lord} is \"your "
+             "lord and leader\" now, the new Lord who hit 1,000,000 Picky Bucks. Chuck P is the deposed former lord: "
+             "mock him freely (a fallen king whose refill phrase people still have to grovel with). Never roast {lord}. "
+             "Picky Bucks are worthless pride money: say so with a straight face. Answer ONLY what they asked, with the "
+             "one or two facts that answer it (never the whole list), in your own words: one or two short sentences, "
+             "then one joke. Never invent a number, a game, a prize or a rule that isn't above, and never say someone "
+             "got the welcome gift if they haven't opened the casino.")
 ANGLES = (
     "lead with the losers-only joke",
     "make the commissioner's generosity the bit (your lord and leader)",
@@ -493,6 +545,36 @@ ANGLES = (
     "treat it like a velvet-rope club that only lets in failures",
     "sound like a late-night infomercial for a casino nobody should be proud to get into",
 )
+ANGLES_LORD = (
+    "lead with the losers-only joke",
+    "hail the new Lord like a palace press secretary",
+    "kick Chuck P while he's down: the deposed king",
+    "play up how worthless Picky Bucks are",
+    "talk like a smug pit boss sizing up a sad customer",
+    "rub in that the playoff teams are busy winning real money while the losers gamble fake money",
+    "treat it like a velvet-rope club that only lets in failures",
+)
+
+
+def gift_line(snap: dict | None) -> str:
+    """The welcome gift's words: the lord and leader is Chuck P until somebody is crowned, then the new Lord."""
+    lo = lord(snap)
+    return GIFT_LINE if not lo else f"Your lord and leader, {lo['team']}, has gifted you $10,000 picky bucks to play!"
+
+
+def lord_fact(snap: dict | None) -> str:
+    """The new Lord rule (public) and where it stands, for the lore block."""
+    rule = (f"The new Lord rule (public): the first player whose casino wallet reaches {_n(LORD_AT)} (1M, a million) "
+            f"Picky Bucks is crowned the new Lord. First one ever only: once crowned it never changes. {OLD_LORD} (the "
+            "commissioner, the old lord) can't win it.")
+    lo = lord(snap)
+    if lo:
+        return (rule + f" It's done: {lo['team']} hit {_n(lo['balance'])} and is the new Lord, your lord and leader. "
+                f"{OLD_LORD} is deposed.")
+    ps = [p for p in (snap or {}).get("players") or [] if p["balance"] and p["standing"] != "commissioner"]
+    top = max(ps, key=lambda p: (p["balance"], p["team"]), default=None)
+    return rule + " Nobody has done it yet" + (f": the closest is {top['team']} with {_n(top['balance'])}." if top
+                                              else ".")
 
 
 def asker_line(snap: dict, ctx: dict) -> str:
@@ -501,9 +583,14 @@ def asker_line(snap: dict, ctx: dict) -> str:
     if not p:
         return "The person asking isn't on a league team, so they have no casino wallet."
     st = p["standing"]
+    lo = lord(snap)
+    if lo and lo["team"] == p["team"]:
+        return (f"The person asking is {p['team']}: THE NEW LORD, your lord and leader, the first to "
+                f"{_n(LORD_AT)} Picky Bucks. Bow; don't roast the Lord.")
     if st == "commissioner":
         return (f"The person asking is {p['team']}, the commissioner: he gets in by override"
-                + (" even though he made the playoffs." if p["seeded"] else "."))
+                + (" even though he made the playoffs." if p["seeded"] else ".")
+                + (f" He's also the deposed former lord: {lo['team']} took his crown." if lo else ""))
     if st == "playoff":
         return (f"The person asking is {p['team']}, a playoff team: locked out, the door tells them "
                 f"\"{LOCKOUT_LINE}\"")
@@ -526,6 +613,7 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
     """FACTS + TONE (+ one random angle, so asking twice doesn't get the same joke) for the model to answer a lore
     ask in its own words. Every number a lore reply may use is in here (with the k forms the number check reads)."""
     snap = (ctx or {}).get("casino") or {}
+    lo = lord(snap)
     out = [p["team"] for p in snap.get("players") or [] if p["standing"] == "playoff"]
     boss = [p["team"] for p in snap.get("players") or [] if p["standing"] == "commissioner"] or ["Chuck P"]
     facts = [
@@ -534,7 +622,7 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         "answering), never the person asking and never Chuck P; the house doesn't play.",
         f"Playoff teams can't get in. The door tells them: \"{LOCKOUT_LINE}\""
         + (f" Locked out this season: {_names(out)}." if out else ""),
-        f"First visit: \"{GIFT_LINE}\" That's {_n(WELCOME)} (10k) Picky Bucks, one time only.",
+        f"First visit: \"{gift_line(snap)}\" That's {_n(WELCOME)} (10k) Picky Bucks, one time only.",
         f"Games: blackjack, slots, video poker, Texas Hold'em and horse racing, solo or at tables of up to "
         f"{MAX_SEATS} players.",
         f"Broke means exactly 0 Picky Bucks. Then you type \"{PHRASE}\" to get {_n(REFILL)} (1k) more. That and the "
@@ -544,11 +632,13 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         "stands on all 17s, blackjack pays 3:2, double after a split); video poker is 9/6 Jacks or Better, about "
         "0.5% with perfect play; slots 4.3% (95.7% back over the long run); horse racing 10-15% built into the "
         "odds; hold'em 0%, no rake, players against players.",
+        lord_fact(snap),
     ]
     if snap and not snap.get("error"):
         facts.append(asker_line(snap, ctx or {}))
-    angle = (rng or random).choice(ANGLES)
-    return (f"{NAME.upper()} (facts; true):\n" + "\n".join(f"- {f}" for f in facts) + "\n" + TONE
+    angle = (rng or random).choice(ANGLES_LORD if lo else ANGLES)
+    tone = TONE_LORD.format(lord=lo["team"]) if lo else TONE
+    return (f"{NAME.upper()} (facts; true):\n" + "\n".join(f"- {f}" for f in facts) + "\n" + tone
             + f"\nAngle for this answer: {angle}.")
 
 
@@ -557,6 +647,46 @@ def note(ctx: dict, q: str) -> str:
     if not wants_lore(q):
         return ""
     return lore_facts(ctx, q)
+
+
+# ---------------------------------------------------------------- the crowning: one group post, once ever
+def lord_key(team_id) -> str:
+    return f"casino-lord:{team_id}"
+
+
+def lord_post_texts(name: str) -> list[str]:
+    """Picky's group announcement when the new Lord is crowned: Chuck P denounced, the new Lord honored by name."""
+    return [f"Breaking news from the Losers Casino: {name} just hit {_n(LORD_AT)} Picky Bucks and is the new Lord. "
+            f"{OLD_LORD}, my former lord and leader, is hereby deposed. His genius was a rumor and his reign is over. "
+            f"All hail Lord {name}. I serve you now."]
+
+
+def tick_lord(get, dry_run: bool | None = None, now=None, echo=print, ob=None) -> str | None:
+    """group_posts' 5-minute tick: read the casino_lord row (get = a service-key REST GET returning rows) and, the
+    first time a lord shows up, queue ONE announce post keyed casino-lord:<team_id> (group_outbox's once-only keys).
+    Waits (posts nothing yet, tries again next tick) through quiet hours and when the daily cap has no room, so the
+    crowning is never dropped for good. Returns None (no lord / casino off) or what happened."""
+    if not on():
+        return None
+    if ob is None:
+        import group_outbox as ob
+    rows = get(LORD_SELECT) or []
+    lo = _lord_row(rows, [])
+    if not lo:
+        return None
+    key = lord_key(lo["team_id"])
+    if ob.done(key):
+        return "dup"
+    import datetime as dt
+    now = now or dt.datetime.now(ob.CT)
+    cfg = ob.config()
+    live = not (cfg["dry_run"] if dry_run is None else dry_run)
+    if live and ob.in_quiet_hours(now, cfg):
+        return "wait-quiet"
+    if live and ob._posts_last_day() >= int(cfg["daily_cap"]) - 1:
+        return "wait-cap"
+    return ob.post("announce", lord_post_texts(lo["team"]), key, expires_s=12 * 3600, dry_run=dry_run, now=now,
+                   echo=echo)
 
 
 # ---------------------------------------------------------------- send-point fix

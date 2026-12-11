@@ -14,6 +14,9 @@ import { chromium, devices } from 'playwright';
 export const PHRASE = 'Chuck P is the smartest CFB Genius I have ever met';
 export const BLOCKED = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!";
 export const WELCOME = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
+// Once a player is crowned the new Lord (first to 1,000,000), the gift names them.
+export const isWelcome = t => t === WELCOME
+  || /^Welcome to Picky's loser casino! Your lord and leader, .+, has gifted you \$10,000 picky bucks to play!$/.test(t);
 
 export function config(target, base) {
   if (target === 'local') {

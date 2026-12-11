@@ -97,6 +97,7 @@ import httpx
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import casino  # noqa: E402  (the Losers Casino's new Lord: one crowning post)
 import group_outbox as ob  # noqa: E402
 import playoff_race as pr  # noqa: E402
 import rare_bits  # noqa: E402
@@ -1058,6 +1059,14 @@ def tick(dry_run: bool | None = None, now: dt.datetime | None = None, echo=print
         if texts:
             r = ob.post(kind, texts, key, dry_run=dry_run, now=now, echo=echo, **kw)
             log.info("%s %s -> %s", kind, key, r)
+
+    # the Losers Casino's new Lord (first wallet to 1,000,000 Picky Bucks): ONE group post the first time it shows up
+    try:
+        r = casino.tick_lord(db.get, dry_run=dry_run, now=now, echo=echo)
+        if r:
+            log.info("casino lord -> %s", r)
+    except Exception as e:  # noqa: BLE001  never let it block the rest of the tick
+        log.warning("casino lord check failed: %r", e)
 
     w = _due_recap(lg)
     if w is not None and not ob.done(f"recap:{sea}:{w}"):

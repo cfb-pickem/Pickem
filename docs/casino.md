@@ -44,6 +44,37 @@ Allowed in = `eliminated` or `commissioner` (`casino_allowed()`). The nav link
   one has EXECUTE revoked from the API roles; SQL tests call it as postgres with a
   stacked deck.
 
+## The new Lord (`casino_lord`, migration 20261211020000)
+
+Public rule (Charlie, 2026-12-10): the first player whose wallet reaches
+1,000,000 Picky Bucks is crowned "the new Lord". First-ever only; it never changes.
+
+- `casino_lord`: one row at most (`id boolean primary key default true check (id)`):
+  user_id, team_id, team_name, balance_at_crowning, crowned_at. RLS read policy
+  for anon/authenticated plus column grants that leave out user_id; no writes
+  from the API.
+- Crowned server-side only: trigger `casino_lord_crowning` (after update of
+  balance on casino_wallets, when the new balance is 1,000,000+ and went up)
+  calls `casino_lord_crown(uid, balance)` (internal, EXECUTE revoked), which
+  inserts `on conflict (id) do nothing`. Two players crossing at once: the
+  second insert waits on the first's key and does nothing; a rolled-back win
+  crowns nobody. The commissioner (Chuck P, the old lord) can't crown himself.
+- `casino_status()` / `casino_enter()` return `lord`: null or
+  `{team_id, name, balance, crowned_at, is_me}`.
+- Page: the banner under the header states the rule, then names the lord
+  (testids `casino-lord-banner`, `casino-lord-text`); the lord gets the
+  crowning modal once per browser (`casino-lord-crowned`, `-text`, `-ok`), and
+  the welcome gift comes from the new lord by name.
+- Picky (server/casino.py): the snapshot carries `lord`; lore explains the rule
+  and, once crowned, hails the new lord and mocks Chuck P as deposed.
+  `group_posts.py tick` runs `casino.tick_lord`, which queues ONE group post
+  (kind `announce`, key `casino-lord:<team_id>`), waiting out quiet hours and a
+  full daily cap instead of dropping it.
+- Tests: `tools/casino/run.sh lord` (threshold, settle path, two real sessions
+  racing via dblink, client can't crown), `server/test_casino.py`,
+  `node tools/casino/e2e/lord.mjs local` (LOCAL ONLY: a crowning on production
+  is permanent, so the script refuses any other target).
+
 ## Multiplayer tables (blackjack, hold'em, racing)
 
 Charlie wants solo AND multiplayer, like the bachelor-party casino: shared

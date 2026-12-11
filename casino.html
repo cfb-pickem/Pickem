@@ -139,6 +139,13 @@
     .cz-toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 80; max-width: calc(100vw - 2rem);
       padding: .7rem 1rem; border-radius: .6rem; background: #1f2937; color: #fff; border: 1px solid rgba(218,165,32,.5);
       font-size: .92rem; box-shadow: 0 8px 24px rgba(0,0,0,.5); pointer-events: none; }
+    .cz-lord { display: flex; align-items: center; justify-content: center; gap: .5rem; margin-bottom: .75rem; padding: .55rem .8rem;
+      border-radius: .7rem; text-align: center; font: 600 .86rem/1.3 'Oswald', sans-serif; letter-spacing: .06em; text-transform: uppercase;
+      color: var(--cfp-gold-2); background: linear-gradient(90deg, rgba(218,165,32,.06), rgba(218,165,32,.2), rgba(218,165,32,.06));
+      border: 1px solid rgba(218,165,32,.45); overflow-wrap: anywhere; }
+    .cz-lord .cz-crown { font-size: 1.1rem; flex: 0 0 auto; }
+    .cz-lord.is-crowned { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); border-color: var(--cfp-gold-2); }
+    .cz-card .cz-crown-big { font-size: 3rem; line-height: 1; margin-bottom: .3rem; }
     .cz-loading { text-align: center; color: #9ca3af; padding: 3rem 0; font: 600 .9rem 'Oswald', sans-serif; letter-spacing: .14em; text-transform: uppercase; }
     @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking, .cz-confetti { animation: none; } }
   </style>
@@ -167,6 +174,8 @@
             <div class="cz-bal-riding" id="cz-riding" hidden></div>
           </div>
         </header>
+
+        <div class="cz-lord" id="cz-lord" data-testid="casino-lord-banner" aria-live="polite"><span class="cz-crown" aria-hidden="true">👑</span><span id="cz-lord-text" data-testid="casino-lord-text">First to 1,000,000 Picky Bucks becomes the new Lord</span></div>
 
         <nav class="cz-tabs" role="tablist" aria-label="Games">
           <button class="cz-tab" role="tab" data-tab="blackjack" data-testid="casino-tab-blackjack"><span class="cz-ico" aria-hidden="true">🂡</span>Blackjack</button>
@@ -201,6 +210,15 @@
       <h2 id="cz-welcome-h">Picky's Losers Casino</h2>
       <p id="cz-welcome-text" data-testid="casino-welcome-text"></p>
       <button class="cz-btn" id="cz-welcome-ok" data-testid="casino-welcome-ok">Let's lose some more</button>
+    </div>
+  </div>
+
+  <div id="cz-crowned" class="cz-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cz-crowned-h" data-testid="casino-lord-crowned">
+    <div class="cz-card">
+      <div class="cz-crown-big" aria-hidden="true">👑</div>
+      <h2 id="cz-crowned-h">All hail the new Lord</h2>
+      <p id="cz-crowned-text" data-testid="casino-lord-crowned-text"></p>
+      <button class="cz-btn" id="cz-crowned-ok" data-testid="casino-lord-crowned-ok">Take the throne</button>
     </div>
   </div>
 

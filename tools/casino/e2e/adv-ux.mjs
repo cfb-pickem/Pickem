@@ -6,7 +6,7 @@
 // Every user it makes is removed at the end, pass or fail.
 import { execFileSync } from 'node:child_process';
 import { devices } from 'playwright';
-import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, launch, log, PHRASE, WELCOME } from './lib.mjs';
+import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, launch, log, PHRASE, isWelcome } from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -246,7 +246,7 @@ async function layout(browser) {
       await page.goto(cfg.base + 'casino.html#slots');
       await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
       if (await tid(page, 'casino-welcome').isVisible()) {
-        must((await tid(page, 'casino-welcome-text').textContent()).trim() === WELCOME, 'welcome text');
+        must(isWelcome((await tid(page, 'casino-welcome-text').textContent()).trim()), 'welcome text');
         await tid(page, 'casino-welcome-ok').click();
       }
       await tid(page, 'slots-spin').waitFor();
