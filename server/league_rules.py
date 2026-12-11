@@ -1077,7 +1077,14 @@ def _h(s: str | None) -> str:
     return hashlib.sha256((s if s is not None else "<missing>").encode()).hexdigest()[:12]
 
 
+# Picky's Losers Casino (Picky Bucks for eliminated teams, casino.html) is not the league: its payouts, buy-ins,
+# slots and standings never touch pick'em points, prizes or tiebreakers. Every casino function/table is casino_*.
+NOT_RULES = re.compile(r"^casino_", re.I)
+
+
 def route(name: str) -> list[str]:
+    if NOT_RULES.match(name):
+        return []
     if name in SQL_SECTIONS:
         return SQL_SECTIONS[name]
     out = []
@@ -1405,7 +1412,8 @@ def check(repo: Repo | None = None, use_live: bool = True, use_opus: bool | None
     st = _load_state()
     committed_text = MD.read_text() if MD.exists() else ""
     committed_facts, committed_fps = parse_md(committed_text) if committed_text else ({}, {})
-    verified: dict[str, str] = {**committed_fps, **st.get("verified", {})}
+    verified: dict[str, str] = {k: v for k, v in {**committed_fps, **st.get("verified", {})}.items()
+                                if not NOT_RULES.match(k.split(":")[-1])}  # old baselines tracked casino_*
     sources = repo_sources(repo)
     live_defs = live_pols = None
     live_errs: list[str] = []

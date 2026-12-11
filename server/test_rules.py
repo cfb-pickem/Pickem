@@ -363,6 +363,36 @@ def test_check_adapts_and_hedges_without_opus():
         L._cache["key"] = None
 
 
+def test_casino_never_trips_league_rules():
+    """Picky's Losers Casino (Picky Bucks, casino_* functions/tables) is not the league's pick'em: its
+    payout/buy-in/slots/standing names must route to no rules section, so a casino migration never flags
+    PAYOUTS (2026-12-10: casino_holdem_buyin + casino_race_bet_payout put Picky on RULES CHANGED, VERIFY)."""
+    for n in ("casino_holdem_buyin", "casino_race_bet_payout", "casino_race_payout", "casino_slots_spin",
+              "casino_slots_pay", "casino_standing", "casino_bj_settle_hand", "casino_seats", "CASINO_Ledger"):
+        assert L.route(n) == [], (n, L.route(n))
+    # the league's own blackjack / slots / payout names still route
+    assert L.route("bj_enabled_for") == ["THE PIT"] and L.route("slots_jackpot_pull") == ["LET THE SLOTS DECIDE"]
+    assert L.route("league_payout_split") == ["PAYOUTS"]
+    old_env = {k: os.environ.get(k) for k in ("PICKY_RULES_STATE", "PICKY_RULES_LIVE")}
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            _flag_env(td)
+            L.check(L.Repo(), use_live=False, use_opus=False)
+            mig = ("create table if not exists public.casino_payouts (id bigint);\n"
+                   "create or replace function public.casino_holdem_buyin(p int) returns int language sql as $$ select p * 2 $$;\n"
+                   "create or replace function public.casino_race_bet_payout(p int) returns int language sql as $$ select p $$;\n"
+                   "create or replace function public.casino_slots_jackpot(p int) returns int language sql as $$ select p $$;\n")
+            rep = L.check(_Overlay({"supabase/migrations/29991231000000_casino.sql": mig}), use_live=False, use_opus=False)
+            assert rep["changed"] == [] and rep["flagged"] == {}, rep
+            # live RPCs too
+            assert L.live_sources({"casino_holdem_buyin": "x", "casino_race_bet_payout": "y"}, {}).keys().isdisjoint(
+                {"live:rpc:casino_holdem_buyin", "live:rpc:casino_race_bet_payout"})
+    finally:
+        for k, v in old_env.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        L._cache["key"] = None
+
+
 def test_watcher_can_import_picky_claude_under_dash_I():
     """com.pickem.rules-watch runs `python3 -I league_rules.py --check` from another cwd: the Opus review's
     lazy `import picky_claude` must resolve (it failed with ModuleNotFoundError on 2026-11-23)."""
