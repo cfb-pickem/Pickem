@@ -306,7 +306,8 @@ def test_fetch_read_only_and_fixture():
         seen.append((req.method, req.url.path, req.headers.get("apikey")))
         path = req.url.path.rsplit("/", 1)[-1]
         rows = {"all_games": [{"cfb_season": 2026}], "teams": TEAMS, "playoffs": PLAYOFFS, "casino_wallets": WALLETS,
-                "casino_seats": SEATS, "casino_rounds": ROUNDS, "casino_lord": [LORD_ROW]}[path]
+                "casino_seats": SEATS, "casino_rounds": ROUNDS, "casino_lord": [LORD_ROW],
+                "casino_house": HOUSE}[path]
         return httpx.Response(200, json=rows)
 
     os.environ["SUPABASE_SERVICE_KEY"] = "svc-test"
@@ -321,6 +322,7 @@ def test_fetch_read_only_and_fixture():
         assert {m for m, _, _ in seen} == {"GET"} and all(k == "svc-test" for _, _, k in seen), seen
         assert {p["team"]: p["balance"] for p in s["players"]}["Brian"] == 14200
         assert s["lord"]["team"] == "Kevin Culligan" and s["lord"]["balance"] == 1003500, s["lord"]
+        assert s["house"] == HOUSE, s["house"]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"wallets": [{"user_id": "u3", "balance": 777, "broke_grants": 1}]}, f)  # no "lord": none yet
         os.environ["PICKY_CASINO_FIXTURE"] = f.name
@@ -328,7 +330,7 @@ def test_fetch_read_only_and_fixture():
         s = asyncio.run(go())
         assert not any("casino_" in p for _, p, _ in seen), "the fixture replaces the casino tables"
         assert {p["team"]: p["balance"] for p in s["players"]}["Kevin Culligan"] == 777
-        assert s["lord"] is None
+        assert s["lord"] is None and s["house"] is None, "no house in the fixture: no house line"
         cached = asyncio.run(C.fetch(None))
         assert cached is s, "cached for TTL seconds"
     finally:
@@ -457,6 +459,23 @@ def test_lord_announcement_once():
                 setattr(ob, k, v)
 
 
+HOUSE = {"net": 192000, "by_game": {"blackjack": 132860, "slots": 20413, "race": 38259, "holdem": 568, "poker": -100}}
+
+
+def test_house_on_the_leaderboard():
+    """Charlie 12-11: Picky's chip balance (the house net, casino_house()) rides on the leaderboard answer, the same
+    number the site's Leaderboard shows; negative reads 'down'; a failed house read just drops the line."""
+    c = {"casino": C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, None, HOUSE), "you": {"team_name": "Clam"}}
+    a = C.answer(c, "who's the richest in the casino")
+    assert ("Picky Bucks. I'm the house and I'm up 192,000 Picky Bucks: every chip you lost minus every chip you won. "
+            "(Wallets only") in a, a
+    a = C.answer(c, "how many picky bucks do you have")
+    assert a.startswith("I'm the house") and "I'm up 192,000 Picky Bucks" in a, a
+    c["casino"] = C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, None, {"net": -4500, "by_game": {}})
+    assert "I'm the house and I'm down 4,500 Picky Bucks" in C.answer(c, "who's the richest in the casino")
+    assert "the house" not in C.answer(ctx("Clam"), "who's the richest in the casino"), "no house read: no house line"
+
+
 if __name__ == "__main__":
     n = 0
     for k, f in list(globals().items()):
@@ -465,3 +484,4 @@ if __name__ == "__main__":
             n += 1
             print("ok", k)
     print(f"{n} tests ok")
+

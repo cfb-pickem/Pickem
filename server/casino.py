@@ -21,6 +21,11 @@ Two kinds of asks:
         path): "what's the casino", "what's a Picky Buck worth", "how do I get more", "why can't I get in". The
         model gets FACTS + TONE (lore_facts) and writes its own words; there is no template answer.
 
+THE HOUSE (Charlie, 2026-12-11): Picky's chip balance = every chip players lost minus every chip they won, all games
+(supabase casino_house(), migration 20261211040000_casino_house.sql: from the ledger, not wallets, so welcome gifts and
+refills don't count; chips still riding don't count yet; PvP hold'em pots cancel, no rake). The site's Leaderboard shows
+the same number (casino_leaderboard().house); snap["house"] = {"net", "by_game"} or None when the read failed.
+
 Reads are read-only GETs with the service key (the wallets are RLS own-row only and the seats have no policy, and
 the leaderboard needs everyone's). user_id -> teams.user_id -> team_name, the same name rule as casino_name() (the
 user's lowest non-exhibition team). PICKY_CASINO_FIXTURE=<json> replaces the three casino tables with fixture rows
@@ -169,10 +174,11 @@ def _service_key() -> str | None:
 
 
 def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], seats: list[dict],
-          rounds: list[dict], lord: list[dict] | dict | None = None) -> dict:
+          rounds: list[dict], lord: list[dict] | dict | None = None, house: dict | None = None) -> dict:
     """Raw rows -> the snapshot every answer reads. Standing per user, the same order as casino_standing():
     commissioner, no team, no seeds yet, seeded (locked out), else eliminated (in). `lord`: the casino_lord row
-    (or a list holding it) -> snap["lord"] = {"team", "team_id", "balance", "crowned_at"} or None."""
+    (or a list holding it) -> snap["lord"] = {"team", "team_id", "balance", "crowned_at"} or None. `house`: the
+    casino_house() result -> snap["house"] = {"net", "by_game"} or None."""
     seeded = {int(p["team_id"]) for p in playoffs or []}
     by_user: dict[str, list[dict]] = {}
     commish: set[str] = set()
@@ -210,7 +216,13 @@ def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], 
             g = r.get("game") or "table"
             p["games"][g] = p["games"].get(g, 0) + amt
     return {"season": season, "seeded": bool(seeded), "players": sorted(players.values(), key=lambda p: p["team"]),
-            "lord": _lord_row(lord, teams), "at": time.time()}
+            "lord": _lord_row(lord, teams), "house": _house_row(house), "at": time.time()}
+
+
+def _house_row(house) -> dict | None:
+    if not isinstance(house, dict) or house.get("net") is None:
+        return None
+    return {"net": int(house["net"]), "by_game": {g: int(v) for g, v in (house.get("by_game") or {}).items()}}
 
 
 def _lord_row(lord, teams: list[dict]) -> dict | None:
@@ -242,6 +254,15 @@ async def _get_lord(c, h: dict, rest: str) -> list[dict]:
         return []
 
 
+async def _get_house(c, h: dict, rest: str) -> dict | None:
+    """casino_house() (a stable RPC, so a GET). A failed read is no house line, never a broken snapshot."""
+    try:
+        return await _get(c, h, rest, "rpc/casino_house")
+    except Exception as e:  # noqa: BLE001
+        log.warning("casino house read failed: %r", e)
+        return None
+
+
 async def _get(c, h: dict, rest: str, path: str) -> list[dict]:
     r = await c.get(f"{rest}/{path}", headers=h, timeout=TIMEOUT)
     r.raise_for_status()
@@ -269,7 +290,7 @@ async def fetch(client=None) -> dict:
             reads += [_get(c, h, chat.REST, "casino_wallets?select=user_id,balance,broke_grants"),
                       _get(c, h, chat.REST, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
                       _get(c, h, chat.REST, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
-                      _get_lord(c, h, chat.REST)]
+                      _get_lord(c, h, chat.REST), _get_house(c, h, chat.REST)]
         got = await asyncio.gather(*reads)
         season = (got[0] or [{}])[0].get("cfb_season")
         playoffs = await _get(c, h, chat.REST, f"playoffs?select=team_id,seed&season=eq.{int(season)}") if season else []
@@ -277,10 +298,10 @@ async def fetch(client=None) -> dict:
             with open(fx) as f:
                 rows = json.load(f)
             wallets, seats, rounds = rows.get("wallets") or [], rows.get("seats") or [], rows.get("rounds") or []
-            lord_rows = rows.get("lord") or []
+            lord_rows, house = rows.get("lord") or [], rows.get("house")
         else:
-            wallets, seats, rounds, lord_rows = got[2], got[3], got[4], got[5]
-        snap = build(season, got[1], playoffs, wallets, seats, rounds, lord_rows)
+            wallets, seats, rounds, lord_rows, house = got[2], got[3], got[4], got[5], got[6]
+        snap = build(season, got[1], playoffs, wallets, seats, rounds, lord_rows, house)
     except Exception as e:  # noqa: BLE001  a casino read never breaks a reply
         log.warning("casino read failed: %r", e)
         return {"error": f"{type(e).__name__}"}
@@ -380,7 +401,10 @@ def _standing_txt(p: dict, you: bool) -> str | None:
 def balance_text(snap: dict, ctx: dict, q: str, member: str | None = None) -> str:
     p, you, picky = _subject(snap, ctx, q, member)
     if picky:
-        return f"I'm the house at {NAME}. The house doesn't keep a wallet, it keeps your Picky Bucks."
+        h = snap.get("house")
+        mine = (f" I'm {'down' if h['net'] < 0 else 'up'} {_n(abs(h['net']))} Picky Bucks: every chip you lost minus "
+                "every chip you won.") if h else ""
+        return f"I'm the house at {NAME}. The house doesn't keep a wallet, it keeps your Picky Bucks.{mine}"
     if not p:
         return leaderboard_text(snap, ctx, q)
     s, have, be = _who(p, you)
@@ -403,6 +427,16 @@ def balance_text(snap: dict, ctx: dict, q: str, member: str | None = None) -> st
     return out
 
 
+def house_txt(snap: dict) -> str:
+    """" I'm the house and I'm up/down N Picky Bucks: ..." (Picky speaking) or '' when the house read failed."""
+    h = snap.get("house")
+    if not h:
+        return ""
+    n = h["net"]
+    return (f" I'm the house and I'm {'down' if n < 0 else 'up'} {_n(abs(n))} Picky Bucks: every chip you lost minus "
+            "every chip you won.")
+
+
 def leaderboard_text(snap: dict, ctx: dict, q: str) -> str:
     ps = [p for p in snap.get("players") or [] if p["balance"] is not None]
     if not ps:
@@ -413,6 +447,7 @@ def leaderboard_text(snap: dict, ctx: dict, q: str) -> str:
     top = ps[:5]
     head = "Shortest stacks in the casino" if low else "Richest in the casino"
     out = f"{head}: " + ", ".join(f"{p['team']} {_n(p['balance'])}" for p in top) + " Picky Bucks."
+    out += house_txt(snap)  # before the riding note: router.debot eats a ')' that isn't the last character
     if any(p["riding"] for p in ps):
         out += " (Wallets only, not counting what's riding on the tables.)"
     me = ((ctx or {}).get("you") or {}).get("team_name")

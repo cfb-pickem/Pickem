@@ -5,8 +5,13 @@
 // 1,000,000 Lord crown; the lord marked once crowned. One read-only RPC,
 // casino_leaderboard(), returns only those public fields. Polls while the tab
 // is open and the page is visible.
+//
+// Picky (the house) sits pinned above the players (Charlie, 2026-12-11): his
+// chip balance is every chip players lost minus every chip they won (board.house,
+// from the ledger, not wallets; can be negative).
 
 import { fmt } from './ui.js';
+import { PICKY_SVG } from './shell.js';
 
 const POLL_MS = 10000;
 const CSS = `
@@ -37,8 +42,14 @@ const CSS = `
 .clb-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--cfp-gold,#DAA520),var(--cfp-gold-2,#F0C75E))}
 .clb-fill.is-some{min-width:4px}
 .clb-pct{font:600 .74rem/1 'Oswald',sans-serif;letter-spacing:.04em;color:#e5e7eb;white-space:nowrap}
+.clb-house{display:grid;grid-template-columns:2.1rem 1fr auto;column-gap:.6rem;row-gap:.35rem;align-items:center;margin-bottom:.6rem;
+  padding:.65rem .7rem;border-radius:.7rem;border:2px solid var(--cfp-gold,#DAA520);background:linear-gradient(135deg,#2a2210,#15130d 70%)}
+.clb-house-face{width:2.1rem;height:1.5rem}
+.clb-house .clb-bal{color:var(--cfp-gold-2,#F0C75E)}
+.clb-house .clb-bal.is-down{color:#fca5a5}
+.clb-house-note{grid-column:2 / 4;font-size:.78rem;color:#c3c8d0}
 .clb-empty{text-align:center;color:#c3c8d0;padding:2rem 0;font:600 .9rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase}
-@media (max-width:480px){.clb-row{grid-template-columns:1.8rem 1fr auto;padding:.55rem .6rem}.clb-bal{font-size:1.2rem}}
+@media (max-width:480px){.clb-row,.clb-house{grid-template-columns:1.8rem 1fr auto;padding:.55rem .6rem}.clb-bal{font-size:1.2rem}.clb-house-face{width:1.8rem}}
 `;
 
 function injectOnce() {
@@ -64,6 +75,24 @@ export function pct(p) {
 export function ordered(players) {
   return [...(players || [])].sort((a, b) => (a.rank - b.rank) || (b.peak - a.peak)
     || String(a.name).localeCompare(String(b.name)) || (a.team_id - b.team_id));
+}
+
+const GAME_NAMES = { blackjack: 'Blackjack', slots: 'Slots', poker: 'Video poker', holdem: "Hold'em", race: 'Horses' };
+const signed = n => (Number(n) < 0 ? '-' : '+') + fmt(Math.abs(Number(n) || 0));
+
+// Picky's card: the house net (chips players lost minus chips they won), per game below it.
+export function houseHtml(h) {
+  const net = Number(h && h.net) || 0;
+  const games = Object.entries((h && h.by_game) || {}).filter(([, v]) => Number(v) !== 0)
+    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+    .map(([g, v]) => `<span>${esc(GAME_NAMES[g] || g)} <b>${signed(v)}</b></span>`).join('');
+  return `<div class="clb-house" data-testid="leaderboard-house" data-net="${net}">
+    <div class="clb-house-face" aria-hidden="true">${PICKY_SVG}</div>
+    <div class="clb-who"><span class="clb-name">Picky</span><span class="clb-tag">The House</span></div>
+    <div class="clb-bal${net < 0 ? ' is-down' : ''}" data-testid="leaderboard-house-net">${signed(net)}</div>
+    <div class="clb-house-note">Every chip you losers lost, minus every chip you won.</div>
+    ${games ? `<div class="clb-stats" data-testid="leaderboard-house-games">${games}</div>` : ''}
+  </div>`;
 }
 
 export function rowHtml(p) {
@@ -97,11 +126,13 @@ export default function mount(el, casino) {
   el.innerHTML = `<div class="clb" data-testid="leaderboard">
     <div class="clb-head"><h2 class="clb-title">Leaderboard</h2><span class="clb-updated" data-testid="leaderboard-updated"></span></div>
     <p class="clb-rule" data-testid="leaderboard-rule">Every loser's Picky Bucks, out in the open. First to 1,000,000 becomes the new Lord.</p>
+    <div data-testid="leaderboard-house-slot"></div>
     <ol class="clb-list" data-testid="leaderboard-list"><li class="clb-empty">Counting everybody's money...</li></ol>
   </div>`;
   const list = el.querySelector('.clb-list');
   const rule = el.querySelector('.clb-rule');
   const stamp = el.querySelector('.clb-updated');
+  const house = el.querySelector('[data-testid="leaderboard-house-slot"]');
   let busy = false;
 
   async function refresh() {
@@ -110,6 +141,7 @@ export default function mount(el, casino) {
     try {
       const b = await casino.rpc('casino_leaderboard');
       const ps = ordered(b && b.players);
+      house.innerHTML = b && b.house ? houseHtml(b.house) : '';
       list.innerHTML = ps.length ? ps.map(rowHtml).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
       rule.textContent = b && b.lord
         ? `${b.lord.name} hit ${fmt(b.lord.balance)} first and is the new Lord. Chuck P has been deposed.`

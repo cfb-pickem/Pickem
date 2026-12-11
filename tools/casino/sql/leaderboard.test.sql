@@ -67,6 +67,27 @@ select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.casin
                                   where (p->>'is_me')::boolean), 'anon is nobody');
 reset role;
 
+-- The house (Picky): chips players lost minus chips they won, from the ledger. L's jackpot cost the house 24,900,
+-- L's 30,000 stake went to the house: slots +5,100. Welcome gifts, refills and 'test' moves don't count.
+select pg_temp.check(public.casino_leaderboard()->'house' = '{"net": 5100, "by_game": {"slots": 5100}}'::jsonb,
+  'house net ' || (public.casino_leaderboard()->'house')::text);
+-- A stake still riding (an open round) is the player's until it settles: by_game moves, net doesn't.
+select public.casino_take_bet('66666666-6666-6666-6666-666666666666', 'blackjack', 500, null);
+insert into public.casino_rounds (user_id, game, status, bet) values ('66666666-6666-6666-6666-666666666666', 'blackjack', 'open', 500);
+select pg_temp.check((public.casino_leaderboard()->'house'->>'net')::bigint = 5100
+  and (public.casino_leaderboard()->'house'->'by_game'->>'blackjack')::bigint = 500, 'riding stake not house money yet');
+update public.casino_rounds set status = 'done', payout = 0 where game = 'blackjack';
+select pg_temp.check((public.casino_leaderboard()->'house'->>'net')::bigint = 5600, 'settled loss is house money');
+select pg_temp.check(public.casino_house() = public.casino_leaderboard()->'house', 'board and casino_house agree');
+-- Put C back at 10,000 with a 'test' move (not play, so the house stays at 5,600) for the tie check below.
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 500, null);
+select pg_temp.check((public.casino_house()->>'net')::bigint = 5600, 'test moves are not house money');
+-- casino_house() itself is internal: the API roles only see it through the board.
+set role anon;
+do $$ begin perform public.casino_house(); raise exception 'FAIL: anon called casino_house';
+exception when insufficient_privilege then null; end $$;
+reset role;
+
 -- Ties share a rank; the lord is marked; progress caps at 100.
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 1500000 - 4900, null);
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 9000, null);

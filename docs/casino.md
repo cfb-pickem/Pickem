@@ -92,6 +92,14 @@ percent, capped at 100. testids: `casino-tab-leaderboard`, `leaderboard-list`,
 Tests: `tools/casino/run.sh leaderboard`, `node tools/casino/e2e/leaderboard.mjs local|prod`
 (prod never stages money or crowns anyone).
 
+**Picky, the house** (Charlie, 2026-12-11; migration 20261211040000): a gold card pinned above the
+players (`leaderboard-house`, `-house-net`, `-house-games`) shows Picky's chip balance = every chip
+players lost minus every chip they won. `casino_house()` (internal; service_role only) reads the
+ledger, not wallets: `welcome`, `broke` and `test` rows don't count, chips still riding (live seats +
+open rounds) don't count until settled, and player-vs-player hold'em pots cancel (no rake), so only
+bot-table hold'em moves it. Can be negative. `casino_leaderboard()` carries it as `house: {net,
+by_game}`; Picky's leaderboard answer (server/casino.py `house_txt`) reads the same RPC.
+
 ## Multiplayer tables (blackjack, hold'em, racing)
 
 Charlie wants solo AND multiplayer, like the bachelor-party casino: shared
