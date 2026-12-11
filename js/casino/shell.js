@@ -38,6 +38,7 @@ const GAMES = {
   vp: () => import('./poker.js'),
   holdem: () => import('./holdem.js'),
   racing: () => import('./racing.js'),
+  leaderboard: () => import('./leaderboard.js'),
 };
 
 const IDLE_LINES = [
@@ -86,7 +87,7 @@ async function rpc(fn, args) {
   }
   const { data, error } = res;
   if (error) {
-    if (!/^casino_(status|feed|enter)$|_state$/.test(fn)) resyncSoon();
+    if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
     throw Object.assign(new Error(cleanError(error)), { code: error.code, raw: String(error.message || '') });
   }
   if (!/_state$/.test(fn)) for (const [re, name] of RIDE_GAMES) if (re.test(fn)) state.rideGames.add(name);

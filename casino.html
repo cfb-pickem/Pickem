@@ -89,12 +89,13 @@
     #site-nav:empty { min-height: 69px; }
     @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
 
-    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem;
+    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem;
       padding: .35rem; margin-bottom: .75rem; background: rgba(10,11,13,.92); backdrop-filter: blur(6px);
       border: 1px solid rgba(255,255,255,.08); border-radius: .8rem; }
     .cz-tab { min-height: 48px; border-radius: .55rem; font: 600 .82rem/1 'Oswald', sans-serif; letter-spacing: .08em;
       text-transform: uppercase; color: #d1d5db; background: transparent; border: 1px solid transparent; cursor: pointer; }
     .cz-tab .cz-ico { display: block; font-size: 1.15rem; margin-bottom: .2rem; }
+    @media (max-width: 480px) { .cz-tab { font-size: clamp(.58rem, 2.7vw, .82rem); letter-spacing: .02em; padding: 0 .1rem; } }
     .cz-tab[aria-selected="true"] { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); }
     /* Room for a game before it loads, so the floor feed below doesn't jump down as it mounts. */
     .cz-panel { min-height: min(70vh, 600px); }
@@ -182,6 +183,7 @@
           <button class="cz-tab" role="tab" data-tab="slots" data-testid="casino-tab-slots"><span class="cz-ico" aria-hidden="true">🎰</span>Slots</button>
           <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker"><span class="cz-ico" aria-hidden="true">♠</span>Poker</button>
           <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing"><span class="cz-ico" aria-hidden="true">🏇</span>Racing</button>
+          <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Leaderboard</button>
         </nav>
 
         <section class="cz-panel" data-panel="blackjack" role="tabpanel" hidden></section>
@@ -195,6 +197,7 @@
           <div data-poker-panel="vp" hidden></div>
         </section>
         <section class="cz-panel" data-panel="racing" role="tabpanel" hidden></section>
+        <section class="cz-panel" data-panel="leaderboard" role="tabpanel" hidden></section>
 
         <aside class="cz-feed" aria-label="Casino floor">
           <h3>On the casino floor</h3>

@@ -75,6 +75,23 @@ Public rule (Charlie, 2026-12-10): the first player whose wallet reaches
   `node tools/casino/e2e/lord.mjs local` (LOCAL ONLY: a crowning on production
   is permanent, so the script refuses any other target).
 
+## Leaderboard tab (`casino_leaderboard()`, migration 20261211030000)
+
+Casino balances are public (Charlie, 2026-12-10). The fifth tab on casino.html
+lists every wallet ranked by balance (`js/casino/leaderboard.js`, polls every
+10 s while open). `casino_leaderboard()` (security definer, read-only, EXECUTE
+for anon + authenticated) returns `{lord_at, lord, players: [{rank, team_id,
+name, balance, peak, broke, biggest_win, progress, is_lord, commissioner,
+is_me}]}` and nothing else: no user ids, notes or seats. Wallet / ledger RLS is
+unchanged (own row only, no writes). `peak` = max(balance, ledger
+balance_after); `biggest_win` = the largest net win of one slots / video poker /
+blackjack / race payout (casino_feed_net); `progress` = balance / 1,000,000 in
+percent, capped at 100. testids: `casino-tab-leaderboard`, `leaderboard-list`,
+`leaderboard-row` (data-team-id), `leaderboard-balance`, `-peak`, `-broke`,
+`-best`, `-progress` (data-progress), `-lord-mark`, `-rule`, `-updated`.
+Tests: `tools/casino/run.sh leaderboard`, `node tools/casino/e2e/leaderboard.mjs local|prod`
+(prod never stages money or crowns anyone).
+
 ## Multiplayer tables (blackjack, hold'em, racing)
 
 Charlie wants solo AND multiplayer, like the bachelor-party casino: shared

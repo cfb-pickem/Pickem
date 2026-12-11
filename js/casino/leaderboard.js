@@ -1,0 +1,119 @@
+// js/casino/leaderboard.js: the casino's public Leaderboard tab (Charlie, 2026-12-10).
+//
+// Every casino player ranked by current Picky Bucks, with peak balance, times
+// broke (Chuck P phrase refills), biggest single win and progress toward the
+// 1,000,000 Lord crown; the lord marked once crowned. One read-only RPC,
+// casino_leaderboard(), returns only those public fields. Polls while the tab
+// is open and the page is visible.
+
+import { fmt } from './ui.js';
+
+const POLL_MS = 10000;
+const CSS = `
+.clb{max-width:40rem;margin:0 auto}
+.clb-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.55rem;padding:0 .15rem}
+.clb-title{font:700 1.05rem/1.1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--cfp-gold-2,#F0C75E)}
+.clb-updated{font-size:.72rem;color:#6b7280;white-space:nowrap}
+.clb-rule{margin-bottom:.6rem;padding:0 .15rem;font-size:.82rem;color:#cbd5e1}
+.clb-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.45rem}
+.clb-row{display:grid;grid-template-columns:2.1rem 1fr auto;column-gap:.6rem;row-gap:.35rem;align-items:center;padding:.6rem .7rem;
+  border-radius:.7rem;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}
+.clb-row.is-me{border-color:rgba(218,165,32,.55);background:rgba(218,165,32,.07)}
+.clb-row.is-lord{border-color:var(--cfp-gold-2,#F0C75E);background:radial-gradient(120% 160% at 0% 0%,rgba(218,165,32,.28),rgba(218,165,32,.05) 60%)}
+.clb-rank{font:700 1.15rem/1 'Teko','Oswald',sans-serif;color:#9ca3af;text-align:center}
+.clb-row.is-lord .clb-rank{font-size:1.3rem}
+.clb-who{min-width:0}
+.clb-name{font:600 .98rem/1.2 'Oswald',sans-serif;color:var(--cfp-ivory,#f5f0e0);overflow-wrap:anywhere}
+.clb-tag{display:inline-block;margin-left:.35rem;padding:.05rem .4rem;border-radius:999px;font:600 .62rem/1.4 'Oswald',sans-serif;
+  letter-spacing:.1em;text-transform:uppercase;vertical-align:middle;color:#000;background:var(--cfp-gold-2,#F0C75E)}
+.clb-tag.is-old{background:#4b5563;color:#e5e7eb}
+.clb-tag.is-you{background:transparent;color:var(--cfp-gold-2,#F0C75E);border:1px solid rgba(218,165,32,.6)}
+.clb-bal{font:700 1.35rem/1 'Teko','Oswald',sans-serif;color:#fff;text-align:right;white-space:nowrap}
+.clb-stats{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:.2rem .8rem;font-size:.76rem;color:#9ca3af}
+.clb-stats b{color:#e5e7eb;font-weight:600}
+.clb-prog{grid-column:2 / 4;display:flex;align-items:center;gap:.5rem}
+.clb-bar{flex:1 1 auto;height:.5rem;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+.clb-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--cfp-gold,#DAA520),var(--cfp-gold-2,#F0C75E));min-width:2px}
+.clb-pct{font:600 .72rem/1 'Oswald',sans-serif;letter-spacing:.04em;color:#cbd5e1;white-space:nowrap}
+.clb-empty{text-align:center;color:#9ca3af;padding:2rem 0;font:600 .9rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase}
+@media (max-width:480px){.clb-row{grid-template-columns:1.8rem 1fr auto;padding:.55rem .6rem}.clb-bal{font-size:1.2rem}}
+`;
+
+function injectOnce() {
+  if (document.getElementById('casino-leaderboard-css')) return;
+  const s = document.createElement('style');
+  s.id = 'casino-leaderboard-css';
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function pct(p) {
+  const n = Number(p) || 0;
+  if (n >= 100) return '100%';
+  return (n < 1 ? n.toFixed(2) : n < 10 ? n.toFixed(1) : n.toFixed(0)) + '%';
+}
+
+export function rowHtml(p) {
+  const tags = [];
+  if (p.is_lord) tags.push('<span class="clb-tag" data-testid="leaderboard-lord-mark">👑 The Lord</span>');
+  if (p.commissioner) tags.push('<span class="clb-tag is-old">Old lord</span>');
+  if (p.is_me) tags.push('<span class="clb-tag is-you">You</span>');
+  const prog = p.is_lord
+    ? '<span class="clb-pct">Crowned</span>'
+    : p.commissioner
+      ? '<span class="clb-pct">Can\'t be crowned</span>'
+      : `<span class="clb-pct">${pct(p.progress)} to the crown</span>`;
+  const fill = p.commissioner && !p.is_lord ? 0 : Math.min(100, Number(p.progress) || 0);
+  return `<li class="clb-row${p.is_me ? ' is-me' : ''}${p.is_lord ? ' is-lord' : ''}" data-testid="leaderboard-row" data-team-id="${esc(p.team_id)}">
+    <div class="clb-rank" data-testid="leaderboard-rank">${p.is_lord ? '👑' : esc(p.rank)}</div>
+    <div class="clb-who"><span class="clb-name" data-testid="leaderboard-name">${esc(p.name)}</span>${tags.join('')}</div>
+    <div class="clb-bal" data-testid="leaderboard-balance">${fmt(p.balance)}</div>
+    <div class="clb-stats">
+      <span>Peak <b data-testid="leaderboard-peak">${fmt(p.peak)}</b></span>
+      <span>Broke <b data-testid="leaderboard-broke">${esc(p.broke)}</b>x</span>
+      <span>Best win <b data-testid="leaderboard-best">${fmt(p.biggest_win)}</b></span>
+    </div>
+    <div class="clb-prog" data-testid="leaderboard-progress" data-progress="${esc(p.progress)}">
+      <div class="clb-bar" aria-hidden="true"><div class="clb-fill" style="width:${fill}%"></div></div>${prog}
+    </div>
+  </li>`;
+}
+
+export default function mount(el, casino) {
+  injectOnce();
+  el.innerHTML = `<div class="clb" data-testid="leaderboard">
+    <div class="clb-head"><h2 class="clb-title">Leaderboard</h2><span class="clb-updated" data-testid="leaderboard-updated"></span></div>
+    <p class="clb-rule" data-testid="leaderboard-rule">Every loser's Picky Bucks, out in the open. First to 1,000,000 becomes the new Lord.</p>
+    <ol class="clb-list" data-testid="leaderboard-list"><li class="clb-empty">Counting everybody's money...</li></ol>
+  </div>`;
+  const list = el.querySelector('.clb-list');
+  const rule = el.querySelector('.clb-rule');
+  const stamp = el.querySelector('.clb-updated');
+  let busy = false;
+
+  async function refresh() {
+    if (busy || document.hidden || el.closest('[hidden]')) return;
+    busy = true;
+    try {
+      const b = await casino.rpc('casino_leaderboard');
+      const ps = (b && b.players) || [];
+      list.innerHTML = ps.length ? ps.map(rowHtml).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
+      rule.textContent = b && b.lord
+        ? `${b.lord.name} hit ${fmt(b.lord.balance)} first and is the new Lord. Chuck P has been deposed.`
+        : "Every loser's Picky Bucks, out in the open. First to 1,000,000 becomes the new Lord.";
+      stamp.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+      el.dataset.loaded = String(Date.now());
+    } catch (e) {
+      stamp.textContent = 'Could not refresh';
+    } finally {
+      busy = false;
+    }
+  }
+
+  refresh();
+  setInterval(refresh, POLL_MS);
+  document.querySelector('[data-tab="leaderboard"]')?.addEventListener('click', () => setTimeout(refresh, 0));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+}
