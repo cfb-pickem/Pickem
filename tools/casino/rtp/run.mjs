@@ -20,6 +20,8 @@ import * as C from '../../../js/casino/crapsLogic.js';
 import * as RC from '../../../js/casino/racingLogic.js';
 
 const QUICK = process.argv.includes('--quick');
+const ONLY = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null;
+const want = sec => !ONLY || ONLY.includes(sec);
 const SCALE = QUICK ? 0.05 : 1;
 const N = x => Math.max(1000, Math.round(x * SCALE));
 const FLAG = 1.10;
@@ -55,6 +57,7 @@ function exactRow(game, variant, bet, base, mods, doc = null, tol = 1e-9, extra 
 }
 
 // ---------------------------------------------------------------- slots
+if (want('slots')) {
 const SLOT_DOC = Object.fromEntries(Object.values(MACHINES).map(m => [m.id, m.rtp]));
 for (const id of MACHINE_IDS) {
   const m = MACHINES[id];
@@ -81,8 +84,10 @@ for (const id of MACHINE_IDS) {
   }
   record('slots', 'Classic 3-reel', 100, t, ex.rtp, 0.01, { exact: ex.rtp });
 }
+}
 
 // ---------------------------------------------------------------- video poker
+if (want('vp')) {
 // Exact optimal play. Each modifier re-solves the strategy against the boosted
 // paytable (a boost on a hand = ceil(net * pct / 100) on 5 coins of 100).
 const VP_DOC = { job: 0.99544, deuces: 0.98913, ddb: 0.98981 };
@@ -98,8 +103,10 @@ for (const g of Object.keys(VPG)) {
   exactRow('video poker', VPG[g].name || g, coinBet, mods[0], mods, VP_DOC[g], 2e-5,
     { note: 'optimal strategy re-solved for each modifier; double up does not change the bonus (it counts the hand before doubling)' });
 }
+}
 
 // ---------------------------------------------------------------- blackjack
+if (want('blackjack')) {
 for (const [label, rules] of [['6 decks, S17, DAS, late surrender, re-split to 4', RULES], ['same, dealer hits soft 17', { ...RULES, s17: false }]]) {
   for (const bet of [100, 1]) {
     const t = new Tally(); const R = rng(rules.s17 ? 5 : 6); const rounds = N(bet === 100 ? 1e6 : 2e5);
@@ -129,8 +136,10 @@ for (const [label, rules] of [['6 decks, S17, DAS, late surrender, re-split to 4
     { note: 'on its own; at the table it settles with the hand, so the modifier sees the hand and side bets together' });
   exactRow('blackjack side bet', '21+3 100/40/30/10/5 (6 decks)', 100, mods.t3[0], asObj(mods.t3));
 }
+}
 
 // ---------------------------------------------------------------- roulette (exact)
+if (want('roulette')) {
 for (const wheel of ['european', 'american']) {
   const pockets = RL.WHEELS[wheel].pockets;
   const kinds = [{ kind: 'straight', nums: [17] }, { kind: 'split', nums: [17, 20] }, { kind: 'street', nums: [16, 17, 18] },
@@ -146,8 +155,10 @@ for (const wheel of ['european', 'american']) {
     }
   }
 }
+}
 
 // ---------------------------------------------------------------- craps (Monte Carlo per strategy)
+if (want('craps')) {
 const CRAPS = {
   'pass + 3-4-5x odds': t => {
     const w = [];
@@ -177,9 +188,20 @@ for (const [name, strat] of Object.entries(CRAPS)) {
     let t = C.newTable(); let placed = 0; const ret = MODIFIERS.map(() => 0);
     for (let i = 0; i < rolls; i++) {
       for (const w0 of strat(t)) { const w = { ...w0, amount: w0.amount * unit / 60 }; try { t = C.addBet(t, w); placed += w.amount; } catch { /* skip */ } }
+      const before = t;
       const r = C.roll(t, 1 + Math.floor(R() * 6), 1 + Math.floor(R() * 6));
       t = r.table;
-      for (let k = 0; k < MODIFIERS.length; k++) ret[k] += r.ret + bonus(r.stake, r.ret, MODIFIERS[k]);
+      // A place / hardway win stays up; house edges are quoted per decision, so
+      // count the stake again for every win (as if taken down and re-placed).
+      let again = 0;
+      for (const x of r.results) {
+        if ((x.k === 'place' || x.k === 'hard') && x.result === 'win') {
+          const b = before.bets.find(y => y.k === x.k && y.n === x.n);
+          if (b) again += b.a;
+        }
+      }
+      placed += again;
+      for (let k = 0; k < MODIFIERS.length; k++) ret[k] += again + r.ret + bonus(r.stake, r.ret, MODIFIERS[k]);
     }
     const left = C.riding(t);
     const mods = Object.fromEntries(MODIFIERS.map((p, k) => [p, (ret[k] + left) / placed]));
@@ -189,8 +211,10 @@ for (const [name, strat] of Object.entries(CRAPS)) {
     log('craps', name, unit, pct(mods[0]));
   }
 }
+}
 
 // ---------------------------------------------------------------- horses
+if (want('horses')) {
 {
   const R = rng(99); const races = N(6e5);
   const T = Object.fromEntries(['win', 'place', 'show', 'exacta', 'trifecta', 'quinella'].map(k => [k, new Tally()]));
@@ -203,6 +227,7 @@ for (const [name, strat] of Object.entries(CRAPS)) {
   }
   for (const [k, t] of Object.entries(T)) record('horses', k, 100, t, k === 'win' ? null : 0.85, k === 'win' ? null : 0.02,
     { note: k === 'win' ? 'fractional odds; overround 1.11 to 1.18 = about 85 to 90%' : 'priced at 85% of the true chance (floor 1.05x)' });
+}
 }
 
 // ---------------------------------------------------------------- report
@@ -233,6 +258,7 @@ ${flagged.length ? flagged.map(f => `- ${f}`).join('\n') : '- none'}
 ## Documented values off tolerance
 ${fails.length ? fails.map(f => `- ${f}`).join('\n') : '- none'}
 `;
-writeFileSync(fileURLToPath(new URL('./REPORT.md', import.meta.url)), md);
-log(`wrote REPORT.md: ${rows.length} rows, ${flagged.length} flagged over 110%, ${fails.length} off documented`);
+const out = ONLY ? '/tmp/casino-rtp-partial.md' : fileURLToPath(new URL('./REPORT.md', import.meta.url));
+writeFileSync(out, md);
+log(`wrote ${ONLY ? out : 'REPORT.md'}: ${rows.length} rows, ${flagged.length} flagged over 110%, ${fails.length} off documented`);
 if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
