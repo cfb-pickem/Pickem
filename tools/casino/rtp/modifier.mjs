@@ -11,7 +11,7 @@ export function bonus(stake, payout, pct) {
   const net = payout - stake;
   if (pct === 0 || net <= 0) return 0;
   if (pct > 0) return Math.ceil((net * pct) / 100);
-  return -Math.min(net, Math.floor((net * -pct) / 100));
+  return -Math.min(net, Math.floor((net * -pct) / 100)) || 0;
 }
 // Accumulates stake / return for every modifier from the same rounds.
 export class ModTally {
