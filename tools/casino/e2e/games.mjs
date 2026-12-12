@@ -4,7 +4,18 @@ import { rpcAs, log } from './lib.mjs';
 const tid = (page, id) => page.getByTestId(id);
 const bal = async page => Number((await tid(page, 'casino-balance').textContent()).replace(/[^0-9]/g, ''));
 
+// A progressive jackpot can drop on any slot spin or poker deal; its celebration
+// covers the floor until the player taps the button.
+export async function dismissJackpot(page) {
+  const ok = tid(page, 'jackpot-win-ok');
+  if (!(await ok.isVisible().catch(() => false))) return false;
+  await ok.click();
+  await ok.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+  return true;
+}
+
 async function openTab(page, tab) {
+  await dismissJackpot(page);
   await tid(page, `casino-tab-${tab}`).click();
 }
 
@@ -20,6 +31,7 @@ export async function spinOnce(page) {
   const spin = tid(page, 'slots-spin');
   await spin.waitFor({ state: 'visible', timeout: 15000 });
   await page.waitForFunction(() => !document.querySelector('[data-testid="slots-spin"]').disabled, null, { timeout: 15000 });
+  await dismissJackpot(page);
   await spin.click();
   await page.waitForFunction(() => document.querySelector('[data-testid="slots-spin"]').disabled, null, { timeout: 5000 }).catch(() => {});
   await page.waitForFunction(() => {
@@ -50,11 +62,13 @@ export async function playVideoPoker(page) {
   await tid(page, 'poker-mode-vp').click();
   for (let hand = 0; hand < 3; hand++) {
     await setBet(page, 'vp-bet', 25);
+    await dismissJackpot(page);
     await tid(page, 'vp-deal').click();
     await tid(page, 'vp-draw').waitFor({ state: 'visible', timeout: 15000 });
     // hold the first two cards
     await tid(page, 'vp-card-0').click();
     await tid(page, 'vp-card-1').click();
+    await dismissJackpot(page);
     await tid(page, 'vp-draw').click();
     await tid(page, 'vp-deal').waitFor({ state: 'visible', timeout: 15000 });
     await page.waitForFunction(() => document.querySelector('[data-testid="vp-result"]').textContent.trim().length > 0);
@@ -87,6 +101,8 @@ async function bjPlayRound(page, want, timeout = 60000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeout) {
     if (await enabled(page, 'bj-deal')) return did;
+    // dealer shows an ace: answer the insurance question (no insurance, no even money)
+    if (await clickIf(page, 'bj-no-insurance')) { await page.waitForTimeout(350); continue; }
     if (want.split && await clickIf(page, 'bj-split')) did.split = true;
     else if (want.double && await clickIf(page, 'bj-double')) did.double = true;
     else if (want.hit && !did.hit && await clickIf(page, 'bj-hit')) did.hit = true;
@@ -272,6 +288,7 @@ export async function goBroke(page, sess, cfg) {
     const b = await bal(page);
     if (b === 0) return;
     if (await tid(page, 'casino-broke').isVisible()) return;
+    await dismissJackpot(page);
     await tid(page, 'slots-bet-max').click();
     await spinOnce(page);
     await page.waitForTimeout(300);
