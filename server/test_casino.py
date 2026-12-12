@@ -488,6 +488,8 @@ def test_event_posts_gated_and_once():
                 if path.startswith("casino_wallets?"):
                     assert "broke_grants=gte.225" in path
                     return wallets
+                if path == "rpc/casino_jackpot_unposted":
+                    return []
                 raise AssertionError(path)
             noon = dt.datetime(2026, 12, 12, 12, 0, tzinfo=ob.CT)
             os.environ.pop("PICKY_CASINO_GROUP_POSTS", None)

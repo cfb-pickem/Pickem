@@ -361,3 +361,58 @@ Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automat
 - **Tests**: `tools/casino/run.sh promos` (every kind through the real RPCs, stacked blackjack, reloads, slots;
   validator, preview, canary leaves nothing), `server/test_casino_promos.py`, `node tools/casino/e2e/promos.mjs local`
   (REST with real user sessions, the runner's dm-test, the page and the desk; local only).
+
+
+## Real casino depth (migrations 20261212160000 to 160600)
+
+Everything below is decided and settled in Postgres with `casino_rand_int` / `casino_shuffle` (pgcrypto
+`gen_random_bytes`, rejection sampled, no modulo bias). The page only sends the bet and the player's choices.
+
+- **Progressive jackpots** (`160000`): one casino-wide pool, `casino_jackpots`, four tiers.
+  Mini seed 1,000, must hit by 2,500 (0.30% of every bet); Minor seed 10,000, must hit by 25,000 (0.25%);
+  Major seed 100,000 (0.20%); Grand seed 500,000 (0.25%). 1.0% of every slot and video poker bet feeds them.
+  Mini and Minor drop at a hidden, random `hit_at` drawn at each reset (seed + 1 to must-hit-by), so a must-hit
+  meter can't be timed. Major: a line of 4 Picky Crowns on Tailgate Inferno / Prospector's Gold (3 on Neon 7s),
+  Grand: 5 crowns (3 on Neon's middle line) or a royal flush on 5 coins of 1,000+; jackpot lines need a bet of
+  `casino_jp_cfg().min_bet` (100). `casino_jp_pay` locks the tier row (`for update`), pays it, resets it to the
+  seed and logs `casino_jackpot_wins`, so two simultaneous winners can never take the same pot (the second gets
+  the reset meter). The lobby and machines show `casino_jackpots_view()` (polled every 12 s). Minor / Major / Grand
+  hits become Picky group posts (`casino_jackpot_unposted`, key `casino-jackpot:<id>`), only with
+  `PICKY_CASINO_GROUP_POSTS=1` (OFF).
+- **History**: `casino_results` + `casino_history(game)` (the caller's last 20); the page adds a session tally
+  (sessionStorage) under each game.
+- **Slots** (`160100`): `casino_slot_spin(machine, bet)`. Picky's Classic (the old 3-reel strips) plus
+  Tailgate Inferno (5x3, 20 lines, grill wild, cooler scatter: 10 free spins at 2x), Prospector's Gold (5x3,
+  25 lines, dynamite wild that doubles, money bag scatter: 8 free spins at 3x) and Neon 7s (3x3, 5 lines, 2X / 3X
+  multiplying wilds, any-bar, cherries). The server draws one stop per reel and the window is cut straight from
+  the strip (no near-miss logic); the reels the page shows are those strips. Exact RTPs (every stop combination,
+  `tools/casino/rtp/slots-exact.mjs`): Tailgate 94.34%, Prospector's 95.03%, Neon 94.24%, Classic 95.7%.
+  Machine data lives in `js/casino/machines.js` and is generated into the SQL (`tools/casino/gen-machines.mjs`).
+- **Video poker** (`160200`): `casino_vpx_deal(game, coins, coin)` / `_draw(holds)` / `_collect` / `_double` /
+  `_pick(idx)`. Jacks or Better 9/6 (99.54%), Deuces Wild (98.91%), Double Double Bonus (98.98%), exact with
+  perfect play (`rtp/vp-exact.mjs`). Double up: the dealer shows a card, you pick one of four, higher wins
+  double, a tie pushes, lower loses the win. Old `casino_vp_*` rounds still finish.
+- **Roulette** (`160300`): `casino_roulette_spin(wheel, bets)`, European (97.30%) or American (94.74%; the 5-number
+  top line is 92.11%), every inside and outside bet, validated server side (legal number sets only).
+- **Craps** (`160400`): `casino_craps_state / _roll(bets) / _take_down(kind, num)`. Pass / don't pass, come /
+  don't come, odds (3-4-5x, lay up to 6x), place 4-10, field (2 and 12 double), hardways, any seven, any craps,
+  2 / 3 / 11 / 12. Contract bets can't be taken down once a point is on.
+- **Blackjack rules** (`160500`): 6-deck shoe with a cut card at about 75% (reshuffle after the hand), dealer
+  stands on soft 17 (configurable in `casino_bj_rules()`), double after split, re-split to 4 hands (same rank
+  only), split aces get one card, late surrender, insurance and even money, Perfect Pairs (6 / 12 / 25 to 1)
+  and 21+3 (5 / 10 / 30 / 40 / 100 to 1) via `casino_bj_bet2(bet, pp, t3)`. The page shows the shoe and the
+  discard tray.
+- Odds modifiers (Diamond, Black Diamond, Vegas, Evil) apply to every new game through `casino_diamond_bonus`
+  (net win only, never jackpots). Bet caps and rooms are unchanged.
+
+### Tests
+- `tools/casino/test-all.sh` runs everything fast (node unit + fast-check property + SQL parity vectors, the SQL
+  suite, Picky's casino tests); `tools/casino/test-all.sh --long` adds the Monte Carlo RTP run, which writes
+  `tools/casino/rtp/REPORT.md` (every game x modifiers 0, +2, +3, +5, +7, +8, +10, +12, -2) and fails if a
+  documented RTP is off tolerance.
+- `node tools/casino/e2e/real.mjs` (LOCAL ONLY, it forces a Mini jackpot) plays every new game on iPhone and
+  desktop viewports.
+- Finding for Charlie (not changed): `casino_diamond_bonus` rounds a boosted win UP (`ceil`), so on 1-chip bets
+  the boost is worth far more than its percent (roulette even money at bet 1 is about 146% RTP with +5%,
+  blackjack about 131%). At normal bets (100) the highest combo is about 105-106% (video poker / blackjack at
+  +12%). See REPORT.md, "Over 110%".
