@@ -308,3 +308,56 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   turning the Lord's whole page uppercase; the banner rule is now `div.cz-lord`.
 
 - 12-12 (20261212150000): the High Roller Room is Black Diamond or the commissioner only (no Lord pass). The leaderboard shows only the current Lord's crown: no fallen-king / old-lord tags.
+## Picky's promo desk: offers that bring players back (migration 20261212200000)
+
+Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automated, no Claude credits.
+
+- **Offers** live in `casino_promo_offers`: own id, `expires_at` (72 h), single use (offered -> used, or
+  offered -> armed -> used, under a row lock). One public redeem RPC, `casino_offer_redeem(p_id)` (the
+  internal `casino_promo_redeem_core` checks owner, status, expiry). Every chip goes through
+  `casino_apply(uid, 'promo', ...)` with `note.offer`, so the ledger has it and the house pays for it
+  (Picky's house card shows "Picky's offers"). Kinds and mechanics (one place: `casino_promo_kinds()`,
+  bounds in `casino_promo_bounds_ok`):
+
+  | kind | mechanic | what it does |
+  |---|---|---|
+  | free_chips, comeback, streak | chips | +amount on Claim |
+  | reload_match, tier_push | reload_match | armed; the next reload (statement or Players Club auto) pays (mult-1) x more, up to cap |
+  | insurance | insurance | armed; the next LOSING blackjack hand is refunded up to cap (wins don't use it) |
+  | free_spins | free_spins | armed; N spins at a fixed bet through `casino_promo_spin` (the real slots resolver on Picky's money) |
+  | vegas_teaser | win_boost | armed; the next winning slots / video poker / blackjack / race payout gets +pct of the net win, up to cap |
+
+  Armed offers last 7 days. Game hooks are triggers, so no game function changed: `casino_promo_ledger`
+  (after insert on `casino_ledger`: reloads and wins) and the deferred `casino_promo_seat` (blackjack seat
+  settles: insurance). Both swallow their own errors, so a promo can never break a payout.
+- **Pre-send check** `casino_promo_validate(id)`: live, in bounds, a member, kind not paused, and then it
+  redeems the offer and makes its game event happen inside a subtransaction it rolls back, checking the
+  money moved exactly. Only a passing offer gets a DM. `casino_promo_preview` = issue + validate, all rolled back (dry run).
+- **Daily canary** `casino_promo_canary()`: every kind on a throwaway player (auth user + wallet created and
+  rolled back inside the function: nothing persists): validate, redeem, exact credit, second redeem refused,
+  someone else refused, expired refused. One row per run in `casino_promo_canary_log`.
+- **Runner** `server/casino_promos.py` (LaunchAgent `com.pickem.casino-promos`, 10:30 / 15:30 / 19:30 CT): sweep ->
+  canary (first run of the day; a failing kind is paused by 'canary' and Charlie gets one text through the uptime
+  watchdog's send path; it un-pauses when it passes again) -> reconcile DM deliveries -> quiet hours stop ->
+  `casino_promo_stats()` -> features -> one segment (near_vegas, near_diamond, lapsed, broke, streak,
+  <game>_fan, regular) -> the rules' candidate kinds -> Thompson sampling on Beta(prior + 72-hour
+  return-to-play results per (segment, kind), plus a quarter weight from other segments) -> issue ->
+  validate -> `group_outbox.post_dm` (key `casino-promo:<id>`, a Picky-voice template with the deep link
+  `casino.html?offer=<id>`) -> `casino_promo_mark_sent`. Why each offer was picked (features, every draw)
+  is in the offer's `why` / `pick` and in `cfb-pickem-private/casino_promos.jsonl`.
+- **Not spammy**: 2 per player per rolling week, 48 h apart, no open offer, not within 3 h of their last bet,
+  only in their usual part of the day (unless lapsed), at most 5 DMs a run, group_outbox quiet hours, DMs only
+  (`PICKY_CASINO_GROUP_POSTS` stays off). "stop promos" / "no more offers" DMed to Picky opts out
+  (`group_chat.promo_optout_dm`, in code before any model; "start promos" undoes it); the page's Offers box
+  has the same switch (`casino_offer_optout`).
+- **No Claude**: no LLM in the loop; `post_dm` never runs the Opus coach (only `post()` does). `test_casino_promos.py`
+  fails if the coach runs on a promo DM or the runner imports any model module.
+- **Switches**: `cfb-pickem-private/CASINO_PROMOS_PAUSE` (file), the Promo desk kill switch (`casino_promo_cfg`),
+  per-kind pause (`casino_promo_paused`), `casino_promos.py dry|live`, `PICKY_GROUP_PAUSE` holds every DM too.
+- **Page**: `js/casino/offers.js`, the Offers box under Playing now (`offers-box`, `offer-card`
+  [data-offer-id], `offer-claim`, `offer-spin`, `offers-optout`). The commissioner also gets the Promo desk
+  (`casino_promo_dash` / `casino_promo_admin`: sent, claimed, 72-hour return rate and paid by kind and segment,
+  last canary, opt-outs, pause per kind, kill switch; testids `promo-dash`, `promo-kind-row`, `promo-pause`, `promo-kill`).
+- **Tests**: `tools/casino/run.sh promos` (every kind through the real RPCs, stacked blackjack, reloads, slots;
+  validator, preview, canary leaves nothing), `server/test_casino_promos.py`, `node tools/casino/e2e/promos.mjs local`
+  (REST with real user sessions, the runner's dm-test, the page and the desk; local only).

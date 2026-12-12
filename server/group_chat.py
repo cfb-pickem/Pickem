@@ -1416,6 +1416,9 @@ async def answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         quiz = await bowl_quiz_dm(handle, strip_trigger(text, dm), chat_id)
         if quiz:
             return quiz
+        opt = await promo_optout_dm(handle, strip_trigger(text, dm), chat_id)  # "stop promos" (casino_promos.py)
+        if opt:
+            return opt
     # raw Opus mode has no guest / extra-group handling: an extra group always takes the normal pipeline
     if picky_claude_raw() and not (web or chat.wants_image(strip_trigger(text, dm))) \
             and not (not dm and extra_group(chat_id)):
@@ -1597,6 +1600,26 @@ async def bowl_quiz_dm(handle: str, q: str, chat_id: str) -> dict | None:
     log.info("bowl quiz dm answer sender=%s", handle[-4:] or "?")
     await save_turn(history_key(chat_id, handle, True), q, reply, None, lane="bowl_quiz")
     return {"reply": reply, "image": None, "mode": "dm", "lane": "bowl_quiz"}
+
+
+async def promo_optout_dm(handle: str, q: str, chat_id: str) -> dict | None:
+    """A mapped member's whole DM is "stop promos" / "no more offers" (or "start promos"): Picky's casino promo DMs
+    (casino_promos.py) stop / start for them, answered in code before raw mode, the router or any model. Anything else
+    / any error -> None (the normal DM pipeline)."""
+    team = group_outbox.member_handles().get(group_outbox.norm_handle(handle))
+    if not team:
+        return None
+    try:
+        import casino_promos
+        reply = await asyncio.to_thread(casino_promos.optout_reply, team, q)
+    except Exception:  # noqa: BLE001  the opt-out never blocks a reply
+        log.warning("casino promo opt-out failed", exc_info=True)
+        return None
+    if not reply:
+        return None
+    log.info("casino promo opt-out sender=%s", handle[-4:] or "?")
+    await save_turn(history_key(chat_id, handle, True), q, reply, None, lane="casino_promos")
+    return {"reply": reply, "image": None, "mode": "dm", "lane": "casino_promos"}
 
 
 async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
