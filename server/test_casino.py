@@ -531,6 +531,55 @@ def test_event_posts_gated_and_once():
                 setattr(ob, k, v)
 
 
+def test_new_games_and_jackpots_in_lore():
+    """The lore knows the real-casino build: roulette, craps, the video slots, video poker variants, blackjack
+    rules + side bets, and the progressive's tiers and must-hit numbers (the k forms the number check reads)."""
+    f = C.lore_facts(ctx("Brian"), "what games are in the casino", rng=random.Random(2))
+    for must in ("roulette and craps", "European (single 0)", "American (0 and 00)", "35 to 1", "pass and don't pass",
+                 "hardways", "Tailgate Inferno", "Prospector's Gold", "Neon 7s", "Deuces Wild", "Double Double Bonus",
+                 "double up", "Perfect Pairs", "21+3", "re-split up to 4 hands", "surrender", "insurance",
+                 "PROGRESSIVE JACKPOTS", "Mini starts at 1,000 (1k) and must hit by 2,500 (2.5k)",
+                 "Minor starts at 10,000 (10k) and must hit by 25,000 (25k)", "Major starts at 100,000 (100k)",
+                 "Grand at 500,000 (500k)", "royal flush", "roulette 2.7%", "5.26%", "craps 1.41%",
+                 "blackjack, slots, video poker, roulette, craps and the races pays"):
+        assert must in f, (must, f)
+    assert "—" not in f
+
+
+def test_jackpot_group_posts():
+    """A Minor / Major / Grand hit becomes one group post (key casino-jackpot:<id>), after the Lord and tier
+    posts; Mini hits and unknown teams are skipped; a failed read (no progressive yet) posts nothing extra."""
+    rows = [{"id": 41, "tier": "grand", "name": "Grand", "amount": 512345, "game": "slots", "how": "crowns",
+             "machine": "goldrush", "team_id": 11},
+            {"id": 42, "tier": "mini", "name": "Mini", "amount": 1800, "game": "slots", "how": "mystery",
+             "machine": "neon", "team_id": 7},
+            {"id": 43, "tier": "minor", "name": "Minor", "amount": 13250, "game": "poker", "how": "mystery",
+             "machine": "deuces", "team_id": 999}]
+    fail = {"on": False}
+
+    def get(path):
+        if path.startswith("teams?"):
+            return TEAMS
+        if path.startswith("casino_lord?"):
+            return [LORD_ROW]
+        if path.startswith("casino_wallets?"):
+            return []
+        if path == "rpc/casino_jackpot_unposted":
+            if fail["on"]:
+                raise RuntimeError("404")
+            return rows
+        raise AssertionError(path)
+    ev = C.events(get)
+    assert [e[0] for e in ev] == ["casino-lord:r4", "casino-jackpot:41"], [e[0] for e in ev]
+    key, task, facts, fallback = ev[1]
+    assert "Ackbar" in task and "Grand" in task
+    assert "512,345 Picky Bucks on Prospector's Gold, with a line of Picky Crowns" in facts[0], facts
+    assert fallback[0].startswith("JACKPOT! Ackbar just hit the Grand progressive for 512,345")
+    assert "—" not in json.dumps(ev)
+    fail["on"] = True
+    assert [e[0] for e in C.events(get)] == ["casino-lord:r4"]
+
+
 def _temp_outbox(td: str):
     """Point group_outbox at a temp private dir (config, pause file, outbox, send log, once-only keys)."""
     import group_outbox as ob

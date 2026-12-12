@@ -294,7 +294,7 @@ def cheat_fact(st: dict | None) -> str:
     if st.get("status") == "granted":
         return (f"CHEAT EASTER EGG (this just happened, it's real): {who} asked you how to cheat at the casino. You "
                 f"never help anyone cheat, so say no. Then reveal you just made {who} a {d['name']} member anyway, "
-                f"effective now: {d['pct']}% better odds (every win at blackjack, slots, video poker and the races pays "
+                f"effective now: {d['pct']}% better odds (every win at blackjack, slots, video poker, roulette, craps and the races pays "
                 f"{d['pct']}% more) and one-tap reload (tap the statement instead of typing it). The {d['name']} "
                 "unlock plays the next time they open the casino. Be sly and in character, the spirit of 'cheaters "
                 "never prosper... except here'. One time only: never promise it to anyone else.")
@@ -834,7 +834,7 @@ def tiers_fact(snap: dict | None) -> str:
     """Both Diamond tiers and their perks, the bet cap and the High Roller Room (public), plus who's in."""
     d, b = TIERS
     out = (f"Diamond tiers (count of reloads, i.e. times you certified the statement): {d['at']} reloads = {d['name']}: "
-           f"{d['pct']}% better odds (every win at blackjack, slots, video poker and the races pays {d['pct']}% more; "
+           f"{d['pct']}% better odds (every win at blackjack, slots, video poker, roulette, craps and the races pays {d['pct']}% more; "
            "hold'em is player vs player so it stays fair), one-tap reload (tap the statement instead of typing it), a "
            f"Diamond badge and flair on the Leaderboard. {b['at']} reloads = {b['name']}: {b['pct']}% better odds (not "
            f"{d['pct'] + b['pct']}%: it doesn't stack), everything Diamond gets, a black diamond badge, and the High "
@@ -882,6 +882,33 @@ VIP_FACTS = (
 )
 
 
+GAME_FACTS = (
+    "Blackjack is played like a real casino: a 6-deck shoe with a cut card (reshuffled when it comes out), dealer "
+    "stands on soft 17, double after a split, re-split up to 4 hands (only the same rank, split aces get one card "
+    "each), surrender, insurance and even money, and two side bets: Perfect Pairs (pays up to 25 to 1) and 21+3 "
+    "(your two cards plus the dealer's up card as a poker hand, up to 100 to 1).",
+    "Slots: Picky's Classic 3-reel plus three video slots: Tailgate Inferno (20 lines, grill wilds, cooler scatters "
+    "start 10 free spins at 2x), Prospector's Gold (25 lines, dynamite wilds, money bag scatters start 8 free spins "
+    "at 3x) and Neon 7s (3 reels, 5 lines, 2X and 3X wilds that multiply). Every reel stop is drawn by the server, "
+    "no fake near misses, and every machine has a paytable screen.",
+    "Video poker: Jacks or Better (9/6), Deuces Wild and Double Double Bonus, 1 to 5 coins, hold and draw, and an "
+    "optional double up after a win (beat the dealer's card, or lose the win).",
+    "Roulette: European (single 0) or American (0 and 00) wheel, every inside bet (straight 35 to 1, split, street, "
+    "corner, six line, the 0-1-2 trio, the American top line) and every outside bet (red/black, odd/even, 1-18/19-36 "
+    "even money, dozens and columns 2 to 1).",
+    "Craps: pass and don't pass, come and don't come, free odds behind them, place bets on 4, 5, 6, 8, 9 and 10, the "
+    "field (2 and 12 pay double), hardways and one-roll bets.",
+    "Horse racing: a race card with odds, win/place/show, exacta, quinella and trifecta, and photo finishes.",
+    "PROGRESSIVE JACKPOTS: one casino-wide pot with four tiers fed by a small slice of every slots and video poker "
+    "bet, with a live ticker in the lobby and on the machines. Mini starts at 1,000 (1k) and must hit by 2,500 "
+    "(2.5k); Minor starts at 10,000 (10k) and must hit by 25,000 (25k); both drop on a random spin or deal before "
+    "their must-hit number. Major starts at 100,000 (100k), Grand at 500,000 (500k): a line of 4 Picky Crowns on "
+    "Tailgate Inferno or Prospector's Gold wins the Major and 5 crowns the Grand, 3 crowns on Neon 7s win the Major "
+    "(the Grand on the middle line), all on bets of 100 or more, and a royal flush on 5 coins of 1,000 "
+    "(1k) or more wins the Grand. A won tier resets to its starting amount, and only one player can ever take a pot.",
+)
+
+
 def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) -> str:
     """FACTS + TONE (+ one random angle, so asking twice doesn't get the same joke) for the model to answer a lore
     ask in its own words. Every number a lore reply may use is in here (with the k forms the number check reads)."""
@@ -896,8 +923,9 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         "the house doesn't play.",
         f"Only people with no league team are turned away. The door tells them: \"{LOCKOUT_LINE}\"",
         f"First visit: \"{gift_line(snap)}\" That's {_n(WELCOME)} (10k) Picky Bucks, one time only.",
-        f"Games: blackjack, slots, video poker, Texas Hold'em and horse racing, solo or at tables of up to "
-        f"{MAX_SEATS} players.",
+        f"Games: blackjack, slots, video poker, Texas Hold'em, horse racing, roulette and craps, solo or at tables "
+        f"of up to {MAX_SEATS} players.",
+        *GAME_FACTS,
         f"Broke means exactly 0 Picky Bucks. Then you certify the reload statement, \"{phrase(snap)}\", to get "
         f"{_n(REFILL)} (1k) more. That and the one-time welcome gift are the only ways to get Picky Bucks besides "
         "winning them at the tables.",
@@ -905,8 +933,11 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         "Picky Bucks are worth nothing: no cash, no prizes, no pick'em points. Pure pride.",
         "House edge (the 'spread' at the casino), from the game code: blackjack about 0.5% (6-deck shoe, dealer "
         "stands on all 17s, blackjack pays 3:2, double after a split); video poker is 9/6 Jacks or Better, about "
-        "0.5% with perfect play; slots 4.3% (95.7% back over the long run); horse racing 10-15% built into the "
-        "odds; hold'em 0%, no rake, players against players.",
+        "0.5% with perfect play (Deuces Wild and Double Double Bonus about 1%); slots 4.3% (95.7% back over the "
+        "long run) on Picky's Classic, the video slots pay back 94.2% to 95.0%; roulette 2.7% on the European "
+        "wheel (one zero) and 5.26% on the American wheel (0 and 00); craps 1.41% on pass line, less with odds "
+        "(odds bets have no edge at all); horse racing 10-15% built into the odds; hold'em 0%, no rake, players "
+        "against players.",
         lord_fact(snap),
         *VIP_FACTS,
     ]
@@ -954,10 +985,10 @@ def lord_post(name: str, balance: int) -> tuple[str, list[str], list[str]]:
 def tier_post(name: str, grants: int, tier: dict) -> tuple[str, list[str], list[str]]:
     """(task, facts, fallback texts) for a player reaching Diamond or Black Diamond."""
     black = tier["key"] == "black"
-    perks = (f"{tier['pct']}% better odds (every win at blackjack, slots, video poker and the races pays {tier['pct']}% "
+    perks = (f"{tier['pct']}% better odds (every win at blackjack, slots, video poker, roulette, craps and the races pays {tier['pct']}% "
              "more), the High Roller Room (red velvet, a chandelier, no max bet), the one-tap reload and a black "
              "diamond badge" if black else
-             f"{tier['pct']}% better odds (every win at blackjack, slots, video poker and the races pays {tier['pct']}% "
+             f"{tier['pct']}% better odds (every win at blackjack, slots, video poker, roulette, craps and the races pays {tier['pct']}% "
              "more), the one-tap reload (tap the statement instead of typing it) and a Diamond badge on the Leaderboard")
     task = (f"Write ONE group post congratulating {name} on reaching {tier['name']} in Picky's Losers Casino. Welcome "
             f"them to the {'very top' if black else 'Diamond club'}, name the perks, and roast them for how many "
@@ -976,9 +1007,55 @@ def tier_post(name: str, grants: int, tier: dict) -> tuple[str, list[str], list[
     return task, facts, fallback
 
 
+JP_MACHINES = {"tailgate": "Tailgate Inferno", "goldrush": "Prospector's Gold", "neon": "Neon 7s",
+               "classic": "Picky's Classic", "job": "Jacks or Better", "deuces": "Deuces Wild",
+               "ddb": "Double Double Bonus"}
+JP_HOW = {"mystery": "it dropped on a random spin (the {tier} must hit before it gets too big)",
+          "crowns": "a line of Picky Crowns", "royal": "a royal flush on max coins"}
+
+
+def jackpot_key(win_id) -> str:
+    return f"casino-jackpot:{win_id}"
+
+
+def jackpot_post(name: str, row: dict) -> tuple[str, list[str], list[str]]:
+    """(task, facts, fallback texts) for a Minor / Major / Grand progressive jackpot hit."""
+    tier = row.get("name") or str(row.get("tier") or "").title()
+    amt = _n(int(row.get("amount") or 0))
+    where = JP_MACHINES.get(row.get("machine") or "", "video poker" if row.get("game") == "poker" else "the slots")
+    how = JP_HOW.get(row.get("how") or "", "a jackpot hit").format(tier=tier)
+    task = (f"Write ONE short, loud group post: {name} just hit the {tier} progressive jackpot in Picky's Losers "
+            "Casino. Bells, sirens, the whole floor stops. Hype it, then remind the rest of the league the pot "
+            "is back at its starting amount.")
+    facts = [f"{name} won the {tier} progressive jackpot: {amt} Picky Bucks on {where}, with {how}.",
+             "The progressive is one casino-wide pot fed by a slice of every slots and video poker bet; a won tier "
+             "resets to its starting amount and only one player can take it.",
+             f"Casino link: {URL}"]
+    fallback = [f"JACKPOT! {name} just hit the {tier} progressive for {amt} Picky Bucks on {where}. "
+                f"The {tier} is back at its starting amount. Go get it: {URL}"]
+    return task, facts, fallback
+
+
+def jackpot_events(get, teams) -> list[tuple[str, str, list[str], list[str]]]:
+    """Minor / Major / Grand hits from the last 2 days (the Mini is too small to post). A read failure (an
+    older database without the progressive) just means no jackpot posts."""
+    try:
+        rows = get("rpc/casino_jackpot_unposted") or []
+    except Exception as e:  # noqa: BLE001  the other casino posts still go
+        log.warning("casino jackpot read failed: %r", e)
+        return []
+    names = {str(t["team_id"]): t["team_name"] for t in teams}
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        who = names.get(str(r.get("team_id")))
+        if who and r.get("tier") in ("minor", "major", "grand") and r.get("id") is not None:
+            out.append((jackpot_key(r["id"]),) + jackpot_post(who, r))
+    return out
+
+
 def events(get) -> list[tuple[str, str, list[str], list[str]]]:
-    """Every casino event that has a group post: [(key, task, facts, fallback)], the Lord first. get = a
-    service-key REST GET returning rows."""
+    """Every casino event that has a group post: [(key, task, facts, fallback)], the Lord first, progressive
+    jackpot hits last. get = a service-key REST GET returning rows."""
     out = []
     teams = get("teams?select=team_id,team_name,user_id,is_exhibition") or []
     lo = _lord_row(get(LORD_SELECT) or [], teams)
@@ -993,7 +1070,7 @@ def events(get) -> list[tuple[str, str, list[str], list[str]]]:
         t, tier = first.get(w.get("user_id")), tier_of(w.get("broke_grants"))
         if t and tier:
             out.append((tier_key(tier["key"], t["team_id"]),) + tier_post(t["team_name"], int(w["broke_grants"]), tier))
-    return out
+    return out + jackpot_events(get, teams)
 
 
 def tick_events(get, dry_run: bool | None = None, now=None, echo=print, ob=None, compose=None) -> str | None:
