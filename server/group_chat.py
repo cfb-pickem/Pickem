@@ -1308,6 +1308,22 @@ def _coach_rules(q: str) -> str:
         return ""
 
 
+async def _coach_casino(q: str) -> str:
+    """The Losers Casino facts (tiers, bet cap, High Roller Room, Lord rule, current Lord) for a casino ask, so the
+    coach can check a casino draft (12-12: the coach's facts bundle had none). Facts only: no tone, no angle."""
+    if not casino.wants(q):
+        return ""
+    try:
+        ctx = (CTX_BOX.get() or {}).get("ctx") or {}
+        if not ctx.get("casino"):
+            ctx = {**ctx, "casino": await casino.fetch()}
+        lines = casino.lore_facts(ctx, q).splitlines()
+        return "\n\n" + "\n".join(l for l in lines if not l.startswith(("TONE", "Angle for")))
+    except Exception as e:  # noqa: BLE001
+        log.warning("coach casino facts failed: %s", e)
+        return ""
+
+
 async def _coach_safety(reply: str, q: str, s: "Sender", mode: str, route, key: str, charlie: bool) -> str:
     """Picky's send-point safety guards (the fact / leak half of _answer's chain; the repeat screens, nemesis
     tail and gap line are about Picky's own drafts and don't re-run on a coach answer)."""
@@ -1342,7 +1358,7 @@ async def _coach(draft: str, *, q: str, s: "Sender", mode: str, route, key: str,
         return draft  # 12-05): the coach's facts don't carry them, so a rewrite could only make them wrong
     try:
         facts = await (facts_task if facts_task is not None else _raw_facts())
-        facts = facts + _coach_rules(q) + chat.indy_facts(q) if facts else facts
+        facts = facts + _coach_rules(q) + chat.indy_facts(q) + await _coach_casino(q) if facts else facts
         if facts and EXTRA.get():  # an extra group: which chat, the guest rule and (Pond Poll) his ballot
             facts += "\n\nTHIS CHAT:" + extra_rider(EXTRA.get(), s)
         recent = RECENT.get() if mode == "group" else ""

@@ -229,6 +229,18 @@ with patch.object(pc, "CLAUDE", str(FAKE)), patch.object(pc, "live_reply", fake_
           and DRAFT in user, user)
     check("(a) a rules question: the coach gets the rules facts Picky's prompt had", "LEAGUE RULES (for this question)"
           in sysm and "$75" in sysm, sysm[-600:])
+    # a casino ask: the coach gets the Losers Casino facts (tiers, cap, High Roller Room, Lord rule), no tone (12-12)
+    async def fake_snap(client=None):
+        return {"players": [], "lord": None}
+    with patch.object(gc.casino, "fetch", fake_snap):
+        coach(q="what does Diamond get me?", raw=json.dumps({"verdict": "pass", "score": 8, "answer": "", "lesson": "",
+                                                             "category": ""}))
+    csys = SEEN["messages"][0]["content"]
+    check("(a) a casino ask: the coach sees the tier facts", all(x in csys for x in (
+        "225 reloads = Diamond", "5% better odds", "one-tap reload", "500 reloads = Black Diamond", "10% better odds",
+        "doesn't stack", "High Roller Room", "50,000", "1,000,000")) and "Angle for this answer" not in csys, csys[-1500:])
+    coach(raw=json.dumps({"verdict": "pass", "score": 8, "answer": "", "lesson": "", "category": ""}))
+    check("(a) not a casino ask: no casino facts", "Diamond" not in SEEN["messages"][0]["content"])
     out = coach(raw=fixjson("Buy-in's $75, 4 games a week. Pay up."))
     check("(a) fix: the coach's answer goes out", out == "Buy-in's $75, 4 games a week. Pay up.", out)
     rec = co.read_lessons()[-1]

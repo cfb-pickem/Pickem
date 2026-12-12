@@ -453,13 +453,20 @@ def trim_feed(block: str, question: str) -> str:
     return "\n".join(ln for ln in block.splitlines() if not _FEED_DETAIL.match(ln))
 
 
+_FIRST_BLOCKS = ("PICKY'S LOSERS CASINO (facts; true)",)  # casino.lore_facts' header
+
+
 def computed_blocks(turn: str, question: str, budget: int = RIDER_CHARS, trim: bool = True) -> str:
     """chat.py's latest user turn minus the question and its instruction-only riders, within `budget`."""
     body = turn or ""
     if question and body.rstrip().endswith(question.strip()):
         body = body.rstrip()[: -len(question.strip())]
     out, used = [], 0
-    for block in re.split(r"\n\s*\n", body):
+    blocks = re.split(r"\n\s*\n", body)
+    # the asked topic's own facts go in before the general riders fill the budget (12-12: the 3.4k casino lore block
+    # was skipped behind 8.5k of other riders, so "what does Diamond get me?" had no tier facts)
+    blocks.sort(key=lambda b: not b.lstrip().startswith(_FIRST_BLOCKS))
+    for block in blocks:
         b = trim_feed(block.strip(), question) if trim else block.strip()
         if not b or _DROP_BLOCKS.match(b):
             continue

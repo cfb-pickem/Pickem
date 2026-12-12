@@ -273,6 +273,16 @@ def test_feed_detail_kept_when_asked_or_live():
     assert "TDs so far" in fp.computed_blocks(FEED, "who do you like?", trim=False)
 
 
+def test_casino_lore_block_survives_a_full_budget():
+    # 12-12: "what does Diamond get me?" lost the 3.4k casino lore block behind 8.5k of other riders
+    lore = "PICKY'S LOSERS CASINO (facts; true):\n- 225 reloads = Diamond: 5% better odds." + " x" * 1700
+    other = "\n\n".join("STATS FOCUS %d: " % i + "y" * 2800 for i in range(3))
+    q = "what does Diamond get me?"
+    out = fp.computed_blocks(other + "\n\n" + lore + "\n\n" + q, q)
+    assert "225 reloads = Diamond" in out and len(out) <= fp.RIDER_CHARS
+    assert fp.computed_blocks(other + "\n\n" + q, q).count("STATS FOCUS") == 3  # no casino block: unchanged
+
+
 if __name__ == "__main__":
     fails = 0
     for name, f in list(globals().items()):
@@ -287,3 +297,4 @@ if __name__ == "__main__":
                 fails += 1
                 print("ERR ", name, repr(ex))
     sys.exit(1 if fails else 0)
+
