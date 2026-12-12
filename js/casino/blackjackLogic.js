@@ -44,7 +44,8 @@ function count(cards) {
 export function handTotal(cards) { return count(cards).total; }
 export function isSoft(cards) { return count(cards).aces > 0; }
 export function isNatural(cards) { return cards.length === 2 && handTotal(cards) === 21; }
-export function canSplitCards(cards) { return cards.length === 2 && cardValue(cards[0]) === cardValue(cards[1]); }
+// Split only a true pair: the same RANK (K-K, 10-10), not just the same value (K-J is no pair).
+export function canSplitCards(cards) { return cards.length === 2 && cards[0] % 13 === cards[1] % 13; }
 
 // Stand on all 17s. `next` is the rest of the shoe in order (already % 52).
 export function dealerPlay(dealer, next) {

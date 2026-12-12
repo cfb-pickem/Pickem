@@ -380,7 +380,7 @@ export default function mount(el, casino) {
             <button type="button" class="che-btn che-ghost" data-a="join" data-testid="holdem-join">Join a table</button>
           </div>`;
         soloCtl = casino.betInput(root.querySelector('[data-solo-buy]'),
-          { min: 400, initial: Math.max(400, Math.min(2000, Math.floor(casino.balance()))), testid: 'holdem-solo-buyin' });
+          { min: 400, initial: Math.max(400, Math.min(2000, Math.floor(casino.balance()))), testid: 'holdem-solo-buyin', noCap: true });
       }
       root.querySelectorAll('[data-testid="holdem-join"],[data-testid="holdem-solo"]').forEach(b => { b.disabled = busy; });
       return;
@@ -525,7 +525,7 @@ export default function mount(el, casino) {
         ${me.stack > 0 ? '<button type="button" class="che-btn che-ghost" data-a="buy-cancel">Not now</button>' : ''}</div>`, key);
       const slot = root.querySelector('[data-buy]');
       const min = me.stack === 0 ? 400 : 1;
-      betCtl = casino.betInput(slot, { min, initial: Math.max(min, Math.min(me.stack === 0 ? 2000 : max, max, Math.floor(casino.balance()))), testid: 'holdem-buyin' });
+      betCtl = casino.betInput(slot, { min, initial: Math.max(min, Math.min(me.stack === 0 ? 2000 : max, max, Math.floor(casino.balance()))), testid: 'holdem-buyin', noCap: true });
       return;
     }
     if (myTurn() && can && can.fold) {

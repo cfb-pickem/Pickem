@@ -1,4 +1,5 @@
--- The new Lord: first wallet to 1,000,000 Picky Bucks, once ever, race-safe, never from the client.
+-- The Lord: the LATEST wallet to cross 1,000,000 Picky Bucks takes the crown (Charlie 2026-12-12; was first-ever
+-- only until 20261212080000), race-safe, never from the client.
 -- Run with tools/casino/run.sh lord. Any raised exception = FAIL.
 -- Cast (tools/casino/mirror.sql): L = 1111... (team 1 'Loser'), L2 = 4444... (team 4 'Loser 2'),
 -- C = 6666... the commissioner (Chuck P, the old lord: can't crown himself).
@@ -18,13 +19,19 @@ select pg_temp.check(not exists (select 1 from public.casino_lord), '999,999 is 
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 1, null);
 select pg_temp.check((select team_id = 1 and team_name = 'Loser' and balance_at_crowning = 1000000
                         and user_id = '11111111-1111-1111-1111-111111111111' from public.casino_lord), 'exactly 1,000,000 crowns L');
--- A later crosser never replaces the lord, and the lord dropping and re-crossing changes nothing.
+-- A later crosser takes the crown; the old lord crossing back takes it back. One row, every reign logged.
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 500000, null);
+select pg_temp.check((select count(*) = 1 and bool_and(team_id = 4 and balance_at_crowning = 1490000 and active)
+                        from public.casino_lord), 'L2 crossed later: L2 is the lord');
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 5000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'winning more above the line is not a crossing');
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', -900000, null);
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 950000, null);
-select pg_temp.check((select count(*) = 1 and bool_and(team_id = 1 and balance_at_crowning = 1000000) from public.casino_lord),
-  'one lord, first one, never changes');
-select pg_temp.check(not public.casino_lord_crown('44444444-4444-4444-4444-444444444444', 5000000), 'crown again is a no-op');
+select pg_temp.check((select count(*) = 1 and bool_and(team_id = 1 and balance_at_crowning = 1050000) from public.casino_lord),
+  'L re-crossed: L is the lord again');
+select pg_temp.check((select array_agg(team_id order by reign) from public.casino_lord_reigns) = array[1, 4, 1]::bigint[]
+                     and (select reign from public.casino_lord) = (select max(reign) from public.casino_lord_reigns), 'three reigns logged');
+select pg_temp.check(not public.casino_lord_crown('11111111-1111-1111-1111-111111111111', 5000000), 'the lord crowning again is a no-op');
 rollback;
 
 -- The commissioner (the old lord) crossing first crowns nobody; the next loser to cross is the lord.
@@ -47,7 +54,10 @@ alter table public.casino_wallets enable trigger casino_lord_crowning;
 select public.casino_take_bet('11111111-1111-1111-1111-111111111111', 'test', 100, null);
 select pg_temp.check(not exists (select 1 from public.casino_lord), 'a loss over the line does not crown');
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 200, null);
-select pg_temp.check((select team_id from public.casino_lord) = 1, 'the next win does');
+select pg_temp.check(not exists (select 1 from public.casino_lord), 'a win that stays over the line is not a crossing');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', -600000, null);
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 200000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 1, 'dropping under and crossing back does');
 rollback;
 
 -- Settlement path: a table seat paying out past the line crowns (casino_seat_settle -> casino_apply).
@@ -76,8 +86,8 @@ select pg_temp.check(public.casino_status()->'lord' = 'null'::jsonb, 'status: no
 reset role;
 
 -- TWO CROSSING AT ONCE: two real sessions (dblink). A crosses and holds its transaction open; B crosses and
--- must wait on A's lord row. A rolls back -> B is the lord. Then B rolls back too, and the real race:
--- A commits first -> A is the lord, B's insert does nothing.
+-- must wait on A (the crown lock). A rolls back -> B is the lord. Then B rolls back too, and the real race:
+-- A commits first, then B's crossing goes through -> B, the latest to cross, is the lord; two reigns, one row.
 create extension if not exists dblink;
 create or replace function pg_temp.cs() returns text language sql as $$
   select format('dbname=%s host=%s port=%s user=postgres', current_database(),
@@ -91,7 +101,7 @@ select dblink_exec('b', 'begin');
 select * from dblink('a', $q$select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 20000, null)$q$) as t(b bigint);
 select dblink_send_query('b', $q$select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 30000, null)$q$);
 select pg_sleep(0.5);
-select pg_temp.check(dblink_is_busy('b') = 1, 'B waits on A''s lord row');
+select pg_temp.check(dblink_is_busy('b') = 1, 'B waits on A''s crown');
 select dblink_exec('a', 'rollback');
 select * from dblink_get_result('b') as t(b bigint);
 select * from dblink_get_result('b') as t(b bigint);
@@ -105,7 +115,7 @@ select dblink_exec('b', 'begin');
 select * from dblink('a', $q$select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 20000, null)$q$) as t(b bigint);
 select dblink_send_query('b', $q$select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 30000, null)$q$);
 select pg_sleep(0.5);
-select pg_temp.check(dblink_is_busy('b') = 1, 'B waits on A''s lord row (2)');
+select pg_temp.check(dblink_is_busy('b') = 1, 'B waits on A''s crown (2)');
 select dblink_exec('a', 'commit');
 select * from dblink_get_result('b') as t(b bigint);
 select * from dblink_get_result('b') as t(b bigint);
@@ -113,22 +123,98 @@ select dblink_exec('b', 'commit');
 select dblink_disconnect('a');
 select dblink_disconnect('b');
 select pg_temp.check((select count(*) from public.casino_lord) = 1, 'exactly one lord after the race');
-select pg_temp.check((select team_id = 1 and balance_at_crowning = 1010000 from public.casino_lord), 'A (first to commit) is the lord');
+select pg_temp.check((select team_id = 4 and balance_at_crowning = 1020000 from public.casino_lord), 'B (latest to cross) is the lord');
+select pg_temp.check((select array_agg(team_id order by reign) from public.casino_lord_reigns where kind = 'crowned') = array[1, 4]::bigint[],
+  'A reigned first, then B');
 select pg_temp.check((select balance from public.casino_wallets where user_id = '44444444-4444-4444-4444-444444444444') = 1020000,
   'B still got paid');
 
 -- What the page sees.
 set role authenticated;
-select casino_test.as_user('11111111-1111-1111-1111-111111111111');
-select pg_temp.check((public.casino_status()->'lord'->>'is_me')::boolean, 'L: is_me');
-select pg_temp.check(public.casino_status()->'lord'->>'name' = 'Loser', 'L: lord name');
-select pg_temp.check((public.casino_enter()->'lord'->>'team_id')::bigint = 1, 'enter returns the lord');
 select casino_test.as_user('44444444-4444-4444-4444-444444444444');
-select pg_temp.check(not (public.casino_status()->'lord'->>'is_me')::boolean, 'L2: not me');
-select pg_temp.check((select team_name from public.casino_lord) = 'Loser', 'authenticated reads the lord row');
+select pg_temp.check((public.casino_status()->'lord'->>'is_me')::boolean, 'L2: is_me');
+select pg_temp.check(public.casino_status()->'lord'->>'name' = 'Loser 2', 'L2: lord name');
+select pg_temp.check((public.casino_enter()->'lord'->>'team_id')::bigint = 4, 'enter returns the lord');
+select casino_test.as_user('11111111-1111-1111-1111-111111111111');
+select pg_temp.check(not (public.casino_status()->'lord'->>'is_me')::boolean, 'L: not me');
+select pg_temp.check((select team_name from public.casino_lord) = 'Loser 2', 'authenticated reads the lord row');
 reset role;
 set role anon;
 select casino_test.as_user(null);
 select pg_temp.check((select count(*) from public.casino_lord) = 1, 'anon reads the lord row');
 select pg_temp.check(not (public.casino_status()->'lord'->>'is_me')::boolean, 'anon: not me');
 reset role;
+
+-- THE STATEMENT FLIPS TO THE LORD (typed and Diamond one-tap), the coronation is seen once, the commissioner's admin.
+select pg_temp.check(public.casino_reload_phrase() = 'Loser 2 is the smartest CFB Genius I have ever met', 'the statement is the Lord''s');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test',
+  -(select balance from public.casino_wallets where user_id = '11111111-1111-1111-1111-111111111111'), null);
+set role authenticated;
+select casino_test.as_user('11111111-1111-1111-1111-111111111111');
+do $$
+declare r jsonb; lv jsonb;
+begin
+  perform pg_temp.check(public.casino_status()->>'phrase' = 'Loser 2 is the smartest CFB Genius I have ever met', 'status phrase');
+  r := public.casino_broke('Chuck P is the smartest CFB Genius I have ever met');
+  perform pg_temp.check(not (r->>'ok')::boolean and r->>'reason' = 'phrase'
+                        and r->>'phrase' = 'Loser 2 is the smartest CFB Genius I have ever met', 'Chuck P''s statement is dead: ' || r::text);
+  r := public.casino_broke('  loser 2  is the smartest cfb genius i have ever met. ');
+  perform pg_temp.check((r->>'ok')::boolean and (r->>'balance')::bigint = 1000, 'the Lord''s statement pays: ' || r::text);
+  begin perform public.casino_broke_tap('Loser 2 is the smartest CFB Genius I have ever met'); raise exception 'FAIL: tap for a non-Diamond';
+  exception when raise_exception then if sqlerrm <> 'casino: Diamond members only' then raise; end if; end;
+  -- the coronation: L hasn't seen this reign
+  lv := public.casino_status()->'lord';
+  perform pg_temp.check(not (lv->>'seen')::boolean and (lv->>'reign')::bigint > 0, 'coronation unseen: ' || lv::text);
+  perform public.casino_lord_seen((lv->>'reign')::bigint);
+  perform pg_temp.check((public.casino_status()->'lord'->>'seen')::boolean, 'coronation seen');
+  begin perform public.casino_lord_admin('reset'); raise exception 'FAIL: a member reset the lord';
+  exception when raise_exception then if sqlerrm <> 'casino: commissioner only' then raise; end if; end;
+end $$;
+reset role;
+-- the Diamond one-tap: same path, same ledger row
+update public.casino_wallets set broke_grants = 225 where user_id = '11111111-1111-1111-1111-111111111111';
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', -1000, null);
+set role authenticated;
+select casino_test.as_user('11111111-1111-1111-1111-111111111111');
+do $$
+declare r jsonb;
+begin
+  r := public.casino_broke_tap('Chuck P is the smartest CFB Genius I have ever met');
+  perform pg_temp.check(not (r->>'ok')::boolean and r->>'reason' = 'phrase', 'tap with the old statement refused');
+  r := public.casino_broke_tap('Loser 2 is the smartest CFB Genius I have ever met');
+  perform pg_temp.check((r->>'ok')::boolean and (r->>'balance')::bigint = 1000, 'tap pays');
+end $$;
+-- a wallet opened after the crowning starts out having seen it
+select casino_test.as_user('a0000000-0000-0000-0000-000000000007');
+select pg_temp.check((public.casino_enter()->'lord'->>'seen')::boolean, 'new wallet: no coronation replay');
+reset role;
+select pg_temp.check((select string_agg(game || ':' || delta || ':' || coalesce(note::text, 'null'), ',' order by id)
+                        from public.casino_ledger where user_id = '11111111-1111-1111-1111-111111111111' and game = 'broke')
+                     = 'broke:1000:null,broke:1000:null', 'typed and tapped refills log the same row');
+select pg_temp.check((select broke_grants from public.casino_wallets where user_id = '11111111-1111-1111-1111-111111111111') = 226,
+                     'both count as refills');
+
+-- the commissioner: view, reset (Chuck P's statement is back), then a fresh crossing crowns again
+set role authenticated;
+select casino_test.as_user('66666666-6666-6666-6666-666666666666');
+do $$
+declare a jsonb;
+begin
+  a := public.casino_lord_admin();
+  perform pg_temp.check(a->'lord'->>'name' = 'Loser 2' and jsonb_array_length(a->'history') = 2
+                        and a->'history'->0->>'kind' = 'crowned', 'admin view: ' || a::text);
+  a := public.casino_lord_admin('reset');
+  perform pg_temp.check(a->'lord' = 'null'::jsonb and a->>'phrase' = 'Chuck P is the smartest CFB Genius I have ever met'
+                        and a->'history'->0->>'kind' = 'reset' and a->'history'->0->>'name' = 'Loser 2', 'admin reset: ' || a::text);
+  perform pg_temp.check(public.casino_status()->'lord' = 'null'::jsonb, 'no lord after the reset');
+  perform pg_temp.check(not exists (select 1 from jsonb_array_elements(public.casino_leaderboard()->'players') p
+                                     where (p->>'is_lord')::boolean), 'nobody marked lord on the board');
+  begin perform public.casino_lord_admin('nuke'); raise exception 'FAIL: bad action';
+  exception when raise_exception then if sqlerrm <> 'casino: view or reset' then raise; end if; end;
+end $$;
+reset role;
+select pg_temp.check((select count(*) from public.casino_lord) = 1 and not (select active from public.casino_lord), 'row kept, inactive');
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', -100000, null);
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 100000, null);
+select pg_temp.check((select active and team_id = 4 and reign = (select max(reign) from public.casino_lord_reigns) from public.casino_lord),
+                     'a fresh crossing after the reset crowns again');

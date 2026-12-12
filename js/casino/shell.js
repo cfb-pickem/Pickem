@@ -7,6 +7,9 @@
 
 import { supabase } from '../supabaseClient.js';
 import { betInput, fmt } from './ui.js';
+import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
+import { roomUpdate } from './highroller.js';
+import { showCoronation, setLordFlair } from './coronation.js';
 
 export const BLOCKED_TEXT = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -51,7 +54,18 @@ const IDLE_LINES = [
 
 const $ = (id) => document.getElementById(id);
 
-const state = { balance: 0, riding: 0, mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set(), lord: null };
+const state = { balance: 0, riding: 0, mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set(), lord: null,
+  phrase: 'Chuck P is the smartest CFB Genius I have ever met' };
+
+// The reload statement: Chuck P's until a new Lord is crowned, then the Lord's (the server says which).
+function applyPhrase(p) {
+  if (!p) return;
+  state.phrase = p;
+  const box = $('cz-broke-phrase');
+  if (box) box.textContent = p;
+  setPhrase(p);
+}
+const lordName = () => (state.lord && state.lord.name) || 'Chuck P';
 
 // Which games moved money since the felt was last empty, so "riding" can say
 // where to go finish ("+500 riding at Blackjack"). Learned from the moves this
@@ -172,6 +186,8 @@ async function roundOver() {
     setBalance(st.balance);
     showRiding(st.riding);
     showLord(st.lord);
+    applyPhrase(st.phrase);
+    tierUpdate(st.diamond);
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
@@ -180,33 +196,30 @@ async function roundOver() {
   }
 }
 
-// THE NEW LORD. The first wallet to 1,000,000 is crowned in Postgres (casino_lord,
-// once ever); the page only shows it. The banner names the lord for everyone; the
-// lord gets the crowning moment once per browser, the round they cross or their
-// next visit.
-const CROWN_SEEN = 'casino_lord_crowned_v1';
-function showLord(lord) {
+// THE LORD. The latest wallet to cross 1,000,000 takes the crown (Postgres:
+// casino_lord, one row per current reign; casino_lord_reigns keeps them all).
+// The page only shows it: the banner names the Lord for everyone, the Lord gets
+// the crown flair, and everybody gets the coronation once per reign
+// (lord.seen from the server; closing it calls casino_lord_seen).
+function showLord(lord, fromPoll = false) {
   if (lord === undefined) return;
   state.lord = lord || null;
+  setLordFlair(!!(state.lord && lord.is_me));
   const banner = $('cz-lord');
   if (!banner) return;
   banner.classList.toggle('is-crowned', !!state.lord);
   $('cz-lord-text').textContent = !state.lord ? LORD_RULE_TEXT
-    : lord.is_me ? 'You are the new Lord. Chuck P has been deposed.'
-    : `All hail ${lord.name}, the new Lord. Chuck P has been deposed.`;
-  if (!state.lord || !lord.is_me) return;
-  let seen = null;
-  try { seen = localStorage.getItem(CROWN_SEEN); } catch (e) { /* private mode: show it every visit */ }
-  if (seen === String(lord.team_id) || !$('cz-crowned').hidden) return;
-  $('cz-crowned-text').textContent = `${fmt(lord.balance)} Picky Bucks. You did what no loser has ever done. `
-    + `Chuck P is deposed and you are the new Lord, ${lord.name}. Picky serves you now.`;
-  $('cz-crowned').hidden = false;
-  confetti();
-  say(`All hail Lord ${lord.name}. Chuck P who? Never heard of him.`);
-  $('cz-crowned-ok').addEventListener('click', () => {
-    $('cz-crowned').hidden = true;
-    try { localStorage.setItem(CROWN_SEEN, String(lord.team_id)); } catch (e) { /* fine */ }
-  }, { once: true });
+    : lord.is_me ? 'You are the new Lord. Chuck P has fallen.'
+    : `All hail ${lord.name}, the new Lord. Chuck P has fallen.`;
+  if (!state.lord || lord.seen !== false) return;
+  // The new Lord's own coronation waits for their round to settle (roundOver), so
+  // the background poll never spoils a win before the reels stop.
+  if (fromPoll && lord.is_me) return;
+  showCoronation(lord, async () => {
+    say(lord.is_me ? `All hail Lord ${lord.name}. Chuck P who? Never heard of him.`
+      : `All hail Lord ${lord.name}. Chuck P is a fallen king. I serve a new master now.`);
+    try { await rpc('casino_lord_seen', { p_reign: lord.reign }); } catch (e) { /* shows again next visit */ }
+  });
 }
 
 function openBroke() {
@@ -214,10 +227,42 @@ function openBroke() {
   const m = $('cz-broke');
   m.hidden = false;
   $('cz-broke-err').textContent = '';
+  $('cz-broke-how').textContent = isDiamond()
+    ? 'Zero Picky Bucks. Impressive, even for a Diamond. No typing for you: tap the statement to certify it and Picky spots you 1,000.'
+    : 'Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:';
   const input = $('cz-broke-input');
   input.value = '';
-  setTimeout(() => input.focus(), 50);
-  say('Look who is broke. Shocking. Truly.');
+  if (!isDiamond()) setTimeout(() => input.focus(), 50);
+  say(isDiamond() ? 'Broke again, Diamond? One tap and you can grovel. You know the drill.' : 'Look who is broke. Shocking. Truly.');
+}
+
+function closeBroke() { $('cz-broke').hidden = true; state.brokeOpen = false; }
+
+// One answer handler for the typed statement and the Diamond's one tap.
+function brokeAnswer(r, err) {
+  if (err) { $('cz-broke-err').textContent = cleanError(err); return; }
+  applyPhrase(r.phrase);
+  if (r.ok) {
+    setBalance(r.balance);
+    closeBroke();
+    if (r.diamond && r.diamond.unlocked && !r.diamond.seen) {
+      tierUpdate(r.diamond);   // the 225th: the Diamond reveal is the confetti
+    } else {
+      confetti();
+      say(`Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. Try to make them last longer than your playoff hopes.`);
+    }
+  } else if (r.reason === 'phrase') {
+    $('cz-broke-err').textContent = state.lord
+      ? `Wrong king. ${state.lord.name} is the Lord now. Certify the new statement.`
+      : 'Not even close. Type it exactly, word for word.';
+  } else if (r.reason === 'open_hand') {
+    $('cz-broke-err').textContent = 'You still have money on the felt. Finish that hand first.';
+    setTimeout(closeBroke, 1600);
+  } else {
+    setBalance(r.balance);
+    closeBroke();
+    toast("You're not broke. Picky doesn't do charity for the solvent.");
+  }
 }
 
 function wireBroke() {
@@ -232,38 +277,31 @@ function wireBroke() {
     go.disabled = true;
     $('cz-broke-err').textContent = '';
     try {
-      const r = await rpc('casino_broke', { p_phrase: input.value });
-      if (r.ok) {
-        setBalance(r.balance);
-        $('cz-broke').hidden = true;
-        state.brokeOpen = false;
-        confetti();
-        say('Correct. Chuck P is a genius. Here is 1,000 Picky Bucks. Try to make them last longer than your playoff hopes.');
-      } else if (r.reason === 'phrase') {
-        $('cz-broke-err').textContent = 'Not even close. Type it exactly, word for word.';
-      } else if (r.reason === 'open_hand') {
-        $('cz-broke-err').textContent = 'You still have money on the felt. Finish that hand first.';
-        setTimeout(() => { $('cz-broke').hidden = true; state.brokeOpen = false; }, 1600);
-      } else {
-        setBalance(r.balance);
-        $('cz-broke').hidden = true;
-        state.brokeOpen = false;
-        toast("You're not broke. Picky doesn't do charity for the solvent.");
-      }
+      brokeAnswer(await rpc('casino_broke', { p_phrase: input.value }), null);
     } catch (e) {
-      $('cz-broke-err').textContent = cleanError(e);
+      brokeAnswer(null, e);
     } finally {
       busy = false;
       go.disabled = false;
     }
   };
   go.addEventListener('click', submit);
+  wireBrokeTap($('cz-broke-tap'), casinoApi, (r, e) => { $('cz-broke-err').textContent = ''; brokeAnswer(r, e); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+}
+
+// Every diamond view from the server: the tier show, the room, and the bet cap.
+function tierUpdate(d) {
+  if (!d) return;
+  state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
+  diamondUpdate(d, casinoApi);
+  roomUpdate(d, casinoApi);
 }
 
 const casinoApi = {
   rpc, setBalance, roundOver, say, toast,
   balance: () => state.balance,
+  maxBet: () => state.maxBet ?? 50000,
   betInput: (el, opts) => betInput(el, casinoApi, opts),
 };
 
@@ -326,7 +364,7 @@ const GAME_NAMES = { blackjack: 'blackjack', slots: 'the slots', poker: 'video p
 function feedLine(r) {
   const who = `<b>${escapeHtml(r.name)}</b>`;
   if (r.game === 'welcome') return `${who} walked in and took Picky's 10,000. Welcome, loser.`;
-  if (r.game === 'broke') return `${who} went broke and typed the phrase. Chuck P thanks you.`;
+  if (r.game === 'broke') return `${who} went broke and certified the statement. ${escapeHtml(lordName())} thanks you.`;
   return `${who} cashed ${fmt(r.delta)} at ${GAME_NAMES[r.game] || r.game}.`;
 }
 function escapeHtml(s) {
@@ -388,6 +426,8 @@ export async function startCasino() {
   wireTabs();
   wireBroke();
   showLord(entered.lord);
+  applyPhrase(entered.phrase);
+  tierUpdate(entered.diamond);
 
   if (entered.first_visit) {
     $('cz-welcome-text').textContent = welcomeText(entered.lord);
@@ -397,6 +437,10 @@ export async function startCasino() {
       $('cz-welcome').hidden = true;
       say('Go on. Pick a game. Try not to embarrass yourself like you did in the pool.');
     }, { once: true });
+  } else if (isBlack()) {
+    say('A Black Diamond walks in. The velvet rope lifts itself. Still a loser, just an expensive one.');
+  } else if (isDiamond()) {
+    say('A Diamond member walks in. Somebody get this loser a velvet rope.');
   } else {
     say(IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)]);
   }
@@ -404,6 +448,19 @@ export async function startCasino() {
   openTab(location.hash.slice(1) || 'leaderboard');
   refreshFeed();
   setInterval(refreshFeed, 15000);
+  watchTables(casinoApi);
+  // A coronation or a Diamond unlock shows up for everyone in here within seconds.
+  // Lord, Diamond and statement only: the balance stays with the games (a poll
+  // must never show a win before the reels stop).
+  setInterval(async () => {
+    if (document.hidden || state.brokeChecking) return;
+    try {
+      const st = await rpc('casino_status');
+      showLord(st.lord, true);
+      applyPhrase(st.phrase);
+      tierUpdate(st.diamond);
+    } catch (e) { /* decoration */ }
+  }, 8000);
   if (!entered.first_visit) roundOver();
   // Back online, or back to this tab (maybe after playing in another one): the
   // header re-reads the balance from the server.

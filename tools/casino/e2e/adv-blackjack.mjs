@@ -6,7 +6,7 @@
 //
 // Checks, per viewport:
 //  - every stacked rule (3:2 on an odd bet, BJ vs BJ push, dealer peek, split
-//    aces = 1:1, K+Q split + double after split, soft double, dealer stands on
+//    aces = 1:1, K+K split + double after split, soft double, dealer stands on
 //    soft 17, can't double/split when short, going broke) shows the right result
 //    line, and the line's net = the ledger = the header balance
 //  - Picky's bubble is about this hand (no stale "Dealer went over" under a 17)
@@ -66,7 +66,7 @@ const SC = [
   { name: 'blackjack vs dealer blackjack', bet: 100, deck: [0, 26, 9, 22], moves: [], want: 'Push' },
   { name: 'dealer peek blackjack', bet: 100, deck: [9, 0, 7, 12], moves: [], want: 'Dealer wins -100' },
   { name: 'split aces one card, A+K is 1:1', bet: 100, deck: [0, 9, 13, 6, 12, 4], moves: ['split'], want: 'Win / Lose, even', after: { hit: false, dbl: false, spl: false } },
-  { name: 'K+Q split, double after split', bet: 100, deck: [12, 9, 11, 7, 6, 0, 13], moves: ['split', 'double'], want: 'Push / Win +100' },
+  { name: 'K+K split, double after split', bet: 100, deck: [12, 9, 25, 7, 6, 0, 13], moves: ['split', 'double'], want: 'Push / Win +100' },
   { name: 'double a soft 17', bet: 100, deck: [0, 4, 5, 9, 3, 9], moves: ['double'], want: 'You win +200', before: { dbl: true } },
   { name: 'dealer stands on soft 17', bet: 100, deck: [9, 0, 7, 5], moves: ['stand'], want: 'You win +100' },
   { name: 'short for a double or split', drainTo: 150, bet: 100, deck: [7, 9, 20, 7], moves: ['stand'], want: 'Dealer wins -100', before: { dbl: false, spl: false, hit: true } },

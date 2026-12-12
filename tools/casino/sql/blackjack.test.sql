@@ -64,8 +64,9 @@ create temp table vec as select $vectors$
     [[0, 5, 4], false], [[10, 11], false], [[0, 13], false]
   ],
   "split": [
-    [[12, 11], true], [[9, 22], true], [[0, 13], true], [[4, 17], true],
-    [[10, 35], true], [[4, 5], false], [[0, 9], false], [[7, 7, 7], false]
+    [[12, 25], true], [[12, 11], false], [[12, 10], false], [[9, 10], false], [[7, 20], true],
+    [[9, 22], true], [[0, 13], true], [[4, 17], true], [[11, 24], true],
+    [[10, 35], false], [[4, 5], false], [[0, 9], false], [[7, 7, 7], false]
   ],
   "dealer": [
     [[9, 6], [4], [9, 6]],
@@ -131,7 +132,7 @@ create temp table vec as select $vectors$
     {"name": "split 8s: win and bust", "solo": true, "bets": [100], "deck": [7, 9, 20, 6, 9, 4, 9],
      "actions": [[1, "split"], [1, "stand"], [1, "hit"]], "results": [["win", "bust"]], "payouts": [[200, 0]],
      "payout": [200], "cost": [200], "dealer": [9, 6]},
-    {"name": "split K+Q, double after split: push and 21", "solo": true, "bets": [100], "deck": [12, 9, 11, 7, 6, 0, 13],
+    {"name": "split K+K, double after split: push and 21", "solo": true, "bets": [100], "deck": [12, 9, 25, 7, 6, 0, 13],
      "actions": [[1, "split"], [1, "double"]], "results": [["push", "win"]], "payouts": [[200, 200]],
      "payout": [400], "cost": [300], "dealer": [9, 7]},
     {"name": "split aces one card each", "solo": true, "bets": [100], "deck": [0, 9, 13, 6, 12, 4, 3],
@@ -495,3 +496,31 @@ select pg_temp.check(not exists (
    where w.balance <> (select coalesce(sum(delta), 0) from public.casino_ledger l where l.user_id = w.user_id)), 'wallets = ledger sums');
 select pg_temp.check(not exists (select 1 from public.casino_seats where game = 'blackjack' and riding <> 0), 'nothing riding anywhere');
 select 'blackjack: all passed';
+
+-- ---------- split needs the same RANK, not just the same value (Charlie 2026-12-12) ----------
+-- K-J and 10-J are refused by the server (no re-splits: a split hand can't split again); K-K and 8-8 split.
+do $$
+declare u uuid := '11111111-1111-1111-1111-111111111111'; v jsonb; d int[];
+begin
+  perform casino_test.as_user(u);
+  perform public.casino_apply(u, 'test', 5000, null);
+  perform public.casino_leave('blackjack');
+  perform public.casino_sit('blackjack', true);
+  foreach d slice 1 in array array[[12, 9, 10, 7], [9, 9, 10, 7]] loop     -- K-J, 10-J vs dealer 17
+    v := public.casino_bj_place(u, 100, d || array[1, 2, 3, 4]);
+    perform pg_temp.check(not coalesce((v->'you'->'can'->>'split')::boolean, false) and v::text not like '%"split": true%',
+                          'split not offered for ' || d::text || ': ' || v::text);
+    begin perform public.casino_bj_move(u, 'split'); raise exception 'FAIL: split % allowed', d;
+    exception when raise_exception then if sqlerrm not like 'casino: can''t split%' then raise; end if; end;
+    perform public.casino_bj_move(u, 'stand');
+  end loop;
+  foreach d slice 1 in array array[[12, 9, 25, 7], [7, 9, 20, 7]] loop     -- K-K, 8-8
+    v := public.casino_bj_place(u, 100, d || array[1, 2, 3, 4, 5, 6]);
+    v := public.casino_bj_move(u, 'split');
+    perform pg_temp.check(v::text like '%"split": true%' or v::text like '%"hands": [{%}, {%', 'split ' || d::text || ': ' || v::text);
+    begin perform public.casino_bj_move(u, 'split'); raise exception 'FAIL: re-split % allowed', d;
+    exception when raise_exception then if sqlerrm not like 'casino: can''t split%' and sqlerrm not like 'casino:%' then raise; end if; end;
+    while public.casino_riding(u) > 0 loop perform public.casino_bj_move(u, 'stand'); end loop;
+  end loop;
+  perform public.casino_leave('blackjack');
+end $$;

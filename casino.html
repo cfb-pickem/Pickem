@@ -148,7 +148,8 @@
       border: 1px solid rgba(218,165,32,.45); overflow-wrap: anywhere; }
     .cz-lord .cz-crown { font-size: 1.1rem; flex: 0 0 auto; }
     .cz-lord.is-crowned { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); border-color: var(--cfp-gold-2); }
-    .cz-card .cz-crown-big { font-size: 3rem; line-height: 1; margin-bottom: .3rem; }
+    /* Diamond Tier pieces stay hidden until js/casino/diamond.js styles them for a Diamond member. */
+    .czd-title-chip, .czl-chip, .cz-tap-phrase { display: none; }
     .cz-loading { text-align: center; color: #9ca3af; padding: 3rem 0; font: 600 .9rem 'Oswald', sans-serif; letter-spacing: .14em; text-transform: uppercase; }
     @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking, .cz-confetti { animation: none; } }
   </style>
@@ -169,6 +170,8 @@
           <div class="cz-picky" data-picky id="cz-picky-head"></div>
           <div class="cz-titles">
             <h1 class="cz-title">Picky's Losers Casino</h1>
+            <button type="button" class="czd-title-chip" data-testid="casino-diamond-title-chip" aria-label="Your Diamond benefits"><span aria-hidden="true">💎</span><span data-chip-label>Diamond Member</span></button>
+            <div class="czl-chip" data-testid="casino-lord-chip"><span aria-hidden="true">👑</span>The Lord</div>
             <div class="cz-says" id="cz-says" data-testid="casino-picky-says" aria-live="polite"></div>
           </div>
           <div class="cz-bal">
@@ -179,6 +182,8 @@
         </header>
 
         <div class="cz-lord" id="cz-lord" data-testid="casino-lord-banner" aria-live="polite"><span class="cz-crown" aria-hidden="true">👑</span><span id="cz-lord-text" data-testid="casino-lord-text">First to 1,000,000 Picky Bucks becomes the new Lord</span></div>
+
+        <div id="cz-room" class="cz-room" data-testid="casino-room-bar"></div>
 
         <nav class="cz-tabs" role="tablist" aria-label="Games">
           <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Leaderboard</button>
@@ -218,21 +223,13 @@
     </div>
   </div>
 
-  <div id="cz-crowned" class="cz-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cz-crowned-h" data-testid="casino-lord-crowned">
-    <div class="cz-card">
-      <div class="cz-crown-big" aria-hidden="true">👑</div>
-      <h2 id="cz-crowned-h">All hail the new Lord</h2>
-      <p id="cz-crowned-text" data-testid="casino-lord-crowned-text"></p>
-      <button class="cz-btn" id="cz-crowned-ok" data-testid="casino-lord-crowned-ok">Take the throne</button>
-    </div>
-  </div>
-
   <div id="cz-broke" class="cz-modal" hidden role="dialog" aria-modal="true" aria-labelledby="cz-broke-h" data-testid="casino-broke">
     <div class="cz-card">
       <div class="cz-picky" data-picky></div>
       <h2 id="cz-broke-h">You're broke</h2>
-      <p>Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:</p>
-      <div class="cz-phrase">Chuck P is the smartest CFB Genius I have ever met</div>
+      <p id="cz-broke-how">Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:</p>
+      <div class="cz-phrase" id="cz-broke-phrase" data-testid="casino-broke-phrase">Chuck P is the smartest CFB Genius I have ever met</div>
+      <button type="button" class="cz-tap-phrase" id="cz-broke-tap" data-testid="casino-broke-tap"><span class="cz-tap-k">💎 Tap to certify</span><span class="cz-tap-s" id="cz-broke-tap-text" data-diamond-phrase>Chuck P is the smartest CFB Genius I have ever met</span></button>
       <label class="sr-only" for="cz-broke-input">Type the phrase</label>
       <textarea id="cz-broke-input" data-testid="casino-broke-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type it. Mean it."></textarea>
       <div class="cz-err" id="cz-broke-err" data-testid="casino-broke-error" aria-live="polite"></div>

@@ -1,23 +1,25 @@
-// tools/casino/e2e/lord.mjs: the new Lord (first wallet to 1,000,000 Picky Bucks, once ever).
+// tools/casino/e2e/lord.mjs: the Lord takeover (latest wallet to cross 1,000,000 takes the crown).
 //
 //   node tools/casino/e2e/lord.mjs local [--base http://127.0.0.1:8790/] [--team-base 2700] [--shots DIR]
 //
-// LOCAL STACK ONLY, on purpose: the crown can be won exactly once, so crowning a
-// test user on production would hand the real crown to "zz Casino Test" forever.
-// The script refuses any other target.
+// LOCAL STACK ONLY, on purpose: a crowning on production is a real coronation for
+// the whole league. The script refuses any other target.
 //
-// Seeds a test wallet at 999,950 (psql on the local stack), spins the slots in the
-// page at 100 a pull until a win carries it past 1,000,000 (any win does), then
-// checks: the crowning moment shows for that player (once), the banner names the
-// lord for everyone else, a new player's welcome gift comes from the new lord,
-// the casino_lord row is right, and a member can't crown through the API.
-// Every user it makes, and the local lord row it crowned, is removed at the end.
+// Seeds a test wallet at 999,950 (psql on the local stack) and spins the slots in
+// the page at 100 a pull until a win carries it past 1,000,000, with a second
+// player already in the casino. Checks: the jackpot coronation for the new Lord
+// (once) and for the player who was already in (via the status poll); the Lord's
+// crown flair; the reload statement flips to the Lord for typing (Chuck P's is
+// refused); a second player crossing later takes the crown; the leaderboard's
+// crown and "Fallen king"; the commissioner's view + reset puts Chuck P back; a
+// member can't crown or reset through the API. Every user it makes, and the local
+// lord / reign rows it caused, are removed at the end.
 import { execFileSync } from 'node:child_process';
-import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, noHorizontalScroll, launch, log, WELCOME } from './lib.mjs';
+import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, noHorizontalScroll, launch, log } from './lib.mjs';
 
 const argv = process.argv.slice(2);
 if ((argv[0] || 'local') !== 'local') {
-  console.error('lord.mjs is local-only: crowning a test user on production would take the one-time crown for good.');
+  console.error('lord.mjs is local-only: a crowning on production is a real coronation.');
   process.exit(2);
 }
 const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -30,6 +32,8 @@ const setBal = (u, v) => psql(`select casino_apply('${u.id}','test',${v}-(select
 const SHOTS = arg('--shots');
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const RULE = 'First to 1,000,000 Picky Bucks becomes the new Lord';
+const CHUCK = 'Chuck P is the smartest CFB Genius I have ever met';
+const stmt = n => `${n} is the smartest CFB Genius I have ever met`;
 
 const results = [];
 async function step(what, fn) {
@@ -46,56 +50,55 @@ async function open(browser, vp, u, hash = 'slots') {
   await signInFast(cfg, page, u);
   await page.goto(cfg.base + 'casino.html#' + hash);
   await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
+  if (await tid(page, 'casino-welcome').isVisible()) await tid(page, 'casino-welcome-ok').click();
   return { ctx, page };
 }
-
-const stale = psql('select team_id from casino_lord');
-if (stale) {
-  // The local stack is throwaway; a lord left by an earlier run would make this one meaningless.
-  log(`local stack already has a lord (team ${stale}); removing it from the LOCAL stack`);
-  psql('delete from casino_lord');
+async function closeCoronation(p) {
+  await tid(p, 'casino-coronation-ok').waitFor({ state: 'visible', timeout: 12000 });
+  await tid(p, 'casino-coronation-ok').click();
+  await tid(p, 'casino-coronation').waitFor({ state: 'detached', timeout: 5000 });
 }
 
-let A, B, crowned = false;
+const stale = psql('select count(*) from casino_lord where active');
+if (stale !== '0') {
+  // The local stack is throwaway; a lord left by an earlier run would make this one meaningless.
+  log('local stack already has an active lord; ending that reign on the LOCAL stack');
+  psql('update casino_lord set active = false where active');
+}
+
+let A, B, C;
 const browser = await launch();
 try {
   A = await makeUser(cfg, 1);
   B = await makeUser(cfg, 2);
-  let a, b;
+  C = await makeUser(cfg, 3, 'commish');
+  let a, b, c;
 
-  await step('before any lord: the banner states the rule and the welcome gift is from the lord and leader', async () => {
-    b = await open(browser, 'iphone', B);
-    must(await tid(b.page, 'casino-welcome').isVisible(), 'first visit shows the welcome gift');
-    must(await text(b.page, 'casino-welcome-text') === WELCOME, `welcome text: ${await text(b.page, 'casino-welcome-text')}`);
-    await tid(b.page, 'casino-welcome-ok').click();
+  await step('before any lord: the rule on the banner, Chuck P on the statement', async () => {
+    b = await open(browser, 'iphone', B, 'leaderboard');
     must(await text(b.page, 'casino-lord-text') === RULE, `banner: ${await text(b.page, 'casino-lord-text')}`);
-    await noHorizontalScroll(b.page, 'banner on a phone');
-    await shot(b.page, 'rule-banner-iphone');
+    must((await b.page.locator('#cz-broke-phrase').textContent()).trim() === CHUCK, 'statement is Chuck P');
   });
 
-  await step('a member cannot crown through the API (RPC refused, table insert refused)', async () => {
+  await step('a member cannot crown or reset through the API', async () => {
     const s = await session(cfg, B);
     let err = '';
     try { await rpcAs(cfg, s, 'casino_lord_crown', { p_uid: B.id, p_balance: 5000000 }); } catch (e) { err = String(e); }
     must(/40[134]|permission|not find/i.test(err), `casino_lord_crown not refused: ${err || 'it ran'}`);
-    const r = await fetch(`${cfg.api}/rest/v1/casino_lord`, { method: 'POST',
-      headers: { apikey: cfg.anon, Authorization: `Bearer ${s.access_token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: B.id, team_name: 'hack', balance_at_crowning: 1 }) });
-    must(!r.ok, `insert into casino_lord answered ${r.status}`);
-    must(psql('select count(*) from casino_lord') === '0', 'nobody crowned');
+    err = '';
+    try { await rpcAs(cfg, s, 'casino_lord_admin', { p_action: 'reset' }); } catch (e) { err = String(e); }
+    must(/commissioner only/.test(err), `reset not refused: ${err || 'it ran'}`);
   });
 
-  await step('seeded at 999,950, a slots win past 1,000,000 crowns the player with the crowning moment', async () => {
-    a = await open(browser, 'desktop', A);
-    if (await tid(a.page, 'casino-welcome').isVisible()) await tid(a.page, 'casino-welcome-ok').click();
+  await step('seeded at 999,950, a slots win past 1,000,000: the JACKPOT coronation for the new Lord', async () => {
+    a = await open(browser, 'iphone', A);
     setBal(A, 999950);
     await a.page.reload();
     await a.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
-    must(await text(a.page, 'casino-lord-text') === RULE, 'banner before the win');
     await tid(a.page, 'slots-bet-amount').fill('100');
     await tid(a.page, 'slots-bet-amount').dispatchEvent('change');
     let pulls = 0;
-    while (serverBal(A) < 1000000 && pulls < 60) {
+    while (serverBal(A) < 1000000 && pulls < 80) {
       if (serverBal(A) < 999950) setBal(A, 999950);
       await slotsIdle(a.page);
       await tid(a.page, 'slots-spin').click();
@@ -103,74 +106,112 @@ try {
       await a.page.waitForTimeout(300);
       await slotsIdle(a.page);
     }
-    const bal = serverBal(A);
-    must(bal >= 1000000, `no win in ${pulls} pulls (balance ${bal})`);
-    crowned = true;
-    log(`crossed on pull ${pulls}: ${bal}`);
-    await tid(a.page, 'casino-lord-crowned').waitFor({ state: 'visible', timeout: 10000 });
-    await a.page.waitForTimeout(600);
-    await shot(a.page, 'crowned-desktop');
-    const t = await text(a.page, 'casino-lord-crowned-text');
-    must(t.includes(A.name) && /Chuck P is deposed/.test(t) && t.includes('new Lord'), `crowning text: ${t}`);
-    must(await text(a.page, 'casino-lord-text') === 'You are the new Lord. Chuck P has been deposed.', `lord's banner: ${await text(a.page, 'casino-lord-text')}`);
-    await tid(a.page, 'casino-lord-crowned-ok').click();
-    must(await tid(a.page, 'casino-lord-crowned').isHidden(), 'crowning moment closes');
-    const row = JSON.parse(psql(`select row_to_json(l) from casino_lord l`));
-    must(row.team_id === A.team_id && row.user_id === A.id && row.team_name === A.name, `lord row ${JSON.stringify(row)}`);
-    must(row.balance_at_crowning >= 1000000 && row.balance_at_crowning <= bal, `balance_at_crowning ${row.balance_at_crowning}`);
-  });
-
-  await step('the crowning moment shows once: a reload keeps the banner, not the modal', async () => {
-    must(crowned, 'not crowned');
+    must(serverBal(A) >= 1000000, `no win in ${pulls} pulls`);
+    log(`crossed on pull ${pulls}: ${serverBal(A)}`);
+    await tid(a.page, 'casino-coronation').waitFor({ state: 'visible', timeout: 12000 });
+    must(await tid(a.page, 'casino-coronation-ok').isHidden(), 'no dismiss during the show');
+    await a.page.waitForTimeout(900);
+    await shot(a.page, 'coronation-slam-iphone');
+    await a.page.waitForTimeout(1900);
+    await shot(a.page, 'coronation-crown-iphone');
+    must(await text(a.page, 'casino-coronation-kicker') === 'You are the new Lord', 'kicker for the Lord');
+    must(await text(a.page, 'casino-coronation-name') === A.name, 'name on the plate');
+    must(await a.page.evaluate(() => !!document.querySelector('.csl') && document.querySelector('.csl').dataset.state === 'idle'),
+      'the coronation came after the reels stopped');
+    await a.page.waitForTimeout(4600);
+    await shot(a.page, 'coronation-end-iphone');
+    must(!/[—]/.test(await a.page.locator('.czl').textContent()), 'no em dashes');
+    await closeCoronation(a.page);
+    const row = JSON.parse(psql('select row_to_json(l) from casino_lord l'));
+    must(row.user_id === A.id && row.active && row.team_name === A.name, `lord row ${JSON.stringify(row)}`);
+    must(await tid(a.page, 'casino-lord-chip').isVisible(), 'the Lord wears the crown chip');
+    must(await text(a.page, 'casino-lord-text') === 'You are the new Lord. Chuck P has fallen.', 'lord banner');
     await a.page.reload();
     await a.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
     await a.page.waitForTimeout(1500);
-    must(await tid(a.page, 'casino-lord-crowned').isHidden(), 'modal came back on reload');
-    must(await text(a.page, 'casino-lord-text') === 'You are the new Lord. Chuck P has been deposed.', 'lord banner after reload');
+    must(await a.page.locator('.czl').count() === 0, 'coronation once');
   });
 
-  await step('the crown never moves: a second player past 1,000,000 is not the lord', async () => {
-    must(crowned, 'not crowned');
-    setBal(B, 1500000);
-    must(JSON.parse(psql('select row_to_json(l) from casino_lord l')).team_id === A.team_id, 'lord changed');
-    setBal(B, 10000);
+  await step('the player already in the casino gets the coronation within seconds (poll)', async () => {
+    await tid(b.page, 'casino-coronation').waitFor({ state: 'visible', timeout: 15000 });
+    must(await text(b.page, 'casino-coronation-kicker') === 'A new Lord has risen', 'kicker for everyone else');
+    must(await text(b.page, 'casino-coronation-name') === A.name, 'names the Lord');
+    await b.page.waitForTimeout(2600);
+    await shot(b.page, 'coronation-everyone-iphone');
+    await closeCoronation(b.page);
+    must(await text(b.page, 'casino-lord-text') === `All hail ${A.name}, the new Lord. Chuck P has fallen.`, 'banner names the Lord');
   });
 
-  await step('everyone else: the banner names the new lord, no crowning moment', async () => {
-    must(crowned, 'not crowned');
+  await step('the reload statement flips to the Lord: Chuck P\'s is refused, the Lord\'s pays', async () => {
+    setBal(B, 0);
     await b.page.reload();
-    await b.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
-    const want = `All hail ${A.name}, the new Lord. Chuck P has been deposed.`;
-    must(await text(b.page, 'casino-lord-text') === want, `banner: ${await text(b.page, 'casino-lord-text')}`);
-    must(await tid(b.page, 'casino-lord-crowned').isHidden(), 'B got the crowning moment');
-    await noHorizontalScroll(b.page, 'crowned banner on a phone');
-    await shot(b.page, 'lord-banner-iphone');
+    await tid(b.page, 'casino-broke').waitFor({ state: 'visible', timeout: 15000 });
+    must((await b.page.locator('#cz-broke-phrase').textContent()).trim() === stmt(A.name), 'statement shows the Lord');
+    await tid(b.page, 'casino-broke-input').fill(CHUCK);
+    await tid(b.page, 'casino-broke-submit').click();
+    await b.page.waitForFunction(() => /Wrong king/.test(document.querySelector('[data-testid="casino-broke-error"]')?.textContent || ''));
+    await shot(b.page, 'statement-flipped-iphone');
+    await tid(b.page, 'casino-broke-input').fill(stmt(A.name));
+    await tid(b.page, 'casino-broke-submit').click();
+    await tid(b.page, 'casino-broke').waitFor({ state: 'hidden', timeout: 5000 });
+    must(serverBal(B) === 1000, 'the Lord\'s statement pays');
   });
 
-  await step('a new player after the crowning: the welcome gift comes from the new lord', async () => {
-    must(crowned, 'not crowned');
-    const C = await makeUser(cfg, 3);
-    const c = await open(browser, 'iphone', C);
-    must(await tid(c.page, 'casino-welcome').isVisible(), 'first visit shows the welcome gift');
-    const want = `Welcome to Picky's loser casino! Your lord and leader, ${A.name}, has gifted you $10,000 picky bucks to play!`;
-    must(await text(c.page, 'casino-welcome-text') === want, `welcome text: ${await text(c.page, 'casino-welcome-text')}`);
-    must(!c.page._errors.length, `page errors: ${c.page._errors.join(' | ')}`);
-    await c.ctx.close();
+  await step('leaderboard: the crown on the Lord, "Fallen king" on the commissioner; admin view + reset', async () => {
+    c = await open(browser, 'iphone', C, 'leaderboard');
+    await c.page.waitForTimeout(3500);
+    if (await c.page.locator('.czl').count()) await closeCoronation(c.page);   // a wallet opened after the crowning shouldn't get one
+    const lordRow = c.page.locator(`[data-testid="leaderboard-row"][data-team-id="${A.team_id}"]`);
+    await lordRow.waitFor({ state: 'visible', timeout: 10000 });
+    must(await lordRow.getByTestId('leaderboard-lord-mark').isVisible(), 'crown on the Lord');
+    const boss = c.page.locator(`[data-testid="leaderboard-row"][data-team-id="${C.team_id}"]`);
+    must(await boss.getByTestId('leaderboard-fallen-king').isVisible(), 'Fallen king tag');
+    must(await tid(c.page, 'leaderboard-lord-admin').isVisible(), 'admin for the commissioner');
+    must(await tid(b.page, 'leaderboard-lord-admin').isHidden(), 'no admin for a member');
+    await tid(c.page, 'lord-admin-view').click();
+    await c.page.waitForFunction(n => (document.querySelector('[data-testid="lord-admin-out"]')?.textContent || '').includes(n), A.name);
+    await lordRow.scrollIntoViewIfNeeded();
+    await shot(c.page, 'leaderboard-lord-iphone');
+    c.page.once('dialog', d => d.accept());
+    await tid(c.page, 'lord-admin-reset').click();
+    await c.page.waitForFunction(() => /none \(Chuck P\)/.test(document.querySelector('[data-testid="lord-admin-out"]')?.textContent || ''));
+    must(psql('select active from casino_lord') === 'f', 'reign ended');
+    const st = await rpcAs(cfg, await session(cfg, B), 'casino_status');
+    must(st.lord === null && st.phrase === CHUCK, `after reset: ${JSON.stringify(st.lord)} / ${st.phrase}`);
   });
 
-  for (const [who, x] of [['A', a], ['B', b]]) {
+  await step('after the reset, the next crossing takes the crown (latest wins)', async () => {
+    setBal(B, 999000);
+    setBal(B, 1000500);
+    const row = JSON.parse(psql('select row_to_json(l) from casino_lord l'));
+    must(row.user_id === B.id && row.active, `lord row ${JSON.stringify(row)}`);
+    must(Number(psql("select count(*) from casino_lord_reigns where kind = 'crowned' and user_id in ('" + A.id + "','" + B.id + "')")) === 2,
+      'two coronations logged');
+    await a.page.reload();
+    await tid(a.page, 'casino-coronation').waitFor({ state: 'visible', timeout: 12000 });
+    must(await text(a.page, 'casino-coronation-name') === B.name, 'the old Lord sees the new one crowned');
+    await closeCoronation(a.page);
+    must(await tid(a.page, 'casino-lord-chip').isHidden(), 'the old Lord lost the crown chip');
+    await noHorizontalScroll(a.page, 'after the coronation');
+  });
+
+  for (const [who, x] of [['A', a], ['B', b], ['C', c]]) {
     if (x) {
-      if (x.page._errors.length) results.push(['FAIL', `${who}: page errors`, x.page._errors.join(' | ')]);
+      if (x.page._errors.length) results.push(['FAIL', `${who}: page errors`, JSON.stringify(x.page._errors)]);
       await x.ctx.close();
     }
   }
 } finally {
   await browser.close();
-  // The lord row has no foreign key to the user (the crown outlives an account), so
-  // the run's own local lord goes first, then the harness removes users and teams.
-  if (A) psql(`delete from casino_lord where user_id = '${A.id}'`);
+  // The lord rows have no foreign key to the user (a crown outlives an account), so the
+  // run's own LOCAL lord + reign rows go first, then the harness removes users and teams.
+  const ids = [A, B, C].filter(Boolean).map(u => `'${u.id}'`).join(',');
+  if (ids) {
+    psql(`delete from casino_lord_reigns where user_id in (${ids}) or by_user in (${ids})`);
+    psql(`delete from casino_lord where user_id in (${ids})`);
+  }
   log('cleanup:', await cleanup(cfg));
-  log('lord rows left on the local stack:', psql('select count(*) from casino_lord'));
+  log('lord rows left on the local stack:', psql('select count(*) from casino_lord'), 'reigns:', psql('select count(*) from casino_lord_reigns'));
 }
 const fails = results.filter(r => r[0] === 'FAIL');
 for (const f of fails) console.log('FAIL', f[1], '\n', f[2]);

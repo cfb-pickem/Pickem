@@ -48,7 +48,7 @@ begin
   perform pg_temp.check(not (l->>'is_lord')::boolean and b->'lord' = 'null'::jsonb, 'no lord yet');
   -- only the public fields
   perform pg_temp.check((select array_agg(k order by k) from jsonb_object_keys(l) k) =
-    array['balance','biggest_win','broke','commissioner','is_lord','is_me','name','peak','progress','rank','team_id'],
+    array['balance','biggest_win','broke','commissioner','diamond','is_lord','is_me','name','peak','plays','progress','rank','team_id','tier'],
     'public fields only');
   perform pg_temp.check(b::text not like '%1111-1111%' and b::text not like '%4444-4444%', 'no user ids anywhere');
 end $$;

@@ -3,7 +3,8 @@
 // betInput(el, casino, opts) renders the bet picker every game uses: a number
 // box plus chip buttons that add to it, "Clear" and "Max". The value is only a
 // suggestion to the server; casino_take_bet() in Postgres is what actually
-// refuses a bet the wallet can't cover.
+// refuses a bet the wallet can't cover, or one over the 50,000 max outside the
+// High Roller Room. The max is shown under every bet picker (.cbet-cap).
 
 const CSS = `
 /* Two fixed rows (amount + Clear/Max, then the chips) so nothing is ever left alone on a wrapped line. */
@@ -22,6 +23,7 @@ const CSS = `
 .cbet-mini{min-height:44px;padding:0 .7rem;border-radius:.5rem;background:transparent;border:1px solid rgba(255,255,255,.2);
   color:#d1d5db;font:600 .75rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
 .cbet :disabled{opacity:.45;cursor:not-allowed}
+.cbet-cap{font:600 .68rem/1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#9ca3af}
 .cbet-input.cbet-flash{outline:2px solid #f87171;outline-offset:1px;color:#fca5a5}
 `;
 
@@ -34,9 +36,10 @@ function injectOnce() {
 }
 
 const CHIPS = [10, 50, 100, 500, 1000];
-const MAX_BET = 1000000;           // casino_take_bet's ceiling
+const CAP = 50000;                 // casino_take_bet's max outside the High Roller Room
 
-export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet' } = {}) {
+export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false } = {}) {
+  const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
   injectOnce();
   el.innerHTML = `
     <div class="cbet">
@@ -50,9 +53,10 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet' } 
       <div class="cbet-chips">
         ${CHIPS.map(v => `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${v}">+${v >= 1000 ? '1K' : v}</button>`).join('')}
       </div>
+      ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`}</div>`}
     </div>`;
   const input = el.querySelector('input');
-  const maxBet = () => Math.min(MAX_BET, Math.floor(casino.balance() || 0));
+  const maxBet = () => Math.min(noCap ? Infinity : capNow(), Math.floor(casino.balance() || 0));
   const clamp = n => {
     n = Math.floor(Number(n) || 0);
     const top = maxBet();
@@ -83,7 +87,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet' } 
       holdUntil = Date.now() + 1500;
       input.classList.add('cbet-flash');
       setTimeout(() => input.classList.remove('cbet-flash'), 1500);
-      casino.toast?.(`Max you can bet is ${fmt(v)}. Bet set to ${fmt(v)}; tap again to bet it.`);
+      casino.toast?.(`Max bet here is ${fmt(v)}. Bet set to ${fmt(v)}; tap again to bet it.`);
     }
   });
   return {
