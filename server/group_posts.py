@@ -1060,13 +1060,16 @@ def tick(dry_run: bool | None = None, now: dt.datetime | None = None, echo=print
             r = ob.post(kind, texts, key, dry_run=dry_run, now=now, echo=echo, **kw)
             log.info("%s %s -> %s", kind, key, r)
 
-    # the Losers Casino's new Lord (first wallet to 1,000,000 Picky Bucks): ONE group post the first time it shows up
+    # the Losers Casino: a new Lord, a new Diamond / Black Diamond -> ONE group post each, in Picky's own words.
+    # OFF until the casino is launched (PICKY_CASINO_GROUP_POSTS=1); events wait meanwhile.
     try:
-        r = casino.tick_lord(db.get, dry_run=dry_run, now=now, echo=echo)
+        r = casino.tick_events(db.get, dry_run=dry_run, now=now, echo=echo,
+                               compose=lambda task, facts: write(task, facts, lg.names, n_texts="1 or 2", max_texts=2,
+                                                                 max_chars=320)[0])
         if r:
-            log.info("casino lord -> %s", r)
+            log.info("casino events -> %s", r)
     except Exception as e:  # noqa: BLE001  never let it block the rest of the tick
-        log.warning("casino lord check failed: %r", e)
+        log.warning("casino events check failed: %r", e)
 
     w = _due_recap(lg)
     if w is not None and not ob.done(f"recap:{sea}:{w}"):

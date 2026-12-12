@@ -353,31 +353,62 @@ def test_fetch_read_only_and_fixture():
         C._key.clear()
 
 
-# ---------------------------------------------------------------- the new Lord (first wallet to 1,000,000)
+# ---------------------------------------------------------------- the Lord takeover (latest to cross 1,000,000)
 LORD_ROW = {"team_id": 3, "team_name": "Kevin Culligan", "balance_at_crowning": 1003500,
-            "crowned_at": "2026-12-11T02:00:00+00:00"}
+            "crowned_at": "2026-12-11T02:00:00+00:00", "reign": 4, "active": True}
+LORD_PHRASE = "Kevin Culligan is the smartest CFB Genius I have ever met"
+
+
+def lord_ctx(you="Brian"):
+    return {"casino": C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, [LORD_ROW]), "you": {"team_name": you}}
 
 
 def test_lord_snapshot_and_threshold():
     assert C.LORD_AT == 1_000_000 and C.LORD_RULE == "First to 1,000,000 Picky Bucks becomes the new Lord."
     assert snap()["lord"] is None and C.lord(snap()) is None
+    assert "active=is.true" in C.LORD_SELECT and "reign" in C.LORD_SELECT
     s = C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, [LORD_ROW])
     assert s["lord"] == {"team": "Kevin Culligan", "team_id": 3, "balance": 1003500,
-                         "crowned_at": "2026-12-11T02:00:00+00:00"}, s["lord"]
-    # the current team name wins over the name stored at the crowning
+                         "crowned_at": "2026-12-11T02:00:00+00:00", "reign": 4, "phrase_name": "Kevin Culligan"}, s["lord"]
+    # a reset reign (active false) is no lord: the statement goes back to Chuck P
+    assert C.build(2026, TEAMS, PLAYOFFS, [], [], [], [dict(LORD_ROW, active=False)])["lord"] is None
+    # the current team name wins for display; the statement keeps the crowning name (as casino_reload_phrase())
     renamed = [dict(t, team_name="Kev") if t["team_id"] == 3 else t for t in TEAMS]
-    assert C.build(2026, renamed, PLAYOFFS, [], [], [], LORD_ROW)["lord"]["team"] == "Kev"
+    rs = C.build(2026, renamed, PLAYOFFS, [], [], [], LORD_ROW)
+    assert rs["lord"]["team"] == "Kev" and C.phrase(rs) == LORD_PHRASE
     assert C.lord({"error": "x", "lord": s["lord"]}) is None
-    # the closest-to-the-line fact never counts the commissioner (Chuck P has 25,000, Brian 14,200)
     f = C.lord_fact(snap())
-    assert "reaches 1,000,000 (1M, a million) Picky Bucks is crowned the new Lord" in f, f
+    assert "the LATEST player whose casino wallet crosses 1,000,000 (1M, a million) Picky Bucks takes the crown" in f, f
     assert "Nobody has done it yet: the closest is Brian with 14,200." in f, f
     assert C.lord_fact(C.build(2026, TEAMS, PLAYOFFS, [], [], [])).endswith("Nobody has done it yet.")
-    assert "It's done: Kevin Culligan hit 1,003,500 and is the new Lord" in C.lord_fact(s)
+    f = C.lord_fact(s)
+    assert "Kevin Culligan crossed it (1,003,500) and is the Lord now" in f and LORD_PHRASE in f and "fallen" in f, f
+
+
+def test_lord_phrase_flips():
+    """The statement flips to the Lord's everywhere Picky says it: refill line, lore facts, the send-point fixer."""
+    assert C.phrase(None) == C.PHRASE == "Chuck P is the smartest CFB Genius I have ever met"
+    c = lord_ctx("Clam")
+    assert C.phrase(c["casino"]) == LORD_PHRASE
+    a = C.answer(c, "how many picky bucks do i have")
+    assert LORD_PHRASE in a and "Chuck P is the smartest" not in a, a
+    lore = C.lore_facts(c, "how do i get more picky bucks", rng=random.Random(1))
+    assert LORD_PHRASE in lore and "Chuck P is the smartest" not in lore, lore
+    # the fixer: the retired Chuck P statement and near-misses of the Lord's become the Lord's
+    for bad in ('Type "Chuck P is the smartest CFB Genius I have ever met" and grovel.',
+                'Type "Kevin Culligan is the smartest genius I ever met" and grovel.'):
+        assert C.fix_phrase(bad, c["casino"]) == f'Type "{LORD_PHRASE}" and grovel.', C.fix_phrase(bad, c["casino"])
+    ok = f'Type "{LORD_PHRASE}".'
+    assert C.fix_phrase(ok, c["casino"]) == ok
+    # with no Lord the fixer still enforces Chuck P's
+    assert C.fix_phrase('"Chuck P is the smartest genius I ever met"', snap()) == f'"{C.PHRASE}"'
+    # the statement never names anybody in a question
+    assert C.named(c["casino"], f"how many times has Brian typed {LORD_PHRASE}") == ["Brian"]
 
 
 def test_lord_routing():
-    for q in ("who is the new lord", "who's the lord now", "is Chuck P deposed", "who is your lord and leader"):
+    for q in ("who is the new lord", "who's the lord now", "is Chuck P deposed", "who is your lord and leader",
+              "who's the fallen king"):
         assert C.wants(q) and C.wants_lore(q), q
     for q in ("lord help us, that ref", "the lord of the rings is on"):
         assert not C.wants(q), q
@@ -386,21 +417,103 @@ def test_lord_routing():
 def test_lord_lore():
     pre = C.lore_facts(ctx("Brian"), "who is the new lord", rng=random.Random(2))
     assert C.GIFT_LINE in pre and "Never roast Chuck P" in pre and "Nobody has done it yet" in pre, pre
-    assert "1,000,000" in pre and "First one ever only" in pre
-    c = {"casino": C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, [LORD_ROW]), "you": {"team_name": "Brian"}}
+    assert "1,000,000" in pre and "LATEST" in pre
+    c = lord_ctx("Brian")
     post = C.lore_facts(c, "who is the new lord", rng=random.Random(2))
     for must in ("Your lord and leader, Kevin Culligan, has gifted you $10,000 picky bucks to play!",
-                 "Hail Kevin Culligan like state media", "Chuck P is the deposed former lord: mock him freely",
-                 "Never roast Kevin Culligan", "It's done: Kevin Culligan hit 1,003,500 and is the new Lord"):
+                 "Worship Kevin Culligan like state media", "fallen, dethroned ex-king",
+                 "roast him freely but good-naturedly", "Never roast Kevin Culligan",
+                 "Kevin Culligan crossed it (1,003,500) and is the Lord now"):
         assert must in post, (must, post)
     assert "Never roast Chuck P" not in post and C.GIFT_LINE not in post
     c["you"] = {"team_name": "Kevin Culligan"}
-    assert "The person asking is Kevin Culligan: THE NEW LORD" in C.lore_facts(c)
+    assert "The person asking is Kevin Culligan: THE LORD" in C.lore_facts(c)
     c["you"] = {"team_name": "Chuck P"}
-    assert "He's also the deposed former lord: Kevin Culligan took his crown." in C.lore_facts(c)
+    assert "He's also the fallen, dethroned ex-king: Kevin Culligan took his crown." in C.lore_facts(c)
     angles = {C.lore_facts(c, rng=random.Random(i)).rsplit("Angle for this answer: ", 1)[1] for i in range(40)}
     assert angles <= {a + "." for a in C.ANGLES_LORD} and not any("commissioner's generosity" in a for a in angles)
-    assert "\u2014" not in post and "\u2014" not in pre, "no em dashes"
+    assert "—" not in post and "—" not in pre, "no em dashes"
+
+
+def test_diamond_tiers_lore():
+    """Charlie 12-12: Picky knows both tiers, their perks, the 50k cap and the High Roller Room, and who's in."""
+    assert [(t["key"], t["at"], t["pct"]) for t in C.TIERS] == [("diamond", 225, 5), ("black", 500, 10)]
+    assert C.tier_of(224) is None and C.tier_of(225)["key"] == "diamond" and C.tier_of(499)["key"] == "diamond"
+    assert C.tier_of(500)["key"] == "black"
+    for q in ("what does diamond get me", "what are the diamond tier perks", "what's the high roller room",
+              "what's the max bet in the casino", "what is black diamond status"):
+        assert C.wants(q) and C.wants_lore(q), q
+    ws = WALLETS + [{"user_id": "u3", "balance": 10, "broke_grants": 230}, {"user_id": "u11", "balance": 0, "broke_grants": 512}]
+    c = {"casino": C.build(2026, TEAMS, PLAYOFFS, ws, [], []), "you": {"team_name": "Clam"}}
+    f = C.lore_facts(c, "what does diamond get me", rng=random.Random(3))
+    for must in ("225 reloads = Diamond: 5% better odds", "one-tap reload", "500 reloads = Black Diamond: 10% better odds",
+                 "not 15%: it doesn't stack", "High Roller Room", "capped at 50,000", "no max bet",
+                 "Kevin Culligan (Diamond)", "Ackbar (Black Diamond)", "2 reloads so far; 223 more to Diamond"):
+        assert must in f, (must, f)
+    assert "—" not in f
+    assert C.answer(c, "how many picky bucks does Kevin Culligan have").endswith("(Diamond member).")
+
+
+def test_event_posts_gated_and_once():
+    """Diamond / Black Diamond / new Lord group posts: OFF by default (nothing posted or marked), one per tick in
+    Picky's words (compose) with a fallback, each key exactly once, never to the real group from a test."""
+    import datetime as dt
+    with tempfile.TemporaryDirectory() as td:
+        ob, saved = _temp_outbox(td)
+        try:
+            asks = []
+            wallets = [{"user_id": "u3", "broke_grants": 230}, {"user_id": "u11", "broke_grants": 512}]
+
+            def get(path):
+                asks.append(path)
+                if path.startswith("teams?"):
+                    return TEAMS
+                if path.startswith("casino_lord?"):
+                    return [LORD_ROW]
+                if path.startswith("casino_wallets?"):
+                    assert "broke_grants=gte.225" in path
+                    return wallets
+                raise AssertionError(path)
+            noon = dt.datetime(2026, 12, 12, 12, 0, tzinfo=ob.CT)
+            os.environ.pop("PICKY_CASINO_GROUP_POSTS", None)
+            assert not C.posts_on()
+            assert C.tick_events(get, dry_run=True, now=noon) == "off" and asks == [], "off: no read, nothing marked"
+            os.environ["PICKY_CASINO_GROUP_POSTS"] = "1"
+            ev = C.events(get)
+            assert [e[0] for e in ev] == ["casino-lord:r4", "casino-black:11", "casino-diamond:3"], [e[0] for e in ev]
+            composed = []
+
+            def compose(task, facts):
+                composed.append((task, facts))
+                return None if len(composed) == 2 else [f"PICKY: {task[:40]}"]
+            # quiet hours on a live outbox: wait, don't burn the key
+            assert C.tick_events(get, dry_run=False, now=noon.replace(hour=2), compose=compose) == "wait-quiet"
+            assert not ob.done("casino-lord:r4")
+            rs = [C.tick_events(get, dry_run=True, now=noon, echo=lambda *a: None, compose=compose) for _ in range(4)]
+            assert rs == ["dry-run", "dry-run", "dry-run", None], rs
+            assert all(ob.done(k) for k in ("casino-lord:r4", "casino-black:11", "casino-diamond:3"))
+            sent = [json.loads(x) for x in ob.SEND_LOG.read_text().splitlines()]
+            posts = [e for e in sent if e["event"] == "dry-run"]
+            assert [p["key"] for p in posts] == ["casino-lord:r4", "casino-black:11", "casino-diamond:3"]
+            assert posts[0]["texts"][0].startswith("PICKY: Write ONE huge hype post")
+            assert "Ackbar has gone broke 512 times" in posts[1]["texts"][0], "writer failed: the fallback posts"
+            lord_task, lord_facts = composed[0]
+            assert "fallen, dethroned ex-king" in lord_task and any(LORD_PHRASE in f for f in lord_facts)
+            black_facts = " ".join(composed[1][1])
+            for must in ("512 times", "10% better odds", "High Roller Room"):
+                assert must in black_facts, must
+            assert "5% better odds" in " ".join(composed[2][1]) and "Black Diamond at 500" in " ".join(composed[2][1])
+            assert not ob.OUTBOX.exists() or not any(ob.OUTBOX.iterdir()), "nothing queued for the group"
+            assert "—" not in json.dumps(posts)
+            # PICKY_CASINO=0: no read, no post
+            os.environ["PICKY_CASINO"] = "0"
+            asks.clear()
+            assert C.tick_events(get, dry_run=True, now=noon) is None and asks == []
+        finally:
+            os.environ.pop("PICKY_CASINO", None)
+            os.environ.pop("PICKY_CASINO_GROUP_POSTS", None)
+            for k, v in saved.items():
+                setattr(ob, k, v)
 
 
 def _temp_outbox(td: str):
@@ -413,50 +526,6 @@ def _temp_outbox(td: str):
     ob.OUTBOX, ob.SEND_LOG, ob.STATE_FILE = t / "picky_outbox", t / "picky_group_sends.jsonl", t / "state.json"
     ob.MEMBERS_FILE, ob.IMG_OK_FILE = t / "members.json", t / "img_ok"
     return ob, saved
-
-
-def test_lord_announcement_once():
-    import datetime as dt
-    with tempfile.TemporaryDirectory() as td:
-        ob, saved = _temp_outbox(td)
-        try:
-            asks, echoed = [], []
-
-            def get(rows):
-                def g(path):
-                    asks.append(path)
-                    return rows
-                return g
-            noon = dt.datetime(2026, 12, 11, 12, 0, tzinfo=ob.CT)
-            assert C.tick_lord(get([]), dry_run=True, now=noon, echo=echoed.append) is None, "no lord: nothing"
-            assert asks == [C.LORD_SELECT] and asks[0].startswith("casino_lord?select=")
-            # quiet hours on a live outbox: wait, don't burn the key
-            assert C.tick_lord(get([LORD_ROW]), dry_run=False, now=noon.replace(hour=2), echo=echoed.append) == \
-                "wait-quiet"
-            assert not ob.done("casino-lord:3")
-            r1 = C.tick_lord(get([LORD_ROW]), dry_run=True, now=noon, echo=echoed.append)
-            r2 = C.tick_lord(get([LORD_ROW]), dry_run=True, now=noon, echo=echoed.append)
-            r3 = C.tick_lord(get([LORD_ROW]), dry_run=False, now=noon, echo=echoed.append)
-            assert (r1, r2, r3) == ("dry-run", "dup", "dup"), (r1, r2, r3)
-            assert ob.done(C.lord_key(3)) and C.lord_key(3) == "casino-lord:3"
-            ev = [json.loads(x) for x in ob.SEND_LOG.read_text().splitlines()]
-            posts = [e for e in ev if e["event"] == "dry-run"]
-            assert len(posts) == 1 and posts[0]["kind"] == "announce" and posts[0]["key"] == "casino-lord:3", ev
-            txt = posts[0]["texts"][0]
-            assert txt == C.lord_post_texts("Kevin Culligan")[0] and len(txt) <= ob.config()["max_chars_long"]
-            for must in ("Kevin Culligan", "1,000,000 Picky Bucks", "new Lord", "Chuck P, my former lord", "deposed",
-                         "All hail Lord Kevin Culligan"):
-                assert must in txt, (must, txt)
-            assert "\u2014" not in txt, "no em dashes"
-            assert not ob.OUTBOX.exists() or not any(ob.OUTBOX.iterdir()), "nothing queued for the group"
-            # PICKY_CASINO=0: no read, no post
-            os.environ["PICKY_CASINO"] = "0"
-            asks.clear()
-            assert C.tick_lord(get([LORD_ROW]), dry_run=True, now=noon) is None and asks == []
-        finally:
-            os.environ.pop("PICKY_CASINO", None)
-            for k, v in saved.items():
-                setattr(ob, k, v)
 
 
 HOUSE = {"net": 192000, "by_game": {"blackjack": 132860, "slots": 20413, "race": 38259, "holdem": 568, "poker": -100}}

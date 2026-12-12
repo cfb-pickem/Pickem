@@ -220,3 +220,14 @@ there is shown and named ("Full House, Kings full of Fours"; `casino_holdem_hand
 - Tests: `tools/casino/run.sh holdem` and `tools/casino/run.sh holdem_nl`, `node --test tools/casino/holdem.test.mjs`
   (the SQL fuzz runs against `CASINO_PG_URL` or the local stack, skipped if none),
   `node tools/casino/e2e/holdem-nl.mjs local`.
+
+## Diamond tiers, High Roller Room, Lord takeover (2026-12-12)
+
+Migration `20261212080000_casino_diamond_lord.sql` (additive).
+
+- **Tiers** live in one place, `casino_tiers()`: Diamond at 225 reloads (`broke_grants`) = wins at blackjack, slots, video poker and the races pay 5% more, one-tap certify reload (`casino_broke_tap`, Diamond+ only on the server), badge. Black Diamond at 500 = 10% (not stacked) + High Roller Room. The bonus is folded into the payout row in `casino_apply` (`note.diamond_bonus`). Each unlock popup shows once (`diamond_seen_at` / `black_seen_at`).
+- **Bet cap**: every bet is capped at 50,000 in `casino_take_bet` unless the player is in the High Roller Room (`casino_wallets.room = 'high'`, entered with `casino_room('high')`: Black Diamond, the active Lord, or the commissioner). Table games only seat players with their own room (`casino_tables.room`). Hold'em keeps its own 10,000 buy-in cap.
+- **Lord**: the latest wallet to cross 1,000,000 takes the crown (`casino_lord` + `reign`/`active`, history in `casino_lord_reigns`). The reload statement becomes "<Lord> is the smartest CFB Genius I have ever met" (`casino_reload_phrase()`). Commissioner: `casino_lord_admin('view' | 'reset')` (Leaderboard admin panel).
+- **Blackjack split**: same rank only (K-K, not K-J), `casino_bj_can_split`.
+- **Picky**: `server/casino.py` reads the active Lord each snapshot (phrase flips live), TONE_LORD roasts Chuck P as the fallen king, `tiers_fact` in the lore. Group posts for a new Diamond / Black Diamond / Lord (`tick_events`, keys `casino-diamond:<team>`, `casino-black:<team>`, `casino-lord:r<reign>`) are OFF until `PICKY_CASINO_GROUP_POSTS=1`; while off nothing is marked, so events wait.
+- Tests: `tools/casino/run.sh` (SQL), `node --test tools/casino/*.test.mjs`, `tools/casino/e2e/diamond.mjs` and `lord.mjs` (local stack only), `server/test_casino.py`.
