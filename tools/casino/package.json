@@ -1,0 +1,1 @@
+{ "name": "casino-tests", "private": true, "type": "module", "devDependencies": { "fast-check": "4.3.0" } }

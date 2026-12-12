@@ -153,3 +153,26 @@ select pg_temp.check(not exists (
   select 1 from public.casino_wallets w
    where w.balance <> (select coalesce(sum(delta), 0) from public.casino_ledger l where l.user_id = w.user_id)), 'wallets = ledger sums');
 select 'authority: all passed';
+
+-- 5. Outcomes come from secure randomness: no casino function calls random()
+--    except the ones listed (cosmetic or bot-only), and every new draw goes
+--    through casino_rand_int / casino_shuffle.
+do $$
+declare odd text;
+begin
+  select string_agg(p.proname, ', ' order by p.proname) into odd
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname like 'casino\_%' and p.prosrc ~ '\mrandom\(\)'
+     and p.proname not in (
+       'casino_race_new_card',      -- which six horses and silks make the card (prices come from the card)
+       'casino_race_resolve',       -- the animation seed only; the order comes from casino_race_draw
+       'casino_holdem_equity',      -- bots estimating their equity
+       'casino_holdem_bot_move',    -- bot decisions
+       'casino_holdem_add_bot',     -- bot names and playing style
+       'casino_holdem_turn',        -- bot thinking delay
+       'casino_bj_shuffle');        -- the old per-hand shuffle, no longer called (tables keep a shoe)
+  perform pg_temp.check(odd is null, 'outcome code still on random(): ' || coalesce(odd, ''));
+  perform pg_temp.check(not exists (select 1 from pg_proc where proname = 'casino_bj_deal_internal' and prosrc like '%casino_bj_shuffle%'),
+    'blackjack deals from the table shoe');
+end $$;
+select 'authority rng: passed';
