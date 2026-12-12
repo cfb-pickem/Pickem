@@ -410,6 +410,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   suite, Picky's casino tests); `tools/casino/test-all.sh --long` adds the Monte Carlo RTP run, which writes
   `tools/casino/rtp/REPORT.md` (every game x modifiers 0, +2, +3, +5, +7, +8, +10, +12, -2) and fails if a
   documented RTP is off tolerance.
+- `node tools/casino/e2e/real-smoke.mjs prod` is the prod-safe check (one fixture user, one small round per new game,
+  the page on a phone, removed afterwards).
 - `node tools/casino/e2e/real.mjs` (LOCAL ONLY, it forces a Mini jackpot) plays every new game on iPhone and
   desktop viewports.
 - Finding for Charlie (not changed): `casino_diamond_bonus` rounds a boosted win UP (`ceil`), so on 1-chip bets
