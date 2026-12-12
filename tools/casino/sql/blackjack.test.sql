@@ -107,9 +107,9 @@ create temp table vec as select $vectors$
      "results": [["blackjack"]], "payouts": [[62]], "payout": [62], "cost": [25], "dealer": [9, 6]},
     {"name": "shoe values use v % 52", "solo": true, "bets": [100], "deck": [52, 113, 168, 266], "actions": [],
      "results": [["blackjack"]], "payouts": [[250]], "payout": [250], "cost": [100], "dealer": [9, 6], "cards": [[[0, 12]]]},
-    {"name": "dealer peek blackjack", "solo": true, "bets": [100], "deck": [9, 0, 7, 12, 4], "actions": [],
+    {"name": "dealer peek blackjack", "solo": true, "bets": [100], "deck": [9, 0, 7, 12, 4], "actions": [[1, "no_insurance"]],
      "results": [["lose"]], "payouts": [[0]], "payout": [0], "cost": [100], "dealer": [0, 12]},
-    {"name": "both blackjack push", "solo": true, "bets": [100], "deck": [0, 26, 9, 22], "actions": [],
+    {"name": "both blackjack push", "solo": true, "bets": [100], "deck": [0, 26, 9, 22], "actions": [[1, "no_insurance"]],
      "results": [["push"]], "payouts": [[100]], "payout": [100], "cost": [100], "dealer": [26, 22]},
     {"name": "hit and bust, dealer never draws", "solo": true, "bets": [100], "deck": [9, 9, 5, 6, 9, 4],
      "actions": [[1, "hit"]], "results": [["bust"]], "payouts": [[0]], "payout": [0], "cost": [100], "dealer": [9, 6]},
@@ -120,7 +120,7 @@ create temp table vec as select $vectors$
     {"name": "hit to 21 auto-stands", "solo": true, "bets": [100], "deck": [4, 9, 5, 7, 9, 4],
      "actions": [[1, "hit"]], "results": [["win"]], "payouts": [[200]], "payout": [200], "cost": [100], "dealer": [9, 7]},
     {"name": "dealer stands on soft 17", "solo": true, "bets": [100], "deck": [9, 0, 7, 5, 4],
-     "actions": [[1, "stand"]], "results": [["win"]], "payouts": [[200]], "payout": [200], "cost": [100], "dealer": [0, 5]},
+     "actions": [[1, "no_insurance"], [1, "stand"]], "results": [["win"]], "payouts": [[200]], "payout": [200], "cost": [100], "dealer": [0, 5]},
     {"name": "dealer draws to 17", "solo": true, "bets": [100], "deck": [9, 1, 8, 2, 0, 3, 9],
      "actions": [[1, "stand"]], "results": [["lose"]], "payouts": [[0]], "payout": [0], "cost": [100], "dealer": [1, 2, 0, 3]},
     {"name": "push", "solo": true, "bets": [100], "deck": [9, 9, 7, 7],
@@ -147,8 +147,8 @@ create temp table vec as select $vectors$
      "actions": [[2, "hit"]], "results": [["blackjack"], ["bust"]], "payouts": [[250], [0]],
      "payout": [250, 0], "cost": [100, 100], "dealer": [9, 5]},
     {"name": "two players: dealer peek blackjack", "solo": false, "bets": [100, 100], "deck": [0, 9, 26, 12, 10, 22],
-     "actions": [], "results": [["push"], ["lose"]], "payouts": [[100], [0]],
-     "payout": [100, 0], "cost": [100, 100], "dealer": [26, 22]},
+     "actions": [[2, "no_insurance"], [1, "even_money"]], "results": [["even_money"], ["lose"]], "payouts": [[200], [0]],
+     "payout": [200, 0], "cost": [100, 100], "dealer": [26, 22]},
     {"name": "six players at once", "solo": false, "bets": [10, 20, 30, 40, 50, 60],
      "deck": [9, 7, 4, 0, 9, 9, 9, 8, 20, 5, 12, 5, 25, 5, 9, 2, 1, 8, 9, 6, 3, 4],
      "actions": [[3, "double"], [2, "split"], [5, "hit"], [1, "stand"], [2, "double"], [6, "stand"], [2, "hit"], [2, "stand"]],
@@ -214,7 +214,7 @@ begin
     for a in select e from jsonb_array_elements(r->'actions') e loop
       uid := pg_temp.u((a->>0)::int);
       v := public.casino_bj_view(tid, uid);
-      perform pg_temp.check(v->>'phase' = 'playing', n || ': playing before ' || a::text);
+      perform pg_temp.check(v->>'phase' in ('playing', 'insurance'), n || ': playing before ' || a::text);
       perform pg_temp.check(v->'dealer'->'cards'->1 = 'null'::jsonb, n || ': hole hidden before ' || a::text);
       perform pg_temp.check((v->'can'->>(a->>1))::boolean, n || ': can ' || a::text || ' ' || (v->'can')::text);
       v := public.casino_bj_move(uid, a->>1);
@@ -246,7 +246,7 @@ begin
         and (pg_temp.seat_of(public.casino_bj_view(tid, uid), i)->>'me')::boolean, n || ': view per user');
     end loop;
     perform pg_temp.check((v->>'balance')::bigint = pg_temp.bal(pg_temp.u(1)), n || ': view balance');
-    perform pg_temp.check(v->'can' = ('{"bet": ' || solo::text || ', "hit": false, "stand": false, "double": false, "split": false}')::jsonb, n || ': can after ' || (v->'can')::text);
+    perform pg_temp.check(v->'can' = ('{"bet": ' || solo::text || ', "hit": false, "stand": false, "double": false, "split": false, "surrender": false, "insurance": false, "no_insurance": false, "even_money": false}')::jsonb, n || ': can after ' || (v->'can')::text);
     for i in 1 .. k loop perform pg_temp.leave(pg_temp.u(i)); end loop;
   end loop;
 end $$;
@@ -265,15 +265,19 @@ begin
   perform pg_temp.check(v->>'phase' = 'betting' and (v->>'solo')::boolean and (v->'can'->>'bet')::boolean
     and v->'phase_ends_at' = 'null'::jsonb and v->'dealer' = '{"cards": [], "total": 0}', 'fresh solo table ' || v::text);
   v := public.casino_bj_bet(300);
-  perform pg_temp.check((v->>'hand_no')::int = 1 and v->>'phase' in ('playing', 'betting'), 'solo dealt on the bet');
-  if v->>'phase' = 'playing' then
+  perform pg_temp.check((v->>'hand_no')::int = 1 and v->>'phase' in ('playing', 'insurance', 'betting'), 'solo dealt on the bet');
+  if v->>'phase' in ('playing', 'insurance') then
     perform pg_temp.check(v->'dealer'->'cards'->1 = 'null'::jsonb and v->'phase_ends_at' = 'null'::jsonb, 'solo hole hidden, no clock');
-    perform pg_temp.check(not (v::text like '%deck%') and not (v::text like '%"pos"%'), 'no shoe in view');
+    perform pg_temp.check(not (v::text like '%"deck"%') and not (v::text like '%"pos"%') and (v->'shoe'->>'left')::int > 0, 'shoe counts shown, never the order');
     perform pg_temp.check(public.casino_bj_state()->'dealer'->'cards'->1 = 'null'::jsonb, 'state hides hole too');
     begin perform public.casino_bj_bet(100); raise exception 'FAIL: bet mid-hand';
     exception when raise_exception then if sqlerrm <> 'casino: bets are closed' then raise; end if; end;
     begin perform public.casino_leave('blackjack'); raise exception 'FAIL: left with money riding';
     exception when raise_exception then if sqlerrm <> 'casino: finish your hand first' then raise; end if; end;
+  end if;
+  if v->>'phase' = 'insurance' then
+    perform pg_temp.check(v->'phase_ends_at' = 'null'::jsonb, 'solo insurance has no clock');
+    v := public.casino_bj_act('no_insurance');
   end if;
   while v->>'phase' = 'playing' and i < 5 loop v := public.casino_bj_act('stand'); i := i + 1; end loop;
   perform pg_temp.check(v->>'phase' = 'betting' and (v->'can'->>'bet')::boolean, 'solo reopens betting at once');
@@ -313,27 +317,46 @@ begin
   perform pg_temp.leave(L);
 end $$;
 
--- ---------- split limits (adversarial pass 2026-12-10) ----------
--- Split once: a pair dealt onto a split hand can't be split again. Split aces
--- take one card each: no hit, no double, and A+K there is a 1:1 win, not 3:2.
+-- ---------- split limits (real rules 2026-12-12) ----------
+-- Re-split a true pair up to 4 hands, then no more. Split aces take one card
+-- each: no hit, no double, and A+K there is a 1:1 win, not 3:2.
 do $$
 declare L uuid := pg_temp.u(1); v jsonb; b0 bigint;
 begin
   perform pg_temp.sit(L, true, null);
-  -- 8+8 vs T, hole 8; split draws 8 (hand 1 = 8,8 again) then 3
-  v := public.casino_bj_place(L, 100, array[7, 9, 20, 7, 33, 2]);
+  -- 8+8 vs T, hole 8. Split: hand 1 draws 8 (8,8 again), the new hand 3.
+  -- Re-split hand 1: it draws 8 again, the new hand 5. Re-split once more: 8 and 4. Four hands = the cap.
+  b0 := pg_temp.bal(L);
+  v := public.casino_bj_place(L, 100, array[7, 9, 20, 7, 33, 2, 46, 4, 59, 3, 1, 1, 1, 1]);
   v := public.casino_bj_move(L, 'split');
-  perform pg_temp.check(pg_temp.seat_of(v, 1)->'hands'->0->'cards' = '[7, 33]'::jsonb, 'hand 1 got the second 8');
-  perform pg_temp.check((v->'can'->>'split')::boolean = false, 'no re-split offered on 8,8 after a split');
-  begin perform public.casino_bj_move(L, 'split'); raise exception 'FAIL: re-split';
+  perform pg_temp.check(pg_temp.seat_of(v, 1)->'hands'->0->'cards' = '[7, 33]'::jsonb
+    and pg_temp.seat_of(v, 1)->'hands'->1->'cards' = '[20, 2]'::jsonb, 'split: hand 1 then hand 2 drew ' || (v->'seats')::text);
+  perform pg_temp.check((v->'can'->>'split')::boolean, 're-split offered on 8,8 after a split');
+  v := public.casino_bj_move(L, 'split');
+  perform pg_temp.check(jsonb_array_length(pg_temp.seat_of(v, 1)->'hands') = 3
+    and pg_temp.seat_of(v, 1)->'hands'->0->'cards' = '[7, 46]'::jsonb
+    and pg_temp.seat_of(v, 1)->'hands'->1->'cards' = '[33, 4]'::jsonb
+    and pg_temp.seat_of(v, 1)->'hands'->2->'cards' = '[20, 2]'::jsonb, 'new hand goes right after the one split');
+  v := public.casino_bj_move(L, 'split');
+  perform pg_temp.check(jsonb_array_length(pg_temp.seat_of(v, 1)->'hands') = 4
+    and pg_temp.seat_of(v, 1)->'hands'->0->'cards' = '[7, 7]'::jsonb, 'third split, 8,8 again (shoe value 59 = card 7)');
+  perform pg_temp.check((v->'can'->>'split')::boolean = false and (v->'can'->>'double')::boolean
+    and (v->'can'->>'surrender')::boolean = false, 'cap of 4 hands; double after split ok; no surrender after a split');
+  begin perform public.casino_bj_move(L, 'split'); raise exception 'FAIL: fifth hand';
   exception when raise_exception then if sqlerrm <> 'casino: can''t split now' then raise; end if; end;
-  perform public.casino_bj_move(L, 'stand');
-  perform public.casino_bj_move(L, 'stand');
+  begin perform public.casino_bj_move(L, 'surrender'); raise exception 'FAIL: surrender after split';
+  exception when raise_exception then if sqlerrm <> 'casino: can''t surrender now' then raise; end if; end;
+  perform pg_temp.check(pg_temp.bal(L) = b0 - 400 and public.casino_riding(L) = 400, '4 hands = 400 riding');
+  for i in 1 .. 4 loop v := public.casino_bj_move(L, 'stand'); end loop;
+  -- dealer 18: 8,8 = 16 lose; 8,5 = 13 lose; 8,3 = 11 lose; 8,4 = 12 lose... all four stood under 18
+  perform pg_temp.check(v->>'phase' = 'betting' and pg_temp.bal(L) = b0 - 400 and public.casino_riding(L) = 0, 'four hands settled once');
+  perform pg_temp.check((select count(*) from public.casino_ledger where user_id = L and note->>'kind' = 'split'
+                          and (note->>'table')::bigint = (v->>'table_id')::bigint and (note->>'hand')::int = (v->>'hand_no')::int) = 3, 'three split stakes');
 
   -- A+A vs T, hole 7; split draws K then 5: both hands done, nothing to act on
   b0 := pg_temp.bal(L);
   v := public.casino_bj_place(L, 100, array[0, 9, 13, 6, 12, 4]);
-  perform pg_temp.check((v->'can'->>'split')::boolean, 'aces can split');
+  perform pg_temp.check((v->'can'->>'split')::boolean and (v->'can'->>'surrender')::boolean, 'aces can split (or surrender)');
   v := public.casino_bj_move(L, 'split');
   perform pg_temp.check(pg_temp.seat_of(v, 1)->'hands'->0->>'result' = 'win'
     and (pg_temp.seat_of(v, 1)->'hands'->0->>'payout')::bigint = 200, 'split A+K is a 1:1 win, not a blackjack');
@@ -352,7 +375,7 @@ begin
   perform pg_temp.sit(L2, true, null);
   v := public.casino_bj_place(L2, 100, array[4, 9, 17, 7, 9, 9]);        -- 5+5 vs T, hole 8
   perform pg_temp.check((v->>'balance')::bigint = 50, 'L2 at 50 after bet');
-  perform pg_temp.check(v->'can' = '{"bet": false, "hit": true, "stand": true, "double": false, "split": false}', 'cannot cover: ' || (v->'can')::text);
+  perform pg_temp.check(v->'can' = '{"bet": false, "hit": true, "stand": true, "double": false, "split": false, "surrender": true, "insurance": false, "no_insurance": false, "even_money": false}', 'cannot cover: ' || (v->'can')::text);
   select id, state into sid, st from public.casino_seats where user_id = L2 and game = 'blackjack' and left_at is null;
   select count(*) into led from public.casino_ledger where user_id = L2;
   begin perform public.casino_bj_move(L2, 'double'); raise exception 'FAIL: doubled without the chips';
@@ -390,7 +413,7 @@ begin
   perform pg_temp.check(pg_temp.seat_of(v, 3)->'hands' = '[]' and (pg_temp.seat_of(v, 3)->>'bet')::int = 0, 'M sits out');
   perform pg_temp.check(pg_temp.seat_of(v, 1)->'hands'->0->'cards' = '[9, 8]' and pg_temp.seat_of(v, 2)->'hands'->0->'cards' = '[9, 7]',
     'other players cards are public ' || (v->'seats')::text);
-  perform pg_temp.check(v->'can' = '{"bet": false, "hit": false, "stand": false, "double": false, "split": false}', 'M can do nothing');
+  perform pg_temp.check(v->'can' = '{"bet": false, "hit": false, "stand": false, "double": false, "split": false, "surrender": false, "insurance": false, "no_insurance": false, "even_money": false}', 'M can do nothing');
   begin perform public.casino_bj_move(M, 'hit'); raise exception 'FAIL: M acted';
   exception when raise_exception then if sqlerrm <> 'casino: no hand in play' then raise; end if; end;
   begin perform public.casino_bj_place(M, 100); raise exception 'FAIL: M bet mid-hand';
@@ -443,12 +466,13 @@ begin
   perform pg_temp.check((pg_temp.seat_of(v, 2)->>'me')::boolean and (pg_temp.seat_of(v, 2)->>'bet')::int = 100, 'my bet shows');
   perform casino_test.as_user('11111111-1111-1111-1111-111111111111');
   v := public.casino_bj_bet(100);
-  perform pg_temp.check((v->>'hand_no')::int = h0 + 1 and v->>'phase' in ('playing', 'done'), 'L completes the table, dealt');
-  -- both stand until the hand is over
-  while v->>'phase' = 'playing' and i < 6 loop
+  perform pg_temp.check((v->>'hand_no')::int = h0 + 1 and v->>'phase' in ('playing', 'insurance', 'done'), 'L completes the table, dealt');
+  -- both decline insurance (an ace up) and stand until the hand is over
+  while v->>'phase' in ('playing', 'insurance') and i < 10 loop
     perform casino_test.as_user(case when i % 2 = 0 then '11111111-1111-1111-1111-111111111111'::uuid else '44444444-4444-4444-4444-444444444444'::uuid end);
     v := public.casino_bj_state();
-    if (v->'can'->>'stand')::boolean then v := public.casino_bj_act('stand'); end if;
+    if (v->'can'->>'stand')::boolean then v := public.casino_bj_act('stand');
+    elsif (v->'can'->>'no_insurance')::boolean then v := public.casino_bj_act('no_insurance'); end if;
     i := i + 1;
   end loop;
   perform pg_temp.check(v->>'phase' = 'done', 'shared hand settled');

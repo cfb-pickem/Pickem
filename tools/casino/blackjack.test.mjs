@@ -63,7 +63,7 @@ for (const r of V.rounds) {
     const t = dealTable(r.deck, r.bets.map((bet, i) => ({ seat: i + 1, bet })));
     const cost = r.bets.slice();
     for (const [seat, action] of r.actions) {
-      assert.equal(t.phase, 'playing', `playing before ${seat} ${action}`);
+      assert.ok(['playing', 'insurance'].includes(t.phase), `playing before ${seat} ${action}`);
       assert.equal(dealerView(t).cards[1], null, 'hole hidden while playing');
       assert.ok(allowedFor(t, seat, 1e9)[action], `can ${action}`);
       cost[seat - 1] += actSeat(t, seat, action, 1e9).cost;
@@ -85,7 +85,8 @@ test('views hide the hole card until the dealer plays', () => {
   const t = dealTable([9, 9, 8, 7, 4], [{ seat: 1, bet: 100 }]);
   assert.deepEqual(dealerView(t), { cards: [9, null], total: 10 });
   assert.deepEqual(handView(t.seats[0].hands[0]),
-    { cards: [9, 8], bet: 100, total: 19, soft: false, done: false, doubled: false, result: null, payout: null });
+    { cards: [9, 8], bet: 100, total: 19, soft: false, done: false, doubled: false, split: false,
+      surrendered: false, even_money: false, result: null, payout: null });
   actSeat(t, 1, 'stand', 1e9);
   assert.deepEqual(dealerView(t), { cards: [9, 7], total: 18 });
   assert.deepEqual(dealerView(null), { cards: [], total: 0 });
@@ -93,7 +94,8 @@ test('views hide the hole card until the dealer plays', () => {
 
 test('double/split refused when the wallet cannot cover, nothing changes', () => {
   const t = dealTable([4, 9, 17, 7, 9, 9], [{ seat: 1, bet: 100 }]);   // 5+5 vs T8
-  assert.deepEqual(allowedFor(t, 1, 50), { hit: true, stand: true, double: false, split: false });
+  assert.deepEqual(allowedFor(t, 1, 50), { hit: true, stand: true, double: false, split: false, surrender: true,
+    insurance: false, no_insurance: false, even_money: false });
   const before = JSON.stringify(t);
   assert.throws(() => actSeat(t, 1, 'double', 50), /not enough Picky Bucks/);
   assert.throws(() => actSeat(t, 1, 'split', 50), /not enough Picky Bucks/);
@@ -134,12 +136,13 @@ test('card labels', () => {
 test('felt rule text matches the engine; no dead UI copy', () => {
   const ui = readFileSync(fileURLToPath(new URL('../../js/casino/blackjack.js', import.meta.url)), 'utf8');
   const rules = ui.match(/const RULES = ([\s\S]*?);\n/)[1];
-  assert.match(rules, /stands on all 17s/);
+  assert.match(rules, /stands on soft 17/);
   assert.deepEqual(dealerPlay([0, 5], [9]), [0, 5], 'dealer stands on soft 17, as the felt says');
   assert.match(rules, /Blackjack pays 3:2/);
   assert.equal(settleHand({ cards: [0, 12], bet: 100 }, [9, 7]).payout, 250);
-  assert.match(rules, /Split once/);
-  assert.match(rules, /No insurance, no surrender/);
+  assert.match(rules, /re-split to 4 hands/);
+  assert.match(rules, /Insurance pays 2:1/);
+  assert.match(rules, /Late surrender/);
   assert.doesNotMatch(ui, /broke button/i, 'there is no broke button; the refill prompt opens by itself');
   assert.doesNotMatch(ui, /—/, 'no em dashes in user-facing text');
 });

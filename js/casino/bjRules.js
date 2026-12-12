@@ -1,9 +1,10 @@
 // js/casino/bjRules.js: blackjack with real casino rules, one seat, pure.
 //
 // The server (supabase/migrations/20261212160500_casino_bj_rules.sql) runs the
-// real multi-seat tables. This file is the same rules for ONE seat, used to:
-//   - replay a stacked shoe and compare with the SQL (tools/casino/sql/bj_rules.test.sql
-//     carries vectors this file wrote; tools/casino/bj_rules.test.mjs checks both),
+// real multi-seat tables; js/casino/blackjackLogic.js mirrors that table engine.
+// This file plays ONE seat through that engine, used to:
+//   - write stacked-shoe rounds the SQL must replay exactly (tools/casino/vectors/bj.mjs
+//     -> tools/casino/sql/bj_vectors.test.sql),
 //   - run the Monte Carlo RTP (tools/casino/rtp/blackjack.mjs) with basic strategy,
 //   - show the page the side-bet and rule text.
 //
@@ -22,173 +23,55 @@
 //   three of a kind 30:1, straight flush 40:1, suited trips 100:1). Each side bet
 //   is at most the main bet.
 
-import { handTotal, isSoft, isNatural, cardValue } from './blackjackLogic.js';
+import {
+  RULES, PP_PAYS, T3_PAYS, perfectPairs, twentyOnePlus3, sidePay, canSplitHand, dealerShouldHit,
+  dealTable, actSeat, allowedFor, seatActive, handTotal, isSoft, cardValue,
+} from './blackjackLogic.js';
 
-export const RULES = Object.freeze({
-  decks: 6, s17: true, das: true, maxHands: 4, resplitAces: false,
-  surrender: true, insurance: true, bjNum: 3, bjDen: 2, cutMin: 60, cutSpread: 20,
-});
+export { RULES, PP_PAYS, T3_PAYS, perfectPairs, twentyOnePlus3, sidePay, dealerShouldHit };
+export const canSplit = canSplitHand;
 
-export const PP_PAYS = { mixed: 6, colored: 12, perfect: 25 };
-export const T3_PAYS = { flush: 5, straight: 10, trips: 30, straight_flush: 40, suited_trips: 100 };
 export const SIDE_NAMES = {
   mixed: 'Mixed Pair', colored: 'Colored Pair', perfect: 'Perfect Pair',
   flush: 'Flush', straight: 'Straight', trips: 'Three of a Kind', straight_flush: 'Straight Flush', suited_trips: 'Suited Trips',
 };
 
 const rankOf = c => c % 13;
-const suitOf = c => Math.floor(c / 13) % 4;
-const red = c => suitOf(c) === 1 || suitOf(c) === 2;
-
-/** Perfect Pairs on the first two cards: null | 'mixed' | 'colored' | 'perfect'. */
-export function perfectPairs(a, b) {
-  if (rankOf(a) !== rankOf(b)) return null;
-  if (suitOf(a) === suitOf(b)) return 'perfect';
-  if (red(a) === red(b)) return 'colored';
-  return 'mixed';
-}
-
-/** 21+3 on the player's two cards and the dealer's up card. */
-export function twentyOnePlus3(a, b, up) {
-  const cs = [a, b, up];
-  const ranks = cs.map(rankOf).sort((x, y) => x - y);
-  const flush = new Set(cs.map(suitOf)).size === 1;
-  const trips = ranks[0] === ranks[2];
-  const distinct = new Set(ranks).size === 3;
-  // A-2-3 and Q-K-A both count
-  const straight = distinct && ((ranks[2] - ranks[0] === 2) || (ranks[0] === 0 && ranks[1] === 11 && ranks[2] === 12));
-  if (trips && flush) return 'suited_trips';
-  if (straight && flush) return 'straight_flush';
-  if (trips) return 'trips';
-  if (straight) return 'straight';
-  if (flush) return 'flush';
-  return null;
-}
-
-export const sidePay = (amt, key, table) => (key ? amt * (table[key] + 1) : 0);
-
-export function canSplit(hand, nHands, rules = RULES) {
-  const c = hand.cards;
-  if (c.length !== 2 || rankOf(c[0]) !== rankOf(c[1])) return false;
-  if (nHands >= rules.maxHands) return false;
-  if (hand.splitAces && !rules.resplitAces) return false;
-  return true;
-}
-
-export function dealerShouldHit(cards, rules = RULES) {
-  const t = handTotal(cards);
-  if (t < 17) return true;
-  if (t === 17 && !rules.s17 && isSoft(cards)) return true;
-  return false;
-}
 
 /**
- * One round at a one-seat table.
+ * One round at a one-seat table, through the same table engine the vectors check.
  *   shoe: card values (v % 52 is the card), dealt in order from index 0.
  *   bet, side {pp, t3}: amounts.
  *   decide(view) -> action string, called for insurance ('insurance' | 'no_insurance' | 'even_money')
- *   and for each hand ('hit' | 'stand' | 'double' | 'split' | 'surrender').
- * Returns the full record: hands, dealer, insurance, side results, staked, payout, actions.
+ *   and for each hand decision ('hit' | 'stand' | 'double' | 'split' | 'surrender').
+ * Returns {hands, dealer, insurance, sides, staked, payout, actions, cardsUsed}.
  */
 export function playRound(shoe, bet, side = {}, decide, rules = RULES) {
-  let pos = 0;
-  const draw = () => { if (pos >= shoe.length) throw new Error('casino: shoe ran out'); return shoe[pos++] % 52; };
+  const t = dealTable(shoe, [{ seat: 1, bet, pp: side.pp || 0, t3: side.t3 || 0 }], rules);
+  const s = t.seats[0];
+  let staked = bet + (side.pp || 0) + (side.t3 || 0);
   const actions = [];
-  const p1 = draw(); const up = draw(); const p2 = draw(); const hole = draw();
-  const dealer = [up, hole];
-  const hands = [{ cards: [p1, p2], bet, done: false, doubled: false, split: false, splitAces: false, surrendered: false, result: null, payout: 0 }];
-  let staked = bet;
-  const pp = side.pp || 0; const t3 = side.t3 || 0;
-  staked += pp + t3;
-  const ppKey = pp ? perfectPairs(p1, p2) : null;
-  const t3Key = t3 ? twentyOnePlus3(p1, p2, up) : null;
-  const sides = { pp: { amount: pp, key: ppKey, payout: sidePay(pp, ppKey, PP_PAYS) }, t3: { amount: t3, key: t3Key, payout: sidePay(t3, t3Key, T3_PAYS) } };
-
-  const playerBJ = isNatural([p1, p2]);
-  const dealerBJ = isNatural(dealer);
-  let ins = 0; let evenMoney = false;
-  if (rules.insurance && rankOf(up) === 0) {
-    const a = decide({ phase: 'insurance', hand: hands[0], up, playerBJ, bet });
+  let guard = 0;
+  while (t.phase !== 'done') {
+    if (++guard > 200) throw new Error('round did not finish');
+    const can = allowedFor(t, 1, Infinity);
+    let view;
+    if (t.phase === 'insurance') {
+      const h = s.hands[0];
+      view = { phase: 'insurance', hand: h, up: t.dealer[0], playerBJ: h.cards.length === 2 && handTotal(h.cards) === 21, bet, can };
+    } else {
+      const i = seatActive(s);
+      view = { phase: 'play', hand: s.hands[i], index: i, hands: s.hands, up: t.dealer[0], can };
+    }
+    const a = decide(view);
+    if (!can[a]) throw new Error(`can't ${a} now`);
     actions.push(a);
-    if (a === 'even_money') {
-      if (!playerBJ) throw new Error('even money is for a blackjack');
-      evenMoney = true;
-    } else if (a === 'insurance') {
-      ins = Math.floor(bet / 2);
-      if (ins < 1) throw new Error('bet too small to insure');
-      staked += ins;
-    } else if (a !== 'no_insurance') throw new Error('insurance first');
+    staked += actSeat(t, 1, a, Infinity).cost;
   }
-  const insPay = ins && dealerBJ ? ins * 3 : 0;
-  const finish = (payout, extra = {}) => {
-    const sp = sides.pp.payout + sides.t3.payout;
-    return { hands, dealer, insurance: { amount: ins, payout: insPay }, evenMoney, sides, staked, payout: payout + insPay + sp, actions, cardsUsed: pos, ...extra };
+  return {
+    hands: s.hands, dealer: t.dealer, insurance: { amount: s.ins || 0, payout: s.insPayout || 0 },
+    evenMoney: s.hands[0].evenMoney, sides: s.sideRes, staked, payout: s.payout, actions, cardsUsed: t.pos,
   };
-  if (evenMoney) {
-    hands[0].done = true; hands[0].result = 'even_money'; hands[0].payout = 2 * bet;
-    return finish(2 * bet);
-  }
-  // peek (ace or ten up)
-  if (dealerBJ) {
-    hands[0].done = true;
-    hands[0].result = playerBJ ? 'push' : 'lose';
-    hands[0].payout = playerBJ ? bet : 0;
-    return finish(hands[0].payout);
-  }
-  if (playerBJ) {
-    hands[0].done = true; hands[0].result = 'blackjack';
-    hands[0].payout = bet + Math.floor((bet * rules.bjNum) / rules.bjDen);
-    return finish(hands[0].payout);
-  }
-  // play each hand in order (a split hand gets its second card when it is played)
-  for (let i = 0; i < hands.length; i++) {
-    const h = hands[i];
-    if (h.cards.length === 1) {
-      h.cards.push(draw());
-      if (h.splitAces) { h.done = true; continue; }
-    }
-    if (handTotal(h.cards) >= 21) { h.done = true; continue; }
-    while (!h.done) {
-      const first = h.cards.length === 2;
-      const can = {
-        hit: true, stand: true,
-        double: first && !h.splitAces && (!h.split || rules.das),
-        split: canSplit(h, hands.length, rules),
-        surrender: rules.surrender && first && hands.length === 1 && !h.split,
-      };
-      const a = decide({ phase: 'play', hand: h, index: i, hands, up, can });
-      if (!can[a]) throw new Error(`can't ${a} now`);
-      actions.push(a);
-      if (a === 'hit') { h.cards.push(draw()); if (handTotal(h.cards) >= 21) h.done = true; }
-      else if (a === 'stand') h.done = true;
-      else if (a === 'double') { staked += h.bet; h.bet *= 2; h.doubled = true; h.cards.push(draw()); h.done = true; }
-      else if (a === 'surrender') { h.surrendered = true; h.done = true; }
-      else if (a === 'split') {
-        staked += h.bet;
-        const aces = rankOf(h.cards[0]) === 0;
-        const n = { cards: [h.cards[1]], bet: h.bet, done: false, doubled: false, split: true, splitAces: aces, surrendered: false, result: null, payout: 0 };
-        h.cards = [h.cards[0]]; h.split = true; h.splitAces = aces;
-        hands.splice(i + 1, 0, n);
-        h.cards.push(draw());
-        if (aces) { h.done = true; break; }
-        if (handTotal(h.cards) >= 21) h.done = true;
-      }
-    }
-  }
-  const live = hands.some(h => !h.surrendered && handTotal(h.cards) <= 21);
-  if (live) while (dealerShouldHit(dealer, rules)) dealer.push(draw());
-  const d = handTotal(dealer);
-  let payout = 0;
-  for (const h of hands) {
-    const p = handTotal(h.cards);
-    if (h.surrendered) { h.result = 'surrender'; h.payout = Math.floor(h.bet / 2); }
-    else if (p > 21) { h.result = 'bust'; h.payout = 0; }
-    else if (d > 21 || p > d) { h.result = 'win'; h.payout = 2 * h.bet; }
-    else if (p === d) { h.result = 'push'; h.payout = h.bet; }
-    else { h.result = 'lose'; h.payout = 0; }
-    payout += h.payout;
-  }
-  return finish(payout);
 }
 
 // ---------- basic strategy (6 decks, S17 or H17, DAS, late surrender) ----------

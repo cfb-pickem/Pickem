@@ -90,9 +90,10 @@ const CSS = `
 }
 `;
 
-const RULES = 'House rules: 6 decks, fresh shuffle every hand. Dealer stands on all 17s and peeks for blackjack. ' +
-  'Blackjack pays 3:2 (odd chips round down). Double any first two cards (after a split too, not split aces). Split once on equal value; ' +
-  'split aces get one card. No insurance, no surrender.';
+const RULES = 'House rules: 6-deck shoe with a cut card, new shoe when it comes out. Dealer stands on soft 17 and peeks for blackjack. ' +
+  'Blackjack pays 3:2 (odd chips round down). Insurance pays 2:1, even money on a blackjack. Late surrender, half back. ' +
+  'Double any first two cards, after a split too. Split a true pair (K-K, not K-J), re-split to 4 hands; split aces get one card. ' +
+  'Side bets: Perfect Pairs (6, 12, 25 to 1) and 21+3 (5 to 100 to 1).';
 
 const QUIPS = {
   blackjack: [
