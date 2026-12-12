@@ -60,6 +60,10 @@ from zoneinfo import ZoneInfo
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import no_repeat  # noqa: E402
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 log = logging.getLogger("picky.burn_book")
 
@@ -928,6 +932,8 @@ def candidates(ptype: str, sender_team: str | None = None, target_team: str | No
     repeat on the jab target (target_team, else sender_team) or in this chat, and every cited
     fact still true. Each: {"text","tier","facts","angle","id","kind","src"}. The router sends
     one and then calls ledger.record(text, target=<jab target>, chat_id=chat_id, angle=c["angle"])."""
+    if leagues and not leagues.bit("burn_book"):  # league 1's house bit (leagues.py)
+        return []
     doc = load()
     ledger = ledger or no_repeat.default_ledger()
     rng = rng or random.Random()

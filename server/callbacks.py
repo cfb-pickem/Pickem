@@ -65,6 +65,10 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 log = logging.getLogger("picky-callbacks")
 
@@ -240,7 +244,7 @@ def _supabase_league(need: set) -> League:
         def get_all(q: str) -> list:
             out, off = [], 0
             while True:
-                r = c.get(f"{REST}/{q}&limit=1000&offset={off}")
+                r = c.get(f"{REST}/{leagues.scope(q) if leagues else q}&limit=1000&offset={off}")
                 r.raise_for_status()
                 rows = r.json()
                 out += rows
@@ -563,6 +567,8 @@ def hook(chat_id: str, sender_team: str | None, question: str, reply: str, is_dm
          ctx: dict | None = None) -> threading.Thread | None:
     """group_chat.py's one line after a reply goes out: after_reply in a daemon thread. Never raises,
     never blocks the reply."""
+    if leagues and not leagues.bit("member_memory"):  # league 1's house bit (leagues.py)
+        return None
     def run():
         try:
             after_reply(chat_id, sender_team, question, reply, ctx=ctx, is_dm=is_dm)
@@ -755,6 +761,8 @@ def callback_for(chat_id: str, sender_team: str | None, is_dm: bool, text: str |
     comes back only on an explicit recall ask, or on the every-Nth banter reply in this chat where one exists
     (the counter waits for material; a served callback resets it). None = just offer the best one.
     Pure file read: no network on this path (grading runs in the background)."""
+    if leagues and not leagues.bit("member_memory"):  # league 1's house bit (leagues.py)
+        return None
     try:
         now = time.time() if now is None else now
         here = scope(chat_id, is_dm)
@@ -862,6 +870,8 @@ def rider_on() -> bool:
 
 def rider(q: str, intent: str = "") -> str:
     """The draft-prompt line for this reply, or ''. One callback at most, by the policy above."""
+    if leagues and not leagues.bit("member_memory"):  # league 1's house bit (leagues.py)
+        return ""
     c = CHAT.get()
     if not rider_on() or not c:
         return ""

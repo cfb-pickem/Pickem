@@ -346,7 +346,9 @@ def extract_sql(defs: dict[str, str]) -> dict:
 
 def extract_policies(pols: dict[str, dict]) -> dict:
     # Migrations say public.fn(), pg_policies says fn(): compare without it.
-    pols = {k: dict(v, text=re.sub(r"\bpublic\.", "", v["text"])) for k, v in pols.items()}
+    # The multi-league scope policies (*_league_*, 20261212120100) only fence leagues off from each other; league 1's
+    # rules come from the policies that were there before them, so they're left out of these facts.
+    pols = {k: dict(v, text=re.sub(r"\bpublic\.", "", v["text"])) for k, v in pols.items() if "_league_" not in k}
 
     def has(table, cmd, rx):
         return any(p["table"] == table and p["cmd"] in (cmd, "ALL") and re.search(rx, p["text"], re.I | re.S)
@@ -415,7 +417,8 @@ def extract_playoffs(defs: dict[str, str], repo: Repo) -> dict:
     b = _code(_fn(defs, "playoff_pick_blocked"))
     m = re.search(r"g\.week\s*>\s*(\d+)", b)
     f["field_only_after_week"] = int(m.group(1)) if m else None
-    f["field_only_once_seeded"] = bool(re.search(r"exists\s*\(select\s+1\s+from\s+(?:public\.)?playoffs\s+po\s+where\s+po\.season\s*=\s*g\.cfb_season\)", b, re.I))
+    # (multi-league 2026-12-12: "seeded" = the picking team's own league has seeds, po.league_id = team_league(...))
+    f["field_only_once_seeded"] = bool(re.search(r"exists\s*\(select\s+1\s+from\s+(?:public\.)?playoffs\s+po\s+where\s+po\.season\s*=\s*g\.cfb_season(?:\)|\s+and\s+po\.league_id\s*=)", b, re.I))
     f["field_only_seeds_pass"] = bool(re.search(r"po\.team_id\s*=\s*p_team_id", b, re.I))
     t = _code(_fn(defs, "picks_playoff_field_only"))
     f["field_only_commish_exempt"] = bool(re.search(r"if\s+(?:public\.)?is_commissioner\(\)\s+then\s+return\s+new", t, re.I))
@@ -1563,14 +1566,102 @@ def current_raw() -> str:
 
 def current_text() -> str:
     """The digest Picky reads: the live (re-verified/flagged) copy when the
-    rules watcher has written one, else the committed league_rules.md."""
+    rules watcher has written one, else the committed league_rules.md.
+    Another league (multi-league): that league's own digest, league_text()."""
     current_raw()
-    return _cache["text"]
+    lg = _other_league()
+    return league_text(lg) if lg else _cache["text"]
 
 
 def current_facts() -> dict:
     current_raw()
-    return _cache["facts"]
+    lg = _other_league()
+    return league_facts(lg) if lg else _cache["facts"]
+
+
+# =============================================================================
+# other leagues (multi-league, docs/multi-league.md)
+# =============================================================================
+# League 1's rules come out of the site's code (above). Every league plays on the same engine (the same slate,
+# lines, grading, locks and privacy), so FORMAT, DEADLINE AND PRIVACY and EDGE CASES are league 1's. What a
+# commissioner sets on the site (leagues.rules, flat): buy_in, payouts {"1st": ["remainder"], "2nd": ["buy_in"] |
+# ["buy_in_plus", n]}, tiebreakers [..], notes. League-1-only features (slots, the Pit, playoffs) aren't in it.
+ENGINE_SECTIONS = ("FORMAT", "DEADLINE AND PRIVACY", "EDGE CASES")
+PAYOUT_KINDS = ("remainder", "buy_in", "buy_in_plus")
+
+
+def _other_league():
+    """The league being answered when it isn't league 1, else None."""
+    try:
+        import leagues
+    except ImportError:
+        return None
+    lg = leagues.current()
+    return lg if lg.id != 1 else None
+
+
+def _league_rules(lg) -> dict:
+    import leagues
+    return leagues.rules_for(lg)
+
+
+def league_facts(lg, rules: dict | None = None) -> dict:
+    """League 1's engine facts with the league's own money, tiebreakers and features."""
+    r = _league_rules(lg) if rules is None else rules
+    f = json.loads(json.dumps(_cache["facts"] or {}))
+    try:
+        buy = max(0, int(r.get("buy_in") or 0))
+    except (TypeError, ValueError):
+        buy = 0
+    f["hand"] = dict(f.get("hand") or {}, buy_in=buy, buy_in_source="set by the league's commissioner")
+    pays = {}
+    for place, rule in (r.get("payouts") or {}).items() if isinstance(r.get("payouts"), dict) else ():
+        if isinstance(rule, list) and rule and rule[0] in PAYOUT_KINDS:
+            pays[str(place)] = rule[:2]
+    f["payouts"] = pays or ({"1st": ["remainder"]} if buy else {})
+    f["payout_text"] = {}
+    f["playoff_spots"] = f["race_cut_spots"] = 0
+    f["league_tiebreakers"] = [str(x)[:200] for x in r.get("tiebreakers") or [] if str(x).strip()][:8]
+    f["league_notes"] = str(r.get("notes") or "")[:2000]
+    f["features_off"] = ["slots", "blackjack", "playoffs"]
+    return f
+
+
+def league_text(lg, rules: dict | None = None) -> str:
+    import leagues
+    f = league_facts(lg, rules)
+    secs = render_sections(f)
+    name = leagues.display_name(lg)
+    buy = f["hand"]["buy_in"]
+    pay = ("- " + " ".join(f"{p}: {_payout_words(rr)}." for p, rr in f["payouts"].items())) if f["payouts"] else ""
+    tbs = f["league_tiebreakers"]
+    notes = [f"- {ln.strip()}" for ln in f["league_notes"].splitlines() if ln.strip()]
+    over = {
+        "LET THE SLOTS DECIDE": "LET THE SLOTS DECIDE\n- Not part of this league: every pick is your own, no jackpot.",
+        "FORMAT": "\n".join(["FORMAT"] + [ln.replace("Every week the commissioner picks", "Every week the site's shared slate has")
+                                         for ln in secs["FORMAT"]]),
+        "STANDINGS AND PLAYOFFS": "\n".join([
+            "STANDINGS AND PLAYOFFS",
+            f"- Season standings = total points from weeks {f['first_week']}-{f['last_regular_week']}. "
+            "Tiebreaker games never count toward them.",
+            "- No league playoffs here: the season standings decide it."]),
+        "PAYOUTS": "\n".join(x for x in [
+            "PAYOUTS",
+            f"- Buy-in: ${buy} per player (set by the league's commissioner)." if buy else
+            "- No buy-in is set for this league; ask the commissioner.", pay] if x),
+        "TIEBREAKERS": "\n".join(
+            ["TIEBREAKERS: how ties in the standings are broken."]
+            + ([f"{i}) {x}" for i, x in enumerate(tbs, 1)] if tbs else ["- The commissioner decides ties."])),
+        "THE PIT": "THE PIT\n- Not part of this league.",
+        "COMMISSIONER": "\n".join([
+            "COMMISSIONER",
+            f"- {name} has its own commissioner, who runs the league and can fix a pick for anyone.",
+            "- The weekly games and lines are the site's shared slate.",
+            "- Anything the rules don't cover: ask the commissioner; it's their call."] + notes),
+        "EDGE CASES": "\n".join(["EDGE CASES"] + [ln for ln in secs["EDGE CASES"]
+                                                   if "exhibition" not in ln and "only the commissioner" not in ln]),
+    }
+    return strip_comments(generate_md(f, {}, "", overrides=over))
 
 
 def flagged_sections() -> list[str]:
@@ -1745,9 +1836,12 @@ def answer(question: str, n_teams: int | None = None, facts: dict | None = None,
     q = question or ""
     f = facts or current_facts()
     fl = flagged_sections() if flagged is None else flagged
+    other = facts is None and _other_league() is not None
     for topic, rx, sec, fn in ANSWERS:
         if not re.search(rx, q, re.I):
             continue
+        if other and sec not in ENGINE_SECTIONS:
+            return None  # another league: its own digest (league_text) answers money, ties and playoffs
         if sec in fl:
             return hedge(topic)
         try:

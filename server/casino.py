@@ -52,6 +52,10 @@ import random
 import re
 import subprocess
 import time
+try:
+    import leagues  # multi-league: league 1's reads stay league 1's (server/leagues.py)
+except ImportError:  # run without the server dir on sys.path: one league, no filter
+    leagues = None
 
 log = logging.getLogger("picky.casino")
 
@@ -448,7 +452,7 @@ async def _get_granted(c, h: dict, rest: str) -> list[dict]:
 
 
 async def _get(c, h: dict, rest: str, path: str) -> list[dict]:
-    r = await c.get(f"{rest}/{path}", headers=h, timeout=TIMEOUT)
+    r = await c.get(f"{rest}/{(leagues.scope(path) if leagues else path)}", headers=h, timeout=TIMEOUT)  # the casino is league 1's
     r.raise_for_status()
     return r.json()
 

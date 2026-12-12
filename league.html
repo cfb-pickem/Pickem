@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://vopdioszofwdkwnujtiq.supabase.co wss://vopdioszofwdkwnujtiq.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <script>
+    try {
+      var t = localStorage.getItem('cfb_theme_v1');
+      if (t && t !== 'default') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  </script>
+  <script>
+    addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      if (r && r.name === 'AbortError' && /transition/i.test(r.message || '')) {
+        e.preventDefault();
+      }
+    });
+  </script>
+  <meta name="theme-color" content="#0B0B0B">
+  <title>Leagues | CFB Pick'em</title>
+  <meta name="description" content="Start a pick'em league, join one with an invite code, or run the one you commission."/>
+  <meta name="robots" content="noindex,nofollow"/>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml"/>
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png"/>
+  <link rel="preconnect" href="https://vopdioszofwdkwnujtiq.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;700&family=Roboto:wght@400;500;700&family=Teko:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/base.css?v=16515f8b">
+  <link rel="modulepreload" href="./js/vendor/supabase.js">
+  <link rel="modulepreload" href="./js/supabaseClient.js">
+  <style>
+    .card{background:linear-gradient(180deg,var(--cfp-black),var(--cfp-gray));border:1px solid rgba(231,231,231,.10)}
+    .btn{background:var(--cfp-gold);color:#0b0b0b;font-weight:700}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .link{color:var(--cfp-gold)}
+    .lg-section{padding:1.5rem;border-top:1px solid rgba(255,255,255,.1)}
+    .lg-section[hidden]{display:none}
+    .lg-row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+    .lg-in{width:100%;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.1);border-radius:.25rem;padding:.75rem;color:inherit}
+    .lg-list{list-style:none;margin:0;padding:0}
+    .lg-list li{padding:.5rem 0;border-bottom:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;gap:1rem}
+    .lg-muted{color:#9ca3af;font-size:.8rem}
+    .lg-err{color:#fca5a5}
+    .lg-ok{color:#86efac}
+  </style>
+  <link rel="stylesheet" href="./css/tailwind.css?v=1eeff8ff">
+</head>
+<body class="min-h-screen p-4" data-page="league">
+  <div id="site-nav"></div>
+  <main class="w-full max-w-2xl card rounded-lg shadow-xl" style="margin:0 auto">
+    <div class="p-6">
+      <h1 class="font-['Oswald',_sans-serif] text-3xl font-bold text-[var(--cfp-ivory)]">Leagues</h1>
+      <p id="status" class="text-xs text-gray-400 mt-2">Loading...</p>
+    </div>
+
+    <section id="sec-mine" class="lg-section" hidden>
+      <h2 class="font-['Oswald',_sans-serif] text-xl mb-2">Your leagues</h2>
+      <ul id="mine" class="lg-list"></ul>
+    </section>
+
+    <section id="sec-join" class="lg-section" hidden>
+      <h2 class="font-['Oswald',_sans-serif] text-xl mb-2">Join with an invite code</h2>
+      <label class="block text-sm text-gray-300 mb-2" for="join-code">Invite code</label>
+      <input id="join-code" class="lg-in" autocomplete="off" spellcheck="false"/>
+      <p id="join-preview" class="lg-muted mt-2"></p>
+      <label class="block text-sm text-gray-300 mb-2 mt-2" for="join-team">Your team name</label>
+      <input id="join-team" class="lg-in" maxlength="40"/>
+      <button id="join-btn" class="btn rounded px-5 py-3 mt-3">Join league</button>
+      <p id="join-msg" class="text-xs mt-2"></p>
+    </section>
+
+    <section id="sec-create" class="lg-section" hidden>
+      <h2 class="font-['Oswald',_sans-serif] text-xl mb-2">Start a league</h2>
+      <label class="block text-sm text-gray-300 mb-2" for="new-name">League name</label>
+      <input id="new-name" class="lg-in" maxlength="60"/>
+      <label class="block text-sm text-gray-300 mb-2 mt-2" for="new-slug">Web address (letters, numbers, dashes)</label>
+      <input id="new-slug" class="lg-in" maxlength="40" autocomplete="off" spellcheck="false"/>
+      <label class="block text-sm text-gray-300 mb-2 mt-2" for="new-team">Your team name</label>
+      <input id="new-team" class="lg-in" maxlength="40"/>
+      <button id="create-btn" class="btn rounded px-5 py-3 mt-3">Create league</button>
+      <p id="create-msg" class="text-xs mt-2"></p>
+    </section>
+
+    <section id="sec-run" class="lg-section" hidden>
+      <h2 class="font-['Oswald',_sans-serif] text-xl mb-2">Run <span id="run-name"></span></h2>
+
+      <h3 class="text-sm text-gray-300 mt-2">Members</h3>
+      <ul id="members" class="lg-list"></ul>
+
+      <h3 class="text-sm text-gray-300 mt-3">Invites</h3>
+      <div class="lg-row mt-2">
+        <button id="invite-btn" class="btn rounded px-5 py-3">New invite link</button>
+      </div>
+      <ul id="invites" class="lg-list mt-2"></ul>
+      <p id="invite-msg" class="text-xs mt-2"></p>
+
+      <h3 class="text-sm text-gray-300 mt-3">Rules</h3>
+      <p class="lg-muted">Everyone plays the site's weekly games and lines. You set the money and how ties break.</p>
+      <label class="block text-sm text-gray-300 mb-2 mt-2" for="r-buyin">Buy-in per player ($, 0 for none)</label>
+      <input id="r-buyin" class="lg-in" type="number" min="0" max="10000" step="1"/>
+      <div class="grid gap-6 md:grid-cols-2 mt-2">
+        <label class="block text-sm text-gray-300">2nd place
+          <select id="r-second" class="lg-in mt-2">
+            <option value="">Nothing</option><option value="buy_in">Buy-in back</option>
+            <option value="buy_in_plus">Buy-in back plus</option>
+          </select>
+        </label>
+        <label class="block text-sm text-gray-300">plus $
+          <input id="r-second-plus" class="lg-in mt-2" type="number" min="0" max="10000" step="1"/>
+        </label>
+        <label class="block text-sm text-gray-300">3rd place
+          <select id="r-third" class="lg-in mt-2">
+            <option value="">Nothing</option><option value="buy_in">Buy-in back</option>
+          </select>
+        </label>
+      </div>
+      <p class="lg-muted mt-2">1st place takes whatever is left of the pot.</p>
+      <label class="block text-sm text-gray-300 mb-2 mt-2" for="r-tb">Tiebreakers, in order (one per line)</label>
+      <textarea id="r-tb" class="lg-in" rows="3"></textarea>
+      <label class="block text-sm text-gray-300 mb-2 mt-2" for="r-notes">Anything else members should know</label>
+      <textarea id="r-notes" class="lg-in" rows="4" maxlength="2000"></textarea>
+      <label class="block text-sm text-gray-300 mt-2"><input id="r-public" type="checkbox"/> Anyone with the link can see the leaderboard</label>
+      <button id="rules-btn" class="btn rounded px-5 py-3 mt-3">Save rules</button>
+      <p id="rules-msg" class="text-xs mt-2"></p>
+    </section>
+  </main>
+
+  <script type="module">
+    import initNav from './js/nav.js';
+    import { supabase } from './js/supabaseClient.js';
+    import { LEAGUES_ON, currentLeague, myLeagues } from './js/league.js';
+    import { initPrefetch } from './js/prefetch.js';
+    initPrefetch();
+    initNav();
+
+    const $ = id => document.getElementById(id);
+    const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const say = (el, msg, err = false) => { el.className = 'text-xs mt-2 ' + (err ? 'lg-err' : 'lg-ok'); el.textContent = msg; };
+    // RPC errors from the database read "leagues: <what to tell the person>"
+    const why = e => String(e?.message || e || 'Something went wrong').replace(/^leagues:\s*/, '');
+    const leagueUrl = slug => `./index.html?league=${encodeURIComponent(slug)}`;
+
+    async function main(){
+      if (!LEAGUES_ON) { $('status').textContent = 'Leagues are coming next season.'; return; }
+      const { data: { session } } = await supabase.auth.getSession();
+      const params = new URLSearchParams(location.search);
+      if (!session) {
+        const next = params.get('code') ? `league.html?code=${params.get('code')}` : 'league.html';
+        $('status').innerHTML = `<a class="link" href="./signin.html?next=${encodeURIComponent(next)}">Sign in or sign up</a> to start or join a league.`;
+        return;
+      }
+      $('status').textContent = '';
+      const [lg, mine] = await Promise.all([currentLeague(), myLeagues()]);
+
+      $('sec-mine').hidden = false;
+      $('mine').innerHTML = mine.length ? mine.map(m =>
+        `<li><a class="link" href="${leagueUrl(m.slug)}">${esc(m.name)}</a>`
+        + `<span class="lg-muted">${esc(m.team_name || '')}${m.role === 'commissioner' ? ' (commissioner)' : ''}</span></li>`
+      ).join('') : '<li class="lg-muted">None yet.</li>';
+
+      $('sec-join').hidden = false;
+      if (params.get('code')) { $('join-code').value = params.get('code'); preview(); }
+      $('join-code').addEventListener('change', preview);
+      $('join-btn').addEventListener('click', join);
+
+      $('sec-create').hidden = false;
+      $('new-name').addEventListener('input', () => {
+        if (!$('new-slug').dataset.touched)
+          $('new-slug').value = $('new-name').value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+      });
+      $('new-slug').addEventListener('input', () => { $('new-slug').dataset.touched = '1'; });
+      $('create-btn').addEventListener('click', create);
+
+      const runs = mine.find(m => Number(m.league_id) === lg.id && m.role === 'commissioner');
+      if (lg.id !== 1 && runs) await commissioner(lg);
+    }
+
+    async function preview(){
+      const code = $('join-code').value.trim();
+      if (!code) { $('join-preview').textContent = ''; return; }
+      const { data } = await supabase.rpc('invite_preview', { p_code: code });
+      $('join-preview').textContent = data?.valid ? `You're joining ${data.name}.` : 'That code is expired or not valid.';
+    }
+
+    async function join(){
+      $('join-btn').disabled = true;
+      const { data, error } = await supabase.rpc('join_league',
+        { p_code: $('join-code').value.trim(), p_team_name: $('join-team').value.trim() });
+      $('join-btn').disabled = false;
+      if (error) return say($('join-msg'), why(error), true);
+      location.href = leagueUrl(data.slug);
+    }
+
+    async function create(){
+      $('create-btn').disabled = true;
+      const { data, error } = await supabase.rpc('create_league', {
+        p_name: $('new-name').value.trim(), p_slug: $('new-slug').value.trim(), p_team_name: $('new-team').value.trim(),
+      });
+      $('create-btn').disabled = false;
+      if (error) return say($('create-msg'), why(error), true);
+      location.href = `./league.html?league=${encodeURIComponent(data.slug)}`;
+    }
+
+    // ---- the commissioner's tools for the league this page is on ----
+    async function commissioner(lg){
+      $('sec-run').hidden = false;
+      $('run-name').textContent = lg.name;
+      const [{ data: row }, { data: teams }] = await Promise.all([
+        supabase.from('leagues').select('rules, public_read').eq('id', lg.id).single(),
+        supabase.from('teams').select('team_id, team_name').order('team_name'),
+      ]);
+      $('members').innerHTML = (teams || []).map(t => `<li>${esc(t.team_name)}</li>`).join('') || '<li class="lg-muted">Just you so far.</li>';
+      await listInvites(lg);
+      $('invite-btn').addEventListener('click', async () => {
+        const { error } = await supabase.rpc('create_league_invite', { p_league_id: lg.id });
+        if (error) return say($('invite-msg'), why(error), true);
+        await listInvites(lg);
+      });
+
+      const r = row?.rules || {};
+      const pay = r.payouts || {};
+      $('r-buyin').value = r.buy_in ?? '';
+      $('r-second').value = (pay['2nd'] || [])[0] || '';
+      $('r-second-plus').value = (pay['2nd'] || [])[1] ?? '';
+      $('r-third').value = (pay['3rd'] || [])[0] || '';
+      $('r-tb').value = (r.tiebreakers || []).join('\n');
+      $('r-notes').value = r.notes || '';
+      $('r-public').checked = !!row?.public_read;
+      $('rules-btn').addEventListener('click', async () => {
+        const payouts = { '1st': ['remainder'] };
+        const second = $('r-second').value;
+        if (second === 'buy_in') payouts['2nd'] = ['buy_in'];
+        if (second === 'buy_in_plus') payouts['2nd'] = ['buy_in_plus', Math.max(0, Math.round(Number($('r-second-plus').value) || 0))];
+        if ($('r-third').value) payouts['3rd'] = ['buy_in'];
+        const rules = {
+          buy_in: Math.max(0, Math.round(Number($('r-buyin').value) || 0)),
+          payouts,
+          tiebreakers: $('r-tb').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 8),
+          notes: $('r-notes').value.trim(),
+        };
+        const { error } = await supabase.rpc('update_league',
+          { p_league_id: lg.id, p_patch: { rules, public_read: $('r-public').checked } });
+        say($('rules-msg'), error ? why(error) : 'Saved. Picky reads the new rules within a few minutes.', !!error);
+      });
+    }
+
+    async function listInvites(lg){
+      const { data } = await supabase.from('league_invites')
+        .select('code, uses, max_uses, expires_at, revoked').eq('league_id', lg.id).eq('revoked', false)
+        .order('created_at', { ascending: false });
+      const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+      $('invites').innerHTML = (data || []).map(i => {
+        const link = `${base}league.html?code=${encodeURIComponent(i.code)}`;
+        return `<li><span><input class="lg-in" readonly value="${esc(link)}"/></span>`
+          + `<span class="lg-muted">${i.uses}/${i.max_uses} used, ends ${esc(String(i.expires_at).slice(0, 10))} `
+          + `<button class="link" data-revoke="${esc(i.code)}">Turn off</button></span></li>`;
+      }).join('') || '<li class="lg-muted">No open invites.</li>';
+      $('invites').querySelectorAll('[data-revoke]').forEach(b => b.addEventListener('click', async () => {
+        const { error } = await supabase.rpc('revoke_league_invite', { p_code: b.dataset.revoke });
+        if (error) return say($('invite-msg'), why(error), true);
+        await listInvites(lg);
+      }));
+    }
+
+    main().catch(e => { $('status').textContent = why(e); $('status').className = 'text-xs mt-2 lg-err'; });
+  </script>
+</body>
+</html>

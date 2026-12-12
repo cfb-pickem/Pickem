@@ -62,7 +62,7 @@
   <link rel="modulepreload" href="./js/supabaseClient.js">
   <link rel="modulepreload" href="./js/nav.js">
   <!-- Tailwind: prebuilt (npm run css). Loads last so utilities win ties, matching the old CDN cascade. -->
-  <link rel="stylesheet" href="./css/tailwind.css?v=50fe6cfc">
+  <link rel="stylesheet" href="./css/tailwind.css?v=1eeff8ff">
 </head>
 <body data-page="genius">
   <div class="max-w-7xl mx-auto p-4 md:p-6 fade-in">
@@ -183,6 +183,34 @@
   <script type="module">
     import initNav from './js/nav.js';
     import { initMascots } from './js/mascots.js';
+    import { LEAGUES_ON, currentLeague } from './js/league.js';
+    import { supabase } from './js/supabaseClient.js';
+
+    // Another league (multi-league): its own rules, as its commissioner set them on the league page.
+    // The rules and champions above are league 1's.
+    if (LEAGUES_ON) {
+      const lg = await currentLeague();
+      if (lg.id !== 1) {
+        const { data } = await supabase.from('leagues').select('name, rules').eq('id', lg.id).maybeSingle();
+        const r = data?.rules || {};
+        const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const pay = r.payouts || {};
+        const words = rr => (rr?.[0] === 'remainder' ? 'whatever is left of the pot'
+          : rr?.[0] === 'buy_in' ? 'buy-in back' : rr?.[0] === 'buy_in_plus' ? `buy-in back plus $${Number(rr[1]) || 0}` : '');
+        const box = document.querySelectorAll('.scoreboard-wrap');
+        box.forEach((el, i) => { if (i) el.hidden = true; });
+        box[0].innerHTML = `<div class="px-5 md:px-6 py-4">
+          <h1 class="font-['Teko',_sans-serif] text-2xl md:text-3xl font-bold text-[var(--cfp-ivory)] uppercase tracking-wide mb-4">${esc(data?.name || lg.name)} Rules</h1>
+          <div class="text-sm text-gray-200 space-y-3">
+            <p>Every week everyone picks the site's slate of games against the spread. One point per correct pick. Picks lock at kickoff and stay hidden until then.</p>
+            <p>${r.buy_in ? `Buy-in: $${Number(r.buy_in)} per player.` : 'No buy-in is set. Ask the commissioner.'}
+               ${Object.entries(pay).map(([p, rr]) => `${esc(p)}: ${esc(words(rr))}.`).join(' ')}</p>
+            ${(r.tiebreakers || []).length ? `<p>Tiebreakers, in order:</p><ol class="list-decimal list-inside">${r.tiebreakers.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}
+            ${r.notes ? `<p style="white-space:pre-line">${esc(r.notes)}</p>` : ''}
+            <p>Anything the rules don't cover is the commissioner's call.</p>
+          </div></div>`;
+      }
+    }
 
     await initNav();
     initMascots();

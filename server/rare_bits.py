@@ -40,6 +40,10 @@ import re
 import tempfile
 import time
 from pathlib import Path
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 STATE = Path(os.environ.get("PICKY_BITS_STATE", "/Users/Agent/cfb-pickem-private/picky_bits_state.json"))
 ARMED = Path(os.environ.get("PICKY_ARMED_BITS", str(STATE.parent / "picky_armed_bits.json")))
@@ -77,6 +81,8 @@ def last_used(bit: str) -> float | None:
 
 
 def available(bit: str, now: float | None = None) -> bool:
+    if leagues and not leagues.bit("member_bits"):  # league 1's house bit (leagues.py)
+        return False
     now = time.time() if now is None else now
     t = last_used(bit)
     return t is None or now - t >= BITS[bit]["every_days"] * DAY
@@ -149,6 +155,8 @@ def armed_for(team: str | None) -> tuple[str, list[str]] | None:
 def armed_tail(reply: str, team: str | None, check=None, rng=random) -> str:
     """`reply` with the team's armed one-shot line appended (then disarmed), else `reply` unchanged.
     `check(line) -> line`: the caller's guards; if they change the line the bit stays armed. Fails open."""
+    if leagues and not leagues.bit("member_bits"):  # league 1's house bit (leagues.py)
+        return reply
     try:
         got = armed_for(team) if reply and reply.strip() else None
         if not got:

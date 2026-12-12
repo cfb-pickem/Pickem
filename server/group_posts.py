@@ -103,6 +103,10 @@ import playoff_race as pr  # noqa: E402
 import rare_bits  # noqa: E402
 import straggler_nudges  # noqa: E402
 import week_breakdown  # noqa: E402
+try:
+    import leagues  # multi-league: league 1's reads stay league 1's (server/leagues.py)
+except ImportError:  # run without the server dir on sys.path: one league, no filter
+    leagues = None
 
 log = logging.getLogger("picky.posts")
 CT = zoneinfo.ZoneInfo("America/Chicago")
@@ -130,6 +134,7 @@ class DB:
         self.c = httpx.Client(timeout=30)
 
     def get(self, q: str) -> list:
+        q = (leagues.scope(q) if leagues else q)  # league 1's posts read league 1 (multi-league; unchanged while it's off)
         r = self.c.get(f"{SUPABASE_URL}/rest/v1/{q}", headers=self.h)
         r.raise_for_status()
         return r.json()

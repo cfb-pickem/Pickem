@@ -32,6 +32,10 @@ import os
 import random
 import sys
 from pathlib import Path
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 log = logging.getLogger("picky-group")
 
@@ -100,6 +104,8 @@ def fallback_text(meme: dict) -> str:
 def attach(out: dict, team_id, dm: bool, test: bool = False) -> dict:
     """Add the member's meme to a DM reply that has text and no picture of its own. Anything else (group, no
     flag, no reply, a picture reply) comes back untouched. Never raises: a meme can't break a reply."""
+    if leagues and not leagues.bit("dm_memes"):  # league 1's house bit (leagues.py)
+        return out
     if not dm or not out.get("reply") or out.get("image"):
         return out
     try:

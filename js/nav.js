@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient.js';
 import { sessionInfo } from './session.js';
 import { initPrefetch } from './prefetch.js';
 import { initSeasonalTreats } from './seasonalTreats.js';
+import { LEAGUES_ON, currentLeague, myLeagues } from './league.js';
 
 const LINKS = [
   { href: './index.html',        key: 'leaderboard',  label: 'Leaderboard' },
@@ -121,6 +122,9 @@ export default async function initNav(){
     </nav>
   `;
 
+  // Multi-league (js/league.js): which league this is, a switcher, the league page. Nothing while it's off.
+  if (LEAGUES_ON) mountLeagueBar(mount, signedIn).catch(() => {});
+
   // Redirect if user is not commissioner but tries to access commissioner.html
   if (current === 'commissioner' && !isCommissioner) {
     window.location.href = './index.html';
@@ -236,4 +240,32 @@ export default async function initNav(){
       }
     });
   }
+}
+
+async function mountLeagueBar(mount, signedIn){
+  const [lg, mine] = await Promise.all([currentLeague(), signedIn ? myLeagues() : Promise.resolve([])]);
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const seen = new Map([[1, { slug: 'main', name: "CFB Pick'em" }]]);
+  for (const m of mine) if (!seen.has(Number(m.league_id))) seen.set(Number(m.league_id), { slug: m.slug, name: m.name });
+  if (lg.id !== 1) seen.set(lg.id, { slug: lg.slug, name: lg.name });
+  if (seen.size < 2 && !signedIn && !lg.missing) return;
+  const bar = document.createElement('div');
+  bar.className = 'league-bar';
+  bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:flex-end;'
+    + 'margin:-.75rem 0 1rem;font-size:.8rem;font-family:Oswald,sans-serif;letter-spacing:.06em;text-transform:uppercase';
+  const opts = [...seen].map(([id, l]) =>
+    `<option value="${esc(l.slug)}"${id === lg.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('');
+  bar.innerHTML = (lg.missing
+      ? `<span style="color:#f0b46a">That league is private. Sign in with an account that's in it.</span>` : '')
+    + (seen.size > 1
+      ? `<label style="color:#d1d5db">League <select id="league-switch" style="background:transparent;color:var(--cfp-ivory);`
+        + `border:1px solid rgba(233,185,73,.35);padding:.2rem .4rem">${opts}</select></label>` : '')
+    + (signedIn ? `<a href="./league.html${lg.id === 1 ? '' : `?league=${encodeURIComponent(lg.slug)}`}"`
+        + ` style="color:var(--cfp-gold-2)">Leagues</a>` : '');
+  mount.appendChild(bar);
+  bar.querySelector('#league-switch')?.addEventListener('change', e => {
+    const u = new URL(location.href);
+    u.searchParams.set('league', e.target.value);
+    location.href = u.toString();
+  });
 }

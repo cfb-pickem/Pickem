@@ -114,6 +114,7 @@ import bowl_quiz  # noqa: E402  (Picky's Bowl Trivia: live multiple choice, one 
 import answer_first  # noqa: E402  (helpful first: insist follow-ups, tone asks, honest data gaps)
 import dm_memes  # noqa: E402  (per-member meme GIF on 1-on-1 DM replies only, never the group or the site)
 import picky_brain  # noqa: E402
+import leagues  # noqa: E402  (multi-league: which league a text belongs to; off = league 1 only, as before)
 import tool_brain  # noqa: E402  (agentic tool path; OFF unless PICKY_ARCH=tools)
 import casino  # noqa: E402  (Picky's Losers Casino: the exact refill phrase at the send point)
 import picky_coach  # noqa: E402  (Opus coach mode: review prompt, checks, lessons; the call is _coach below)
@@ -254,8 +255,11 @@ _members_cache: tuple[float, dict] = (0.0, {})
 
 
 def load_members() -> dict[str, dict]:
-    """handle -> {"team", "name"} from the private map (re-read when it changes)."""
+    """handle -> {"team", "name"} from the private map (re-read when it changes). Another league (multi-league):
+    that league's own members file."""
     global _members_cache
+    if leagues.current().id != 1:
+        return leagues.members()
     try:
         mtime = MEMBERS_FILE.stat().st_mtime
     except OSError:
@@ -442,6 +446,7 @@ class Viewer:
         self.uid = None
         self.jwt, self.exp = None, 0.0
         self.teams: dict[str, dict] = {}
+        self.by_league: dict[int, dict[str, dict]] = {}  # multi-league: league id -> team name -> row
         self.teams_at = 0.0
         self.members: dict[str, tuple[str, float]] = {}
 
@@ -455,11 +460,22 @@ class Viewer:
     async def refresh_teams(self, c: httpx.AsyncClient) -> None:
         if time.time() - self.teams_at < 600 and self.teams:
             return
-        r = await c.get(f"{chat.REST}/teams?select=team_id,team_name,user_id,is_exhibition",
-                        headers=self._h(), timeout=10)
+        multi = leagues.enabled()
+        r = await c.get(f"{chat.REST}/teams?select=team_id,team_name,user_id,is_exhibition"
+                        + (",league_id" if multi else ""), headers=self._h(), timeout=10)
         r.raise_for_status()
         rows = r.json()
-        self.teams = {t["team_name"].lower(): t for t in rows if not t["is_exhibition"]}
+        if multi:  # leagues 2+ own their teams through league_members, not teams.user_id
+            m = await c.get(f"{chat.REST}/league_members?select=team_id,user_id&team_id=not.is.null",
+                            headers=self._h(), timeout=10)
+            m.raise_for_status()
+            owner = {x["team_id"]: x["user_id"] for x in m.json()}
+            rows = [dict(t, user_id=t.get("user_id") or owner.get(t["team_id"])) for t in rows]
+        self.by_league = {}
+        for t in rows:
+            if not t["is_exhibition"]:
+                self.by_league.setdefault(int(t.get("league_id") or 1), {})[t["team_name"].lower()] = t
+        self.teams = self.by_league.get(1, {})
         picky = next((t for t in rows if t["is_exhibition"]), None)
         if not picky or not picky.get("user_id"):
             raise HTTPException(status_code=500, detail="no_picky_player")
@@ -495,10 +511,14 @@ class Viewer:
         self.members[uid] = (jwt, time.time() + 3000)
         return jwt
 
+    def league_teams(self) -> dict[str, dict]:
+        """The current league's teams (league 1's while multi-league is off)."""
+        return self.by_league.get(leagues.current().id, {}) if leagues.current().id != 1 else self.teams
+
     def sender(self, handle: str) -> Sender:
         h = norm_handle(handle)
         m = load_members().get(h) or {}
-        t = self.teams.get((m.get("team") or "").lower())
+        t = self.league_teams().get((m.get("team") or "").lower())
         if not t:
             return Sender(handle=h, name=m.get("name"))
         return Sender(handle=h, team=t["team_name"], team_id=t["team_id"], user_id=t["user_id"],
@@ -1064,7 +1084,7 @@ CHARLIE_NO_LINES = ["Ha, nice try. Still a no, but I appreciate the effort.",
 def is_charlie(s: "Sender") -> bool:
     """Charlie is the one texting: his auth uid (web, or the team row a DM/group handle maps to through the
     private member map) or his team. Off when cfb-pickem-private/PICKY_CHARLIE_NICE_OFF exists."""
-    if not member_memory.charlie_nice():
+    if not member_memory.charlie_nice() or not leagues.bit("dear_leader"):
         return False
     return bool(s.user_id and s.user_id == chat.LEADER_USER_ID) or member_memory.is_charlie(s.team)
 
@@ -1585,7 +1605,7 @@ async def bowl_quiz_dm(handle: str, q: str, chat_id: str) -> dict | None:
     right away) or "Already locked in.", in code, before raw mode, the router or any model. TG's "A" (12-09) got the
     brain's "'A'? That's one letter...". Not an answer / no question / any error -> None (the normal DM pipeline)."""
     team = group_outbox.member_handles().get(group_outbox.norm_handle(handle))
-    if not team:
+    if not team or not leagues.bit("group_posts"):  # league 1's quiz only
         return None
     try:
         reply = bowl_quiz.dm_answer(team, q)
@@ -1899,6 +1919,11 @@ async def group(req: Request):
     body = await req.json()
     handle, text = str(body.get("handle") or ""), str(body.get("text") or "")
     chat_id, dm = str(body.get("chat") or ""), bool(body.get("dm"))
+    # multi-league (leagues.py): a group text belongs to the league whose group chat it is, a DM to the sender's
+    # league. Off (or league 1): None, and everything below runs exactly as before.
+    lg = leagues.for_handle(handle) if dm else leagues.for_chat(chat_id, group_outbox.config().get("group_guid") or "")
+    other = lg if lg is not None and lg.id != 1 else None
+    leagues.CURRENT.set(other)
     if not dm and chat_id and chat_id == (group_outbox.config().get("group_guid") or "") \
             and not chat.is_test_request(req):
         b = beef.target(handle)  # TEMP beef mode: every text from the target, @Picky or not
@@ -1908,8 +1933,8 @@ async def group(req: Request):
         return {"reply": None}
     if not dm and not TRIGGER.search(text):  # groups need @Picky; DMs always get a reply
         return {"reply": None}
-    extra = None if dm else extra_group(chat_id)  # Pond Poll etc. (Charlie 2026-11-30), else league group only
-    if not dm and chat_id != (group_outbox.config().get("group_guid") or "") and not extra and not (
+    extra = None if dm or other else extra_group(chat_id)  # Pond Poll etc. (Charlie 2026-11-30), else league group only
+    if not dm and chat_id != (group_outbox.config().get("group_guid") or "") and not extra and not other and not (
             EXAM_CHATS and chat_id.startswith("exam-")):
         log.info("group skipped: not the league group or an extra group")  # Charlie 2026-11-16 / 11-30
         return {"reply": None}
@@ -2133,7 +2158,7 @@ def web_history(msgs: list) -> list[dict]:
 
 def web_sender(uid: str) -> Sender:
     """A site user -> their team by auth uid (Picky's team map), the way a DM handle maps to a team."""
-    t = next((t for t in VIEWER.teams.values() if t.get("user_id") == uid), None)
+    t = next((t for t in VIEWER.league_teams().values() if t.get("user_id") == uid), None)
     if not t:
         return Sender(handle="web:" + uid[:8], user_id=uid)
     name = next((m.get("name") for m in load_members().values()
@@ -2154,6 +2179,7 @@ async def web(req: Request):
         raise HTTPException(status_code=400, detail="messages required")
     if maintenance.active():
         return {"reply": None, "lane": "maintenance"}
+    chat.use_league(body.get("league_id"))  # the league page the chat box is on (league 1 when unset)
     async with httpx.AsyncClient() as c:
         uid = await _orig_verify_jwt(c, jwt)
         await VIEWER.session(c)

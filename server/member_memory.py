@@ -76,6 +76,10 @@ import sys
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # flub_loop / picky_claude live next to this file
@@ -348,7 +352,7 @@ def fetch_league() -> League:
         def get_all(q: str) -> list:
             out, off = [], 0
             while True:
-                r = c.get(f"{REST}/{q}&limit=1000&offset={off}")
+                r = c.get(f"{REST}/{leagues.scope(q) if leagues else q}&limit=1000&offset={off}")
                 r.raise_for_status()
                 rows = r.json()
                 out += rows
@@ -536,6 +540,8 @@ def charlie_nice() -> bool:
 def is_charlie(team: str | None) -> bool:
     """Charlie's team (Chuck P) with the always-nice rule on. His mean texts are tests: they never
     shape memory or stance."""
+    if leagues and not leagues.bit("dear_leader"):  # league 1's house bit (leagues.py)
+        return False
     return bool(team) and team == CHARLIE_TEAM and charlie_nice()
 
 
@@ -936,6 +942,8 @@ def lines_for(sender_team: str | None, question: str, named_teams=(), dm: bool =
     lines. Topical items (naming a team or member in the question, or sharing its words) come
     first; the subject's graded receipts fill in. DM-sourced items only when the caller owns them
     and this is a DM. Never raises."""
+    if leagues and not leagues.bit("member_memory"):  # league 1's house bit (leagues.py)
+        return []
     try:
         return _lines_for(sender_team, question or "", list(named_teams or []), dm, limit)
     except Exception:  # noqa: BLE001  (memory must never break a reply)

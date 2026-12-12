@@ -29,6 +29,10 @@ import unicodedata
 from pathlib import Path
 
 import httpx
+try:
+    import leagues  # multi-league: league 1's reads stay league 1's (server/leagues.py)
+except ImportError:  # run without the server dir on sys.path: one league, no filter
+    leagues = None
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -44,6 +48,7 @@ def service_key() -> str:
 
 
 def _get_all(c: httpx.Client, path: str) -> list[dict]:
+    path = (leagues.scope(path) if leagues else path)  # league 1's lore only (multi-league; unchanged while it's off)
     out, off = [], 0
     while True:
         r = c.get(f"{REST}/{path}{'&' if '?' in path else '?'}limit=1000&offset={off}")

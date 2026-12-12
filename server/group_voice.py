@@ -46,6 +46,10 @@ import sqlite3
 import sys
 import time
 from pathlib import Path
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # run as a script under -I
 
@@ -291,6 +295,8 @@ def enabled() -> bool:
 def rider(local: bool = False) -> str:
     """The group-voice rider ("" when off, missing or invalid). local=True: the short cut for Picky's local draft
     model. Stable: changes only when the nightly refresh rewrites the profile (mtime-memoized)."""
+    if leagues and not leagues.bit("member_memory"):  # league 1's house bit (leagues.py)
+        return ""
     if not enabled():
         return ""
     try:
@@ -320,6 +326,8 @@ def valid_rider(text: str, local: bool = False) -> list[str]:
 def group_block(local: bool = False) -> str:
     """The rider as a prompt block for GROUP replies ("" when off). local=True for the local draft model's group
     tail; the full rider for the Opus prompts (coach review, beef, raw). Never for DMs or the site."""
+    if leagues and not leagues.bit("member_memory"):  # league 1's house bit (leagues.py)
+        return ""
     r = rider(local)
     return ("\n\nHOW THIS GROUP TALKS (style only: borrow the vibe, never copy a member's line word for word; facts "
             "still come only from the data, and every guardrail above still holds):\n" + r) if r else ""

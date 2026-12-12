@@ -25,6 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # run as a script under -I
 import group_outbox  # noqa: E402
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 STATE_FILE = group_outbox.PRIVATE / "picky_beef_state.json"
 COOLDOWN = 20.0   # seconds between beef replies
@@ -97,11 +101,15 @@ def _digits(h: str) -> str:
 
 
 def target(handle: str, now: float | None = None, cfg: dict | None = None) -> dict | None:
+    if leagues and not leagues.bit("beef"):  # league 1's house bit (leagues.py)
+        return None
     b = active(now, cfg)
     return b if b and _digits(handle) == _digits(str(b["handle"])) else None
 
 
 def handles(now: float | None = None) -> list[str]:
+    if leagues and not leagues.bit("beef"):  # league 1's house bit (leagues.py)
+        return []
     b = active(now)
     return [str(b["handle"])] if b else []
 

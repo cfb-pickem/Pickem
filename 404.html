@@ -18,6 +18,13 @@
     });
   </script>
 
+  <script>
+    // Multi-league links (docs/multi-league.md): /Pickem/l/<slug>/[page.html] is that page with ?league=<slug>.
+    (function () {
+      var m = location.pathname.match(/^\/Pickem\/l\/([a-z0-9][a-z0-9-]{1,39})\/?([a-z0-9-]+\.html)?$/);
+      if (m) location.replace('/Pickem/' + (m[2] || 'index.html') + '?league=' + m[1] + location.hash);
+    })();
+  </script>
   <meta name="theme-color" content="#0B0B0B">
   <title>CFB Pick'em — Page Not Found</title>
 

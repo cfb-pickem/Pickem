@@ -42,6 +42,10 @@ import brain  # noqa: E402
 import espn  # noqa: E402
 import ollama_gate  # noqa: E402
 from chat import _market_gap, same_team  # noqa: E402
+try:
+    import leagues  # multi-league: league 1's reads stay league 1's (server/leagues.py)
+except ImportError:  # run without the server dir on sys.path: one league, no filter
+    leagues = None
 
 try:  # CFBD cache reader; optional so a missing cache never blocks picks
     import cfbd  # noqa: E402
@@ -249,6 +253,7 @@ class DB:
         self.c = client or httpx.Client(timeout=30)
 
     def get(self, q: str) -> list:
+        q = (leagues.scope(q) if leagues else q)  # Picky the player is league 1's (multi-league; unchanged while it's off)
         r = self.c.get(f"{SUPABASE_URL}/rest/v1/{q}", headers=self.h)
         r.raise_for_status()
         return r.json()

@@ -28,6 +28,10 @@ import time
 from pathlib import Path
 
 import no_repeat
+try:
+    import leagues  # multi-league: which house bits this league gets
+except ImportError:  # run as a script under -I without the server dir on sys.path: league 1, every bit on
+    leagues = None
 
 TEAM = "Ackbar"
 HERE = Path(__file__).resolve().parent
@@ -204,6 +208,8 @@ def pick(cands: list[dict], chat_id: str | None = None, ledger: "no_repeat.Ledge
 def jab(q: str, sender_team: str | None, chat_id: str | None = None, group: bool = False,
         lore: dict | None = None, book: dict | None = None, ledger=None, now: float | None = None) -> dict | None:
     """{text, angle}: one jab at Ackbar for this text, or None (not involved / no facts)."""
+    if leagues and not leagues.bit("member_bits"):  # league 1's house bit (leagues.py)
+        return ""
     if not involved(q, sender_team):
         return None
     you = sender_team == TEAM
@@ -226,6 +232,8 @@ def tail(reply: str, q: str, sender_team: str | None, chat_id: str | None = None
     """`reply` with one Ackbar jab on the end when he's involved. force=True for code-written
     answers (they never carry one); model/book replies keep theirs if they already have one.
     Fails open: any error returns the reply unchanged."""
+    if leagues and not leagues.bit("member_bits"):  # league 1's house bit (leagues.py)
+        return reply
     try:
         if not reply or not involved(q, sender_team) or (not force and has_jab(reply)):
             return reply

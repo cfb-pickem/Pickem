@@ -13,6 +13,7 @@
 
 import { supabase } from './supabaseClient.js';
 import { sessionInfo } from './session.js';
+import { LEAGUES_ON, currentLeague } from './league.js';
 
 // --- config --------------------------------------------------------------
 
@@ -146,6 +147,8 @@ async function streamBody(messages, jwt, bubble, history, mode, rivalPreds) {
       supabase_jwt: jwt,
       mode,
       rival_predictions: rivalPreds,
+      // multi-league (js/league.js): the league this page shows; left out while it's off, as before
+      ...(LEAGUES_ON ? { league_id: (await currentLeague()).id } : {}),
     }),
   });
   if (!r.ok) {

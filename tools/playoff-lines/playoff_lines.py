@@ -39,6 +39,10 @@ sys.path.insert(1, str(SERVER))
 
 import engine  # noqa: E402
 import playoff_race  # noqa: E402  (same(), last_pool_week(), CT)
+try:
+    import leagues  # multi-league: league 1's reads stay league 1's (server/leagues.py)
+except ImportError:  # run without the server dir on sys.path: one league, no filter
+    leagues = None
 
 CT = playoff_race.CT
 PRIVATE = Path(os.environ.get("PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private"))
@@ -72,7 +76,7 @@ class DB:
     def get_all(self, q, page=1000):
         out, off = [], 0
         while True:
-            r = self.c.get(f"{SUPABASE}/{q}&limit={page}&offset={off}", headers=self.h)
+            r = self.c.get(f"{SUPABASE}/{(leagues.scope(q) if leagues else q)}&limit={page}&offset={off}", headers=self.h)
             r.raise_for_status()
             out += r.json()
             if len(r.json()) < page:

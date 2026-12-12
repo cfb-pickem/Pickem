@@ -49,6 +49,7 @@ import freshness
 import game_cards
 import independents
 import league_rules
+import leagues  # multi-league: which league this request is about (off = league 1, as before)
 import playoff_race
 import title_games
 import live_flag
@@ -200,6 +201,8 @@ BLINKS_PLAIN = ("Blinkstradamus (he, not the user): roast him like any other mem
 
 
 def blinks_note(ctx: dict, question: str) -> str:
+    if not leagues.bit("member_bits"):  # league 1's members only
+        return ""
     me = (ctx.get("you") or {}).get("team_name")
     if me == "Blinkstradamus" or not _BLINKS_ASK.search(question or ""):
         return ""
@@ -217,6 +220,8 @@ _ACKBAR_ASK = re.compile(r"\b(?:admiral )?ac?kbar\b", re.I)
 
 
 def ackbar_note(ctx: dict, question: str) -> str:
+    if not leagues.bit("member_bits"):  # league 1's members only
+        return ""
     me = (ctx.get("you") or {}).get("team_name")
     if me != "Ackbar" and not _ACKBAR_ASK.search(question or ""):
         return ""
@@ -497,7 +502,7 @@ def indy_note(question: str, ctx: dict | None = None) -> str:
     q = question or ""
     named = indies_named(q)
     direct = conf_topic(q)
-    if not (direct or named):
+    if not (direct or named) or not leagues.bit("opinions"):
         return ""
     results = bool(re.search(r"(?i)\brecords?\b|\bresults?\b|\bschedule\b|\bsco(re|res|red)\b|\b(beat|beaten|lost|lose|"
                              r"loss\w*|wins?|won|played|season)\b|\bhow (are|is|did|have)\b|\b\d{1,2}-\d{1,2}\b", q))
@@ -515,7 +520,7 @@ def indy_note(question: str, ctx: dict | None = None) -> str:
 def indy_tag(question: str) -> str:
     """A conference named in passing: the one-clause bit, only when the rationed budget is free."""
     q = question or ""
-    if conf_topic(q) or indies_named(q) or wants_rules(q) or not _CONF_MENTION.search(q):
+    if conf_topic(q) or indies_named(q) or wants_rules(q) or not _CONF_MENTION.search(q) or not leagues.bit("opinions"):
         return ""
     if _STANDINGS_Q.search(q) or (_SELF_WORDS.search(q) and RESULTS_ASK.search(q)):
         return ""  # 'my conference record', 'who's first': the straight answer, nothing on top
@@ -527,7 +532,7 @@ def indy_brief(question: str) -> str:
     on a conference ask and the named independents' summary lines; '' otherwise."""
     q = question or ""
     named, direct = indies_named(q), conf_topic(q)
-    if not (named or direct):
+    if not (named or direct) or not leagues.bit("opinions"):
         return ""
     L = []
     if direct:
@@ -609,7 +614,9 @@ def homer_ask(question: str, ctx: dict | None = None) -> bool:
 
 def opinion_note(question: str, ctx: dict | None = None) -> str:
     """Charlie's opinions (Bo Nix, Notre Dame / independents, Marcus Freeman),
-    only when the topic comes up."""
+    only when the topic comes up. League 1's Picky only: a new league's Picky has no house opinions."""
+    if not leagues.bit("opinions"):
+        return ""
     q = question or ""
     riders = [NIX_RIDER] if _NIX_ASK.search(q) else []
     if homer_ask(q, ctx):
@@ -640,7 +647,8 @@ def is_conversation_start(messages: list) -> bool:
 
 
 def land_ack_for(user_id: str, messages: list) -> str | None:
-    if not LAND_ACK_ENABLED or user_id != DADDYFREEMAN_USER_ID or not is_conversation_start(messages):
+    if not LAND_ACK_ENABLED or user_id != DADDYFREEMAN_USER_ID or not is_conversation_start(messages) \
+            or not leagues.bit("member_bits"):
         return None
     return LAND_ACKS[next(_ack_turn) % len(LAND_ACKS)]
 
@@ -921,7 +929,7 @@ async def _rest_get(
     client: httpx.AsyncClient, path: str, jwt: str
 ) -> list[dict] | dict:
     r = await client.get(
-        f"{REST}/{path}", headers=_auth_headers(jwt), timeout=8.0
+        f"{REST}/{leagues.scope(path)}", headers=_auth_headers(jwt), timeout=8.0  # league filter (multi-league)
     )
     r.raise_for_status()
     return r.json()
@@ -1247,12 +1255,12 @@ async def _build_context(
         client,
         # is_exhibition=is.false: RLS already hides Picky the player from a
         # user's JWT; this makes service-key callers (exam, tests) match.
-        "teams?select=team_id,team_name,user_id,active&is_exhibition=is.false&order=team_name.asc",
+        leagues.scope("teams?select=team_id,team_name,user_id,active&is_exhibition=is.false&order=team_name.asc"),
         jwt,
     )
     jackpot_t = _rest_get(
         client,
-        "slots_jackpot?select=pulls_since_pop,last_pop_at,last_pop_team_id",
+        leagues.scope("slots_jackpot?select=pulls_since_pop,last_pop_at,last_pop_team_id"),
         jwt,
     )
     season_row_t = _rest_get(
@@ -1263,6 +1271,23 @@ async def _build_context(
     teams, jackpot_rows, season_row = await asyncio.gather(
         teams_t, jackpot_t, season_row_t
     )
+    lg = leagues.current()
+    if lg.id != 1 and not leagues.db_fresh(lg.id):  # another league: its name and rules as its commissioner set them
+        try:
+            rows = await _rest_get(client, f"leagues?select=id,name,rules&id=eq.{lg.id}", jwt)
+            if rows:
+                leagues.remember(rows[0])
+        except httpx.HTTPError as e:
+            log.warning("league row unreadable (league %s): %s", lg.id, e)
+    if lg.id != 1:  # leagues 2+ own their teams through league_members (teams.user_id is league 1's)
+        try:
+            owners = await _rest_get(client, f"league_members?select=team_id,user_id&league_id=eq.{lg.id}"
+                                             "&team_id=not.is.null", jwt)
+        except httpx.HTTPError as e:  # no owners: the caller is just "(you)", the league still answers
+            log.warning("league members unreadable (league %s): %s", lg.id, e)
+            owners = []
+        owner = {m["team_id"]: m["user_id"] for m in owners or []}
+        teams = [dict(t, user_id=t.get("user_id") or owner.get(t["team_id"])) for t in teams]
 
     if not season_row:
         return {"error": "no games visible — possible RLS block"}
@@ -1306,8 +1331,9 @@ async def _build_context(
     )
     # Playoff state (public reads): seed rows = playoff mode; the autopilot's
     # last playoff_compute = "who's in if it ended today".
-    seeds_t = _rest_get(client, f"playoffs?select=seed,team_id&season=eq.{season}&order=seed.asc", jwt)
-    autopilot_t = _rest_get(client, f"playoff_autopilot?select=state,holds,preview&season=eq.{season}", jwt)
+    seeds_t = _rest_get(client, leagues.scope(f"playoffs?select=seed,team_id&season=eq.{season}&order=seed.asc"), jwt)
+    autopilot_t = _rest_get(client, leagues.scope(f"playoff_autopilot?select=state,holds,preview&season=eq.{season}"),
+                            jwt)
     # This week's tiebreaker games (picked=false, tiebreaker=true: the site's picks page reads them the same way).
     # They never score; title_games.py gives Picky their full picture, and the week's lock counts their kickoffs.
     tb_games_t = _rest_get(
@@ -1318,8 +1344,8 @@ async def _build_context(
         jwt,
     )
     # the commissioner's reveal-now row for this week (public read; reveal_override_open)
-    reveal_t = _rest_get(client, f"reveal_overrides?select=reveal_at&cfb_season=eq.{season}&week=eq.{current_week}",
-                         jwt)
+    reveal_t = _rest_get(client, leagues.scope(f"reveal_overrides?select=reveal_at&cfb_season=eq.{season}"
+                                               f"&week=eq.{current_week}"), jwt)
     week_games, season_games, seeds, autopilot, tb_games, reveal_rows = await asyncio.gather(
         week_games_t, season_games_t, seeds_t, autopilot_t, tb_games_t, reveal_t, return_exceptions=True)
     for x in (week_games, season_games):
@@ -1339,8 +1365,8 @@ async def _build_context(
     picks_week_t = (
         _rest_get(
             client,
-            f"picks?select=team_id,game_id,pick,by_slots,jackpot"
-            f"&game_id=in.{_in_ids(week_ids)}",
+            leagues.scope(f"picks?select=team_id,game_id,pick,by_slots,jackpot"
+                          f"&game_id=in.{_in_ids(week_ids)}"),
             jwt,
         )
         if week_ids else asyncio.sleep(0, [])
@@ -1348,15 +1374,15 @@ async def _build_context(
     picks_all_t = (
         _rest_get_all(
             client,
-            f"picks?select=team_id,game_id,pick,by_slots,week,jackpot"
-            f"&game_id=in.{_in_ids(final_ids)}&order=id.asc",
+            leagues.scope(f"picks?select=team_id,game_id,pick,by_slots,week,jackpot"
+                          f"&game_id=in.{_in_ids(final_ids)}&order=id.asc"),
             jwt,
         )
         if final_ids else asyncio.sleep(0, [])
     )
     tb_ids = [g["GameId"] for g in tb_games]
     picks_tb_t = (
-        _rest_get(client, f"picks?select=team_id,game_id,pick&game_id=in.{_in_ids(tb_ids)}", jwt)
+        _rest_get(client, leagues.scope(f"picks?select=team_id,game_id,pick&game_id=in.{_in_ids(tb_ids)}"), jwt)
         if tb_ids else asyncio.sleep(0, [])
     )
     picks_week, picks_all, picks_tb = await asyncio.gather(picks_week_t, picks_all_t, picks_tb_t,
@@ -1371,7 +1397,8 @@ async def _build_context(
     me_team_id = me["team_id"] if me else None
     me_name = me["team_name"] if me else "(you)"
     name_by_team = {t["team_id"]: t["team_name"] for t in teams}
-    leader = next((t for t in teams if t.get("user_id") == LEADER_USER_ID), None)
+    leader = (next((t for t in teams if t.get("user_id") == (leagues.current().leader_user_id or LEADER_USER_ID)), None)
+              if leagues.bit("dear_leader") else None)  # a new league's Picky has no Dear Leader
     # Exhibition picks (Picky the player) never feed the league context; RLS
     # hides them from user JWTs, and this does the same for service-key reads.
     picks_week = [p for p in picks_week if p["team_id"] in name_by_team]
@@ -1581,6 +1608,16 @@ def payout_math(n_teams: int) -> dict:
 def payout_text(n_teams: int) -> str:
     if "PAYOUTS" in league_rules.flagged_sections():
         return league_rules.hedge("payouts")  # never the stale numbers
+    if leagues.current().id != 1:  # another league: its commissioner's buy-in and payouts (league_rules.league_facts)
+        f = league_rules.current_facts()
+        buy = f["hand"]["buy_in"]
+        if not buy:
+            return "PAYOUT MATH: this league has no buy-in on file. Say so and point them to the commissioner."
+        m = league_rules.payout_math(n_teams, f)
+        paid = "; ".join(f"{p}: ${m[k]:,}" for p, k in (("1st", "first"), ("2nd", "second"), ("3rd", "third"))
+                         if p in f["payouts"] and m.get(k) is not None)
+        return (f"PAYOUT MATH (computed from this league's rules and its {m['n']} teams): ${buy} buy-in x {m['n']} = "
+                f"${m['pot']:,} pot. {paid}. Everyone else: nothing. Copy these numbers; don't redo the math.")
     m = payout_math(n_teams)
     return (f"PAYOUT MATH (computed from the rules and the {m['n']} active human teams; Picky the exhibition "
             f"player isn't in the pot): ${BUY_IN} buy-in x {m['n']} = ${m['pot']:,} pot. 1st: ${m['first']:,} "
@@ -2419,7 +2456,9 @@ def focus_block(ctx: dict, question: str, picks: bool = True) -> str:
 
 async def picky_player_facts(client: httpx.AsyncClient, jwt: str, ctx: dict) -> dict | None:
     """Picky's own record and revealed picks, or None when he isn't playing
-    (migration not live, no team) so the prompt stays exactly as before."""
+    (migration not live, no team) so the prompt stays exactly as before. League 1's exhibition player only."""
+    if not leagues.bit("picky_player"):
+        return None
     try:
         r = await client.post(f"{REST}/rpc/picky_player", headers=_auth_headers(jwt),
                               json={"p_season": ctx["season"]}, timeout=8.0)
@@ -4107,6 +4146,8 @@ def _kelly_line(r: dict, today: dt.date) -> str:
 
 def kelly_note(question: str, today: dt.date | None = None) -> str:
     """The Kelly rider: his name (or BK) comes up, or a game he's known to be calling does."""
+    if not leagues.bit("opinions"):  # league 1's Picky only
+        return ""
     q = question or ""
     today = today or dt.datetime.now(CT).date()
     named = bool(_KELLY_ASK.search(q) or _BK.search(q))
@@ -4194,6 +4235,8 @@ def load_takes() -> dict:
 
 
 def takes_note(question: str) -> str:
+    if not leagues.bit("opinions"):  # Picky's hot takes are league 1's house voice
+        return ""
     q = question or ""
     secs = load_takes()
     if secs and not freshness.usable("hot_takes", _takes_memo["mtime"]):
@@ -5208,8 +5251,11 @@ def wants_submission(ctx: dict, question: str) -> bool:
 async def load_submission(client: httpx.AsyncClient, jwt: str, ctx: dict) -> dict | None:
     """{team: has picks in} for the current week, active members only (the site's panel)."""
     try:
-        r = await client.post(f"{REST}/rpc/submission_status", headers=_auth_headers(jwt),
-                              json={"p_season": ctx["season"], "p_week": ctx["current_week"]}, timeout=8.0)
+        lid = leagues.current().id  # another league: its own teams (league_submission_status, multi-league)
+        r = await client.post(f"{REST}/rpc/{'submission_status' if lid == 1 else 'league_submission_status'}",
+                              headers=_auth_headers(jwt), timeout=8.0,
+                              json={"p_season": ctx["season"], "p_week": ctx["current_week"]}
+                              | ({} if lid == 1 else {"p_league_id": lid}))
         rows = r.json() if r.status_code == 200 else None
     except (httpx.HTTPError, ValueError):
         return None
@@ -7654,7 +7700,7 @@ async def league_ctx(client: httpx.AsyncClient, jwt: str, user_id: str, mode: st
             picky_player_facts(client, jwt, ctx), load_live(client, jwt, ctx))
         if q is not None:  # game-day live feed: rider + fresher pool scores (live_games.py)
             await asyncio.to_thread(live_games.apply_to_ctx, ctx, q, live_refresh, prev_q)
-        if q and casino.wants(q):  # a Losers Casino ask: the Picky Bucks books (service key, read-only, cached)
+        if q and casino.wants(q) and leagues.bit("casino"):  # a Losers Casino ask: the Picky Bucks books (service key, read-only, cached)
             ctx["casino"] = await casino.fetch(client)
         ctx["espn"] = await espn.game_notes([g["id"] for g in ctx["games_this_week"]])
     # (re)load the CFBD cache off the event loop; ~3 s only after a refresh
@@ -7684,13 +7730,26 @@ def _web_brain_secret() -> str | None:
     return _web_secret[0]
 
 
+def use_league(league_id) -> None:
+    """The site's chat box says which league page it's on (js/league.js). Unset, or league 1: league 1, as before.
+    A league Picky doesn't serve gets no answer at all, never league 1's (multi-league, leagues.py)."""
+    if league_id in (None, "", 1, "1"):
+        leagues.CURRENT.set(None)
+        return
+    lg = leagues.by_id(league_id)
+    if lg is None:
+        raise HTTPException(status_code=404, detail="picky_not_in_this_league")
+    leagues.CURRENT.set(lg if lg.id != 1 else None)
+
+
 async def _web_brain(req: Request, test: bool, jwt: str, messages: list):
     """One SSE text event with the brain's reply; on any failure, this file's own pipeline."""
     reply, t0 = None, time.monotonic()
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(WEB_BRAIN_TIMEOUT, connect=5.0)) as c:
             r = await c.post(WEB_BRAIN_URL, headers={"X-Picky-Group-Secret": _web_brain_secret() or ""},
-                             json={"supabase_jwt": jwt, "messages": messages, "test": test})
+                             json={"supabase_jwt": jwt, "messages": messages, "test": test,
+                                   "league_id": leagues.current().id})
         if r.status_code == 200:
             reply = (r.json() or {}).get("reply")
             log.info("web brain %.1fs lane=%s", time.monotonic() - t0, (r.json() or {}).get("lane"))
@@ -7739,6 +7798,7 @@ async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
         raise HTTPException(status_code=401, detail="missing_token")
     if not isinstance(messages, list) or not messages:
         raise HTTPException(status_code=400, detail="messages required")
+    use_league(body.get("league_id"))
     # cap history on the server as well — the frontend already trims, this is
     # belt-and-suspenders against a crafted payload.
     messages = messages[-MAX_HISTORY_TURNS * 2 :]
