@@ -530,7 +530,10 @@ def post_dm(team: str, handle: str, texts: list[str], key: str, expires_s: int =
     DMs never count toward the group's daily cap or its recent-posts list. Only handles in
     the private member map (allow_unmapped is for straggler_nudges' self-test to Picky's
     own Apple ID). `video`: a base64 .mp4 sent after the texts (Picky's bit previews to Charlie, auto_bits.py; a
-    watcher that can't attach it still sends the texts). Returns paused | dup | dry-run | queued | unmapped | empty."""
+    watcher that can't attach it still sends the texts). Returns paused | dup | dry-run | queued | unmapped | empty.
+    NO OPUS COACH HERE, ON PURPOSE: only post() runs _coach_post (step 8 of the gate). Picky's casino promo DMs
+    (casino_promos.py, Charlie 2026-12-12: "I don't want to burn credits") go through this function so they never cost
+    a Claude call; test_casino_promos.py fails if this ever starts calling the coach."""
     now = now or dt.datetime.now(CT)
     cfg = config()
     texts = [t.strip() for t in texts if t and t.strip()]

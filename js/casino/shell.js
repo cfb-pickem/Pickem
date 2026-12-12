@@ -13,6 +13,7 @@ import { vipUpdate } from './vegas.js';
 import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence } from './presence.js';
+import { startOffers } from './offers.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -384,6 +385,7 @@ function feedLine(r) {
   const who = `<b>${escapeHtml(r.name)}</b>`;
   if (r.game === 'welcome') return `${who} walked in and took Picky's 10,000. Welcome, loser.`;
   if (r.game === 'broke') return `${who} went broke and certified the statement. ${escapeHtml(lordName())} thanks you.`;
+  if (r.game === 'promo') return `${who} cashed one of Picky's offers: ${fmt(r.delta)}. Picky wants it back.`;
   return `${who} cashed ${fmt(r.delta)} at ${GAME_NAMES[r.game] || r.game}.`;
 }
 function escapeHtml(s) {
@@ -466,6 +468,7 @@ export async function startCasino() {
 
   openTab(location.hash.slice(1) || 'leaderboard');
   startPresence(casinoApi, { openTab });
+  startOffers(casinoApi, $('cz-offers'));
   refreshFeed();
   setInterval(refreshFeed, 15000);
   watchTables(casinoApi);
