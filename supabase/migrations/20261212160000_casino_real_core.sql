@@ -157,8 +157,10 @@ begin
   if p_bet is null or p_bet < 1 then return wins; end if;
   -- one lock order for everyone: mini, minor, major, grand
   perform 1 from public.casino_jackpots order by ord for update;
+  -- (a WHERE on purpose: Supabase's safeupdate refuses an UPDATE without one)
   update public.casino_jackpots
-     set amount = amount + p_bet * rate, contributed = contributed + p_bet * rate, updated_at = now();
+     set amount = amount + p_bet * rate, contributed = contributed + p_bet * rate, updated_at = now()
+   where tier is not null;
   for j in select * from public.casino_jackpots where must_hit_by is not null and amount >= hit_at order by ord loop
     wins := wins || public.casino_jp_pay(p_uid, j.tier, p_game, 'mystery', p_bet, p_machine);
   end loop;
