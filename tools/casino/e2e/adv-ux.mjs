@@ -50,8 +50,8 @@ async function slots(browser) {
       const { ctx, page } = await open(browser, vp);
       const spins = [];
       let sent = 0;
-      page.on('request', r => { if (r.url().endsWith('/casino_slots_spin')) sent++; });
-      page.on('response', async r => { if (r.url().endsWith('/casino_slots_spin')) spins.push(await r.json().catch(() => null)); });
+      page.on('request', r => { if (/\/casino_slots?_spin$/.test(r.url())) sent++; });
+      page.on('response', async r => { if (/\/casino_slots?_spin$/.test(r.url())) spins.push(await r.json().catch(() => null)); });
       await setBet(page, 'slots-bet', 10);
       await page.evaluate(() => { const b = document.querySelector('[data-testid="slots-spin"]'); for (let i = 0; i < 12; i++) b.click(); });
       await slotsIdle(page);
@@ -88,7 +88,7 @@ async function lever(browser) {
       const { u, s, ctx, page } = await open(browser, vp);
       const cdp = vp === 'iphone' ? await ctx.newCDPSession(page) : null;
       let sent = 0;
-      page.on('request', r => { if (r.url().endsWith('/casino_slots_spin')) sent++; });
+      page.on('request', r => { if (/\/casino_slots?_spin$/.test(r.url())) sent++; });
       await setBet(page, 'slots-bet', 25);
       await tid(page, 'slots-lever').scrollIntoViewIfNeeded();
       await page.waitForTimeout(1200); // base.css scrolls smoothly; let it settle before measuring
@@ -140,7 +140,7 @@ async function clamp(browser) {
   for (const vp of ['desktop', 'iphone']) {
     await step(`[${vp}] typed bet over the balance: cut to the max on screen with a toast, the blurring tap does not bet`, async () => {
       const { u, ctx, page } = await open(browser, vp);
-      let sent = 0; page.on('request', r => { if (r.url().endsWith('/casino_slots_spin')) sent++; });
+      let sent = 0; page.on('request', r => { if (/\/casino_slots?_spin$/.test(r.url())) sent++; });
       const bal0 = serverBal(u);
       await tid(page, 'slots-bet-amount').fill('99999999');
       if (vp === 'iphone') await tid(page, 'slots-spin').tap(); else await tid(page, 'slots-spin').click();
@@ -164,14 +164,14 @@ async function net(browser) {
   await step('[iphone] network: aborted spin = plain error text, lost response = header resyncs, offline then recovery', async () => {
     const { u, ctx, page } = await open(browser, 'iphone');
     await setBet(page, 'slots-bet', 100);
-    await page.route('**/rest/v1/rpc/casino_slots_spin', r => r.abort('internetdisconnected'));
+    await page.route('**/rest/v1/rpc/casino_slot_spin', r => r.abort('internetdisconnected'));
     await tid(page, 'slots-spin').click(); await slotsIdle(page);
     const t1 = await page.locator('.cz-toast').textContent();
     must(!/typeerror|failed to fetch/i.test(t1), 'raw fetch error shown: ' + t1);
-    await page.unroute('**/rest/v1/rpc/casino_slots_spin');
-    await page.route('**/rest/v1/rpc/casino_slots_spin', async r => { await r.fetch(); await r.abort('connectionreset'); });
+    await page.unroute('**/rest/v1/rpc/casino_slot_spin');
+    await page.route('**/rest/v1/rpc/casino_slot_spin', async r => { await r.fetch(); await r.abort('connectionreset'); });
     await tid(page, 'slots-spin').click(); await slotsIdle(page);
-    await page.unroute('**/rest/v1/rpc/casino_slots_spin');
+    await page.unroute('**/rest/v1/rpc/casino_slot_spin');
     await page.waitForFunction(b => Number(document.querySelector('[data-testid="casino-balance"]').textContent.replace(/[^0-9]/g, '')) === b, serverBal(u), { timeout: 5000 })
       .catch(async () => { throw new Error(`phantom balance: header ${await shown(page)}, server ${serverBal(u)}`); });
     await ctx.setOffline(true);

@@ -30,7 +30,7 @@
 
   <meta name="theme-color" content="#0B0B0B">
     <title>Picky's Losers Casino | CFB Pick'em</title>
-  <meta name="description" content="Picky's Losers Casino: play-money blackjack, slots, poker and horse racing for everybody in the league."/>
+  <meta name="description" content="Picky's Losers Casino: play-money blackjack, slots, roulette, craps, poker and horse racing for everybody in the league."/>
   <meta name="robots" content="noindex,nofollow"/>
   <link rel="canonical" href="https://cfb-pickem.github.io/Pickem/casino.html"/>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml"/>
@@ -89,7 +89,7 @@
     #site-nav:empty { min-height: 69px; }
     @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
 
-    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem;
+    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); gap: .3rem;
       padding: .35rem; margin-bottom: .75rem; background: rgba(10,11,13,.92); backdrop-filter: blur(6px);
       border: 1px solid rgba(255,255,255,.08); border-radius: .8rem; }
     .cz-tab { min-height: 48px; border-radius: .55rem; font: 600 .82rem/1 'Oswald', sans-serif; letter-spacing: .08em;
@@ -183,6 +183,8 @@
 
         <div class="cz-lord" id="cz-lord" data-testid="casino-lord-banner" aria-live="polite"><span class="cz-crown" aria-hidden="true">👑</span><span id="cz-lord-text" data-testid="casino-lord-text">First to 1,000,000 Picky Bucks becomes the new Lord</span></div>
 
+        <div id="cz-jackpots" data-testid="casino-jackpots-lobby"></div>
+
         <div id="cz-room" class="cz-room" data-testid="casino-room-bar"></div>
 
         <div id="cz-playing" class="czj-strip" data-testid="casino-playing" aria-label="Playing now" aria-live="polite"></div>
@@ -193,20 +195,36 @@
           <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Leaderboard</button>
           <button class="cz-tab" role="tab" data-tab="blackjack" data-testid="casino-tab-blackjack"><span class="cz-ico" aria-hidden="true">🂡</span>Blackjack</button>
           <button class="cz-tab" role="tab" data-tab="slots" data-testid="casino-tab-slots"><span class="cz-ico" aria-hidden="true">🎰</span>Slots</button>
+          <button class="cz-tab" role="tab" data-tab="tables" data-testid="casino-tab-tables"><span class="cz-ico" aria-hidden="true">🎡</span>Tables</button>
           <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker"><span class="cz-ico" aria-hidden="true">♠</span>Poker</button>
           <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing"><span class="cz-ico" aria-hidden="true">🏇</span>Racing</button>
         </nav>
 
         <section class="cz-panel" data-panel="leaderboard" role="tabpanel" hidden></section>
         <section class="cz-panel" data-panel="blackjack" role="tabpanel" hidden></section>
-        <section class="cz-panel" data-panel="slots" role="tabpanel" hidden></section>
+        <section class="cz-panel" data-panel="slots" role="tabpanel" hidden>
+          <div class="cz-sub" role="group" aria-label="Slot machines">
+            <button type="button" data-sub="classic" aria-pressed="true" data-testid="slots-mode-classic">Picky's Classic</button>
+            <button type="button" data-sub="video" aria-pressed="false" data-testid="slots-mode-video">Video Slots</button>
+          </div>
+          <div data-sub-panel="classic"></div>
+          <div data-sub-panel="video" hidden></div>
+        </section>
+        <section class="cz-panel" data-panel="tables" role="tabpanel" hidden>
+          <div class="cz-sub" role="group" aria-label="Table game">
+            <button type="button" data-sub="roulette" aria-pressed="true" data-testid="tables-mode-roulette">Roulette</button>
+            <button type="button" data-sub="craps" aria-pressed="false" data-testid="tables-mode-craps">Craps</button>
+          </div>
+          <div data-sub-panel="roulette"></div>
+          <div data-sub-panel="craps" hidden></div>
+        </section>
         <section class="cz-panel" data-panel="poker" role="tabpanel" hidden>
           <div class="cz-sub" role="group" aria-label="Poker game">
-            <button type="button" data-poker="holdem" aria-pressed="true" data-testid="poker-mode-holdem">Texas Hold'em</button>
-            <button type="button" data-poker="vp" aria-pressed="false" data-testid="poker-mode-vp">Video Poker</button>
+            <button type="button" data-poker="holdem" data-sub="holdem" aria-pressed="true" data-testid="poker-mode-holdem">Texas Hold'em</button>
+            <button type="button" data-poker="vp" data-sub="vp" aria-pressed="false" data-testid="poker-mode-vp">Video Poker</button>
           </div>
-          <div data-poker-panel="holdem"></div>
-          <div data-poker-panel="vp" hidden></div>
+          <div data-poker-panel="holdem" data-sub-panel="holdem"></div>
+          <div data-poker-panel="vp" data-sub-panel="vp" hidden></div>
         </section>
         <section class="cz-panel" data-panel="racing" role="tabpanel" hidden></section>
 

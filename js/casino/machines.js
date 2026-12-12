@@ -53,6 +53,7 @@ const LINES_3x3 = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
 export const MACHINES = {
   tailgate: {
     id: 'tailgate',
+    rtp: 0.94342,   // exact, tools/casino/rtp (every stop combination)
     name: 'Tailgate Inferno',
     blurb: 'Fire up the grill. Grill Master wilds on reels 2 to 4, three coolers start 10 free spins at double pay.',
     rows: 3,
@@ -91,6 +92,7 @@ export const MACHINES = {
   },
   goldrush: {
     id: 'goldrush',
+    rtp: 0.95027,   // exact, tools/casino/rtp (every stop combination)
     name: "Prospector's Gold",
     blurb: 'Dynamite wilds double every win they touch. Three money bags start 8 free spins at triple pay.',
     rows: 3,
@@ -129,6 +131,7 @@ export const MACHINES = {
   },
   neon: {
     id: 'neon',
+    rtp: 0.94236,   // exact, tools/casino/rtp (every stop combination)
     name: 'Neon 7s',
     blurb: 'Three reels, five lines. 2X and 3X wilds multiply together, any three bars pay, cherries always pay.',
     rows: 3,
@@ -139,8 +142,8 @@ export const MACHINES = {
       crown:  { name: 'Picky Crown', art: '👑', crown: true },
       seven:  { name: 'Red 7', art: '7️⃣' },
       bar3:   { name: 'Triple Bar', art: '≡' },
-      bar2:   { name: 'Double Bar', art: '=' },
-      bar1:   { name: 'Bar', art: '—' },
+      bar2:   { name: 'Double Bar', art: '〓' },
+      bar1:   { name: 'Bar', art: '▬' },
       cherry: { name: 'Cherry', art: '🍒' },
       blank:  { name: 'Blank', art: '' },
     },

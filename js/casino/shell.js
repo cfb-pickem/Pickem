@@ -14,6 +14,7 @@ import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence } from './presence.js';
 import { startOffers } from './offers.js';
+import { startJackpots, jackpotBoard } from './jackpot.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -41,6 +42,10 @@ export const PICKY_SVG = `
 const GAMES = {
   blackjack: () => import('./blackjack.js'),
   slots: () => import('./slots.js'),
+  classic: () => import('./slots.js'),
+  video: () => import('./videoslots.js'),
+  roulette: () => import('./roulette.js'),
+  craps: () => import('./craps.js'),
   vp: () => import('./poker.js'),
   holdem: () => import('./holdem.js'),
   racing: () => import('./racing.js'),
@@ -73,7 +78,7 @@ const lordName = () => (state.lord && state.lord.name) || 'Chuck P';
 // Which games moved money since the felt was last empty, so "riding" can say
 // where to go finish ("+500 riding at Blackjack"). Learned from the moves this
 // page made; after a reload it falls back to "on the felt".
-const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vp_/, 'Video Poker'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing']];
+const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vpx?_/, 'Video Poker'], [/^casino_craps_/, 'Craps'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing']];
 
 export const NETWORK_TEXT = 'Lost the connection. Check your signal and try again.';
 
@@ -344,14 +349,17 @@ function setHash(h) {
   if (location.hash.slice(1) !== h) history.replaceState(null, '', '#' + h);
 }
 
-// Poker has two games behind one tab; the hash keeps which one (#poker/vp,
-// #poker/holdem) so a reload mid-hand lands back on the open hand.
-function setPokerMode(mode) {
-  if (!document.querySelector(`[data-poker-panel="${mode}"]`)) mode = document.querySelector('[data-poker][aria-pressed="true"]')?.dataset.poker || 'holdem';
-  document.querySelectorAll('[data-poker]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.poker === mode)));
-  document.querySelectorAll('[data-poker-panel]').forEach(p => { p.hidden = p.dataset.pokerPanel !== mode; });
-  setHash('poker/' + mode);
-  mountGame(mode, document.querySelector(`[data-poker-panel="${mode}"]`));
+// Poker, Slots and Tables each have games behind one tab; the hash keeps which
+// one (#poker/vp, #slots/video, #tables/craps) so a reload mid-hand lands back
+// on the open hand.
+const SUBS = { poker: ['holdem', 'vp'], slots: ['classic', 'video'], tables: ['roulette', 'craps'] };
+function setSubMode(tab, mode) {
+  const panel = document.querySelector(`[data-panel="${tab}"]`);
+  if (!SUBS[tab].includes(mode)) mode = panel.querySelector('[data-sub][aria-pressed="true"]')?.dataset.sub || SUBS[tab][0];
+  panel.querySelectorAll('[data-sub]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.sub === mode)));
+  panel.querySelectorAll('[data-sub-panel]').forEach(p => { p.hidden = p.dataset.subPanel !== mode; });
+  setHash(tab + '/' + mode);
+  mountGame(mode, panel.querySelector(`[data-sub-panel="${mode}"]`));
 }
 
 function openTab(want) {
@@ -359,8 +367,8 @@ function openTab(want) {
   if (!document.querySelector(`[data-panel="${tab}"]`)) tab = 'leaderboard';
   document.querySelectorAll('.cz-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   document.querySelectorAll('.cz-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
-  if (tab === 'poker') {
-    setPokerMode(sub || document.querySelector('[data-poker][aria-pressed="true"]')?.dataset.poker || 'holdem');
+  if (SUBS[tab]) {
+    setSubMode(tab, sub);
   } else {
     setHash(tab);
     mountGame(tab, document.querySelector(`[data-panel="${tab}"]`));
@@ -369,7 +377,7 @@ function openTab(want) {
 
 function wireTabs() {
   document.querySelectorAll('.cz-tab').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
-  document.querySelectorAll('[data-poker]').forEach(b => b.addEventListener('click', () => setPokerMode(b.dataset.poker)));
+  document.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => setSubMode(b.closest('[data-panel]').dataset.panel, b.dataset.sub)));
 }
 
 function relTime(at) {
@@ -380,10 +388,12 @@ function relTime(at) {
   return Math.floor(s / 86400) + 'd ago';
 }
 
-const GAME_NAMES = { blackjack: 'blackjack', slots: 'the slots', poker: 'video poker', holdem: "hold'em", race: 'the races' };
+const GAME_NAMES = { blackjack: 'blackjack', slots: 'the slots', poker: 'video poker', holdem: "hold'em", race: 'the races',
+  roulette: 'roulette', craps: 'the craps table' };
 function feedLine(r) {
   const who = `<b>${escapeHtml(r.name)}</b>`;
   if (r.game === 'welcome') return `${who} walked in and took Picky's 10,000. Welcome, loser.`;
+  if (r.game === 'jackpot') return `${who} hit a progressive jackpot for ${fmt(r.delta)}!`;
   if (r.game === 'broke') return `${who} went broke and certified the statement. ${escapeHtml(lordName())} thanks you.`;
   if (r.game === 'promo') return `${who} cashed one of Picky's offers: ${fmt(r.delta)}. Picky wants it back.`;
   return `${who} cashed ${fmt(r.delta)} at ${GAME_NAMES[r.game] || r.game}.`;
@@ -469,6 +479,8 @@ export async function startCasino() {
   openTab(location.hash.slice(1) || 'leaderboard');
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
+  jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
+  startJackpots(casinoApi);
   refreshFeed();
   setInterval(refreshFeed, 15000);
   watchTables(casinoApi);

@@ -83,7 +83,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   let holdUntil = 0;
   document.addEventListener('click', e => {
     if (Date.now() >= holdUntil || !el.isConnected || el.contains(e.target)) return;
-    const scope = el.closest('.cz-panel, [data-poker-panel]') || el.parentElement;
+    const scope = el.closest('[data-sub-panel], .cz-panel') || el.parentElement;
     if (!scope?.contains(e.target) || !e.target.closest?.('button,[role="button"]')) return;
     holdUntil = 0;
     e.preventDefault();

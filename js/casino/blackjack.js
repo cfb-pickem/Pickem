@@ -81,6 +81,20 @@ const CSS = `
 .cbj-rules{margin:.6rem 0 0;text-align:center;font-size:.72rem;line-height:1.35;opacity:.75}
 .cbj-mine .cbj-cards{min-height:82px}
 .cbj-split .cbj-card{width:48px;height:70px}.cbj-split .cbj-card+.cbj-card{margin-left:-22px}
+.cbj-split4 .cbj-card{width:40px;height:58px}.cbj-split4 .cbj-card+.cbj-card{margin-left:-20px}.cbj-split4 .cbj-big{display:none}
+.cbj-hands.cbj-split4{flex-wrap:wrap}
+.cbj-shoebox{display:flex;align-items:flex-end;gap:.45rem;font:600 .62rem/1.1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#d1fae5}
+.cbj-shoe{position:relative;width:64px;height:16px;border-radius:3px;background:#3b2412;border:1px solid #8a6510;overflow:hidden}
+.cbj-shoe i{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(90deg,#f8fafc 0 2px,#cbd5e1 2px 3px)}
+.cbj-shoe b{position:absolute;top:-1px;bottom:-1px;width:3px;background:#dc2626}
+.cbj-tray{width:22px;height:26px;border-radius:2px;border:1px solid #8a6510;background:#2a1a0d;position:relative;overflow:hidden}
+.cbj-tray i{position:absolute;left:1px;right:1px;bottom:1px;background:repeating-linear-gradient(0deg,#f8fafc 0 1px,#94a3b8 1px 2px)}
+.cbj-sides{display:flex;gap:.35rem;align-items:center;justify-content:center;flex-wrap:wrap;font:600 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.cbj-sides label{display:flex;align-items:center;gap:.25rem}
+.cbj-sides input{width:4.6rem;min-height:40px;background:#0a0b0d;border:1px solid rgba(218,165,32,.45);color:#fff;border-radius:.4rem;text-align:center;font:600 .9rem 'Oswald',sans-serif}
+.cbj-sres{font:600 .72rem/1.3 'Oswald',sans-serif;letter-spacing:.05em;color:#fde68a;text-align:center;min-height:1em}
+.cbj-sres .cbj-bad{color:#fca5a5}
+.cbj-ins{background:#a16207}.cbj-sur{background:#475569}
 .cbj-split .cbj-rk{font-size:18px}.cbj-split .cbj-st{top:21px;font-size:13px}.cbj-split .cbj-big{font-size:25px}
 @media (min-width:640px){
   .cbj{padding:1rem 1.2rem 1.2rem}
@@ -127,7 +141,8 @@ const QUIPS = {
   push: ['A push. Nobody wins, which is very on brand for you.'],
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
+const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrender', even_money: 'Even money' };
+const SIDE_KEY = { mixed: 'Mixed pair', colored: 'Colored pair', perfect: 'Perfect pair', flush: 'Flush', straight: 'Straight', trips: 'Three of a kind', straight_flush: 'Straight flush', suited_trips: 'Suited trips' };
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + fmt(Math.abs(n));
@@ -161,6 +176,7 @@ export default function mount(el, casino) {
     <div class="cbj" data-testid="bj-root">
       <div class="cbj-top">
         <div class="cbj-tinfo"></div>
+        <div class="cbj-shoebox" data-testid="bj-shoe" hidden><div><div class="cbj-shoe" title="Cards left in the shoe, red line is the cut card"><i></i><b></b></div><span class="cbj-shoetxt"></span></div><div class="cbj-tray" title="Discard tray"><i></i></div></div>
         <span class="cbj-clock"></span>
         <button type="button" class="cbj-btn cbj-ghost" data-testid="bj-leave" hidden>Leave</button>
       </div>
@@ -184,10 +200,22 @@ export default function mount(el, casino) {
             <button type="button" class="cbj-btn cbj-stand" data-act="stand" data-testid="bj-stand" disabled>Stand</button>
             <button type="button" class="cbj-btn cbj-dbl" data-act="double" data-testid="bj-double" disabled>Double</button>
             <button type="button" class="cbj-btn cbj-spl" data-act="split" data-testid="bj-split" disabled>Split</button>
+            <button type="button" class="cbj-btn cbj-sur" data-act="surrender" data-testid="bj-surrender" disabled>Surrender</button>
           </div>
+          <div class="cbj-row cbj-insrow" hidden>
+            <button type="button" class="cbj-btn cbj-ins" data-act="insurance" data-testid="bj-insurance" disabled>Insurance</button>
+            <button type="button" class="cbj-btn cbj-ins" data-act="even_money" data-testid="bj-even-money" disabled>Even money</button>
+            <button type="button" class="cbj-btn cbj-ghost" data-act="no_insurance" data-testid="bj-no-insurance" disabled>No thanks</button>
+          </div>
+          <div class="cbj-sres" data-testid="bj-side-result"></div>
           <div class="cbj-betrow">
             <div class="cbj-bet"></div>
             <button type="button" class="cbj-btn cbj-gold" data-testid="bj-deal" disabled>Deal</button>
+          </div>
+          <div class="cbj-sides" aria-label="Side bets">
+            <span>Side bets</span>
+            <label>Perfect Pairs <input type="number" inputmode="numeric" min="0" step="1" value="0" data-side="pp" data-testid="bj-pp"></label>
+            <label>21+3 <input type="number" inputmode="numeric" min="0" step="1" value="0" data-side="t3" data-testid="bj-t3"></label>
           </div>
         </div>
       </div>
@@ -202,6 +230,9 @@ export default function mount(el, casino) {
   const dealBtn = $('[data-testid="bj-deal"]');
   const actBtns = [...el.querySelectorAll('[data-act]')];
   const bet = casino.betInput($('.cbj-bet'), { initial: 100, testid: 'bj-bet' });
+  const insRow = $('.cbj-insrow'), sres = $('.cbj-sres'), shoeBox = $('.cbj-shoebox');
+  const sideIn = k => $(`[data-side="${k}"]`);
+  const sideVal = k => Math.max(0, Math.floor(Number(sideIn(k).value) || 0));
 
   // ---------- server ----------
   async function call(fn, args, { quiet = false } = {}) {
@@ -279,12 +310,14 @@ export default function mount(el, casino) {
   const totalText = h => (h.soft && h.total < 21 ? `${h.total - 10}/${h.total}` : String(h.total));
 
   function resultLine(s) {
-    const staked = s.hands.reduce((a, h) => a + h.bet, 0);
+    const side = s.side_res || {};
+    const staked = s.hands.reduce((a, h) => a + h.bet, 0) + Number(s.insurance || 0)
+      + Number((side.pp && side.pp.amount) || 0) + Number((side.t3 && side.t3.amount) || 0);
     const net = s.payout - staked;
     const rs = s.hands.map(h => h.result);
     let text;
     if (rs.length === 1) {
-      text = { blackjack: 'Blackjack!', win: 'You win', push: 'Push', lose: 'Dealer wins', bust: 'Bust' }[rs[0]];
+      text = { blackjack: 'Blackjack!', win: 'You win', push: 'Push', lose: 'Dealer wins', bust: 'Bust', surrender: 'Surrendered', even_money: 'Even money' }[rs[0]] || LABEL[rs[0]] || '';
     } else {
       text = rs.map(r => LABEL[r]).join(' / ');
     }
@@ -351,7 +384,7 @@ export default function mount(el, casino) {
     // my hands
     myLabel.textContent = me ? `${me.name} (you)` : 'You';
     const split = me && me.hands.length > 1;
-    handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '');
+    handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '') + (me && me.hands.length > 2 ? ' cbj-split4' : '');
     if (me && me.hands.length) {
       setHTML(handsEl, me.hands.map((h, i) => {
         const on = view.phase === 'playing' && me.active === i && split;
@@ -362,8 +395,9 @@ export default function mount(el, casino) {
         // a split hand's result rides on its bet line, so the felt doesn't grow a row when the hand settles
         const res = h.result && split ? ` <span class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}</span>` : '';
         const dbl = h.doubled ? (split ? ' (2x)' : ' (doubled)') : '';
+        const ins = i === 0 && me.insurance > 0 ? ` &middot; insured ${fmt(me.insurance)}` : '';
         return `<div class="cbj-hand${on ? ' cbj-act' : ''}"><div class="cbj-cards">${cards}</div>` +
-          `<div class="cbj-total">${totalText(h)}</div><div class="cbj-hbet">Bet ${fmt(h.bet)}${dbl}${res}</div></div>`;
+          `<div class="cbj-total">${totalText(h)}</div><div class="cbj-hbet">Bet ${fmt(h.bet)}${dbl}${ins}${res}</div></div>`;
       }).join(''));
     } else {
       // same boxes as a dealt hand (empty total keeps its height) so the controls don't jump on the deal
@@ -396,16 +430,41 @@ export default function mount(el, casino) {
       else if (me && me.bet && !me.hands.length) m = 'Bet in. Waiting on the other losers.';
       else if (view.balance < 1) m = 'Out of Picky Bucks. Beg Picky for a refill.';
     } else if (view.phase === 'playing') {
-      if (view.can.hit) m = split ? `Hand ${me.active + 1} of 2. Your move.` : 'Your move.';
+      if (view.can.hit) m = split ? `Hand ${me.active + 1} of ${me.hands.length}. Your move.` : 'Your move.';
       else if (me && me.hands.length && !done) m = 'Done. Waiting on the table.';
       else if (!me || !me.hands.length) m = 'Sitting this one out. Next hand soon.';
+    } else if (view.phase === 'insurance') {
+      if (view.can.even_money) m = 'Dealer shows an ace and you have blackjack. Take even money?';
+      else if (view.can.insurance || view.can.no_insurance) m = `Dealer shows an ace. Insurance costs ${fmt(Math.floor(((me && me.hands[0] && me.hands[0].bet) || 0) / 2))} and pays 2:1.`;
+      else m = 'Waiting on the table to answer insurance.';
     } else if (view.phase === 'done') {
       m = 'Next hand in a moment.';
     }
+    if (view.shoe && view.shoe.new_shoe && view.phase !== 'betting') m = (m ? m + ' ' : '') + 'Fresh shoe, shuffled and cut.';
     msg.textContent = m;
 
     // controls
     for (const b of actBtns) b.disabled = busy || !view.can[b.dataset.act];
+    insRow.hidden = view.phase !== 'insurance';
+    $('[data-testid="bj-surrender"]').hidden = view.phase === 'insurance';
+    // side bet results come up with the deal
+    const sr = me && me.side_res;
+    const sideBits = [];
+    if (sr) for (const [k, nm] of [['pp', 'Perfect Pairs'], ['t3', '21+3']]) {
+      const x = sr[k];
+      if (!x || !Number(x.amount)) continue;
+      sideBits.push(x.key ? `${nm}: ${SIDE_KEY[x.key] || x.key}, pays ${fmt(x.payout)}` : `<span class="cbj-bad">${nm}: no</span>`);
+    }
+    setHTML(sres, sideBits.join(' &middot; '));
+    const sh = view.shoe;
+    shoeBox.hidden = !sh || !sh.total;
+    if (sh && sh.total) {
+      shoeBox.querySelector('.cbj-shoe i').style.width = `${(100 * sh.left) / sh.total}%`;
+      shoeBox.querySelector('.cbj-shoe b').style.left = sh.cut ? `${(100 * (sh.total - sh.cut)) / sh.total}%` : '-9px';
+      shoeBox.querySelector('.cbj-tray i').style.height = `${Math.min(100, (100 * sh.discards) / sh.total)}%`;
+      shoeBox.querySelector('.cbj-shoetxt').textContent = `${sh.decks} decks, ${fmt(sh.left)} left${sh.past_cut ? ', cut card out' : ''}`;
+    }
+    el.querySelectorAll('[data-side]').forEach(x => { x.disabled = busy || !view.can.bet; });
     dealBtn.textContent = view.solo ? 'Deal' : 'Place bet';
     dealBtn.disabled = busy || !view.can.bet;
     bet.disable(busy || !view.can.bet);
@@ -418,6 +477,7 @@ export default function mount(el, casino) {
     let label;
     if (view.phase === 'betting') label = `Deal in ${left}s`;
     else if (view.phase === 'playing') label = view.can.hit ? `Your move: ${left}s` : `Table: ${left}s`;
+    else if (view.phase === 'insurance') label = `Insurance: ${left}s`;
     else label = `Next hand ${left}s`;
     clock.textContent = label;
     clock.classList.toggle('cbj-hurry', left <= 5 && view.phase === 'playing' && !!(me && view.can.hit));
@@ -462,7 +522,10 @@ export default function mount(el, casino) {
   dealBtn.addEventListener('click', () => {
     const v = bet.value;
     if (!(v >= 1)) { casino.toast('Pick a bet first'); return; }
-    act('casino_bj_bet', { p_bet: v });
+    const pp = sideVal('pp'), t3 = sideVal('t3');
+    if (pp > v || t3 > v) { casino.toast('A side bet can be up to your main bet.'); return; }
+    if (pp || t3) act('casino_bj_bet2', { p_bet: v, p_pp: pp, p_t3: t3 });
+    else act('casino_bj_bet', { p_bet: v });
   });
 
   render();

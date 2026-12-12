@@ -14,6 +14,8 @@
 
 import { STRIPS, SYMBOLS, PAYTABLE, gridFor, resultText, rtp } from './slotsLogic.js';
 import { scheduleClick, scheduleStop, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
+import { jackpotBoard, celebrate } from './jackpot.js';
+import { historyPanel } from './history.js';
 
 // --- symbols ---------------------------------------------------------------
 
@@ -269,6 +271,7 @@ export default function mount(el, casino) {
 
   el.innerHTML = `
     <div class="csl" data-state="idle">
+      <div class="csl-jp"></div>
       <div class="csl-cab">
         <div class="csl-lever" data-testid="slots-lever" role="button" tabindex="0" aria-label="Pull the lever to spin"><span class="csl-lv-mount"></span><span class="csl-lv-rod"></span><span class="csl-lv-knob"></span></div>
         <div class="csl-marquee">
@@ -294,9 +297,10 @@ export default function mount(el, casino) {
             ? `<span>${SVG[s]}</span>` : '<span class="any">any</span>').join('')}</span>
             <span class="csl-pay-name">${p.name}${p.any ? ' (any spot)' : ''}</span></td><td>${p.multiplier}x</td></tr>`).join('')}
         </tbody></table>
-        <p>Center line only. Pays are total returned, bet included. One pay per spin, the biggest. Returns ${(odds.rtp * 100).toFixed(1)}% over the long run and about 1 spin in ${(1 / odds.hitRate).toFixed(1)} pays something. The house always wins. So does Picky.</p>
+        <p>Center line only. Pays are total returned, bet included. Every spin also feeds the progressive Mini and Minor, which must drop before they reach their cap. One pay per spin, the biggest. Returns ${(odds.rtp * 100).toFixed(1)}% over the long run and about 1 spin in ${(1 / odds.hitRate).toFixed(1)} pays something. The house always wins. So does Picky.</p>
       </details>
       <div class="csl-coins" aria-hidden="true"></div>
+      <div class="csl-hist"></div>
     </div>`;
 
   const root = el.querySelector('.csl');
@@ -309,6 +313,8 @@ export default function mount(el, casino) {
   const coins = root.querySelector('.csl-coins');
   const bulbs = [...root.querySelectorAll('.csl-bulbs i')];
   const bet = casino.betInput(root.querySelector('.csl-bet'), { initial: 100, testid: 'slots-bet' });
+  jackpotBoard(root.querySelector('.csl-jp'), { compact: true, testid: 'slots-jackpots' });
+  const hist = historyPanel(root.querySelector('.csl-hist'), casino, 'slots', { testid: 'slots-history' });
 
   // Idle face: a fixed, non-paying line.
   let current = [1, 5, 9];
@@ -436,7 +442,8 @@ export default function mount(el, casino) {
 
     let res;
     try {
-      res = await casino.rpc('casino_slots_spin', { p_bet: amount });
+      // casino_slot_spin('classic') = the same strips and paytable, plus the progressive slice
+      res = await casino.rpc('casino_slot_spin', { p_machine: 'classic', p_bet: amount });
     } catch (err) {
       casino.toast(err.message);
       [resultEl.className, resultEl.textContent] = prev;
@@ -445,7 +452,8 @@ export default function mount(el, casino) {
     }
 
     // The bet left the wallet in Postgres already; show it while the reels run.
-    casino.setBalance(Number(res.balance) - Number(res.payout));
+    const jpWon = (res.jackpots || []).reduce((a, w) => a + Number(w.amount || 0), 0);
+    casino.setBalance(Number(res.balance) - Number(res.payout) - jpWon);
 
     const quick = reducedMotion();
     const plan = quick
@@ -456,6 +464,8 @@ export default function mount(el, casino) {
     current = res.stops.slice();
 
     casino.setBalance(Number(res.balance));
+    if (res.jackpots && res.jackpots.length) celebrate(res.jackpots, casino);
+    hist?.refresh();
     resultEl.textContent = resultText(res);
     if (res.win) {
       losses = 0;
