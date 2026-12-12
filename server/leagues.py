@@ -227,6 +227,15 @@ def scope(path: str, league: League | None = None) -> str:
     return f"{path}&league_id=eq.{(league or current()).id}"
 
 
+def headers(league: League | None = None) -> dict:
+    """The x-league-id header for a Supabase request: the database answers for this league (the casino, playoffs,
+    slots, progress and standings functions all run per league). Nothing while multi-league is off, so every
+    request stays exactly as it was."""
+    if not enabled():
+        return {}
+    return {"x-league-id": str((league or current()).id)}
+
+
 # ---- a league's rules: the registry's copy, then whatever its commissioner set on the site --------------------------
 # chat._build_context reads the league's row (leagues.name / .rules, RLS-bound) for any league but 1 and leaves it
 # here; league_rules renders that league's digest from it. League 1 keeps league_rules.md.
@@ -248,7 +257,7 @@ def db_fresh(league_id: int) -> bool:
 
 
 def rules_for(league: League | None = None) -> dict:
-    """The league's rules config (flat: buy_in, payouts, tiebreakers, notes), registry first, the site's on top."""
+    """The league's rules config (flat: buy_in, payouts, notes), registry first, the site's on top."""
     lg = league or current()
     out = dict(lg.rules)
     row = (_db.get(lg.id) or (0, {}))[1]

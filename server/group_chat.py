@@ -455,7 +455,7 @@ class Viewer:
             self.key = _keychain(SERVICE_KEY_SERVICE)
             if not self.key:
                 raise HTTPException(status_code=500, detail="no_service_key")
-        return {"apikey": self.key, "Authorization": f"Bearer {self.key}"}
+        return {"apikey": self.key, "Authorization": f"Bearer {self.key}"} | leagues.headers()  # multi-league
 
     async def refresh_teams(self, c: httpx.AsyncClient) -> None:
         if time.time() - self.teams_at < 600 and self.teams:

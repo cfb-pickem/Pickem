@@ -177,6 +177,7 @@
         </form>
 
         <div id="status" class="mt-4 text-sm text-center"></div>
+        <p id="members-note" class="mt-4 text-sm text-center text-gray-300" hidden>Leagues here are private. Sign in to see yours, or open the invite link your commissioner sent you.</p>
       </div>
     </div>
   </div>
@@ -186,6 +187,7 @@
     import { initMascots } from './js/mascots.js';
     import { supabase } from './js/supabaseClient.js';
     import { LEAGUES_ON, myLeagues } from './js/league.js';
+    if (LEAGUES_ON && new URLSearchParams(location.search).get('members')) document.getElementById('members-note').hidden = false;
 
     await initNav();
     initMascots();
@@ -294,14 +296,17 @@
         // page name on this site (no paths, no other origins).
         const next = new URLSearchParams(location.search).get('next') || '';
         const back = /^[a-z0-9-]+\.html$/.test(next) ? next
-          : (LEAGUES_ON && /^league\.html\?(code|league)=[a-z0-9-]{1,64}$/.test(next)) ? next : 'index.html';
+          : (LEAGUES_ON && /^[a-z0-9-]+\.html\?(code|league)=[a-z0-9-]{1,64}$/.test(next)) ? next : 'index.html';
         let dest = hasTeam ? (BASE + back) : (BASE + 'claim-team.html');
         // Multi-league (js/league.js): someone joining by invite, or already in another league, isn't sent to
         // claim a team in league 1.
+        // Every league is members-only once multi-league is on: no team anywhere means the league page (join with
+        // an invite or start one), never league 1's claim page.
         if (LEAGUES_ON && !hasTeam) {
           const other = (await myLeagues())[0];
           if (back.startsWith('league.html')) dest = BASE + back;
           else if (other) dest = BASE + 'index.html?league=' + encodeURIComponent(other.slug);
+          else dest = BASE + 'league.html';
         }
         didRedirect = true;
         window.location.href = dest;

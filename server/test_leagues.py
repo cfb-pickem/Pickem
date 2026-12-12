@@ -157,8 +157,12 @@ def test_rules_per_league():
         b = league_rules.current_text()
         f = league_rules.current_facts()
         assert f["hand"]["buy_in"] == 20 and f["payouts"] == {"1st": ["remainder"], "2nd": ["buy_in"]}
-        assert "$20 per player" in b and "Most correct picks in the last week" in b and "Pay by week 3." in b
-        assert "No league playoffs here" in b and "THE PIT\n- Not part of this league." in b
+        assert "$20 per player" in b and "Pay by week 3." in b
+        # league 1's game: the same slots, Pit, playoffs and tiebreakers (Charlie, 2026-12-12)
+        sec = lambda t, h: t.split("\n" + h, 1)[1].split("\n\n", 1)[0] if ("\n" + h) in t else None
+        for h in ("THE PIT", "STANDINGS AND PLAYOFFS", "TIEBREAKERS", "LET THE SLOTS DECIDE"):
+            assert sec(b, h) is not None and sec(b, h) == sec(one_text, h), h
+        assert "Not part of this league" not in b and "can't see a member's pick before it's revealed" in b
         assert one_text != b
         pay = chat.payout_text(10)
         assert "$20 buy-in x 10 = $200 pot" in pay and "2nd: $20" in pay, pay

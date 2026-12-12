@@ -255,8 +255,11 @@ def _cheat_rpc(team_id: int, asked: str) -> dict:
     tok = _cheat_token()
     if not tok:
         return {"status": "error", "why": "no_token"}
+    # the service key, not the anon one: once every league is members-only (multi-league) an anonymous caller gets
+    # no league at all; the token is still what authorizes the grant. x-league-id: the asker's league.
+    key = _service_key() or chat.SUPABASE_ANON
     r = httpx.post(f"{chat.REST}/rpc/casino_cheat_diamond", timeout=TIMEOUT,
-                   headers={"apikey": chat.SUPABASE_ANON, "Authorization": f"Bearer {chat.SUPABASE_ANON}"},
+                   headers={"apikey": key, "Authorization": f"Bearer {key}"} | (leagues.headers() if leagues else {}),
                    json={"p_token": tok, "p_team_id": int(team_id), "p_asked": (asked or "")[:300]})
     r.raise_for_status()
     return r.json() or {}
@@ -312,7 +315,16 @@ def cheat_fact(st: dict | None) -> str:
 
 # ---------------------------------------------------------------- reading the books (service key, read-only)
 _key: list = []
-_cache: dict = {"t": 0.0, "snap": None}
+_cache: dict = {"t": 0.0, "snap": None, "lid": 1}
+
+
+def _lid() -> int:
+    """The league this snapshot is for (multi-league; 1 while it's off)."""
+    return leagues.current().id if leagues and leagues.enabled() else 1
+
+
+def _cached() -> dict | None:
+    return _cache.get("snap") if _cache.get("lid") == _lid() else None
 
 
 def _service_key() -> str | None:
@@ -452,14 +464,14 @@ async def _get_granted(c, h: dict, rest: str) -> list[dict]:
 
 
 async def _get(c, h: dict, rest: str, path: str) -> list[dict]:
-    r = await c.get(f"{rest}/{(leagues.scope(path) if leagues else path)}", headers=h, timeout=TIMEOUT)  # the casino is league 1's
+    r = await c.get(f"{rest}/{(leagues.scope(path) if leagues else path)}", headers=h, timeout=TIMEOUT)  # this league's (filter + header)
     r.raise_for_status()
     return r.json()
 
 
 async def fetch(client=None) -> dict:
     """The casino snapshot (cached TTL seconds). Never raises: {"error": ...} on any failure."""
-    if _cache["snap"] is not None and time.time() - _cache["t"] < TTL:
+    if _cached() is not None and time.time() - _cache["t"] < TTL:
         return _cache["snap"]
     import httpx
 
@@ -467,7 +479,7 @@ async def fetch(client=None) -> dict:
     key = _service_key()
     if not key:
         return {"error": "no_service_key"}
-    h = {"apikey": key, "Authorization": f"Bearer {key}"}
+    h = {"apikey": key, "Authorization": f"Bearer {key}"} | (leagues.headers() if leagues else {})  # multi-league
     own = client is None
     c = client or httpx.AsyncClient()
     try:
@@ -496,7 +508,7 @@ async def fetch(client=None) -> dict:
     finally:
         if own:
             await c.aclose()
-    _cache.update(t=time.time(), snap=snap)
+    _cache.update(t=time.time(), snap=snap, lid=_lid())
     return snap
 
 
@@ -516,7 +528,7 @@ def _names(xs: list[str]) -> str:
 
 def _strip_phrase(q: str, snap: dict | None = None) -> str:
     """The refill statement itself never names anybody (Chuck P's, or the Lord's in the cached snapshot)."""
-    lo = lord(snap if snap is not None else _cache.get("snap"))
+    lo = lord(snap if snap is not None else _cached())
     names = [OLD_LORD] + ([lo["team"], lo.get("phrase_name") or lo["team"]] if lo else [])
     who = "|".join(re.escape(n) for n in names)
     return re.sub(rf"\b(?:{who}) is the smartest[^?.!\"”]*", " ", q or "", flags=re.I)
@@ -1047,7 +1059,7 @@ _PHRASE_RX = _phrase_rx([OLD_LORD])
 def fix_phrase(text: str, snap: dict | None = None) -> str:
     """A quoted refill statement must be the exact words the page checks right now (the Lord's once one is crowned,
     from the cached snapshot by default); a model's near-miss, or the retired Chuck P one, gets the real one."""
-    snap = snap if snap is not None else _cache.get("snap")
+    snap = snap if snap is not None else _cached()
     want = phrase(snap)
     lo = lord(snap)
     rx = _phrase_rx([OLD_LORD] + ([lo["team"], lo.get("phrase_name") or lo["team"]] if lo else []))

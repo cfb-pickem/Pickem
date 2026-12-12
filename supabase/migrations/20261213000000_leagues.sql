@@ -1,17 +1,46 @@
--- Multi-league, part 1 of 4: the leagues themselves, and league_id on every league-scoped table.
+-- Multi-league, part 1 of 6: the leagues themselves, and league_id on every league-scoped table.
 --
--- Today's league becomes league #1 with zero behavior change:
---   * every new league_id column is NOT NULL DEFAULT 1, so every existing row and every write that doesn't name a
---     league (all of today's site, Picky and cron code) lands in league 1;
---   * league 1 is public_read (anyone can read it, as today) and has every legacy feature on;
---   * league 1 membership stays where it is (teams.user_id). league_members is how every OTHER league records who
---     owns which team, so teams.user_id (unique per user) stays one-team-per-user for league 1 and nothing else.
+-- Today's league becomes league #1 with zero behavior change while multi-league is off:
+--   * every new league_id column is NOT NULL DEFAULT 1, so every existing row lands in league 1 (part 5 switches
+--     the default to "the league this request is for", which is still 1 for every request that doesn't say);
+--   * league 1 stays public_read (anyone can read it, as today) until the turn-on step makes it members-only
+--     (tools/leagues/turn_on.sql). Every other league is members-only, enforced by a CHECK constraint;
+--   * league 1 membership stays where it is (teams.user_id). Leagues 2+ use teams.user_id too (part 5 makes it
+--     unique per league instead of globally) plus league_members for the role (member / commissioner / bot).
 --
--- Additive only: new tables, new columns with defaults, new helper functions, new triggers, and a new body for
--- owns_team() that still returns exactly what it did for every league-1 team. Nothing is dropped or deleted.
+-- Additive: new tables, new columns with defaults, new helper functions, new triggers, and new bodies for
+-- owns_team() / is_commissioner() that return exactly what they did for every league-1 request. Nothing is
+-- dropped or deleted. Every function body this series replaces is saved first in leagues_rollback_ddl, which
+-- tools/leagues/rollback.sql replays.
 --
 -- Shared, NOT league-scoped: all_games (one schedule, one set of lines and scores for everyone), logos,
--- line_history, live_feed_state, the picky.* market tables. The bach_* tables belong to a different app.
+-- line_history, live_feed_state, site_flags, the picky.* market tables. The bach_* tables belong to a different app.
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- rollback bookkeeping: the old definition of everything this series replaces (service only, no policies)
+-- ---------------------------------------------------------------------------------------------------------------
+create table if not exists public.leagues_rollback_ddl (
+  name     text primary key,
+  kind     text not null,
+  ddl      text not null,
+  saved_at timestamptz not null default now()
+);
+alter table public.leagues_rollback_ddl enable row level security;
+revoke all on public.leagues_rollback_ddl from anon, authenticated;
+
+create or replace function public.leagues_save_fn(p_fn regprocedure)
+returns void
+language sql security definer
+set search_path = public
+as $$
+  insert into public.leagues_rollback_ddl (name, kind, ddl)
+  values ('function ' || p_fn::text, 'function', pg_get_functiondef(p_fn))
+  on conflict (name) do nothing;
+$$;
+revoke execute on function public.leagues_save_fn(regprocedure) from public, anon, authenticated;
+
+select public.leagues_save_fn('public.owns_team(bigint)');
+select public.leagues_save_fn('public.is_commissioner()');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- leagues
@@ -23,7 +52,8 @@ create table if not exists public.leagues (
   name                 text not null check (length(btrim(name)) between 2 and 60),
   commissioner_user_id uuid references auth.users(id) on delete set null,
   -- true: anyone (signed in or not) can read the league's teams/picks/standings, as league 1 always has.
-  -- false: members only (the default for every new league).
+  -- false: members only. Only league 1 can ever be true (constraint below), and turn_on.sql sets it false too:
+  -- every league is private once multi-league is on (Charlie, 2026-12-12).
   public_read          boolean not null default false,
   -- the league's rules, same shape as the facts-json header Picky reads for league 1 (server/league_rules.md):
   -- games_per_week, cover, payouts, payout_text, hand.buy_in, tiebreakers, ... plus free-form "notes".
@@ -33,7 +63,8 @@ create table if not exists public.leagues (
   -- (claim_teams, slots, playoffs, blackjack, casino, picky_player). Operator-only: commissioners can't flip them.
   settings             jsonb not null default '{}'::jsonb,
   created_at           timestamptz not null default now(),
-  updated_at           timestamptz not null default now()
+  updated_at           timestamptz not null default now(),
+  constraint leagues_private_except_league_one check (not public_read or id = 1)
 );
 
 insert into public.leagues (id, slug, name, public_read, settings)
@@ -94,10 +125,10 @@ alter table public.playoff_autopilot   add column if not exists league_id bigint
 alter table public.playoff_autopilot_log add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.reveal_overrides    add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.slots_jackpot       add column if not exists league_id bigint not null default 1 references public.leagues(id);
+alter table public.blackjack_hole      add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.blackjack_hands     add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.blackjack_weeks     add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.picky_pick_blurbs   add column if not exists league_id bigint not null default 1 references public.leagues(id);
-alter table public.site_flags          add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.casino_wallets      add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.casino_ledger       add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.casino_rounds       add column if not exists league_id bigint not null default 1 references public.leagues(id);
@@ -110,6 +141,18 @@ alter table public.casino_join_requests add column if not exists league_id bigin
 alter table public.casino_cheat_keys   add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.casino_cheat_grants add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.casino_cheat_log    add column if not exists league_id bigint not null default 1 references public.leagues(id);
+
+-- every casino table, including the ones added after this was written (Vegas, clubs, heist, holdem, ...): the casino
+-- runs per league (part 5), so each of its tables needs the column
+do $$
+declare t text;
+begin
+  for t in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'casino\_%' order by 1
+  loop
+    execute format('alter table public.%I add column if not exists league_id bigint not null default 1 references public.leagues(id)', t);
+  end loop;
+end $$;
 
 create index if not exists teams_league on public.teams (league_id);
 
@@ -181,6 +224,64 @@ as $$
       or exists (select 1 from public.league_members m
                   where m.team_id = p_team_id and m.user_id = auth.uid());
 $$;
+
+-- Which league a request is for.
+--   request_league(): what the caller asked for, unchecked. The site and Picky send an "x-league-id" header
+--     (PostgREST exposes it as request.headers); trusted backend loops (for_each_league, part 5) set app.league,
+--     which no client can set. No header = league 1, so every request made today means league 1.
+--   current_league(): the same, but a signed-in or anonymous caller must be able to read that league (a member,
+--     or league 1 while it is still public). Anything else is an error, never another league's rows. Service
+--     role, cron and direct database sessions are trusted.
+create or replace function public.request_league()
+returns bigint
+language plpgsql stable
+set search_path = public
+as $$
+declare v text;
+begin
+  v := nullif(current_setting('app.league', true), '');
+  if v is null then
+    v := nullif(btrim(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-league-id', '')), '');
+  end if;
+  if v is null then
+    return 1;
+  end if;
+  if v !~ '^[1-9][0-9]{0,17}$' then
+    raise exception 'leagues: bad league id' using errcode = '22023';
+  end if;
+  return v::bigint;
+end;
+$$;
+
+create or replace function public.current_league()
+returns bigint
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  l bigint := public.request_league();
+  r text := coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '');
+begin
+  if r not in ('anon', 'authenticated') or public.league_readable(l) then
+    return l;
+  end if;
+  raise exception 'leagues: this league is for its members' using errcode = '42501';
+end;
+$$;
+
+-- is_commissioner(): a commissioner of the league this request is for. With no header that is league 1, which is
+-- exactly what it meant before (every team was league 1's).
+create or replace function public.is_commissioner()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.teams t
+                  where t.user_id = auth.uid() and t.commissioner is true
+                    and t.league_id = public.request_league());
+$$;
+
+grant execute on function public.request_league(), public.current_league() to anon, authenticated, service_role;
 
 grant execute on function public.team_league(bigint), public.is_league_member(bigint),
   public.is_league_commissioner(bigint), public.league_readable(bigint), public.league_feature(bigint, text)

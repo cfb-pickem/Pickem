@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://vopdioszofwdkwnujtiq.supabase.co wss://vopdioszofwdkwnujtiq.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://vopdioszofwdkwnujtiq.supabase.co wss://vopdioszofwdkwnujtiq.supabase.co https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'; object-src 'none'"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <script>
     try {
@@ -80,6 +80,8 @@
       <input id="new-slug" class="lg-in" maxlength="40" autocomplete="off" spellcheck="false"/>
       <label class="block text-sm text-gray-300 mb-2 mt-2" for="new-team">Your team name</label>
       <input id="new-team" class="lg-in" maxlength="40"/>
+      <p class="lg-muted mt-2">Your league is private: only people you invite can see it.</p>
+      <div id="human" class="mt-3"></div>
       <button id="create-btn" class="btn rounded px-5 py-3 mt-3">Create league</button>
       <p id="create-msg" class="text-xs mt-2"></p>
     </section>
@@ -97,6 +99,7 @@
       <ul id="invites" class="lg-list mt-2"></ul>
       <p id="invite-msg" class="text-xs mt-2"></p>
 
+      <div id="rules-box">
       <h3 class="text-sm text-gray-300 mt-3">Rules</h3>
       <p class="lg-muted">Everyone plays the site's weekly games and lines. You set the money and how ties break.</p>
       <label class="block text-sm text-gray-300 mb-2 mt-2" for="r-buyin">Buy-in per player ($, 0 for none)</label>
@@ -117,21 +120,19 @@
           </select>
         </label>
       </div>
-      <p class="lg-muted mt-2">1st place takes whatever is left of the pot.</p>
-      <label class="block text-sm text-gray-300 mb-2 mt-2" for="r-tb">Tiebreakers, in order (one per line)</label>
-      <textarea id="r-tb" class="lg-in" rows="3"></textarea>
+      <p class="lg-muted mt-2">1st place takes whatever is left of the pot. Tiebreakers, slots, playoffs and the Pit work the same as the main league.</p>
       <label class="block text-sm text-gray-300 mb-2 mt-2" for="r-notes">Anything else members should know</label>
       <textarea id="r-notes" class="lg-in" rows="4" maxlength="2000"></textarea>
-      <label class="block text-sm text-gray-300 mt-2"><input id="r-public" type="checkbox"/> Anyone with the link can see the leaderboard</label>
       <button id="rules-btn" class="btn rounded px-5 py-3 mt-3">Save rules</button>
       <p id="rules-msg" class="text-xs mt-2"></p>
+      </div>
     </section>
   </main>
 
   <script type="module">
     import initNav from './js/nav.js';
     import { supabase } from './js/supabaseClient.js';
-    import { LEAGUES_ON, currentLeague, myLeagues } from './js/league.js';
+    import { LEAGUES_ON, TURNSTILE_SITE_KEY, currentLeague, myLeagues } from './js/league.js';
     import { initPrefetch } from './js/prefetch.js';
     initPrefetch();
     initNav();
@@ -173,9 +174,10 @@
       });
       $('new-slug').addEventListener('input', () => { $('new-slug').dataset.touched = '1'; });
       $('create-btn').addEventListener('click', create);
+      robotCheck();
 
       const runs = mine.find(m => Number(m.league_id) === lg.id && m.role === 'commissioner');
-      if (lg.id !== 1 && runs) await commissioner(lg);
+      if (runs) await commissioner(lg);
     }
 
     async function preview(){
@@ -194,13 +196,45 @@
       location.href = leagueUrl(data.slug);
     }
 
-    async function create(){
+    // Cloudflare Turnstile ("I'm not a robot") in front of Create league. The token is checked by the create-league
+    // edge function, which is the only way to start a league.
+    let humanToken = '', widget = null;
+    function robotCheck(){
+      if (!TURNSTILE_SITE_KEY) {
+        $('create-btn').disabled = true;
+        $('create-msg').textContent = 'Starting a new league opens soon.';
+        return;
+      }
       $('create-btn').disabled = true;
-      const { data, error } = await supabase.rpc('create_league', {
-        p_name: $('new-name').value.trim(), p_slug: $('new-slug').value.trim(), p_team_name: $('new-team').value.trim(),
-      });
-      $('create-btn').disabled = false;
-      if (error) return say($('create-msg'), why(error), true);
+      window.onTurnstileLoad = () => {
+        widget = window.turnstile.render('#human', {
+          sitekey: TURNSTILE_SITE_KEY, action: 'create-league', theme: 'dark',
+          callback: t => { humanToken = t; $('create-btn').disabled = false; },
+          'expired-callback': () => { humanToken = ''; $('create-btn').disabled = true; },
+          'error-callback': () => { humanToken = ''; $('create-btn').disabled = true; },
+        });
+      };
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad';
+      s.async = true;
+      document.head.appendChild(s);
+    }
+
+    async function create(){
+      if (!humanToken) return say($('create-msg'), 'Finish the "I\'m not a robot" check first.', true);
+      $('create-btn').disabled = true;
+      const { data, error } = await supabase.functions.invoke('create-league', { body: {
+        name: $('new-name').value.trim(), slug: $('new-slug').value.trim(), team_name: $('new-team').value.trim(),
+        turnstile_token: humanToken,
+      } });
+      // a token works once: get a fresh one for the next try
+      humanToken = '';
+      if (widget !== null) window.turnstile.reset(widget);
+      if (error) {
+        let msg = '';
+        try { msg = (await error.context.json()).error; } catch {}
+        return say($('create-msg'), msg || why(error), true);
+      }
       location.href = `./league.html?league=${encodeURIComponent(data.slug)}`;
     }
 
@@ -208,8 +242,10 @@
     async function commissioner(lg){
       $('sec-run').hidden = false;
       $('run-name').textContent = lg.name;
+      // league 1's rules live with Picky (server/league_rules.md); its commissioner gets members and invites here
+      $('rules-box').hidden = lg.id === 1;
       const [{ data: row }, { data: teams }] = await Promise.all([
-        supabase.from('leagues').select('rules, public_read').eq('id', lg.id).single(),
+        supabase.from('leagues').select('rules').eq('id', lg.id).single(),
         supabase.from('teams').select('team_id, team_name').order('team_name'),
       ]);
       $('members').innerHTML = (teams || []).map(t => `<li>${esc(t.team_name)}</li>`).join('') || '<li class="lg-muted">Just you so far.</li>';
@@ -226,9 +262,7 @@
       $('r-second').value = (pay['2nd'] || [])[0] || '';
       $('r-second-plus').value = (pay['2nd'] || [])[1] ?? '';
       $('r-third').value = (pay['3rd'] || [])[0] || '';
-      $('r-tb').value = (r.tiebreakers || []).join('\n');
       $('r-notes').value = r.notes || '';
-      $('r-public').checked = !!row?.public_read;
       $('rules-btn').addEventListener('click', async () => {
         const payouts = { '1st': ['remainder'] };
         const second = $('r-second').value;
@@ -238,11 +272,10 @@
         const rules = {
           buy_in: Math.max(0, Math.round(Number($('r-buyin').value) || 0)),
           payouts,
-          tiebreakers: $('r-tb').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 8),
           notes: $('r-notes').value.trim(),
         };
         const { error } = await supabase.rpc('update_league',
-          { p_league_id: lg.id, p_patch: { rules, public_read: $('r-public').checked } });
+          { p_league_id: lg.id, p_patch: { rules } });
         say($('rules-msg'), error ? why(error) : 'Saved. Picky reads the new rules within a few minutes.', !!error);
       });
     }

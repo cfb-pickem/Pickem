@@ -922,7 +922,8 @@ async def _verify_jwt(client: httpx.AsyncClient, jwt: str) -> str:
 
 
 def _auth_headers(jwt: str) -> dict:
-    return {"apikey": SUPABASE_ANON, "Authorization": f"Bearer {jwt}"}
+    # x-league-id (multi-league): the database answers for the league this request is about; {} while off
+    return {"apikey": SUPABASE_ANON, "Authorization": f"Bearer {jwt}"} | leagues.headers()
 
 
 async def _rest_get(

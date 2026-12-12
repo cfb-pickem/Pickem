@@ -360,7 +360,8 @@ def extract_policies(pols: dict[str, dict]) -> dict:
     return {
         "commish_edits_any_pick": has("picks", "UPDATE", c) and has("picks", "INSERT", c) and has("picks", "DELETE", c),
         "commish_past_deadline": restr("picks", r"is_commissioner\(\)\s+or\s+picks_open_for_game"),
-        "commish_sees_hidden": restr("picks", r"is_commissioner\(\)\s+or\s+owns_team.*(not\s+picks_open_for_game|picks_revealed_for_game)"),
+        # (multi-league: "((select is_commissioner()) and league_id = 1) or owns_team ...": still league 1's commissioner)
+        "commish_sees_hidden": restr("picks", r"is_commissioner\(\)\)?(\s+and\s+\(?league_id\s*=\s*1\)?\)?)?\s+or\s+owns_team.*(not\s+picks_open_for_game|picks_revealed_for_game)"),
         "hidden_until_lock": restr("picks", r"not\s+picks_open_for_game|picks_revealed_for_game"),
         "commish_edits_games": has("all_games", "UPDATE", c),
         "commish_sets_seeds": has("playoffs", "ALL", c),
@@ -1582,11 +1583,13 @@ def current_facts() -> dict:
 # =============================================================================
 # other leagues (multi-league, docs/multi-league.md)
 # =============================================================================
-# League 1's rules come out of the site's code (above). Every league plays on the same engine (the same slate,
-# lines, grading, locks and privacy), so FORMAT, DEADLINE AND PRIVACY and EDGE CASES are league 1's. What a
+# League 1's rules come out of the site's code (above). Every league plays league 1's game on the same engine (the
+# same slate, lines, grading, locks, privacy, slots, the Pit, playoffs and tiebreakers: Charlie, 2026-12-12, "new
+# leagues work exactly like mine"), so every section but the money and the commissioner is league 1's. What a
 # commissioner sets on the site (leagues.rules, flat): buy_in, payouts {"1st": ["remainder"], "2nd": ["buy_in"] |
-# ["buy_in_plus", n]}, tiebreakers [..], notes. League-1-only features (slots, the Pit, playoffs) aren't in it.
-ENGINE_SECTIONS = ("FORMAT", "DEADLINE AND PRIVACY", "EDGE CASES")
+# ["buy_in_plus", n]}, notes.
+ENGINE_SECTIONS = ("FORMAT", "DEADLINE AND PRIVACY", "EDGE CASES", "LET THE SLOTS DECIDE", "STANDINGS AND PLAYOFFS",
+                   "TIEBREAKERS", "THE PIT")
 PAYOUT_KINDS = ("remainder", "buy_in", "buy_in_plus")
 
 
@@ -1620,10 +1623,7 @@ def league_facts(lg, rules: dict | None = None) -> dict:
             pays[str(place)] = rule[:2]
     f["payouts"] = pays or ({"1st": ["remainder"]} if buy else {})
     f["payout_text"] = {}
-    f["playoff_spots"] = f["race_cut_spots"] = 0
-    f["league_tiebreakers"] = [str(x)[:200] for x in r.get("tiebreakers") or [] if str(x).strip()][:8]
     f["league_notes"] = str(r.get("notes") or "")[:2000]
-    f["features_off"] = ["slots", "blackjack", "playoffs"]
     return f
 
 
@@ -1634,28 +1634,18 @@ def league_text(lg, rules: dict | None = None) -> str:
     name = leagues.display_name(lg)
     buy = f["hand"]["buy_in"]
     pay = ("- " + " ".join(f"{p}: {_payout_words(rr)}." for p, rr in f["payouts"].items())) if f["payouts"] else ""
-    tbs = f["league_tiebreakers"]
     notes = [f"- {ln.strip()}" for ln in f["league_notes"].splitlines() if ln.strip()]
     over = {
-        "LET THE SLOTS DECIDE": "LET THE SLOTS DECIDE\n- Not part of this league: every pick is your own, no jackpot.",
         "FORMAT": "\n".join(["FORMAT"] + [ln.replace("Every week the commissioner picks", "Every week the site's shared slate has")
                                          for ln in secs["FORMAT"]]),
-        "STANDINGS AND PLAYOFFS": "\n".join([
-            "STANDINGS AND PLAYOFFS",
-            f"- Season standings = total points from weeks {f['first_week']}-{f['last_regular_week']}. "
-            "Tiebreaker games never count toward them.",
-            "- No league playoffs here: the season standings decide it."]),
         "PAYOUTS": "\n".join(x for x in [
             "PAYOUTS",
             f"- Buy-in: ${buy} per player (set by the league's commissioner)." if buy else
             "- No buy-in is set for this league; ask the commissioner.", pay] if x),
-        "TIEBREAKERS": "\n".join(
-            ["TIEBREAKERS: how ties in the standings are broken."]
-            + ([f"{i}) {x}" for i, x in enumerate(tbs, 1)] if tbs else ["- The commissioner decides ties."])),
-        "THE PIT": "THE PIT\n- Not part of this league.",
         "COMMISSIONER": "\n".join([
             "COMMISSIONER",
-            f"- {name} has its own commissioner, who runs the league and can fix a pick for anyone.",
+            f"- {name} has its own commissioner, who runs the league and can fix a pick for anyone, but like everyone"
+            " else can't see a member's pick before it's revealed.",
             "- The weekly games and lines are the site's shared slate.",
             "- Anything the rules don't cover: ask the commissioner; it's their call."] + notes),
         "EDGE CASES": "\n".join(["EDGE CASES"] + [ln for ln in secs["EDGE CASES"]

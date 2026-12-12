@@ -1,44 +1,60 @@
--- Multi-league, part 3 of 4: what the site calls to make and run a league.
+-- Multi-league, part 3 of 6: what the site calls to make and run a league.
 --
---   create_league(name, slug, team_name)        a signed-in user starts a league and becomes its commissioner
+--   create_league_for(user, name, slug, team_name)   start a league for a user (SERVICE ROLE ONLY: the site calls
+--                                                 the create-league edge function, which checks Cloudflare
+--                                                 Turnstile and the user's session, then calls this)
 --   create_league_invite(league, max_uses, days) the commissioner gets a join code
 --   revoke_league_invite(code)
 --   invite_preview(code)                          the join page shows which league a code is for
 --   join_league(code, team_name)                  a signed-in user joins with a code and gets a team
---   update_league(league, patch)                  the commissioner edits name / rules / payouts / settings /
---                                                 public_read (features stay operator-only)
+--   update_league(league, patch)                  the commissioner edits name / rules / payouts / settings
+--                                                 (features and privacy stay as they are: every league is private)
 --   league_set_pick(team, game, pick)             the commissioner fixes one pick in their league
---   my_leagues()                                  the switcher: every league you're in (league 1 via teams.user_id)
+--   my_leagues()                                  the switcher: every league you're in
 --   league_pick_progress / league_submission_status
 --                                                 pick_progress / submission_status for one league
 --
--- Who may create a league: league 1's commissioner always; anyone else only once the operator turns on the
--- site_flags row 'leagues_self_serve' (off here). League 1 keeps its claim-a-team flow: no invites into it.
+-- Who may create a league (Charlie, 2026-12-12: "as long as bots can't do it, anybody can"): any signed-in user
+-- with a confirmed email, not an anonymous session, through the edge function (Turnstile), within the limits in
+-- create_league_for: 1 new league per account per day, 3 leagues run per account, 20 new leagues site-wide per day.
+-- site_flags 'leagues_self_serve' is the kill switch (off here; turn_on.sql turns it on). League 1's commissioner
+-- can always create one. League 1 keeps its claim-a-team flow: no invites into it.
 -- All SECURITY DEFINER with explicit checks; nothing here deletes anything.
 
 insert into public.site_flags (name, enabled, note)
 values ('leagues_self_serve', false, 'true: any signed-in user can create a league (multi-league, 2026-12-12)')
 on conflict (name) do nothing;
 
-create or replace function public.create_league(p_name text, p_slug text, p_team_name text)
+create or replace function public.create_league_for(p_user uuid, p_name text, p_slug text, p_team_name text)
 returns jsonb
 language plpgsql security definer
 set search_path = public
 as $$
 declare
-  u      uuid := auth.uid();
+  u      auth.users%rowtype;
   v_slug text := lower(btrim(coalesce(p_slug, '')));
   v_name text := btrim(coalesce(p_name, ''));
   v_team text := btrim(coalesce(p_team_name, ''));
   v_id   bigint;
   v_tid  bigint;
 begin
-  if u is null then
+  select * into u from auth.users x where x.id = p_user;
+  if not found then
     raise exception 'leagues: sign in first' using errcode = 'P0001';
   end if;
-  if not (public.is_league_commissioner(1)
+  if coalesce(u.is_anonymous, false) or u.email is null then
+    raise exception 'leagues: sign in with your email first' using errcode = 'P0001';
+  end if;
+  if u.email_confirmed_at is null then
+    raise exception 'leagues: confirm your email first (check your inbox)' using errcode = 'P0001';
+  end if;
+  if u.banned_until is not null and u.banned_until > now() then
+    raise exception 'leagues: this account can''t start leagues' using errcode = 'P0001';
+  end if;
+  if not (exists (select 1 from public.teams t
+                   where t.league_id = 1 and t.user_id = p_user and t.commissioner is true)
           or coalesce((select f.enabled from public.site_flags f where f.name = 'leagues_self_serve'), false)) then
-    raise exception 'leagues: new leagues are invite-only for now' using errcode = 'P0001';
+    raise exception 'leagues: new leagues aren''t open yet' using errcode = 'P0001';
   end if;
   if v_slug !~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'
      or v_slug in ('main', 'new', 'join', 'admin', 'api', 'l', 'league', 'leagues', 'www', 'picky', 'casino') then
@@ -50,23 +66,41 @@ begin
   if length(v_team) not between 2 and 40 then
     raise exception 'leagues: your team name needs 2-40 characters' using errcode = 'P0001';
   end if;
-  if (select count(*) from public.leagues l where l.commissioner_user_id = u) >= 5 then
-    raise exception 'leagues: you already run 5 leagues' using errcode = 'P0001';
+
+  -- rate limits, counted one creation at a time
+  perform pg_advisory_xact_lock(hashtext('create_league_for'));
+  if (select count(*) from public.leagues l
+       where l.commissioner_user_id = p_user and l.created_at > now() - interval '1 day') >= 1 then
+    raise exception 'leagues: one new league a day per account; try again tomorrow' using errcode = 'P0001';
+  end if;
+  if (select count(*) from public.leagues l where l.commissioner_user_id = p_user and l.id <> 1) >= 3 then
+    raise exception 'leagues: you already run 3 leagues' using errcode = 'P0001';
+  end if;
+  if (select count(*) from public.leagues l where l.created_at > now() - interval '1 day') >= 20 then
+    raise exception 'leagues: lots of new leagues today; try again tomorrow' using errcode = 'P0001';
   end if;
   if exists (select 1 from public.leagues l where l.slug = v_slug) then
     raise exception 'leagues: that address is taken' using errcode = 'P0001';
   end if;
 
+  -- same game as league 1: picks, slots, blackjack, playoffs and the casino. Teams come by invite, not by claiming;
+  -- Picky plays in a league only when the operator gives him a team there.
   insert into public.leagues (slug, name, commissioner_user_id, public_read, settings)
-  values (v_slug, v_name, u, false, jsonb_build_object('slate', 'shared', 'features', '{}'::jsonb))
+  values (v_slug, v_name, p_user, false,
+          jsonb_build_object('slate', 'shared',
+                             'features', jsonb_build_object('claim_teams', false, 'slots', true, 'playoffs', true,
+                                                            'blackjack', true, 'casino', true, 'picky_player', false)))
   returning id into v_id;
 
-  insert into public.teams (team_name, league_id, commissioner, active)
-  values (v_team, v_id, true, true)
+  insert into public.teams (team_name, league_id, user_id, commissioner, active)
+  values (v_team, v_id, p_user, true, true)
   returning team_id into v_tid;
 
   insert into public.league_members (league_id, user_id, team_id, role)
-  values (v_id, u, v_tid, 'commissioner');
+  values (v_id, p_user, v_tid, 'commissioner');
+
+  -- the league's own slots jackpot meter (league 1's is the row that was already there)
+  insert into public.slots_jackpot (league_id, id) values (v_id, 1);
 
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'team_id', v_tid);
 end;
@@ -135,7 +169,7 @@ declare
   v_tid  bigint;
   v_max  int;
 begin
-  if u is null then
+  if u is null or coalesce((nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'is_anonymous')::boolean, false) then
     raise exception 'leagues: sign in first' using errcode = 'P0001';
   end if;
   select * into inv from public.league_invites i where i.code = btrim(coalesce(p_code, '')) for update;
@@ -161,8 +195,8 @@ begin
     raise exception 'leagues: this league is full' using errcode = 'P0001';
   end if;
 
-  insert into public.teams (team_name, league_id, commissioner, active)
-  values (v_team, inv.league_id, false, true)
+  insert into public.teams (team_name, league_id, user_id, commissioner, active)
+  values (v_team, inv.league_id, u, false, true)
   returning team_id into v_tid;
   insert into public.league_members (league_id, user_id, team_id, role) values (inv.league_id, u, v_tid, 'member');
   update public.league_invites set uses = uses + 1 where code = inv.code;
@@ -185,7 +219,7 @@ begin
     raise exception 'leagues: only this league''s commissioner can change it' using errcode = 'P0001';
   end if;
   select k into bad from jsonb_object_keys(p) k
-   where k not in ('name', 'rules', 'payouts', 'settings', 'public_read') limit 1;
+   where k not in ('name', 'rules', 'payouts', 'settings') limit 1;
   if bad is not null then
     raise exception 'leagues: % can''t be changed here', bad using errcode = 'P0001';
   end if;
@@ -194,9 +228,8 @@ begin
   end if;
   if (p ? 'rules' and jsonb_typeof(p -> 'rules') <> 'object')
      or (p ? 'payouts' and jsonb_typeof(p -> 'payouts') <> 'object')
-     or (p ? 'settings' and jsonb_typeof(p -> 'settings') <> 'object')
-     or (p ? 'public_read' and jsonb_typeof(p -> 'public_read') <> 'boolean') then
-    raise exception 'leagues: rules, payouts and settings are objects; public_read is true/false' using errcode = 'P0001';
+     or (p ? 'settings' and jsonb_typeof(p -> 'settings') <> 'object') then
+    raise exception 'leagues: rules, payouts and settings are objects' using errcode = 'P0001';
   end if;
   if octet_length(p::text) > 20000 then
     raise exception 'leagues: that''s too much text' using errcode = 'P0001';
@@ -206,12 +239,11 @@ begin
      set name        = case when p ? 'name' then btrim(p ->> 'name') else x.name end,
          rules       = case when p ? 'rules' then p -> 'rules' else x.rules end,
          payouts     = case when p ? 'payouts' then p -> 'payouts' else x.payouts end,
-         -- features are the operator's switch (they turn on league-1-only code): keep the stored ones
+         -- features are the operator's switch: keep the stored ones
          settings    = case when p ? 'settings'
                             then (p -> 'settings') - 'features'
                                  || jsonb_build_object('features', coalesce(x.settings -> 'features', '{}'::jsonb))
                             else x.settings end,
-         public_read = case when p ? 'public_read' then (p ->> 'public_read')::boolean else x.public_read end,
          updated_at  = now()
    where x.id = p_league_id
   returning * into l;
@@ -328,8 +360,12 @@ as $$
    order by t.team_name;
 $$;
 
-grant execute on function public.create_league(text, text, text), public.create_league_invite(bigint, integer, integer),
+grant execute on function public.create_league_invite(bigint, integer, integer),
   public.revoke_league_invite(text), public.join_league(text, text), public.update_league(bigint, jsonb),
   public.league_set_pick(bigint, bigint, text), public.my_leagues() to authenticated;
 grant execute on function public.invite_preview(text), public.league_pick_progress(bigint, integer, integer),
   public.league_submission_status(bigint, integer, integer) to anon, authenticated;
+
+-- league creation goes through the create-league edge function (Turnstile) only
+revoke execute on function public.create_league_for(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.create_league_for(uuid, text, text, text) to service_role;
