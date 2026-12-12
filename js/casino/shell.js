@@ -10,6 +10,7 @@ import { betInput, fmt } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
 import { vipUpdate } from './vegas.js';
+import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence } from './presence.js';
 
@@ -55,7 +56,7 @@ const IDLE_LINES = [
 
 const $ = (id) => document.getElementById(id);
 
-const state = { balance: 0, riding: 0, mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set(), lord: null,
+const state = { balance: 0, riding: 0, room: 'main', mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set(), lord: null,
   phrase: 'Chuck P is the smartest CFB Genius I have ever met' };
 
 // The reload statement: Chuck P's until a new Lord is crowned, then the Lord's (the server says which).
@@ -216,7 +217,18 @@ function showLord(lord, fromPoll = false) {
   // The new Lord's own coronation waits for their round to settle (roundOver), so
   // the background poll never spoils a win before the reels stop.
   if (fromPoll && lord.is_me) return;
+  // After the first coronation the crown follows the richest wallet, live; a
+  // hand-over gets a smaller moment than the first 1,000,000.
+  if (lord.moved) {
+    toast(lord.is_me ? `The crown has changed hands. It's yours now, Lord ${lord.name}. Try to keep it.`
+      : `The crown has changed hands. ${lord.name} is the Lord now. Update your groveling.`);
+    say(lord.is_me ? `Lord ${lord.name}. The richest loser in the building. I'd bow, but I have no knees.`
+      : `New Lord, same Picky. ${lord.name} has the most Picky Bucks, so ${lord.name} gets the crown and the statement.`);
+    rpc('casino_lord_seen', { p_reign: lord.reign }).catch(() => { /* shows again next visit */ });
+    return;
+  }
   showCoronation(lord, async () => {
+    showTenmTease(casinoApi);
     say(lord.is_me ? `All hail Lord ${lord.name}. Chuck P who? Never heard of him.`
       : `All hail Lord ${lord.name}. Chuck P is a fallen king. I serve a new master now.`);
     try { await rpc('casino_lord_seen', { p_reign: lord.reign }); } catch (e) { /* shows again next visit */ }
@@ -297,14 +309,17 @@ function wireBroke() {
 function tierUpdate(d, opts) {
   if (!d) return;
   state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
+  state.room = d.room || 'main';
   diamondUpdate(d, casinoApi);
   roomUpdate(d, casinoApi);
   vipUpdate(d, casinoApi, opts);
+  tenmUpdate(d, casinoApi, opts);
 }
 
 const casinoApi = {
   rpc, setBalance, roundOver, say, toast,
   balance: () => state.balance,
+  room: () => state.room,
   maxBet: () => state.maxBet ?? 50000,
   betInput: (el, opts) => betInput(el, casinoApi, opts),
 };

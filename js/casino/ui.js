@@ -5,6 +5,10 @@
 // suggestion to the server; casino_take_bet() in Postgres is what actually
 // refuses a bet the wallet can't cover, or one over the 50,000 max outside the
 // High Roller Room. The max is shown under every bet picker (.cbet-cap).
+// In the $10 Million Club there are no chips: the picker builds the bet out of
+// diamonds, gold bars, watches, keys, island deeds and superyachts (tenmItems.js),
+// smallest bet one diamond (100,000), no max.
+import { ITEMS, ITEM_SVG, TENM_MIN } from './tenmItems.js';
 
 const CSS = `
 /* Two fixed rows (amount + Clear/Max, then the chips) so nothing is ever left alone on a wrapped line. */
@@ -25,6 +29,13 @@ const CSS = `
 .cbet :disabled{opacity:.45;cursor:not-allowed}
 .cbet-cap{font:600 .68rem/1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#9ca3af}
 .cbet-input.cbet-flash{outline:2px solid #f87171;outline-offset:1px;color:#fca5a5}
+.cbet-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;width:min(100%,21rem)}
+.cbet-item{display:flex;align-items:center;gap:.3rem;min-height:44px;padding:.2rem .45rem;border-radius:.6rem;cursor:pointer;color:#fff7d6;
+  font:700 .74rem/1.05 'Oswald',sans-serif;letter-spacing:.04em;text-align:left;border:1px solid rgba(255,242,184,.55);
+  background:linear-gradient(160deg,rgba(255,247,214,.16),rgba(0,0,0,.35));box-shadow:inset 0 0 0 1px rgba(0,0,0,.4),0 2px 0 rgba(0,0,0,.4)}
+.cbet-item i{flex:0 0 26px;height:26px;display:block}
+.cbet-item small{display:block;font-weight:600;font-size:.62rem;color:#e7d9b8;letter-spacing:.06em}
+.cbet-item:active{transform:translateY(1px)}
 `;
 
 function injectOnce() {
@@ -40,6 +51,8 @@ const CAP = 50000;                 // casino_take_bet's max outside the High Rol
 
 export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false } = {}) {
   const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
+  const club = casino.room && casino.room() === 'tenm';
+  if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
   injectOnce();
   el.innerHTML = `
     <div class="cbet">
@@ -50,10 +63,12 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
         <button type="button" class="cbet-mini" data-act="clear">Clear</button>
         <button type="button" class="cbet-mini" data-act="max" data-testid="${testid}-max">Max</button>
       </div>
-      <div class="cbet-chips">
+      ${club ? `<div class="cbet-items" data-testid="${testid}-items">
+        ${ITEMS.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add a ${it.one} (${fmt(it.value)})"><i>${ITEM_SVG[it.key]}</i><span>${it.one}<small>${it.short}</small></span></button>`).join('')}
+      </div>` : `<div class="cbet-chips">
         ${CHIPS.map(v => `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${v}">+${v >= 1000 ? '1K' : v}</button>`).join('')}
-      </div>
-      ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`}</div>`}
+      </div>`}
+      ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`}</div>`}
     </div>`;
   const input = el.querySelector('input');
   const maxBet = () => Math.min(noCap ? Infinity : capNow(), Math.floor(casino.balance() || 0));

@@ -287,3 +287,22 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
 - Page: `js/casino/vegas.js` (invite, trip, throw-out, curb, heist, jail, Evil arrival, room looks, badges).
   Cinematics skip after the first viewing (localStorage) and show still frames under prefers-reduced-motion.
 - Tests: `tools/casino/run.sh vegas`, `node tools/casino/e2e/vegas.mjs local --shots DIR` (local only).
+
+## The live Lord and the $10 Million Club (migration 20261212140000)
+
+- The first wallet of an era to cross 1,000,000 is crowned on the spot (`casino_lord_crowning` →
+  `casino_lord_crown`, the full coronation, `moved = false`). An era starts at 0 or at the last commissioner reset.
+- After that, `casino_lord_sync()` (called by the deferred `casino_vip_trg` after every wallet / seat / round
+  change) gives the crown to whoever holds the most (wallet + felt, ties keep it where it is), live, even under
+  1,000,000. Every hand-over is a reign with `moved = true`: the page shows a toast ("the crown has changed hands")
+  instead of the coronation. The commissioner never wears it; view / reset unchanged.
+- The reload statement (`casino_reload_phrase`) and Picky read `casino_lord`, so they always name the current Lord.
+- After the full coronation the page shows the $10M tease (`tenm.js`). Millionaires see the locked Club door on
+  the main floor; at 10,000,000 it opens (`casino_room('tenm')`), with Picky's snooty welcome. Inside: no chips,
+  bets are built from items (`tenmItems.js`: diamond 100K, gold bar 250K, gold watch 500K, supercar key 1M,
+  island deed 5M, superyacht 10M), the balance shows in Club terms, wins pour gold bars and diamonds, no max,
+  100,000 minimum. Under 10,000,000 the room closes (toast + reload).
+- Tests: `tools/casino/run.sh lord`, `node tools/casino/e2e/tenm.mjs local --shots DIR` (LOCAL ONLY: it crowns a
+  Lord, which would show a coronation to the whole league on prod).
+- Fixed on the way: `body.cz-lord` (the Lord's flair) also matched the banner's `.cz-lord` rule in casino.html,
+  turning the Lord's whole page uppercase; the banner rule is now `div.cz-lord`.

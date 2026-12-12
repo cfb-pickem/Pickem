@@ -236,7 +236,7 @@ export default function mount(el, casino) {
       house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
       list.innerHTML = ps.length ? ps.map(p => rowHtml(p, !!(b && b.lord))).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
       rule.textContent = b && b.lord
-        ? `${b.lord.name} hit ${fmt(b.lord.balance)} and is the new Lord. Chuck P has fallen. The next loser to cross 1,000,000 takes the crown.`
+        ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. The crown follows whoever holds the most Picky Bucks, live. Chuck P has fallen.`
         : "Every loser's Picky Bucks, out in the open. First to 1,000,000 becomes the new Lord.";
       const boss = ps.find(p => p.is_me && p.commissioner);
       admin.hidden = !boss;

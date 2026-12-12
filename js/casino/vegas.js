@@ -52,7 +52,7 @@ const evilSvg = () => PICKY_SVG
 // Picky as a figure inside a scene's SVG: the house art itself (nested, untouched),
 // plus legs and an arm; Evil Picky adds horns, a cape and glowing red eyes.
 // pose: 'shake' (arm out to the left), 'blaster' (a toy blaster), 'fist' (raised).
-function pickyFig(x, y, s, { evil = false, cls = '', pose = 'shake' } = {}) {
+export function pickyFig(x, y, s, { evil = false, cls = '', pose = 'shake' } = {}) {
   const ink = evil ? '#1a0202' : '#2a1708';
   const body = (evil ? evilSvg() : PICKY_SVG).replace('width="100%" height="100%"', 'x="0" y="0" width="120" height="80"');
   const arm = pose === 'fist'
@@ -70,7 +70,7 @@ function pickyFig(x, y, s, { evil = false, cls = '', pose = 'shake' } = {}) {
 }
 
 // The player: a guest in a suit (or a waiter, with shades and a fake mustache).
-function guest(x, y, { cls = '', waiter = false, s = 1, arm = false } = {}) {
+export function guest(x, y, { cls = '', waiter = false, s = 1, arm = false } = {}) {
   const suit = waiter ? '#f8fafc' : '#111827';
   return `<g class="cv-guest ${cls}" transform="translate(${x} ${y}) scale(${s})">
     <g class="cv-guest-in">
@@ -87,13 +87,13 @@ function guest(x, y, { cls = '', waiter = false, s = 1, arm = false } = {}) {
     </g></g>`;
 }
 
-const SKY = `<defs><linearGradient id="cvSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050816"/><stop offset=".7" stop-color="#1b1f4b"/><stop offset="1" stop-color="#4c1d5f"/></linearGradient>
+export const SKY = `<defs><linearGradient id="cvSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050816"/><stop offset=".7" stop-color="#1b1f4b"/><stop offset="1" stop-color="#4c1d5f"/></linearGradient>
   <linearGradient id="cvGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7d6"/><stop offset=".45" stop-color="#F0C75E"/><stop offset=".55" stop-color="#a16207"/><stop offset="1" stop-color="#fff2b8"/></linearGradient></defs>`;
-const stars = n => Array.from({ length: n }, (_, i) =>
+export const stars = n => Array.from({ length: n }, (_, i) =>
   `<circle class="cv-star" style="animation-delay:${((i * 0.37) % 2.4).toFixed(2)}s" cx="${(i * 73) % 360}" cy="${(i * 41) % 200}" r="${i % 3 ? 1 : 1.6}" fill="#fff"/>`).join('');
 
 // An original skyline: plain towers with neon trim (no real casino's shapes or names).
-function skyline(y = 330, evil = false) {
+export function skyline(y = 330, evil = false) {
   const towers = [[0, 90, 40], [36, 150, 34], [66, 110, 30], [92, 190, 38], [128, 130, 30], [156, 220, 44], [198, 140, 32], [226, 175, 36], [260, 120, 30], [288, 200, 40], [326, 100, 34]];
   const neon = evil ? ['#ef4444', '#f97316', '#b91c1c'] : ['#f472b6', '#22d3ee', '#F0C75E', '#a78bfa'];
   return `<g class="cv-skyline">${towers.map(([x, h, w], i) => `
@@ -587,6 +587,7 @@ export function badgeTags(b) {
   if (b.evil) t.push('<span class="clb-tag is-evil" data-testid="leaderboard-evil-mark">😈 Evil Picky\'s</span>');
   if (b.club) t.push('<span class="clb-tag is-club" data-testid="leaderboard-club-mark">♠ Players Club</span>');
   if (b.evil_club) t.push('<span class="clb-tag is-evil" data-testid="leaderboard-evilclub-mark">🔥 Evil Club</span>');
+  if (b.tenm) t.push('<span class="clb-tag is-tenm" data-testid="leaderboard-tenm-mark">💠 $10M Club</span>');
   return t;
 }
 
@@ -716,6 +717,7 @@ body.cz-vegas .cz-wrap,body.cz-evil .cz-wrap{position:relative;z-index:1}
 .clb-tag.is-vegas{background:linear-gradient(180deg,#fff2b8,#F0C75E 45%,#b8892b);color:#1a0f02}
 .clb-tag.is-club{background:#1c1626;color:#F0C75E;border:1px solid #b8892b}
 .clb-tag.is-evil{background:#450a0a;color:#fecaca;border:1px solid #dc2626}
+.clb-tag.is-tenm{background:linear-gradient(180deg,#fff,#cfefff 50%,#8fd3ff);color:#05070b}
 @keyframes cvIn{from{opacity:0}to{opacity:1}}
 @keyframes cvPop{from{opacity:0;transform:translateX(-50%) scale(.85)}to{opacity:1;transform:translateX(-50%) scale(1)}}
 .cv-card{animation-name:cvCardPop}

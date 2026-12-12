@@ -1,5 +1,7 @@
--- The Lord: the LATEST wallet to cross 1,000,000 Picky Bucks takes the crown (Charlie 2026-12-12; was first-ever
--- only until 20261212080000), race-safe, never from the client.
+-- The Lord: the first wallet to cross 1,000,000 Picky Bucks is crowned; from then on the crown follows
+-- whoever holds the most (wallet + felt), live (Charlie 2026-12-12, 20261212140000; before that the latest
+-- to cross took it), race-safe, never from the client. set constraints all immediate inside a begin block
+-- makes the deferred crown hand-over run after each statement, the way it runs after each real transaction.
 -- Run with tools/casino/run.sh lord. Any raised exception = FAIL.
 -- Cast (tools/casino/mirror.sql): L = 1111... (team 1 'Loser'), L2 = 4444... (team 4 'Loser 2'),
 -- C = 6666... the commissioner (Chuck P, the old lord: can't crown himself).
@@ -14,32 +16,55 @@ insert into public.casino_wallets (user_id, balance) values
 
 -- THRESHOLD (each case rolled back, so the real race below starts with no lord).
 begin;
+set constraints all immediate;
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 9999, null);
 select pg_temp.check(not exists (select 1 from public.casino_lord), '999,999 is not a lord');
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 1, null);
 select pg_temp.check((select team_id = 1 and team_name = 'Loser' and balance_at_crowning = 1000000
                         and user_id = '11111111-1111-1111-1111-111111111111' from public.casino_lord), 'exactly 1,000,000 crowns L');
--- A later crosser takes the crown; the old lord crossing back takes it back. One row, every reign logged.
+select pg_temp.check((select not moved from public.casino_lord), 'the first crowning is the full coronation');
+-- A richer wallet takes the crown (a hand-over: moved); the old lord only gets it back by being richest again.
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 500000, null);
-select pg_temp.check((select count(*) = 1 and bool_and(team_id = 4 and balance_at_crowning = 1490000 and active)
-                        from public.casino_lord), 'L2 crossed later: L2 is the lord');
+select pg_temp.check((select count(*) = 1 and bool_and(team_id = 4 and balance_at_crowning = 1490000 and active and moved)
+                        from public.casino_lord), 'L2 is richer: L2 is the lord (changed hands)');
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 5000, null);
 select pg_temp.check((select team_id from public.casino_lord) = 4, 'winning more above the line is not a crossing');
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', -900000, null);
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 950000, null);
-select pg_temp.check((select count(*) = 1 and bool_and(team_id = 1 and balance_at_crowning = 1050000) from public.casino_lord),
-  'L re-crossed: L is the lord again');
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'L re-crossed but L2 is still richer: L2 keeps it');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 500000, null);
+select pg_temp.check((select count(*) = 1 and bool_and(team_id = 1 and balance_at_crowning = 1550000) from public.casino_lord),
+  'L is richest: L is the lord again');
 select pg_temp.check((select array_agg(team_id order by reign) from public.casino_lord_reigns) = array[1, 4, 1]::bigint[]
                      and (select reign from public.casino_lord) = (select max(reign) from public.casino_lord_reigns), 'three reigns logged');
 select pg_temp.check(not public.casino_lord_crown('11111111-1111-1111-1111-111111111111', 5000000), 'the lord crowning again is a no-op');
+-- The Lord drops back: the crown goes to the new top balance, even under 1,000,000.
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', -1540000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'L dropped back: the crown goes to L2');
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', -1490000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 1, 'both under the line: the richest (L, 10,000 vs 5,000) wears it');
+select pg_temp.check((select array_agg(moved order by reign) from public.casino_lord_reigns) = array[false, true, true, true, true],
+                     'one coronation, then hand-overs');
+-- A bet on the felt doesn't move it; losing it does.
+do $$ begin
+  update public.casino_wallets set balance = balance - 6000 where user_id = '11111111-1111-1111-1111-111111111111';
+  insert into public.casino_rounds (user_id, game, bet) values ('11111111-1111-1111-1111-111111111111', 'poker', 6000);
+end $$;
+select pg_temp.check((select team_id from public.casino_lord) = 1, 'a bet on the felt keeps the crown');
+update public.casino_rounds set status = 'done', payout = 0 where user_id = '11111111-1111-1111-1111-111111111111' and status = 'open';
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'losing it hands the crown over');
 rollback;
 
--- The commissioner (the old lord) crossing first crowns nobody; the next loser to cross is the lord.
+-- The commissioner (the old lord) crossing first crowns nobody; the next loser to cross is the lord,
+-- and the commissioner never takes it even with the most money.
 begin;
+set constraints all immediate;
 select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 20000, null);
 select pg_temp.check(not exists (select 1 from public.casino_lord), 'commissioner does not crown himself');
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 10000, null);
 select pg_temp.check((select team_id from public.casino_lord) = 4, 'L2 crowned after the commissioner');
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 5000000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'the richest commissioner still never wears it');
 rollback;
 
 -- Losses never crown (a wallet already over the line from before the rule, losing a bet).
@@ -124,7 +149,7 @@ select dblink_exec('b', 'commit');
 select dblink_disconnect('a');
 select dblink_disconnect('b');
 select pg_temp.check((select count(*) from public.casino_lord) = 1, 'exactly one lord after the race');
-select pg_temp.check((select team_id = 4 and balance_at_crowning = 1020000 from public.casino_lord), 'B (latest to cross) is the lord');
+select pg_temp.check((select team_id = 4 and balance_at_crowning = 1020000 and moved from public.casino_lord), 'B (richer) took it over');
 select pg_temp.check((select array_agg(team_id order by reign) from public.casino_lord_reigns where kind = 'crowned') = array[1, 4]::bigint[],
   'A reigned first, then B');
 select pg_temp.check((select balance from public.casino_wallets where user_id = '44444444-4444-4444-4444-444444444444') = 1020000,
@@ -219,3 +244,12 @@ select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', -1000
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 100000, null);
 select pg_temp.check((select active and team_id = 4 and reign = (select max(reign) from public.casino_lord_reigns) from public.casino_lord),
                      'a fresh crossing after the reset crowns again');
+
+-- The crown follows the richest even after the new era's coronation.
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test',
+  -(select balance - 500 from public.casino_wallets where user_id = '44444444-4444-4444-4444-444444444444'), null);
+select pg_temp.check((select user_id from public.casino_lord where active) =
+  (select w.user_id from public.casino_wallets w where not exists (select 1 from public.teams t where t.user_id = w.user_id and t.commissioner)
+     and exists (select 1 from public.teams t where t.user_id = w.user_id and not t.is_exhibition) order by w.balance desc limit 1),
+  'L2 went broke: the richest member is the Lord');
+select pg_temp.check(public.casino_reload_phrase() like (select team_name from public.casino_lord) || ' is the smartest%', 'the statement follows the crown');
