@@ -39,7 +39,7 @@ do $$
 declare v jsonb; uid uuid := '44444444-4444-4444-4444-444444444444'; b0 bigint; ok boolean;
 begin
   select balance into b0 from public.casino_wallets where user_id = uid;
-  for v in select x from jsonb_array_elements($illegal$[[[],{"kind":"come","amount":5}],[[],{"kind":"odds","target":"pass","amount":5}],[[],{"kind":"place","num":7,"amount":5}],[[],{"kind":"place","num":6,"amount":5}],[[],{"kind":"hard","num":5,"amount":5}],[[],{"kind":"field","amount":0}],[[],{"kind":"field","amount":1.5}],[[],{"kind":"magic","amount":5}]]$illegal$::jsonb) x loop
+  for v in select x from jsonb_array_elements($illegal$[[[],{"kind":"come","amount":5}],[[],{"kind":"odds","target":"pass","amount":5}],[[],{"kind":"place","num":7,"amount":5}],[[],{"kind":"place","num":6,"amount":5}],[[],{"kind":"hard","num":5,"amount":5}],[[],{"kind":"field","amount":0}],[[],{"kind":"field","amount":1.5}],[[],{"kind":"magic","amount":5}],[[],{"kind":"field","amount":5,"dice":[6,6]}],[[],{"kind":"field","amount":5,"payout":500}]]$illegal$::jsonb) x loop
     ok := false;
     begin perform public.casino_craps_resolve(uid, jsonb_build_array(v->1), 3, 3);
     exception when others then ok := sqlerrm like 'casino:%'; end;

@@ -62,6 +62,8 @@ export const ILLEGAL = [
   [[], { kind: 'field', amount: 0 }],
   [[], { kind: 'field', amount: 1.5 }],
   [[], { kind: 'magic', amount: 5 }],
+  [[], { kind: 'field', amount: 5, dice: [6, 6] }],                   // the page can't roll its own dice
+  [[], { kind: 'field', amount: 5, payout: 500 }],
 ];
 
 export const sql = json => `

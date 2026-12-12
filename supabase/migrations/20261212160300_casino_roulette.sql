@@ -31,6 +31,11 @@ returns int[] language plpgsql immutable set search_path = public as $$
 declare k text := p_bet->>'kind'; nums int[]; n int; a int; b int; z int[][];
 begin
   if p_wheel not in ('european', 'american') then raise exception 'casino: pick a wheel' using errcode = 'P0001'; end if;
+  -- a bet is {kind, nums | n, amount} and nothing else (no pocket, no payout)
+  if jsonb_typeof(p_bet) is distinct from 'object'
+     or exists (select 1 from jsonb_object_keys(p_bet) x where x not in ('kind', 'nums', 'n', 'amount')) then
+    raise exception 'casino: unknown bet' using errcode = 'P0001';
+  end if;
   if public.casino_roulette_pays(k) is null then raise exception 'casino: unknown bet' using errcode = 'P0001'; end if;
   begin
     nums := coalesce(array(select x::int from jsonb_array_elements_text(coalesce(p_bet->'nums', '[]'::jsonb)) x order by x::int), '{}');

@@ -53,6 +53,8 @@ const sameSpot = (b, k, n) => b.k === k && (b.n ?? null) === (n ?? null);
  * new table (does not touch money: the server debits the total).
  */
 export function addBet(t, w) {
+  if (!w || typeof w !== 'object' || Array.isArray(w)
+      || Object.keys(w).some(x => !['kind', 'amount', 'num', 'target'].includes(x))) err('unknown bet');
   const amt = w.amount;
   if (!Number.isInteger(amt) || amt < 1) err('bet amounts are whole Picky Bucks');
   const bets = t.bets.map(b => ({ ...b }));

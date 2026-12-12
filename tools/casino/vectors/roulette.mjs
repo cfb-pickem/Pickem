@@ -36,6 +36,8 @@ export const ILLEGAL = [
   ['american', { kind: 'red', amount: 2.5 }],
   ['american', { kind: 'magic', amount: 5 }],
   ['american', { kind: 'split', nums: [1, 1], amount: 5 }],
+  ['european', { kind: 'red', amount: 5, pocket: 1 }],                // the page can't pick the pocket
+  ['european', { kind: 'red', amount: 5, payout: 500 }],
 ];
 
 export function rescore(v) {

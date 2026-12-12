@@ -44,7 +44,9 @@ const TRIOS = { european: [[0, 1, 2], [0, 2, 3]], american: [[0, 1, 2], [0, DZ, 
 export function coverage(wheel, bet) {
   const W = WHEELS[wheel];
   if (!W) throw new Error('pick a wheel');
-  const k = bet && bet.kind;
+  if (!bet || typeof bet !== 'object' || Array.isArray(bet)
+      || Object.keys(bet).some(x => !['kind', 'nums', 'n', 'amount'].includes(x))) throw new Error('unknown bet');
+  const k = bet.kind;
   if (!(k in PAYS)) throw new Error('unknown bet');
   const nums = Array.isArray(bet.nums) ? [...bet.nums].map(Number).sort((a, b) => a - b) : [];
   const valid = n => Number.isInteger(n) && n >= 0 && (n <= 36 || (wheel === 'american' && n === DZ));

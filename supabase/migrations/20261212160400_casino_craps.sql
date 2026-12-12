@@ -48,6 +48,11 @@ returns jsonb language plpgsql immutable set search_path = public as $$
 declare k text := p_w->>'kind'; amt bigint; n int; bets jsonb := coalesce(p_state->'bets', '[]'::jsonb);
         pt int := (p_state->>'point')::int; i int; idx int := null; b jsonb; tg text; mx bigint; m int; lay boolean; bpt int;
 begin
+  -- a wager is {kind, amount, num, target} and nothing else (no dice, no payout)
+  if jsonb_typeof(p_w) is distinct from 'object'
+     or exists (select 1 from jsonb_object_keys(p_w) x where x not in ('kind', 'amount', 'num', 'target')) then
+    raise exception 'casino: unknown bet' using errcode = 'P0001';
+  end if;
   if jsonb_typeof(p_w->'amount') <> 'number' or (p_w->>'amount') !~ '^[0-9]+$' or (p_w->>'amount')::bigint < 1 then
     raise exception 'casino: bet amounts are whole Picky Bucks' using errcode = 'P0001';
   end if;
