@@ -78,7 +78,9 @@ select pg_temp.refused($q$select public.casino_slot_spin(null, 100)$q$);
 select pg_temp.refused($q$select public.casino_slot_spin('tailgate', 0)$q$);
 select pg_temp.refused($q$select public.casino_slot_spin('tailgate', -5)$q$);
 select pg_temp.refused($q$select public.casino_slot_spin('tailgate', null)$q$);
-select pg_temp.refused($q$select public.casino_slot_spin('tailgate', 50001)$q$, 'casino: bets are 1 to 50,000%');
+select pg_temp.refused($q$select public.casino_slot_spin('tailgate', 50020)$q$, 'casino: bets are 1 to 50,000%');
+select pg_temp.refused($q$select public.casino_slot_spin('tailgate', 30)$q$, 'casino: this machine bets in steps of 20%');
+select pg_temp.refused($q$select public.casino_slot_spin('goldrush', 20)$q$, 'casino: this machine bets in steps of 25%');
 select pg_temp.refused($q$select public.casino_slot_spin('tailgate', 1000000000)$q$);
 -- video poker
 select pg_temp.refused($q$select public.casino_vpx_deal('stud', 5, 1)$q$);

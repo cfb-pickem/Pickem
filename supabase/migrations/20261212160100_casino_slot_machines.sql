@@ -221,6 +221,10 @@ declare cfg jsonb := public.casino_slot_machines()->p_machine; play jsonb; wins 
         b0 bigint; jpamt bigint;
 begin
   if cfg is null then raise exception 'casino: no such machine' using errcode = 'P0001'; end if;
+  -- a video slot bets so much a line on every line: whole steps of the line count, so no win rounds away
+  if p_bet is not null and p_bet % jsonb_array_length(cfg->'lines') <> 0 then
+    raise exception 'casino: this machine bets in steps of % (1 a line)', jsonb_array_length(cfg->'lines') using errcode = 'P0001';
+  end if;
   b0 := public.casino_take_bet(p_uid, 'slots', p_bet, jsonb_build_object('bet', p_bet, 'machine', p_machine, 'what', 'spin'));
   play := public.casino_slot_play(cfg, p_bet, p_stops, p_bet >= (public.casino_jp_cfg()->>'min_bet')::bigint, p_fill);
   wins := public.casino_jp_contribute(p_uid, 'slots', p_bet, play->'jackpot'->>'tier', 'crowns', p_machine);

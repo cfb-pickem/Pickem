@@ -172,6 +172,10 @@ for (const m of Object.values(MACHINES)) {
 }
 
 export const MACHINE_IDS = Object.keys(MACHINES);
+// Bets come in steps of the line count (so much a line on every line), as the
+// server enforces: a win never rounds away.
+export const betStep = m => m.lineCount;
+export const validBet = (m, bet) => Number.isInteger(bet) && bet >= m.lineCount && bet % m.lineCount === 0;
 
 // The config the SQL carries, one JSON per machine (strips, lines, pays, rules).
 export function sqlConfig(m) {

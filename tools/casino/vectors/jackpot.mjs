@@ -44,7 +44,7 @@ export function build(seed = 8) {
       : [['grand', 0, m.crown.grand], ['grand', 3, m.crown.grand], ['major', 1, m.crown.major], ['major', 5, m.crown.major]];
     for (const [tier, line, count] of cases) {
       const stops = crownStops(m, R, line, count);
-      for (const bet of [MIN_BET - 1, MIN_BET, 2500]) {
+      for (const bet of [MIN_BET - m.lineCount, MIN_BET, 2500]) {
         const p = playSpin(m, bet, [stops], { jpEligible: bet >= MIN_BET });
         out.push({ kind: 'slot', machine: id, tier, bet, stops,
           expect: { payout: p.payout, tier: p.jackpot ? p.jackpot.tier : null } });
