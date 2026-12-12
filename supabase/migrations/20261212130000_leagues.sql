@@ -105,6 +105,11 @@ alter table public.casino_tables       add column if not exists league_id bigint
 alter table public.casino_seats        add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.casino_lord         add column if not exists league_id bigint not null default 1 references public.leagues(id);
 alter table public.casino_lord_reigns  add column if not exists league_id bigint not null default 1 references public.leagues(id);
+alter table public.casino_presence     add column if not exists league_id bigint not null default 1 references public.leagues(id);
+alter table public.casino_join_requests add column if not exists league_id bigint not null default 1 references public.leagues(id);
+alter table public.casino_cheat_keys   add column if not exists league_id bigint not null default 1 references public.leagues(id);
+alter table public.casino_cheat_grants add column if not exists league_id bigint not null default 1 references public.leagues(id);
+alter table public.casino_cheat_log    add column if not exists league_id bigint not null default 1 references public.leagues(id);
 
 create index if not exists teams_league on public.teams (league_id);
 

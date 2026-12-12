@@ -110,10 +110,10 @@ select set_config('mltest.stage', 'before', false);
 :snap_roles
 
 -- ---- 3. the migrations -----------------------------------------------------------------------------------------
-\i :migdir/20261212120000_leagues.sql
-\i :migdir/20261212120100_leagues_rls.sql
-\i :migdir/20261212120200_leagues_rpcs.sql
-\i :migdir/20261212120300_leagues_scope_league_one.sql
+\i :migdir/20261212130000_leagues.sql
+\i :migdir/20261212130100_leagues_rls.sql
+\i :migdir/20261212130200_leagues_rpcs.sql
+\i :migdir/20261212130300_leagues_scope_league_one.sql
 
 -- ---- 4. same view of league 1 ---------------------------------------------------------------------------------
 select set_config('mltest.stage', 'after', false);

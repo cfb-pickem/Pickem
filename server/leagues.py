@@ -50,7 +50,7 @@ HOUSE_BITS = frozenset({
     "picky_player",     # Picky's own picks as an exhibition team
     "group_posts",      # scheduled posts, nudges, bowl quiz, voice posts
 })
-# league-scoped tables (supabase/migrations/20261212120000_leagues.sql); shared ones (all_games, logos ...) aren't here
+# league-scoped tables (supabase/migrations/20261212130000_leagues.sql); shared ones (all_games, logos ...) aren't here
 SCOPED_TABLES = ("teams", "picks", "playoffs", "playoff_autopilot", "playoff_autopilot_log", "reveal_overrides",
                  "slots_jackpot", "blackjack_hands", "blackjack_weeks", "picky_pick_blurbs")
 

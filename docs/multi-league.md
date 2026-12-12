@@ -40,11 +40,11 @@ League 1 has all of them; a new league has none. Only the operator can change th
 
 Migrations, all additive (no DROP, DELETE or TRUNCATE):
 
-1. `20261212120000_leagues.sql`: tables, the `league_id` columns, helper functions, triggers that copy
+1. `20261212130000_leagues.sql`: tables, the `league_id` columns, helper functions, triggers that copy
    `league_id` from `team_id` on insert.
-2. `20261212120100_leagues_rls.sql`: the restrictive policies plus read policies for the new tables.
-3. `20261212120200_leagues_rpcs.sql`: the RPCs, plus `site_flags.leagues_self_serve = false`.
-4. `20261212120300_leagues_scope_league_one.sql`: league 1's progress, status and playoff functions.
+2. `20261212130100_leagues_rls.sql`: the restrictive policies plus read policies for the new tables.
+3. `20261212130200_leagues_rpcs.sql`: the RPCs, plus `site_flags.leagues_self_serve = false`.
+4. `20261212130300_leagues_scope_league_one.sql`: league 1's progress, status and playoff functions.
 
 ### Site
 

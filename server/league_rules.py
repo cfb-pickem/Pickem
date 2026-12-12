@@ -346,7 +346,7 @@ def extract_sql(defs: dict[str, str]) -> dict:
 
 def extract_policies(pols: dict[str, dict]) -> dict:
     # Migrations say public.fn(), pg_policies says fn(): compare without it.
-    # The multi-league scope policies (*_league_*, 20261212120100) only fence leagues off from each other; league 1's
+    # The multi-league scope policies (*_league_*, 20261212130100) only fence leagues off from each other; league 1's
     # rules come from the policies that were there before them, so they're left out of these facts.
     pols = {k: dict(v, text=re.sub(r"\bpublic\.", "", v["text"])) for k, v in pols.items() if "_league_" not in k}
 

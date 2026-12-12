@@ -64,10 +64,10 @@
 # fp sql:slots_jackpot_odds_for 50c7f3e2fb81
 # fp sql:slots_jackpot_pull e814c7c42f2d
 # fp sql:sync_espn_lines a85983836758
-# fp sql:tables:DEADLINE_AND_PRIVACY 9bc728339f61
-# fp sql:tables:LET_THE_SLOTS_DECIDE 086a6cc1159a
-# fp sql:tables:STANDINGS_AND_PLAYOFFS 1d6d8316f97e
-# fp sql:tables:THE_PIT acb52e1ab9c1
+# fp sql:tables:DEADLINE_AND_PRIVACY 0f8c122fbe85
+# fp sql:tables:LET_THE_SLOTS_DECIDE 029510076917
+# fp sql:tables:STANDINGS_AND_PLAYOFFS 9c159a4e0620
+# fp sql:tables:THE_PIT 02017bb1312b
 
 FORMAT
 - Regular season is weeks 0-15. Every week the commissioner picks 4 games; you pick each one against the spread.
