@@ -105,8 +105,9 @@ Plus `supabase/functions/create-league` (the Turnstile + limits front door) and 
   its registry entry lists.
 - Which league a message belongs to: a group text by its chat (`group_guids`), a DM by the sender's handle (each
   league's members file), the site's chat box by the page's league. A league Picky doesn't serve gets a 404.
-- Rules: league 1 keeps `league_rules.md`. Another league's digest is league 1's (slots, the Pit, playoffs,
-  tiebreakers) with its own format line, buy-in, payouts, commissioner and notes (`league_rules.league_text`).
+- Rules: league 1 keeps `league_rules.md`. Another league's digest is league 1's live digest section by section
+  (slots, the Pit, playoffs, tiebreakers, any stale-rule hedges) with its own format line, buy-in, payouts,
+  commissioner and notes (`league_rules.league_text`).
 - Group texts read as Picky's bot account, so **Picky's account must be a `league_members` row (role `bot`) in
   every league it serves** (league 1: its exhibition team does it).
 
@@ -119,6 +120,7 @@ Plus `supabase/functions/create-league` (the Turnstile + limits front door) and 
 | `tools/leagues/test_casino_sql.sh` | the casino's own `tools/casino/sql/*.test.sql` on the production schema plus the migrations, one fresh database each: 13 of 15 pass, the same 13 as without the migrations (`LEAGUES=0`). `access` and `bj_off` insert positionally into `mirror.sql`'s table shapes and can't run on the real schema either way; they stay green under `tools/casino/run.sh`. |
 | `supabase/functions/create-league/index.test.ts` | `deno test --no-prompt`: 7 cases (preflight, not configured = 503, signed out = 401, Turnstile says no = 403, token from another host = 403, a person gets `create_league_for` as their own user, database refusals read as a sentence). |
 | `tools/leagues/league-scope.test.mjs` | the site's header and filter on the real supabase-js bundle; off = untouched; members-only redirect. |
+| casino e2e on the scratch stack with the migrations applied | `vegas-smoke` and `join-smoke` pass; the browser suite (`casino.e2e.mjs --only solo,multi`, served with `LEAGUES_ON = true`) passed every step at least once over two runs (two iPhone-viewport timing misses, a different step each run, desktop all green); a second league in the browser got its own 10,000 wallet with every call tagged with its id; after `turn_on.sql` a signed-out visitor gets no rows and every page but sign-in and Leagues goes to sign-in. Harness overrides: `CASINO_LOCAL_WORKDIR`, `CASINO_LOCAL_BASE`, `CASINO_SITE_DIR`. |
 | `server/test_leagues.py`, `test_rules.py` | Picky with a fake league B: routing, every read filtered, the header, B's rules = league 1's game with B's money. |
 
 Scratch stack used for these: `supabase init` in an empty dir with spare ports (58431 API, 58432 db), its

@@ -1630,14 +1630,22 @@ def league_facts(lg, rules: dict | None = None) -> dict:
 def league_text(lg, rules: dict | None = None) -> str:
     import leagues
     f = league_facts(lg, rules)
-    secs = render_sections(f)
+    # league 1's digest as Picky reads it (the watcher's re-verified / flagged copy), section by section, so another
+    # league inherits its reviewed wording and its hedges; the code render only fills a section it lacks
+    current_raw()
+    code = render_sections(f)
+    base = {}
+    for sec in SECTIONS:
+        live = section(sec, _cache["text"])
+        base[sec] = (live or section_text(sec, code[sec])).splitlines()
     name = leagues.display_name(lg)
     buy = f["hand"]["buy_in"]
     pay = ("- " + " ".join(f"{p}: {_payout_words(rr)}." for p, rr in f["payouts"].items())) if f["payouts"] else ""
     notes = [f"- {ln.strip()}" for ln in f["league_notes"].splitlines() if ln.strip()]
-    over = {
-        "FORMAT": "\n".join(["FORMAT"] + [ln.replace("Every week the commissioner picks", "Every week the site's shared slate has")
-                                         for ln in secs["FORMAT"]]),
+    over = {sec: "\n".join(lines) for sec, lines in base.items()}
+    over |= {
+        "FORMAT": "\n".join(ln.replace("Every week the commissioner picks", "Every week the site's shared slate has")
+                            for ln in base["FORMAT"]),
         "PAYOUTS": "\n".join(x for x in [
             "PAYOUTS",
             f"- Buy-in: ${buy} per player (set by the league's commissioner)." if buy else
@@ -1648,8 +1656,8 @@ def league_text(lg, rules: dict | None = None) -> str:
             " else can't see a member's pick before it's revealed.",
             "- The weekly games and lines are the site's shared slate.",
             "- Anything the rules don't cover: ask the commissioner; it's their call."] + notes),
-        "EDGE CASES": "\n".join(["EDGE CASES"] + [ln for ln in secs["EDGE CASES"]
-                                                   if "exhibition" not in ln and "only the commissioner" not in ln]),
+        "EDGE CASES": "\n".join(ln for ln in base["EDGE CASES"]
+                                 if "exhibition" not in ln and "only the commissioner" not in ln),
     }
     return strip_comments(generate_md(f, {}, "", overrides=over))
 
