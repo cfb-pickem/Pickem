@@ -10,6 +10,7 @@ import { betInput, fmt } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
 import { showCoronation, setLordFlair } from './coronation.js';
+import { startPresence } from './presence.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -445,6 +446,7 @@ export async function startCasino() {
   }
 
   openTab(location.hash.slice(1) || 'leaderboard');
+  startPresence(casinoApi, { openTab });
   refreshFeed();
   setInterval(refreshFeed, 15000);
   watchTables(casinoApi);

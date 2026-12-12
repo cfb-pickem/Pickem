@@ -236,3 +236,26 @@ Migration `20261212080000_casino_diamond_lord.sql` (additive).
 - **Blackjack split**: same rank only (K-K, not K-J), `casino_bj_can_split`.
 - **Picky**: `server/casino.py` reads the active Lord each snapshot (phrase flips live), TONE_LORD roasts Chuck P as the fallen king, `tiers_fact` in the lore. Group posts for a new Diamond / Black Diamond / Lord (`tick_events`, keys `casino-diamond:<team>`, `casino-black:<team>`, `casino-lord:r<reign>`) are OFF until `PICKY_CASINO_GROUP_POSTS=1`; while off nothing is marked, so events wait.
 - Tests: `tools/casino/run.sh` (SQL), `node --test tools/casino/*.test.mjs`, `tools/casino/e2e/diamond.mjs` and `lord.mjs` (local stack only), `server/test_casino.py`.
+
+## Playing now + join a friend's table (migration 20261212110000)
+
+Charlie, 2026-12-12: see who's playing what and ask to join their table.
+
+- The page checks in every 4 s (`casino_here(p_game)`, the open tab). `casino_presence`
+  keeps one row per player; the "Playing now" strip (`#cz-playing`, above the tabs,
+  so it shows in the lobby and on the Leaderboard) lists everyone seen in the last
+  45 s. Join shows only where `casino_join_why_not()` is null: a table game
+  (blackjack, races, hold'em), a free seat, the right room (High Roller tables take
+  Black Diamond / the Lord / the commissioner), and not a hold'em bot table.
+- `casino_join_request(p_presence)` -> the host's banner (`casino-join-banner`,
+  Let in / No thanks, 30 s). One open request per requester; 60 s cooldown on the
+  same host after a decline or a timeout. `casino_join_cancel()` takes it back.
+- `casino_join_answer(p_id, p_accept)` checks `host = auth.uid()`. A seat is only
+  granted by `casino_join_try_seat` (internal) for an accepted request, and only
+  between hands: a solo blackjack / race table opens up (private -> shared, 6
+  seats) once the host has nothing riding; the guest leaves their own seat only
+  with nothing riding (anywhere, if the move changes rooms). Either side's next
+  check-in retries; an accepted request that can't seat in 3 minutes expires.
+- Knobs: `casino_join_cfg()`. Tests: `tools/casino/run.sh join`,
+  `node tools/casino/e2e/join.mjs local` (two browsers, mid-hand accept, decline,
+  timeout), `node tools/casino/e2e/join-smoke.mjs prod` (RPC round trip).
