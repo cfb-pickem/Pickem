@@ -39,7 +39,6 @@ const CSS = `
 .clb-name{font:600 .98rem/1.2 'Oswald',sans-serif;color:var(--cfp-ivory,#f5f0e0);overflow-wrap:anywhere}
 .clb-tag{display:inline-block;margin-left:.35rem;padding:.05rem .4rem;border-radius:999px;font:600 .62rem/1.4 'Oswald',sans-serif;
   letter-spacing:.1em;text-transform:uppercase;vertical-align:middle;color:#000;background:var(--cfp-gold-2,#F0C75E)}
-.clb-tag.is-old{background:#4b5563;color:#e5e7eb}
 .clb-tag.is-you{background:transparent;color:var(--cfp-gold-2,#F0C75E);border:1px solid rgba(218,165,32,.6)}
 .clb-bal{font:700 1.35rem/1 'Teko','Oswald',sans-serif;color:#fff;text-align:right;white-space:nowrap}
 .clb-stats{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:.2rem .8rem;font-size:.78rem;color:#c3c8d0}
@@ -153,11 +152,9 @@ export function clubHtml(players) {
     ${ds.map(p => `<span class="clb-club-n">${p.tier === 'black' ? '<span aria-hidden="true">🖤</span> ' : ''}${esc(p.name)}</span>`).join('<span aria-hidden="true" style="color:#67e8f9">·</span>')}</div>`;
 }
 
-export function rowHtml(p, hasLord = false) {
+export function rowHtml(p) {
   const tags = [];
   if (p.is_lord) tags.push('<span class="clb-tag" data-testid="leaderboard-lord-mark">👑 The Lord</span>');
-  if (p.commissioner) tags.push(hasLord ? '<span class="clb-tag is-old" data-testid="leaderboard-fallen-king">💔 Fallen king</span>'
-    : '<span class="clb-tag is-old">Old lord</span>');
   if (p.diamond) {
     // Your own badge opens "Your Diamond Benefits".
     const el = p.is_me ? 'button type="button" data-benefits aria-label="Your Diamond benefits"' : 'span';
@@ -234,7 +231,7 @@ export default function mount(el, casino) {
       const byTeam = new Map((badges || []).map(x => [String(x.team_id), x]));
       const ps = ordered(b && b.players).map(p => ({ ...p, badges: byTeam.get(String(p.team_id)) }));
       house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
-      list.innerHTML = ps.length ? ps.map(p => rowHtml(p, !!(b && b.lord))).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
+      list.innerHTML = ps.length ? ps.map(p => rowHtml(p)).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
       rule.textContent = b && b.lord
         ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. The crown follows whoever holds the most Picky Bucks, live. Chuck P has fallen.`
         : "Every loser's Picky Bucks, out in the open. First to 1,000,000 becomes the new Lord.";

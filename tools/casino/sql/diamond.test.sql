@@ -327,7 +327,7 @@ do $$ begin perform public.casino_sit('race', false, (select table_id from hr));
   raise exception 'FAIL: regular sat at a High Roller table';
 exception when raise_exception then if sqlerrm <> 'casino: that table is in the other room' then raise; end if; end $$;
 reset role;
--- the commissioner and the current Lord hold passes; a dethroned Lord's cap comes straight back
+-- the commissioner holds a pass; the current Lord doesn't (Black Diamond only since 12-12)
 set role authenticated;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select pg_temp.check(public.casino_room('high')->>'room' = 'high', 'commissioner override');
@@ -337,11 +337,14 @@ select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 2000,
 select pg_temp.check((select user_id from public.casino_lord where active) = '11111111-1111-1111-1111-111111111111', 'L is the Lord');
 set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111');
-select pg_temp.check(public.casino_room('high')->'diamond' @> '{"room": "high", "high_ok": true}', 'the Lord walks in');
+select pg_temp.check(public.casino_status()->'diamond' @> '{"high_ok": false}', 'the Lord has no High Roller pass');
+do $$ begin perform public.casino_room('high');
+  raise exception 'FAIL: the Lord walked into the High Roller Room';
+exception when raise_exception then if sqlerrm <> 'casino: Black Diamond only: 500 reloads' then raise; end if; end $$;
 reset role;
-select public.casino_slots_resolve('11111111-1111-1111-1111-111111111111', 60000, array[0, 0, 0]);
-update public.casino_lord set active = false;
 do $$ begin perform public.casino_slots_resolve('11111111-1111-1111-1111-111111111111', 60000, array[0, 0, 0]);
-  raise exception 'FAIL: dethroned Lord kept the no-max room';
+  raise exception 'FAIL: the Lord bet over the cap';
 exception when raise_exception then if sqlerrm not like 'casino: bets are 1 to 50,000%' then raise; end if; end $$;
-select pg_temp.check(public.casino_my_room('11111111-1111-1111-1111-111111111111') = 'main', 'dethroned: back on the main floor');
+-- a Lord already parked in the room (from before 12-12) lands back on the main floor
+update public.casino_wallets set room = 'high' where user_id = '11111111-1111-1111-1111-111111111111';
+select pg_temp.check(public.casino_my_room('11111111-1111-1111-1111-111111111111') = 'main', 'Lord in the high room: back on the main floor');

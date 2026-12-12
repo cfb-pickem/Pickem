@@ -11,7 +11,7 @@
 // (once) and for the player who was already in (via the status poll); the Lord's
 // crown flair; the reload statement flips to the Lord for typing (Chuck P's is
 // refused); a second player crossing later takes the crown; the leaderboard's
-// crown and "Fallen king"; the commissioner's view + reset puts Chuck P back; a
+// crown (no old-lord tag on the commissioner); the commissioner's view + reset puts Chuck P back; a
 // member can't crown or reset through the API. Every user it makes, and the local
 // lord / reign rows it caused, are removed at the end.
 import { execFileSync } from 'node:child_process';
@@ -43,6 +43,8 @@ async function step(what, fn) {
 const must = (ok, msg) => { if (!ok) throw new Error(msg); };
 const tid = (p, id) => p.getByTestId(id);
 const text = async (p, id) => (await tid(p, id).textContent()).trim();
+// Past 100,000 the Vegas invitation pops (b8a8802); wave it off so it doesn't cover the reels.
+const noInvite = async p => { const x = tid(p, 'casino-vip-later'); if (await x.isVisible().catch(() => false)) await x.click(); };
 const slotsIdle = p => p.waitForFunction(() => document.querySelector('.csl')?.dataset.state === 'idle', null, { timeout: 20000 });
 
 async function open(browser, vp, u, hash = 'slots') {
@@ -63,8 +65,13 @@ const stale = psql('select count(*) from casino_lord where active');
 if (stale !== '0') {
   // The local stack is throwaway; a lord left by an earlier run would make this one meaningless.
   log('local stack already has an active lord; ending that reign on the LOCAL stack');
+  psql(`insert into casino_lord_reigns (kind, user_id, team_id, team_name, balance)
+        select 'reset', user_id, team_id, team_name, balance_at_crowning from casino_lord where active`);
   psql('update casino_lord set active = false where active');
 }
+// The crown follows the richest live (3ca762f): rich wallets left by other e2e runs on the LOCAL
+// stack would grab it, so trim them below this run's players.
+psql('update casino_wallets set balance = 500000 where balance > 500000');
 
 let A, B, C;
 const browser = await launch();
@@ -101,6 +108,7 @@ try {
     while (serverBal(A) < 1000000 && pulls < 80) {
       if (serverBal(A) < 999950) setBal(A, 999950);
       await slotsIdle(a.page);
+      await noInvite(a.page);
       await tid(a.page, 'slots-spin').click();
       pulls++;
       await a.page.waitForTimeout(300);
@@ -122,6 +130,7 @@ try {
     await shot(a.page, 'coronation-end-iphone');
     must(!/[—]/.test(await a.page.locator('.czl').textContent()), 'no em dashes');
     await closeCoronation(a.page);
+    await noInvite(a.page);
     const row = JSON.parse(psql('select row_to_json(l) from casino_lord l'));
     must(row.user_id === A.id && row.active && row.team_name === A.name, `lord row ${JSON.stringify(row)}`);
     must(await tid(a.page, 'casino-lord-chip').isVisible(), 'the Lord wears the crown chip');
@@ -157,7 +166,7 @@ try {
     must(serverBal(B) === 1000, 'the Lord\'s statement pays');
   });
 
-  await step('leaderboard: the crown on the Lord, "Fallen king" on the commissioner; admin view + reset', async () => {
+  await step('leaderboard: the crown on the Lord, no old-lord tag on the commissioner; admin view + reset', async () => {
     c = await open(browser, 'iphone', C, 'leaderboard');
     await c.page.waitForTimeout(3500);
     if (await c.page.locator('.czl').count()) await closeCoronation(c.page);   // a wallet opened after the crowning shouldn't get one
@@ -165,7 +174,9 @@ try {
     await lordRow.waitFor({ state: 'visible', timeout: 10000 });
     must(await lordRow.getByTestId('leaderboard-lord-mark').isVisible(), 'crown on the Lord');
     const boss = c.page.locator(`[data-testid="leaderboard-row"][data-team-id="${C.team_id}"]`);
-    must(await boss.getByTestId('leaderboard-fallen-king').isVisible(), 'Fallen king tag');
+    await boss.waitFor({ state: 'visible', timeout: 10000 });
+    must(await boss.locator('.clb-tag').filter({ hasText: /fallen|old lord/i }).count() === 0, 'no fallen-king / old-lord tag');
+    must(await boss.getByTestId('leaderboard-lord-mark').count() === 0, 'no crown on the commissioner');
     must(await tid(c.page, 'leaderboard-lord-admin').isVisible(), 'admin for the commissioner');
     must(await tid(b.page, 'leaderboard-lord-admin').isHidden(), 'no admin for a member');
     await tid(c.page, 'lord-admin-view').click();

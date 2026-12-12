@@ -463,6 +463,8 @@ def test_diamond_tiers_lore():
                  "not 15%: it doesn't stack", "High Roller Room", "capped at 50,000", "no max bet",
                  "Kevin Culligan (Diamond)", "Ackbar (Black Diamond)", "2 reloads so far; 223 more to Diamond"):
         assert must in f, (must, f)
+    assert "only Black Diamonds (and the commissioner) can enter. Being the Lord doesn't get you in." in f, f
+    assert "the current Lord and the commissioner" not in f
     assert "—" not in f
     assert C.answer(c, "how many picky bucks does Kevin Culligan have").endswith("(Diamond member).")
 

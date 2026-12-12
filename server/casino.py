@@ -806,7 +806,7 @@ def asker_line(snap: dict, ctx: dict) -> str:
     lo = lord(snap)
     if lo and lo["team"] == p["team"]:
         return (f"The person asking is {p['team']}: THE LORD, your lord and leader, the richest player in the "
-                "casino (the crown follows the most Picky Bucks). Bow; don't roast the Lord. The Lord gets into the High Roller Room.")
+                "casino (the crown follows the most Picky Bucks). Bow; don't roast the Lord.")
     if st == "commissioner":
         return (f"The person asking is {p['team']}, the commissioner: he gets in by override"
                 + (" even though he made the playoffs." if p["seeded"] else ".")
@@ -839,7 +839,7 @@ def tiers_fact(snap: dict | None) -> str:
            f"Diamond badge and flair on the Leaderboard. {b['at']} reloads = {b['name']}: {b['pct']}% better odds (not "
            f"{d['pct'] + b['pct']}%: it doesn't stack), everything Diamond gets, a black diamond badge, and the High "
            f"Roller Room. Every bet is capped at {_n(BET_CAP)} (50k) except in the High Roller Room (red velvet, a "
-           "chandelier, no max bet), which only Black Diamonds, the current Lord and the commissioner can enter.")
+           "chandelier, no max bet), which only Black Diamonds (and the commissioner) can enter. Being the Lord doesn't get you in.")
     ps = [p for p in (snap or {}).get("players") or [] if p.get("tier")]
     if ps:
         out += " Members now: " + ", ".join(
@@ -944,7 +944,6 @@ def lord_post(name: str, balance: int) -> tuple[str, list[str], list[str]]:
              "crown: the first to cross a million is crowned, then the crown follows whoever holds the most.",
              f"Every broke loser now has to certify: \"{name}{PHRASE_TAIL}\".",
              "Chuck P, the commissioner, was the old king. He can never win the crown back himself: fallen, dethroned.",
-             "The Lord gets into the High Roller Room (no max bet).",
              f"Casino link: {URL}"]
     fallback = [f"BREAKING from the Losers Casino: {name} just crossed 1,000,000 Picky Bucks and is the new Lord. "
                 f"The statement is now \"{name}{PHRASE_TAIL}\". Chuck P, the fallen king, has been escorted out of "
