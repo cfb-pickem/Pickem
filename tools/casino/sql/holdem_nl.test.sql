@@ -93,7 +93,7 @@ select pg_temp.check(pg_temp.err(7, 'public.casino_holdem_play(1, 1, ''fold'', n
 select pg_temp.check(pg_temp.err(7, 'public.casino_holdem_equity(''{0,1}''::int[], ''{}''::int[], 1, 5)') like 'permission denied%', 'client equity');
 select pg_temp.check(pg_temp.err(7, 'public.casino_holdem_add(1, 100)') like 'permission denied%', 'client add');
 select pg_temp.check(pg_temp.err(7, 'public.casino_holdem_bots_upkeep(1)') like 'permission denied%', 'client upkeep');
-select pg_temp.check(pg_temp.err(2, 'public.casino_holdem_solo(3, 1000)') like 'casino: losers only%', 'playoff user cannot open a bot table');
+select pg_temp.check(pg_temp.err(3, 'public.casino_holdem_solo(3, 1000)') like 'casino: league members only%', 'no-team user cannot open a bot table');
 
 -- ---------------------------------------------------------------------------
 -- Blinds and the button across three hands: 3-handed twice, then heads-up.

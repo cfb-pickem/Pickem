@@ -284,14 +284,14 @@ do $$ begin perform public.casino_vp_label(array[0, 1, 2, 3, 4]);
 do $$ begin perform * from public.casino_rounds;
   raise exception 'FAIL: client read rounds'; exception when insufficient_privilege then null; end $$;
 
--- Playoff user is turned away at every door.
-select casino_test.as_user('22222222-2222-2222-2222-222222222222');
+-- A user with no league team is turned away at every door.
+select casino_test.as_user('33333333-3333-3333-3333-333333333333');
 do $$ begin perform public.casino_vp_state(); raise exception 'FAIL: P state';
-exception when raise_exception then if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+exception when raise_exception then if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
 do $$ begin perform public.casino_vp_deal(100); raise exception 'FAIL: P deal';
-exception when raise_exception then if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+exception when raise_exception then if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
 do $$ begin perform public.casino_vp_draw('{}'); raise exception 'FAIL: P draw';
-exception when raise_exception then if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+exception when raise_exception then if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
 reset role;
 
 -- Anon can't even reach the public ones.

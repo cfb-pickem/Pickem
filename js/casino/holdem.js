@@ -1,7 +1,7 @@
 // js/casino/holdem.js: No-Limit Texas Hold'em at Picky's Losers Casino.
 //
 // Solo against 1 to 5 Picky bots (casino_holdem_solo: a private table, bots
-// decided in SQL with house money) or real eliminated players at shared tables
+// decided in SQL with house money) or real league members at shared tables
 // of 2 to 6 (casino_sit('holdem')). The
 // server deals, times turns, builds side pots and decides every showdown
 // (casino_holdem_* RPCs); this page polls casino_holdem_state about every 1.2 s

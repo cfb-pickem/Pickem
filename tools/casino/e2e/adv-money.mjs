@@ -344,7 +344,10 @@ async function main() {
   L.log('race parallel statuses', rb.map(x => x.status).join(','), 'B', bal(B), riding(B));
 
   // ---------------------------------------------------------------- playoff / no team / seeded later
-  for (const u of [P, N]) {
+  // The whole league gets in (2026-12-12): P (seeded) enters with the 10,000 welcome; N (no team) is refused.
+  const pen = await call(P, 'casino_enter');
+  ok(pen.allowed === true && pen.balance === 10000, 'playoff member enters with 10,000', pen);
+  for (const u of [N]) {
     const en = await call(u, 'casino_enter');
     ok(en.allowed === false, 'enter allowed', u.kind, en);
     for (const [fn, body] of Object.entries(PUBLIC)) {
@@ -354,23 +357,18 @@ async function main() {
     }
     ok(sql(`select count(*) from casino_wallets where user_id = '${u.id}'`) === '0', 'refused user got a wallet', u.n);
   }
-  // E: eliminated with a wallet and money on a hold'em stack, then seeded into the playoffs
+  // E: eliminated with a wallet and money on a hold'em stack, then seeded into the playoffs: still in, money intact
   setBal(E, 5000);
   await call(E, 'casino_sit', { p_game: 'holdem', p_table: Number(ht) });
   await call(E, 'casino_holdem_buyin', { p_amount: 2000 });
   sql(`insert into playoffs (season, team_id, seed, source) values (2026, ${E.team_id}, 99, 'e2e')`);
   L.created.playoffs.push(E.team_id);
   const est = await call(E, 'casino_status');
-  ok(est.allowed === false && est.balance === null, 'seeded user status', est);
-  for (const [fn, body] of Object.entries(PUBLIC)) {
-    if (fn === 'casino_status' || fn === 'casino_enter') continue;
-    const rr = await raw(fn, body, E.tok);
-    ok(rr.status >= 400, 'seeded user called', fn, rr.status, rr.data);
-  }
+  ok(est.allowed === true && est.balance === 3000, 'seeded user status', est);
   ok(bal(E) === 3000 && riding(E) === 2000, 'seeded user money untouched', bal(E), riding(E));
-  sql(`delete from playoffs where season = 2026 and team_id = ${E.team_id}`);
   await call(E, 'casino_holdem_stand');
-  ok(bal(E) === 5000 && riding(E) === 0, 'unseeded user cashes out', bal(E), riding(E));
+  ok(bal(E) === 5000 && riding(E) === 0, 'seeded user cashes out', bal(E), riding(E));
+  sql(`delete from playoffs where season = 2026 and team_id = ${E.team_id}`);
   L.log('access checked');
 
   // ---------------------------------------------------------------- part 2: seat races

@@ -2,8 +2,8 @@
 Picky's Losers Casino (Picky Bucks): what Picky knows about it. 2026-12-10, Charlie.
 
 The casino itself is the site's casino.html (Supabase: casino_wallets / casino_ledger / casino_seats /
-casino_rounds, migration 20261210150000_picky_loser_casino.sql). Members who missed the pool's playoffs (plus the
-commissioner by override) get 10,000 Picky Bucks once, play blackjack / slots / video poker / Texas Hold'em / horse
+casino_rounds, migration 20261210150000_picky_loser_casino.sql). Every league member with a team (since 2026-12-12, Charlie:
+playoff teams too, migration 20261212100000_casino_open_league.sql; plus the commissioner) gets 10,000 Picky Bucks once, play blackjack / slots / video poker / Texas Hold'em / horse
 racing solo or at tables of up to 6, and get 1,000 more at exactly 0 by typing the Chuck P phrase. Picky Bucks are
 worth nothing.
 
@@ -70,7 +70,7 @@ GIFT_LINE = "Your lord and leader has gifted you $10,000 picky bucks to play!"
 LORD_AT = 1_000_000
 OLD_LORD = "Chuck P"
 LORD_RULE = "First to 1,000,000 Picky Bucks becomes the new Lord."
-LOCKOUT_LINE = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!"
+LOCKOUT_LINE = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks."
 GAMES = {"blackjack": "blackjack", "slots": "slots", "poker": "video poker", "holdem": "Texas Hold'em",
          "race": "horse racing"}
 TTL = 15.0
@@ -205,7 +205,7 @@ def _service_key() -> str | None:
 def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], seats: list[dict],
           rounds: list[dict], lord: list[dict] | dict | None = None, house: dict | None = None) -> dict:
     """Raw rows -> the snapshot every answer reads. Standing per user, the same order as casino_standing():
-    commissioner, no team, no seeds yet, seeded (locked out), else eliminated (in). `lord`: the casino_lord row
+    commissioner, no team, no seeds yet, seeded, else eliminated. Everyone but no_team gets in (2026-12-12). `lord`: the casino_lord row
     (or a list holding it) -> snap["lord"] = {"team", "team_id", "balance", "crowned_at"} or None. `house`: the
     casino_house() result -> snap["house"] = {"net", "by_game"} or None."""
     seeded = {int(p["team_id"]) for p in playoffs or []}
@@ -438,10 +438,6 @@ def _who(p: dict, you: bool) -> tuple[str, str, str]:
 
 def _standing_txt(p: dict, you: bool) -> str | None:
     s, _, be = _who(p, you)
-    if p["standing"] == "playoff":
-        return f"{s} made the playoffs, so {'you' if you else p['team']} can't get in: {NAME} is losers only."
-    if p["standing"] == "no_playoffs":
-        return f"Nobody's in {NAME} yet: the doors open for the losers once the playoff seeds are set."
     if p["standing"] == "no_team":
         return f"{s} {be} not on a league team, so there's no casino wallet."
     return None
@@ -492,8 +488,8 @@ def house_txt(snap: dict) -> str:
 def leaderboard_text(snap: dict, ctx: dict, q: str) -> str:
     ps = [p for p in snap.get("players") or [] if p["balance"] is not None]
     if not ps:
-        return (f"Nobody has opened {NAME} yet, so there's no leaderboard. Every loser gets {_n(WELCOME)} Picky Bucks on "
-                "the first visit.")
+        return (f"Nobody has opened {NAME} yet, so there's no leaderboard. Everybody in the league gets {_n(WELCOME)} Picky "
+                "Bucks on the first visit.")
     low = bool(_LOW.search(q or ""))
     ps.sort(key=lambda p: (p["balance"] if low else -p["balance"], p["team"]))
     top = ps[:5]
@@ -562,22 +558,15 @@ def tables_text(snap: dict, ctx: dict, q: str, member: str | None = None) -> str
 
 
 def who_text(snap: dict, ctx: dict, q: str) -> str:
-    ps = snap.get("players") or []
-    if not snap.get("seeded"):
-        return f"Nobody's in {NAME} yet: it opens for the losers once the playoff seeds are set. {URL}"
-    out = [p["team"] for p in ps if p["standing"] == "playoff"]
-    boss = [p["team"] for p in ps if p["standing"] == "commissioner"]
-    txt = "Everyone who missed the playoffs gets in"
+    boss = [p["team"] for p in snap.get("players") or [] if p["standing"] == "commissioner"]
+    txt = "Everyone in the league gets in, playoff teams too: anybody with a team"
     if boss:
         txt += f", plus {_names(boss)} by commissioner override"
-    txt += "."
-    if out:
-        txt += f" Locked out (playoff teams): {_names(out)}."
-    return txt
+    return txt + f". Losers Casino is just the name. {URL}"
 
 
 def link_text(snap: dict, ctx: dict, q: str) -> str:
-    return f"{NAME}: {URL} (losers only, plus the commissioner)."
+    return f"{NAME}: {URL} (open to everyone in the league)."
 
 
 def answer(ctx: dict | None, q: str, view: str | None = None, member: str | None = None) -> str | None:
@@ -606,7 +595,7 @@ def answer(ctx: dict | None, q: str, view: str | None = None, member: str | None
 
 # ---------------------------------------------------------------- lore: facts + tone, the model's own words
 TONE = ("TONE: you run this place and you're smug about it. Roast the asker for being a loser (that's the whole "
-        "joke: it's a casino for people who missed the playoffs). Hail Chuck P like state media: he's \"your lord "
+        "joke: it's called the Losers Casino, and anyone in the league can walk in and lose). Hail Chuck P like state media: he's \"your lord "
         "and leader\", generous enough to gift the losers fake money, and the refill phrase is groveling at his feet. "
         "Picky Bucks are worthless pride money: say so with a straight face. Never roast Chuck P himself. Answer ONLY "
         "what they asked, with the one or two facts that answer it (never the whole list), in your own words: one or "
@@ -615,7 +604,7 @@ TONE = ("TONE: you run this place and you're smug about it. Roast the asker for 
 # Once a player is crowned (the Lord takeover), the state media switches sides: that player is Picky's lord now and
 # Chuck P is the fallen, dethroned ex-king, fair game (good-natured).
 TONE_LORD = ("TONE: you run this place and you're smug about it. Roast the asker for being a loser (that's the whole "
-             "joke: it's a casino for people who missed the playoffs). Worship {lord} like state media: {lord} is "
+             "joke: it's called the Losers Casino, and anyone in the league can walk in and lose). Worship {lord} like state media: {lord} is "
              "\"your lord and leader\" now, the Lord who crossed 1,000,000 Picky Bucks, and every broke loser has to "
              "certify that {lord} is the smartest CFB Genius they have ever met. Chuck P (the commissioner) is the "
              "fallen, dethroned ex-king: roast him freely but good-naturedly (a king in exile, his genius a rumor, his "
@@ -624,24 +613,24 @@ TONE_LORD = ("TONE: you run this place and you're smug about it. Roast the asker
              "your own words: one or two short sentences, then one joke. Never invent a number, a game, a prize or a "
              "rule that isn't above, and never say someone got the welcome gift if they haven't opened the casino.")
 ANGLES = (
-    "lead with the losers-only joke",
+    "lead with the Losers Casino name: everybody's welcome to lose",
     "make the commissioner's generosity the bit (your lord and leader)",
     "play up how worthless Picky Bucks are",
     "talk like a smug pit boss sizing up a sad customer",
-    "rub in that the playoff teams are busy winning real money while the losers gamble fake money",
+    "rub in that even the playoff teams come here to lose fake money",
     "mock the groveling the Chuck P phrase takes",
-    "treat it like a velvet-rope club that only lets in failures",
+    "treat it like a velvet-rope club where everyone leaves a failure",
     "sound like a late-night infomercial for a casino nobody should be proud to get into",
 )
 ANGLES_LORD = (
-    "lead with the losers-only joke",
+    "lead with the Losers Casino name: everybody's welcome to lose",
     "hail the new Lord like a palace press secretary",
     "kick Chuck P while he's down: the fallen, dethroned ex-king",
     "mock Chuck P's retired statement nobody has to say anymore",
     "play up how worthless Picky Bucks are",
     "talk like a smug pit boss sizing up a sad customer",
-    "rub in that the playoff teams are busy winning real money while the losers gamble fake money",
-    "treat it like a velvet-rope club that only lets in failures",
+    "rub in that even the playoff teams come here to lose fake money",
+    "treat it like a velvet-rope club where everyone leaves a failure",
 )
 
 
@@ -681,11 +670,6 @@ def asker_line(snap: dict, ctx: dict) -> str:
         return (f"The person asking is {p['team']}, the commissioner: he gets in by override"
                 + (" even though he made the playoffs." if p["seeded"] else ".")
                 + (f" He's also the fallen, dethroned ex-king: {lo['team']} took his crown." if lo else ""))
-    if st == "playoff":
-        return (f"The person asking is {p['team']}, a playoff team: locked out, the door tells them "
-                f"\"{LOCKOUT_LINE}\"")
-    if st == "no_playoffs":
-        return "The playoff seeds aren't set yet, so nobody is in the casino yet."
     if st == "no_team":
         return "The person asking isn't on a league team, so they have no casino wallet."
     if p["balance"] is None:
@@ -700,7 +684,9 @@ def asker_line(snap: dict, ctx: dict) -> str:
     nxt = next((x for x in TIERS if p["broke"] < x["at"]), None)
     tier = (f" {p['broke']} reloads so far" + (f", a {t['name']} member" if t else "")
             + (f"; {nxt['at'] - p['broke']} more to {nxt['name']}" if nxt else "") + ".")
-    return f"The person asking is {p['team']}: missed the playoffs, so he's in{have}.{tier}"
+    why = {"playoff": "made the playoffs, and the casino is open to the whole league, so he's in",
+           "no_playoffs": "a league member, so he's in"}.get(st, "missed the playoffs, so he's in")
+    return f"The person asking is {p['team']}: {why}{have}.{tier}"
 
 
 def tiers_fact(snap: dict | None) -> str:
@@ -727,14 +713,13 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
     ask in its own words. Every number a lore reply may use is in here (with the k forms the number check reads)."""
     snap = (ctx or {}).get("casino") or {}
     lo = lord(snap)
-    out = [p["team"] for p in snap.get("players") or [] if p["standing"] == "playoff"]
     boss = [p["team"] for p in snap.get("players") or [] if p["standing"] == "commissioner"] or ["Chuck P"]
     facts = [
-        f"{NAME} is a play-money casino on the league site ({URL}) for the members who missed the league "
-        f"playoffs, plus {_names(boss)} (the commissioner) by override. The house is Picky (you, the one "
-        "answering), never the person asking and never Chuck P; the house doesn't play.",
-        f"Playoff teams can't get in. The door tells them: \"{LOCKOUT_LINE}\""
-        + (f" Locked out this season: {_names(out)}." if out else ""),
+        f"{NAME} is a play-money casino on the league site ({URL}) open to EVERYONE in the league: anybody with "
+        f"a team gets in, playoff teams included (Losers Casino is just the name), plus {_names(boss)} (the "
+        "commissioner). The house is Picky (you, the one answering), never the person asking and never Chuck P; "
+        "the house doesn't play.",
+        f"Only people with no league team are turned away. The door tells them: \"{LOCKOUT_LINE}\"",
         f"First visit: \"{gift_line(snap)}\" That's {_n(WELCOME)} (10k) Picky Bucks, one time only.",
         f"Games: blackjack, slots, video poker, Texas Hold'em and horse racing, solo or at tables of up to "
         f"{MAX_SEATS} players.",

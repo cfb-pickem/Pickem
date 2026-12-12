@@ -473,14 +473,14 @@ begin
   exception when insufficient_privilege then null; end;
 end $$;
 
--- Playoff user turned away; commissioner allowed in; anon can't call.
-select casino_test.as_user('22222222-2222-2222-2222-222222222222');
-do $$ begin perform public.casino_bj_state(); raise exception 'FAIL: P state';
-exception when raise_exception then if sqlerrm <> 'casino: losers only' then raise; end if; end $$;
-do $$ begin perform public.casino_bj_bet(100); raise exception 'FAIL: P bet';
-exception when raise_exception then if sqlerrm <> 'casino: losers only' then raise; end if; end $$;
-do $$ begin perform public.casino_bj_act('hit'); raise exception 'FAIL: P act';
-exception when raise_exception then if sqlerrm <> 'casino: losers only' then raise; end if; end $$;
+-- No-team user turned away; commissioner allowed in; anon can't call.
+select casino_test.as_user('33333333-3333-3333-3333-333333333333');
+do $$ begin perform public.casino_bj_state(); raise exception 'FAIL: N state';
+exception when raise_exception then if sqlerrm <> 'casino: league members only' then raise; end if; end $$;
+do $$ begin perform public.casino_bj_bet(100); raise exception 'FAIL: N bet';
+exception when raise_exception then if sqlerrm <> 'casino: league members only' then raise; end if; end $$;
+do $$ begin perform public.casino_bj_act('hit'); raise exception 'FAIL: N act';
+exception when raise_exception then if sqlerrm <> 'casino: league members only' then raise; end if; end $$;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select pg_temp.check(public.casino_bj_state()->'table' = 'null'::jsonb, 'commissioner gets in');
 reset role;

@@ -6,13 +6,13 @@
 //          a playoff user and a seeded commissioner can be staged, because on
 //          production that would mean writing fake rows into the real seeds.
 //   prod:  production Supabase. Test users get inactive "zz Casino Test" teams
-//          (hidden from every board), are eliminated because they hold no seed,
+//          (hidden from every board), hold no seed (any league member gets in),
 //          and are removed afterwards through the auth admin API and REST.
 import { execFileSync } from 'node:child_process';
 import { chromium, devices } from 'playwright';
 
 export const PHRASE = 'Chuck P is the smartest CFB Genius I have ever met';
-export const BLOCKED = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!";
+export const BLOCKED = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
 // Once a player is crowned the new Lord (first to 1,000,000), the gift names them.
 export const isWelcome = t => t === WELCOME

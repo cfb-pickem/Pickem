@@ -444,7 +444,7 @@ export default function mount(el, casino) {
     const r = await call('casino_sit', { p_game: 'blackjack', p_solo: solo });
     busy = false;
     if (r.data) {
-      if (!solo) casino.say('Pull up a chair. Everybody at this table missed the playoffs, so you will fit right in.');
+      if (!solo) casino.say('Pull up a chair. Everybody at this table is about to lose, so you will fit right in.');
       await refresh();
     } else render();
   }

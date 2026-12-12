@@ -138,9 +138,12 @@ def test_balance_answers():
     a = C.answer(ctx("Brian"), "how many picky bucks do I have")
     assert a.startswith("You've got 14,200 Picky Bucks"), a
     assert "hasn't opened" in C.answer(c, "what's Kevin's picky bucks balance") and C.URL in C.answer(c, "Culligan picky bucks balance?")
-    assert "made the playoffs" in C.answer(c, "Ackbar casino balance?"), "a playoff team is locked out"
+    # the whole league gets in (2026-12-12): a playoff team just hasn't opened it yet
+    assert C.answer(c, "Ackbar casino balance?").startswith("Ackbar hasn't opened"), "a playoff team can play"
     a = C.answer(ctx("Ackbar"), "what's my balance")
-    assert a.startswith("You made the playoffs, so you can't get in"), a
+    assert a.startswith("You haven't opened Picky's Losers Casino yet") and "10,000" in a, a
+    no_team = {"team": "Nobody", "standing": "no_team", "balance": None}
+    assert C._standing_txt(no_team, False) == "Nobody is not on a league team, so there's no casino wallet."
     assert C.answer(c, "how many picky bucks do you have").startswith("I'm the house"), "you = Picky"
     assert C.answer(ctx("Chuck P"), "what's my balance") == "You've got 25,000 Picky Bucks.", "the commish, seeded, is in"
     # the nickname map names a member; the Chuck P phrase never names Chuck P
@@ -164,8 +167,10 @@ def test_leaderboard_broke_tables_who_link():
     a = C.answer(c, "how much is riding on the tables")
     assert a == ("Riding on the tables right now: 2,050 Picky Bucks. Brian 1,500 on Texas Hold'em and 500 on "
                  "blackjack; Quinning 50 on video poker."), a
-    assert C.answer(c, "who can play in the casino") == ("Everyone who missed the playoffs gets in, plus Chuck P by "
-                                                         "commissioner override. Locked out (playoff teams): Ackbar.")
+    assert C.answer(c, "who can play in the casino") == ("Everyone in the league gets in, playoff teams too: anybody "
+                                                         "with a team, plus Chuck P by commissioner override. Losers "
+                                                         f"Casino is just the name. {C.URL}")
+    assert "losers only" not in C.answer(c, "send me the casino link")
     assert C.URL in C.answer(c, "send me the casino link")
 
 
@@ -193,12 +198,14 @@ def test_lore_facts():
     f = C.lore_facts(c, "why can't I get in", rng=random.Random(1))
     for must in (C.URL, C.LOCKOUT_LINE, C.GIFT_LINE, C.PHRASE, "10,000 (10k)", "1,000 (1k)", "blackjack", "slots",
                  "video poker", "Texas Hold'em", "horse racing", "up to 6", "worth nothing", "Pure pride",
-                 "Chuck P (the commissioner) by override", "Locked out this season: Ackbar",
-                 "The person asking is Ackbar, a playoff team: locked out", "TONE:", "Never roast Chuck P"):
+                 "Chuck P (the commissioner)", "open to EVERYONE in the league", "playoff teams included",
+                 "The person asking is Ackbar: made the playoffs, and the casino is open to the whole league, so he's in",
+                 "TONE:", "Never roast Chuck P"):
         assert must in f, (must, f)
     assert "The person asking is Brian: missed the playoffs, so he's in. He hasn't opened it yet" in \
         C.lore_facts(ctx("Brian", wallets=[]))
     assert "he gets in by override even though he made the playoffs" in C.lore_facts(ctx("Chuck P"))
+    assert "Locked out" not in f and "missed the playoffs" not in f.split("TONE:")[0], "nobody in the league is locked out"
     assert "already got his welcome gift and is broke right now" in C.lore_facts(ctx("Clam"))
     angles = {C.lore_facts(c, rng=random.Random(i)).rsplit("Angle for this answer: ", 1)[1] for i in range(40)}
     assert len(angles) >= 5, "asking again gets another angle"

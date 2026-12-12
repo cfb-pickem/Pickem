@@ -9,7 +9,7 @@ const LINKS = [
   { href: './picks.html',        key: 'picks',        label: 'Make Picks', authOnly: true, id: 'nav-picks' },
   { href: './cfb-genius.html',   key: 'genius',       label: 'League Info' },
   { href: './stats.html',        key: 'stats',        label: 'Stats' },
-  // Picky's Losers Casino: only for members who missed the playoffs (and the
+  // Picky's Losers Casino: open to every league member with a team (and the
   // commissioner). Postgres decides who that is (casino_status); see docs/casino.md.
   { href: './casino.html',       key: 'casino',       label: "Picky's Casino", authOnly: true, id: 'nav-casino', casinoOnly: true },
   { href: './commissioner.html', key: 'commissioner', label: 'Commissioner', authOnly: true, id: 'nav-commissioner', commissionerOnly: true },

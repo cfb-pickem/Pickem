@@ -156,19 +156,19 @@ select pg_temp.check((r->>'balance')::bigint = 10000 - 10 + (r->>'payout')::bigi
   from (select public.casino_slots_spin(10) r) x;
 reset role;
 
--- Playoff user refused; no-team refused; anon can't call.
+-- Playoff (not eliminated) league member plays; no-team refused; anon can't call.
 set role authenticated;
 select casino_test.as_user('22222222-2222-2222-2222-222222222222');
-do $$ begin perform public.casino_slots_spin(100); raise exception 'FAIL: playoff spun';
-exception when raise_exception then if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+select pg_temp.check((public.casino_enter()->>'allowed')::boolean, 'playoff member enters');
+select pg_temp.check((public.casino_slots_spin(100)->>'balance') is not null, 'playoff member spins');
 select casino_test.as_user('33333333-3333-3333-3333-333333333333');
 do $$ begin perform public.casino_slots_spin(100); raise exception 'FAIL: no-team spun';
-exception when raise_exception then if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+exception when raise_exception then if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
 reset role;
 set role anon;
 select casino_test.as_user(null);
 do $$ begin perform public.casino_slots_spin(100); raise exception 'FAIL: anon spun';
 exception when insufficient_privilege then null; end $$;
 reset role;
-select pg_temp.check(not exists (select 1 from public.casino_wallets where user_id = '22222222-2222-2222-2222-222222222222'), 'P no wallet');
+select pg_temp.check(not exists (select 1 from public.casino_wallets where user_id = '33333333-3333-3333-3333-333333333333'), 'N no wallet');
 select 'slots: all passed';

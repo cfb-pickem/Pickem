@@ -282,6 +282,12 @@ begin
   r := public.casino_bj_bet(120000);
   perform pg_temp.check(r is not null, 'a 120,000 blackjack bet in the High Roller Room');
 end $$;
+-- (test: a dealt blackjack settles the hand at once, so keep money on the felt either way)
+reset role;
+update public.casino_seats set riding = 120000
+ where user_id = '44444444-4444-4444-4444-444444444444' and left_at is null and game = 'blackjack' and riding = 0;
+set role authenticated;
+select casino_test.as_user('44444444-4444-4444-4444-444444444444');
 -- can't leave the room with money on the felt
 do $$ begin perform public.casino_room('main'); raise exception 'FAIL: left the room mid-hand';
 exception when raise_exception then if sqlerrm <> 'casino: finish your hand first' then raise; end if; end $$;

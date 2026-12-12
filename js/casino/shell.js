@@ -1,7 +1,7 @@
 // js/casino/shell.js: the frame around Picky's Losers Casino.
 //
-// Decides who gets in (casino_status, worked out in Postgres from the playoff
-// seeds), runs the one-time welcome gift (casino_enter), keeps the balance on
+// Decides who gets in (casino_status, worked out in Postgres: any league member
+// with a team, plus the commissioner), runs the one-time welcome gift (casino_enter), keeps the balance on
 // screen, lazy-loads each game the first time its tab opens, and runs the broke
 // flow. It never decides money: every number shown came back from an RPC.
 
@@ -11,13 +11,12 @@ import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase
 import { roomUpdate } from './highroller.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 
-export const BLOCKED_TEXT = "Sorry Picky's casino is only for losers. Maybe next year focus on your game!";
+export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
 export const LORD_RULE_TEXT = 'First to 1,000,000 Picky Bucks becomes the new Lord';
 export const welcomeText = lord => (lord && lord.name
   ? `Welcome to Picky's loser casino! Your lord and leader, ${lord.name}, has gifted you $10,000 picky bucks to play!`
   : WELCOME_TEXT);
-export const NOT_YET_TEXT = "The casino opens once the playoff field is set. Until then nobody is officially a loser. Officially.";
 
 export const PICKY_SVG = `
 <svg viewBox="0 0 120 80" width="100%" height="100%" aria-hidden="true">
@@ -46,7 +45,7 @@ const GAMES = {
 
 const IDLE_LINES = [
   'Welcome back. The house always wins, and today the house is me.',
-  'Nobody here made the playoffs. Feels like home, right?',
+  'Playoff team or not, in here everybody loses. Feels like home, right?',
   'Every chip you lose here is one less excuse you can make next season.',
   'Picky Bucks are worth exactly what your picks were worth: nothing.',
   'Bet big. You have nothing left to lose. Literally, standings-wise.',
@@ -416,7 +415,7 @@ export async function startCasino() {
   }
   if (!entered.allowed) {
     if (entered.standing === 'signed_out') { location.replace(SIGNIN); return; }
-    gate(entered.standing === 'no_playoffs' ? NOT_YET_TEXT : BLOCKED_TEXT);
+    gate(BLOCKED_TEXT);
     return;
   }
 

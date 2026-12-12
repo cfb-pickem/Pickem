@@ -56,7 +56,8 @@ async function stage() {
   return users;
 }
 
-const ALLOWED = { loser: true, commish: true, playoff: false, noteam: false, exhib: false, twoteam: false, out: false };
+// Every league member with a team gets in (Charlie, 2026-12-12); no team / exhibition-only / signed out stay out.
+const ALLOWED = { loser: true, commish: true, playoff: true, noteam: false, exhib: false, twoteam: true, out: false };
 
 const b = await launch();
 try {
@@ -107,7 +108,7 @@ try {
           for (const [fn, args] of [['casino_slots_spin', { p_bet: 1 }], ['casino_sit', { p_game: 'blackjack', p_solo: true }],
                                     ['casino_feed', {}], ['casino_broke', { p_phrase: PHRASE }]]) {
             let e = ''; try { await rpcAs(cfg, s, fn, args); } catch (x) { e = String(x); }
-            check(/losers only/.test(e), `[${kind}] ${fn} refused (${e.slice(0, 80)})`);
+            check(/league members only/.test(e), `[${kind}] ${fn} refused (${e.slice(0, 80)})`);
           }
         }
       }

@@ -1,6 +1,7 @@
 # Picky's Losers Casino
 
-A play-money casino on `casino.html` for members who missed the pool's playoffs.
+A play-money casino on `casino.html` for every league member (the name is a joke;
+since 2026-12-12 playoff teams get in too).
 Picky Bucks are worth nothing and never touch pick'em points.
 
 ## Who gets in
@@ -11,14 +12,17 @@ season (`max(all_games.cfb_season)`):
 | standing | meaning | page shows |
 |---|---|---|
 | `signed_out` | no session | redirect to `signin.html` |
-| `no_team` | signed in, no non-exhibition team | the losers-only line |
-| `no_playoffs` | seeds not set yet, so nobody is out | the losers-only line |
-| `playoff` | one of the user's teams holds a seed | "Sorry Picky's casino is only for losers. Maybe next year focus on your game!" |
+| `no_team` | signed in, no non-exhibition team | "Picky's casino is for league members. Claim a team and come lose some Picky Bucks." |
+| `no_playoffs` | has a team, seeds not set yet | the casino |
+| `playoff` | one of the user's teams holds a seed | the casino |
 | `eliminated` | has a team, no seed | the casino |
-| `commissioner` | `teams.commissioner` (the site's role, same rule as `is_commissioner()`) | the casino, even when seeded |
+| `commissioner` | `teams.commissioner` (the site's role, same rule as `is_commissioner()`) | the casino |
 
-Allowed in = `eliminated` or `commissioner` (`casino_allowed()`). The nav link
-(`js/nav.js`) only renders for those two.
+Allowed in = any standing but `signed_out` / `no_team` (`casino_allowed()`,
+migration 20261212100000_casino_open_league.sql; Charlie, 2026-12-12: "anyone in
+the league should be able to see it"). Before that it was `eliminated` or
+`commissioner` only. The nav link (`js/nav.js`) renders for the same set.
+Refused RPC calls raise `casino: league members only`.
 
 ## Money rules (all enforced in Postgres)
 
@@ -28,7 +32,8 @@ Allowed in = `eliminated` or `commissioner` (`casino_allowed()`). The nav link
   logged to `casino_ledger`. `casino_take_bet(uid, game, bet, note)` validates a
   bet (whole number 1..1,000,000, covered by the balance) and debits it.
   Both are **internal**: EXECUTE is revoked from anon/authenticated.
-- `casino_require_loser()` is the gate every game RPC calls first. Returns the uid.
+- `casino_require_loser()` is the gate every game RPC calls first (name kept from
+  the losers-only days; it now admits any league member). Returns the uid.
 - `casino_rounds` holds hidden state (decks, hole cards, race cards). RLS on, no
   policies, all privileges revoked. One `open` round per (user, game).
   `bet > 0` on an open round means money is riding on it.

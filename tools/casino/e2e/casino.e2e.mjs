@@ -7,7 +7,7 @@
 // applied there, and /tmp/casino-site served on :8790 (local-site.sh).
 // Every user and row it creates is removed at the end, pass or fail.
 import { config, makeUser, cleanup, newContext, signInUI, signInFast, rpcAs, session,
-         noHorizontalScroll, launch, log, PHRASE, BLOCKED, isWelcome } from './lib.mjs';
+         noHorizontalScroll, launch, log, PHRASE, isWelcome } from './lib.mjs';
 import * as G from './games.mjs';
 
 const argv = process.argv.slice(2);
@@ -57,23 +57,25 @@ async function gate(browser) {
       await ctx.close();
     });
 
-    await step(`[${vp}] playoff user: no nav link, blocked with the exact line`, async () => {
+    // The whole league gets in (Charlie, 2026-12-12): a seeded, NOT eliminated member plays too.
+    await step(`[${vp}] playoff user (not eliminated): nav link shown, the casino opens, can play`, async () => {
       const { ctx, page } = await newContext(browser, vp);
       await signInUI(cfg, page, playoff);
-      if (await navHasCasino(page)) throw new Error('casino link visible to a playoff user');
+      if (!(await navHasCasino(page))) throw new Error('no casino link for a playoff user');
       await page.goto(cfg.base + 'casino.html');
-      await page.getByTestId('casino-blocked').waitFor({ state: 'visible', timeout: 15000 });
-      const t = (await page.locator('#cz-gate-text').textContent()).trim();
-      if (t !== BLOCKED) throw new Error(`blocked text was: ${t}`);
-      if (await page.locator('#cz-casino').isVisible()) throw new Error('casino visible to playoff user');
-      await noHorizontalScroll(page, 'blocked screen');
+      await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
+      if (await page.getByTestId('casino-blocked').isVisible()) throw new Error('playoff user saw the blocked screen');
+      if (vp === 'iphone') {
+        await page.getByTestId('casino-welcome').waitFor({ state: 'visible' });
+        const t = (await page.getByTestId('casino-welcome-text').textContent()).trim();
+        if (!isWelcome(t)) throw new Error(`welcome text was: ${t}`);
+        await page.getByTestId('casino-welcome-ok').click();
+      }
       const s = await session(cfg, playoff);
       const st = await rpcAs(cfg, s, 'casino_status');
-      if (st.allowed || st.balance !== null) throw new Error('playoff user has casino access server-side: ' + JSON.stringify(st));
-      // and the API refuses them directly
-      let refused = false;
-      try { await rpcAs(cfg, s, 'casino_slots_spin', { p_bet: 10 }); } catch (e) { refused = /losers only/.test(String(e)); }
-      if (!refused) throw new Error('playoff user could spin through the API');
+      if (!st.allowed || st.standing !== 'playoff' || st.balance === null) throw new Error('playoff user status: ' + JSON.stringify(st));
+      const r = await rpcAs(cfg, s, 'casino_slots_spin', { p_bet: 10 });
+      if (typeof r?.balance !== 'number') throw new Error('playoff user could not spin: ' + JSON.stringify(r));
       await ctx.close();
     });
 

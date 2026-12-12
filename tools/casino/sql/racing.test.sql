@@ -162,13 +162,13 @@ select pg_temp.check((public.casino_leave('race')->>'ok')::boolean, 'leave solo'
 select pg_temp.check((public.casino_race_state()->'table') = 'null'::jsonb, 'left: table null');
 reset role;
 
--- 4. Playoff user refused.
+-- 4. No-team user refused.
 set role authenticated;
-select casino_test.as_user('22222222-2222-2222-2222-222222222222');
-do $$ begin perform public.casino_race_state(); raise exception 'FAIL: playoff state';
-exception when raise_exception then if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
-do $$ begin perform public.casino_race_bet(1, 10); raise exception 'FAIL: playoff bet';
-exception when raise_exception then if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+select casino_test.as_user('33333333-3333-3333-3333-333333333333');
+do $$ begin perform public.casino_race_state(); raise exception 'FAIL: no-team state';
+exception when raise_exception then if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
+do $$ begin perform public.casino_race_bet(1, 10); raise exception 'FAIL: no-team bet';
+exception when raise_exception then if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
 reset role;
 
 -- 5. A six-seat table: L, L2, 7, 8, 9, 10. Player 11 and 12 start table two.

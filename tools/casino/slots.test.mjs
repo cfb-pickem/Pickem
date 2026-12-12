@@ -174,7 +174,7 @@ test('bet picker: amount + Clear/Max on one row, chips on another', () => {
   const s = src('js/casino/ui.js');
   assert.match(s, /class="cbet-top"[\s\S]*data-act="clear"[\s\S]*data-act="max"[\s\S]*class="cbet-chips"/);
   assert.match(s, /\.cbet-top,\.cbet-chips\{[^}]*flex-wrap:nowrap/);
-  assert.match(s, /Max you can bet is/, 'an over-max typed bet is cut down visibly, never silently');
+  assert.match(s, /Max bet here is/, 'an over-max typed bet is cut down visibly, never silently');
   assert.match(s, /stopImmediatePropagation/, 'the tap that blurred an over-max bet is swallowed once');
 });
 

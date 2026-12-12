@@ -18,14 +18,21 @@ select pg_temp.check((public.casino_status()->>'standing') = 'signed_out', 'anon
 do $$ begin perform public.casino_enter(); raise exception 'FAIL: anon entered'; exception when insufficient_privilege then null; end $$;
 reset role;
 
--- Playoff user is turned away and gets no wallet.
+-- The whole league gets in (Charlie, 2026-12-12): a playoff user who is NOT eliminated walks in
+-- with the normal 10,000 welcome. A signed-in user with no league team is turned away, no wallet.
 set role authenticated;
 select casino_test.as_user('22222222-2222-2222-2222-222222222222');
-select pg_temp.check((public.casino_enter()->>'standing') = 'playoff', 'P enter refused');
-do $$ begin perform public.casino_broke('Chuck P is the smartest CFB Genius I have ever met'); raise exception 'FAIL: P broke'; exception when raise_exception then
-  if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+select pg_temp.check((public.casino_status()->>'allowed')::boolean, 'P allowed');
+select pg_temp.check((public.casino_enter()->>'standing') = 'playoff', 'P standing still playoff');
 reset role;
-select pg_temp.check(not exists (select 1 from public.casino_wallets where user_id = '22222222-2222-2222-2222-222222222222'), 'P has no wallet');
+select pg_temp.check((select balance from public.casino_wallets where user_id = '22222222-2222-2222-2222-222222222222') = 10000, 'P got the 10,000 welcome');
+set role authenticated;
+select casino_test.as_user('33333333-3333-3333-3333-333333333333');
+select pg_temp.check((public.casino_enter()->>'allowed')::boolean = false, 'N enter refused');
+do $$ begin perform public.casino_broke('Chuck P is the smartest CFB Genius I have ever met'); raise exception 'FAIL: N broke'; exception when raise_exception then
+  if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
+reset role;
+select pg_temp.check(not exists (select 1 from public.casino_wallets where user_id = '33333333-3333-3333-3333-333333333333'), 'N has no wallet');
 
 -- Loser: welcome once.
 set role authenticated;
@@ -95,10 +102,10 @@ select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select pg_temp.check((public.casino_status()->>'allowed')::boolean, 'C allowed');
 select pg_temp.check((public.casino_enter()->>'first_visit')::boolean, 'C welcomed');
 select pg_temp.check((public.casino_status()->>'balance')::bigint = 10000, 'C balance');
-select casino_test.as_user('22222222-2222-2222-2222-222222222222');
-select pg_temp.check((public.casino_status()->>'allowed')::boolean = false, 'P still not allowed');
-do $$ begin perform public.casino_sit('blackjack'); raise exception 'FAIL: P sat'; exception when raise_exception then
-  if sqlerrm not like 'casino: losers only%' then raise; end if; end $$;
+select casino_test.as_user('33333333-3333-3333-3333-333333333333');
+select pg_temp.check((public.casino_status()->>'allowed')::boolean = false, 'N still not allowed');
+do $$ begin perform public.casino_sit('blackjack'); raise exception 'FAIL: N sat'; exception when raise_exception then
+  if sqlerrm not like 'casino: league members only%' then raise; end if; end $$;
 reset role;
 
 -- Tables: six seats, the seventh player starts a new table; explicit join of a full table refused.

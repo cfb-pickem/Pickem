@@ -137,8 +137,8 @@ create temp table ids (k text primary key, v bigint);
 -- ---------------------------------------------------------------------------
 -- Gates and privileges.
 -- ---------------------------------------------------------------------------
-select pg_temp.check(pg_temp.err(2, 'public.casino_holdem_state()') like 'casino: losers only%', 'playoff user refused');
-select pg_temp.check(pg_temp.err(2, 'public.casino_holdem_buyin(500)') like 'casino: losers only%', 'playoff user buyin refused');
+select pg_temp.check(pg_temp.err(3, 'public.casino_holdem_state()') like 'casino: league members only%', 'no-team user refused');
+select pg_temp.check(pg_temp.err(3, 'public.casino_holdem_buyin(500)') like 'casino: league members only%', 'no-team user buyin refused');
 do $$ declare n int; begin
   foreach n in array array[1, 4, 7, 8, 9, 10, 11, 12] loop perform pg_temp.rpc(n, 'public.casino_enter()'); end loop;
 end $$;
