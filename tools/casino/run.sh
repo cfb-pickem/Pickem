@@ -17,9 +17,9 @@ trap "$PGBIN/pg_ctl -D $data stop -m fast >/dev/null; rm -rf $data" EXIT
 sleep 1
 migs=($mig/*_picky_loser_casino.sql(N) $mig/*_casino_*.sql(N) $mig/*_tiebreaker_blackjack_off_in_playoffs.sql(N))
 tests=($here/sql/${1:-*}.test.sql(N))
-fail=0
+fail=0; n=0
 for t in $tests; do
-  db=t_${RANDOM}
+  db=t_$((++n))
   $PGBIN/createdb -h $data -p $port -U postgres $db
   P=($PGBIN/psql -h $data -p $port -U postgres -d $db -v ON_ERROR_STOP=1 -q -tA)
   $P -f $here/mirror.sql >/dev/null
