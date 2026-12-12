@@ -1077,7 +1077,7 @@ def _h(s: str | None) -> str:
     return hashlib.sha256((s if s is not None else "<missing>").encode()).hexdigest()[:12]
 
 
-# Picky's Losers Casino (Picky Bucks for eliminated teams, casino.html) is not the league: its payouts, buy-ins,
+# Picky's Losers Casino (Picky Bucks for every league member, casino.html) is not the league: its payouts, buy-ins,
 # slots and standings never touch pick'em points, prizes or tiebreakers. Every casino function/table is casino_*.
 NOT_RULES = re.compile(r"^casino_", re.I)
 

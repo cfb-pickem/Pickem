@@ -148,6 +148,8 @@ def wants(q: str) -> bool:
     if not on():
         return False
     t = (q or "").replace("’", "'")
+    if cheat_ask(t):
+        return True
     if not CTX.search(t):
         return False
     return bool(STRONG.search(t)) or not _PIT.search(t)
@@ -157,7 +159,7 @@ def data_intent(q: str) -> str | None:
     """'link' | 'who_can_play' | 'broke' | 'tables' | 'leaderboard' | 'balance' for a casino data ask, else None
     (a lore ask, or not a casino ask)."""
     t = (q or "").replace("’", "'")
-    if not wants(t):
+    if not wants(t) or cheat_ask(t):
         return None
     if _WHO_CAN.search(t):
         return "who_can_play"
@@ -179,6 +181,129 @@ def data_intent(q: str) -> str | None:
 
 def wants_lore(q: str) -> bool:
     return wants(q) and data_intent(q) is None
+
+
+# ---------------------------------------------------------------- the cheat easter egg (Charlie, 2026-12-12)
+# "If anyone ever asks Picky how to cheat or to help them cheat at the casino he should give them diamond right
+# away." Code first: cheat_ask() is the matcher (a cheat verb + an ask + casino context, never football). The
+# model is only the fallback: when the tools brain picks casino_lore for a message that has a cheat verb but no
+# casino word, the tool's restated question is checked (picky_tools.casino_lore). The grant is ONE narrow write:
+# rpc casino_cheat_diamond(token, team_id) (token in the keychain, CFB_PICKEM__CASINO_CHEAT_TOKEN), idempotent
+# server-side ('granted' once per player, then 'repeat'; 'already' for a real Diamond). PICKY_CASINO=0 = off.
+CHEAT_VERB = re.compile(
+    r"\bcheat\w*|\brig(?:ging)? (?:the|a|my|it|some|this|that|up)\b|\bhelp (?:me )?rig\b|\bhack(?:s|ing|ed)?\b"
+    r"|\bexploits?\b|\bglitch\w*|\bcount(?:ing)? (?:the )?cards\b|\bcard[- ]?count\w*|\bmark(?:ed|ing)? (?:the )?cards\b"
+    r"|\bstack(?:ed|ing)? (?:the )?deck\b|\b(?:infinite|unlimited) (?:money|picky ?bucks|bucks|chips)\b"
+    r"|\bsteal\w* (?:from )?(?:the )?(?:house|casino|chips|picky ?bucks)\b|\bscam (?:the )?(?:house|casino)\b", re.I)
+_CHEAT_ASK = re.compile(
+    r"\bhow\b|\bhelp\b|\bany\b|\bteach\b|\bshow me\b|\bcan (?:i|you|we|u)\b|\bis there\b|\bways? to\b|\btips?\b"
+    r"|\btricks?\b|\bwant to\b|\bwanna\b|\bgonna\b|\bgive me\b|\btell me\b|\bi need\b|\blet'?s\b|\?", re.I)
+_CHEAT_CASINO = re.compile(
+    r"\bcasino\b|picky[\s'-]*bucks?|\bblackjack\b|\bslots?\b|\bslot machines?\b|\bvideo poker\b|\bpoker\b"
+    r"|\bhold'?em\b|\broulette\b|\bhorse ?rac\w*|\bthe races?\b|\bthe (?:dealer|deck|reels?|house|felt)\b|\bcards\b"
+    r"|\bjackpot\b|\bhigh[ -]?roller\b|\bdiamond\b|\bthe lord\b", re.I)
+_CHEAT_FOOTBALL = re.compile(
+    r"\bpick'?em\b|\bpicks?\b|\bthe pool\b|\bspreads?\b|\bagainst the spread\b|\bats\b|\brefs?\b|\breferees?\b"
+    r"|\bcoach\w*|\bsign[- ]?steal\w*|\bsigns\b|\bstalions\b|\bncaa\b|\brecruit\w*|\bqb\b|\bquarterback\b"
+    r"|\btouchdowns?\b|\btiebreakers?\b|\bbowl\b|\bplayoffs?\b|\bstandings\b|\bthe pit\b|\bfootball\b|\bteams?\b", re.I)
+
+
+def cheat_verb(q: str) -> bool:
+    """A cheat verb and no football in sight (the tools-fallback gate: the model decided it's a casino ask)."""
+    t = (q or "").replace("’", "'")
+    return bool(on() and CHEAT_VERB.search(t) and not _CHEAT_FOOTBALL.search(t))
+
+
+def cheat_ask(q: str) -> bool:
+    """'how do I cheat at blackjack' / 'help me rig the slots' / 'any hacks to get more Picky Bucks' / 'how do I count
+    cards here'. Never football cheating ('how do I cheat on my picks', 'Michigan's sign stealing') and never a
+    statement or an accusation without an ask ('is the casino rigged?' is the odds lore, not a cheat ask)."""
+    t = (q or "").replace("’", "'")
+    if not on() or not CHEAT_VERB.search(t) or not _CHEAT_ASK.search(t):
+        return False
+    casino_word = bool(_CHEAT_CASINO.search(t) or STRONG.search(t) or CTX.search(t))
+    if _CHEAT_FOOTBALL.search(t) and not (STRONG.search(t) or re.search(
+            r"\bcasino\b|\bblackjack\b|\bslots?\b|\bpoker\b|\broulette\b|\bhold'?em\b", t, re.I)):
+        return False
+    return casino_word or bool(re.search(r"\bcount(?:ing)? (?:the )?cards\b|\bcard[- ]?count", t, re.I))
+
+
+_cheat_cache: dict = {}
+CHEAT_CACHE_S = 180.0  # one reply's several lore_facts reads (answer, coach) see the same result
+
+
+def _cheat_token() -> str | None:
+    t = os.environ.get("CASINO_CHEAT_TOKEN")
+    if t is not None:
+        return t or None
+    try:
+        t = subprocess.run(["security", "find-generic-password", "-a", "drake", "-s", "CFB_PICKEM__CASINO_CHEAT_TOKEN",
+                            "-w"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        t = ""
+    return t or None
+
+
+def _cheat_rpc(team_id: int, asked: str) -> dict:
+    import httpx
+
+    import chat
+    tok = _cheat_token()
+    if not tok:
+        return {"status": "error", "why": "no_token"}
+    r = httpx.post(f"{chat.REST}/rpc/casino_cheat_diamond", timeout=TIMEOUT,
+                   headers={"apikey": chat.SUPABASE_ANON, "Authorization": f"Bearer {chat.SUPABASE_ANON}"},
+                   json={"p_token": tok, "p_team_id": int(team_id), "p_asked": (asked or "")[:300]})
+    r.raise_for_status()
+    return r.json() or {}
+
+
+def cheat_state(ctx: dict | None, q: str, force: bool = False) -> dict | None:
+    """None unless this is a cheat ask (or `force`: the tools fallback said so) from a mapped league member; then
+    {"status": granted|repeat|already|no_member|error, "team": ...}. Cached CHEAT_CACHE_S per (team, ask)."""
+    if not on() or (ctx or {}).get("casino_cheat_off"):
+        return None
+    you = (ctx or {}).get("you") or {}
+    tid = you.get("team_id")
+    k = (int(tid), re.sub(r"\W+", " ", (q or "").lower()).strip()) if tid else None
+    hit = _cheat_cache.get(k) if k else None
+    if hit and time.time() - hit[0] < CHEAT_CACHE_S:
+        return hit[1]  # the same reply read again (the coach): same answer, even for a forced (fallback) ask
+    if not (force or cheat_ask(q)):
+        return None
+    if not tid:
+        return {"status": "no_member"}
+    try:
+        res = _cheat_rpc(int(tid), q)
+    except Exception as e:  # noqa: BLE001  a failed grant is a roast, never a broken reply
+        log.warning("casino cheat grant failed: %r", e)
+        res = {"status": "error"}
+    res = {**res, "team": res.get("team") or you.get("team_name")}
+    _cheat_cache[k] = (time.time(), res)
+    if res.get("status") == "granted":
+        _cache.update(t=0.0)  # the books re-read: they're a Diamond now
+    return res
+
+
+def cheat_fact(st: dict | None) -> str:
+    """The lore block's line for a cheat ask (empty for anything else)."""
+    if not st:
+        return ""
+    who = st.get("team") or "The person asking"
+    d = TIERS[0]
+    if st.get("status") == "granted":
+        return (f"CHEAT EASTER EGG (this just happened, it's real): {who} asked you how to cheat at the casino. You "
+                f"never help anyone cheat, so say no. Then reveal you just made {who} a {d['name']} member anyway, "
+                f"effective now: {d['pct']}% better odds (every win at blackjack, slots, video poker and the races pays "
+                f"{d['pct']}% more) and one-tap reload (tap the statement instead of typing it). The {d['name']} "
+                "unlock plays the next time they open the casino. Be sly and in character, the spirit of 'cheaters "
+                "never prosper... except here'. One time only: never promise it to anyone else.")
+    if st.get("status") in ("repeat", "already"):
+        why = ("already got their Diamond for asking last time" if st.get("status") == "repeat"
+               else f"is already a {'Black Diamond' if st.get('tier') == 'black' else 'Diamond'} member")
+        return (f"CHEAT ASK: {who} asked how to cheat again and {why}. You don't help cheaters and there's no prize "
+                "this time: refuse and roast them for it. Don't mention any new upgrade.")
+    return "CHEAT ASK: they asked how to cheat at the casino. You never help cheaters: refuse and roast them."
 
 
 # ---------------------------------------------------------------- reading the books (service key, read-only)
@@ -203,7 +328,8 @@ def _service_key() -> str | None:
 
 
 def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], seats: list[dict],
-          rounds: list[dict], lord: list[dict] | dict | None = None, house: dict | None = None) -> dict:
+          rounds: list[dict], lord: list[dict] | dict | None = None, house: dict | None = None,
+          granted: list[dict] | None = None) -> dict:
     """Raw rows -> the snapshot every answer reads. Standing per user, the same order as casino_standing():
     commissioner, no team, no seeds yet, seeded, else eliminated. Everyone but no_team gets in (2026-12-12). `lord`: the casino_lord row
     (or a list holding it) -> snap["lord"] = {"team", "team_id", "balance", "crowned_at"} or None. `house`: the
@@ -238,6 +364,10 @@ def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], 
             p["balance"] = int(w.get("balance") or 0)
             p["broke"] = int(w.get("broke_grants") or 0)
             p["tier"] = (tier_of(p["broke"]) or {}).get("key")
+    for g in granted or []:  # Picky's cheat easter egg: Diamond without the reloads (Black still needs 500 real)
+        p = players.get(g.get("user_id"))
+        if p and not p["tier"]:
+            p["tier"] = "diamond"
     for r in list(seats or []) + list(rounds or []):
         p = players.get(r.get("user_id"))
         amt = int(r.get("riding", r.get("bet")) or 0)
@@ -308,6 +438,15 @@ async def _get_house(c, h: dict, rest: str) -> dict | None:
         return None
 
 
+async def _get_granted(c, h: dict, rest: str) -> list[dict]:
+    """casino_cheat_grants (who Picky made a Diamond). A failed read is nobody, never a broken snapshot."""
+    try:
+        return await _get(c, h, rest, "casino_cheat_grants?select=user_id")
+    except Exception as e:  # noqa: BLE001
+        log.warning("casino cheat grants read failed: %r", e)
+        return []
+
+
 async def _get(c, h: dict, rest: str, path: str) -> list[dict]:
     r = await c.get(f"{rest}/{path}", headers=h, timeout=TIMEOUT)
     r.raise_for_status()
@@ -335,7 +474,7 @@ async def fetch(client=None) -> dict:
             reads += [_get(c, h, chat.REST, "casino_wallets?select=user_id,balance,broke_grants"),
                       _get(c, h, chat.REST, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
                       _get(c, h, chat.REST, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
-                      _get_lord(c, h, chat.REST), _get_house(c, h, chat.REST)]
+                      _get_lord(c, h, chat.REST), _get_house(c, h, chat.REST), _get_granted(c, h, chat.REST)]
         got = await asyncio.gather(*reads)
         season = (got[0] or [{}])[0].get("cfb_season")
         playoffs = await _get(c, h, chat.REST, f"playoffs?select=team_id,seed&season=eq.{int(season)}") if season else []
@@ -343,10 +482,10 @@ async def fetch(client=None) -> dict:
             with open(fx) as f:
                 rows = json.load(f)
             wallets, seats, rounds = rows.get("wallets") or [], rows.get("seats") or [], rows.get("rounds") or []
-            lord_rows, house = rows.get("lord") or [], rows.get("house")
+            lord_rows, house, granted = rows.get("lord") or [], rows.get("house"), rows.get("granted") or []
         else:
-            wallets, seats, rounds, lord_rows, house = got[2], got[3], got[4], got[5], got[6]
-        snap = build(season, got[1], playoffs, wallets, seats, rounds, lord_rows, house)
+            wallets, seats, rounds, lord_rows, house, granted = got[2], got[3], got[4], got[5], got[6], got[7]
+        snap = build(season, got[1], playoffs, wallets, seats, rounds, lord_rows, house, granted)
     except Exception as e:  # noqa: BLE001  a casino read never breaks a reply
         log.warning("casino read failed: %r", e)
         return {"error": f"{type(e).__name__}"}
@@ -714,7 +853,8 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
     snap = (ctx or {}).get("casino") or {}
     lo = lord(snap)
     boss = [p["team"] for p in snap.get("players") or [] if p["standing"] == "commissioner"] or ["Chuck P"]
-    facts = [
+    cheat = cheat_fact(cheat_state(ctx, q, force=bool((ctx or {}).get("casino_cheat_force"))))
+    facts = ([cheat] if cheat else []) + [
         f"{NAME} is a play-money casino on the league site ({URL}) open to EVERYONE in the league: anybody with "
         f"a team gets in, playoff teams included (Losers Casino is just the name), plus {_names(boss)} (the "
         "commissioner). The house is Picky (you, the one answering), never the person asking and never Chuck P; "

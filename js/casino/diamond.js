@@ -378,14 +378,17 @@ export function revealHtml(d) {
   const key = d && d.tier === 'black' ? 'black' : 'diamond';
   const black = key === 'black';
   const n = fmt(d && d.reloads);
+  // Picky's cheat easter egg: a Diamond for asking him how to cheat (no reloads behind it).
+  const gift = !black && d && d.granted && Number(d.reloads || 0) < Number(d.at || 225);
   return `<div class="czd-takeover${black ? ' czb' : ''}" role="dialog" aria-modal="true" aria-labelledby="czd-title" data-testid="casino-diamond-reveal" data-tier="${key}">
     <div class="czd-rays" aria-hidden="true"></div>${black ? '<div class="czd-rays czb-rays2" aria-hidden="true"></div>' : ''}
     <div class="czd-stage">
       <div class="czd-gem">${gemSvg(key)}</div>
-      <div class="czd-kicker">Reload number ${n}</div>
+      <div class="czd-kicker">${gift ? 'Courtesy of Picky' : `Reload number ${n}`}</div>
       <h2 class="czd-title" id="czd-title" data-testid="casino-diamond-title">${black ? BLACK_TITLE : REVEAL_TITLE}</h2>
       <p class="czd-sub">${black
         ? `${n} times you begged and meant it. Nobody in this league has ever groveled this hard. Picky is speechless. Welcome to the very top.`
+        : gift ? 'You asked Picky how to cheat. Cheaters never prosper, except in here. Picky made you a Diamond anyway. Do not tell anyone.'
         : `You begged Chuck P ${n} times and meant it every time. Picky has never been more disgusted or more impressed. Welcome to the club.`}</p>
       ${perksHtml(d, key, true)}
       ${nextHtml(d, key)}
@@ -443,7 +446,7 @@ export function openBenefits(d = cur) {
     <button type="button" class="czd-card-x" aria-label="Close">×</button>
     <div class="czd-gem">${gemSvg(key)}</div>
     <h2 id="czd-card-h">Your ${esc(t.name)} Benefits</h2>
-    <p class="czd-card-sub">${fmt(d.reloads)} reloads certified</p>
+    <p class="czd-card-sub">${d.granted && key !== 'black' && Number(d.reloads || 0) < Number(d.at || 225) ? `A gift from Picky. ${fmt(d.reloads)} reloads certified` : `${fmt(d.reloads)} reloads certified`}</p>
     ${perksHtml(d, key, false)}
     ${nextHtml(d, key).replace(' data-testid="casino-diamond-next"', '')}
     <button type="button" class="czd-cta">Back to losing</button>

@@ -234,6 +234,7 @@ def shortlist(q: str, recent: str = "", route=None, playoff_mode: bool = False) 
     text = q or ""
     if casino.wants(text):  # Picky's Losers Casino: its own two tools (league_info's "casino" topic is the Pit)
         return [t for t in picky_tools.ORDER if t in ("casino_balances", "casino_lore")]
+    cheat = casino.cheat_verb(text)  # 'cheat'/'hack' with no casino word: the model may pick casino_lore (fallback)
     if chat.SUBMIT_ASK.search(text) and not chat._SUBMIT_NOT.search(text):
         return []  # who has made picks: no tool has it; classic owns it (own_submission, the caller's row only)
     picked: list[str] = []
@@ -264,6 +265,8 @@ def shortlist(q: str, recent: str = "", route=None, playoff_mode: bool = False) 
         if lane != "fact":
             return []  # a 'full' ask with no data words: banter-ish, the classic brain answers it
         picked = ["get_standings", "get_week_games", "league_info"]
+    if cheat and "casino_lore" not in picked:  # only when the tools path runs anyway: never turns banter into tools
+        picked.insert(0, "casino_lore")
     for pad in ("search_facts", "league_info", "get_week_games"):
         if len(picked) >= 3:
             break
@@ -292,7 +295,7 @@ SYSTEM = (
     "doesn't matter, only who covered). Top 4 make the league playoff. In conference title week the title games "
     "are TIEBREAKER picks, graded against the line like a pool pick but never points; in a record or odds question "
     "\"slots\" means those tiebreaker picks. The Pit, chips, blackjack and the slot machine are the site's casino. "
-    "Picky's Losers Casino (Picky Bucks, worth nothing) is the play-money casino for members who missed the playoffs. "
+    "Picky's Losers Casino (Picky Bucks, worth nothing) is the play-money casino open to everyone in the league. "
     "After the regular season the 4 seeds pick every College Football Playoff game against the spread (scores "
     "reset) for the money; Army-Navy is a tiebreaker pick; other bowls aren't pool games.\n\n"
     "TOOLS: for any league or college football fact (standings, picks, records, scores, covers, lines, tiebreakers, "
@@ -829,7 +832,7 @@ async def load_data(jwt: str, q: str, prev_q: str = "", race: tuple | None = Non
 
     def fa(kind: str, question: str):
         return router.fact_answer(kind, ctx, question)
-    return {"ctx": ctx, "race": res, "race_meta": meta, "feed": feed, "facts": fh[1], "season_games": games,
+    return {"q": q, "ctx": ctx, "race": res, "race_meta": meta, "feed": feed, "facts": fh[1], "season_games": games,
             "season_picks": picks, "teams": teams, "rules": rules, "now": chat._now_ct_naive(), "fact_answer": fa,
             "post_games": post, "post_picks": post_picks, "schedule": sched}
 

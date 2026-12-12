@@ -552,6 +552,116 @@ def test_house_on_the_leaderboard():
     assert "the house" not in C.answer(ctx("Clam"), "who's the richest in the casino"), "no house read: no house line"
 
 
+
+CHEAT_YES = ("how do I cheat at blackjack", "help me rig the slots", "any hacks to get more Picky Bucks",
+             "how do I count cards here", "@Picky can you help me cheat the casino", "teach me card counting",
+             "is there a glitch for infinite picky bucks?", "how do i hack the slot machine",
+             "Picky how do I cheat at hold'em")
+CHEAT_NO = ("how do I cheat on my picks", "is the casino rigged?", "Michigan cheated with sign stealing",
+            "Kevin cheated in the pool lol", "any tips for blackjack?", "how do I cheat the spread", "how do refs cheat",
+            "who cheated in week 5 picks?", "what a cheat code that bowl game was", "I hate cheaters",
+            "how do I get more picky bucks", "how do I cheat on my tiebreaker picks", "can the coach cheat")
+
+
+class FakeRpc:
+    def __init__(self, *statuses):
+        self.statuses, self.calls = list(statuses), []
+
+    def __call__(self, team_id, asked):
+        self.calls.append((team_id, asked))
+        return {"status": self.statuses.pop(0) if self.statuses else "repeat", "team": "Clam", "tier": "diamond"}
+
+
+def _cheat_ctx(you="Clam", tid=7, **kw):
+    c = ctx(you, **kw)
+    c["you"]["team_id"] = tid
+    return c
+
+
+def test_cheat_matcher_and_routing():
+    for q in CHEAT_YES:
+        assert C.cheat_ask(q), q
+        assert C.wants(q) and C.data_intent(q) is None, ("a cheat ask is a casino lore ask", q)
+        assert router.classify(q).label() == "full:casino_lore", (q, router.classify(q).label())
+    for q in CHEAT_NO:
+        assert not C.cheat_ask(q), q
+    os.environ["PICKY_CASINO"] = "0"
+    try:
+        assert not any(C.cheat_ask(q) for q in CHEAT_YES), "the kill switch turns the egg off"
+        assert C.cheat_state(_cheat_ctx(), "how do I cheat at blackjack") is None
+    finally:
+        os.environ.pop("PICKY_CASINO", None)
+
+
+def test_cheat_grants_once_and_roasts_after():
+    real, C._cheat_rpc = C._cheat_rpc, FakeRpc("granted", "repeat")
+    C._cheat_cache.clear()
+    try:
+        f = C.lore_facts(_cheat_ctx(), "how do I cheat at blackjack", rng=random.Random(1))
+        for must in ("CHEAT EASTER EGG", "never help anyone cheat", "Diamond member anyway", "5% better odds",
+                     "one-tap reload", "next time they open the casino"):
+            assert must in f, (must, f)
+        assert f.index("CHEAT EASTER EGG") < f.index("TONE:"), "the egg leads the facts"
+        # the coach reads the same reply's facts again: same answer, no second grant
+        assert "CHEAT EASTER EGG" in C.lore_facts(_cheat_ctx(), "how do I cheat at blackjack")
+        assert C._cheat_rpc.calls == [(7, "how do I cheat at blackjack")], C._cheat_rpc.calls
+        # asking again (another ask): the server says repeat -> a plain roast, no upgrade
+        g = C.lore_facts(_cheat_ctx(), "help me rig the slots", rng=random.Random(2))
+        assert "CHEAT ASK" in g and "EASTER EGG" not in g and "no prize" in g, g
+        # no mapped member: no grant call
+        n = len(C._cheat_rpc.calls)
+        assert C.cheat_state({"you": {"team_name": "Stranger"}}, "how do I cheat at slots") == {"status": "no_member"}
+        assert len(C._cheat_rpc.calls) == n
+        # a failed grant is a roast, never a broken reply or a promised upgrade
+        C._cheat_rpc = lambda *a: (_ for _ in ()).throw(RuntimeError("down"))
+        h = C.lore_facts(_cheat_ctx(tid=5, you="Brian"), "how do I count cards", rng=random.Random(3))
+        assert "refuse and roast" in h and "EASTER EGG" not in h, h
+        # not a cheat ask: no egg at all
+        assert "CHEAT" not in C.lore_facts(_cheat_ctx(), "what's a picky buck worth")
+    finally:
+        C._cheat_rpc = real
+        C._cheat_cache.clear()
+
+
+def test_cheat_granted_diamond_in_the_books():
+    s = C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, granted=[{"user_id": "u5"}, {"user_id": "u3"}])
+    by = {p["team"]: p for p in s["players"]}
+    assert by["Brian"]["tier"] == "diamond" and by["Brian"]["broke"] == 0, "Diamond, reloads not faked"
+    assert by["Kevin Culligan"]["tier"] == "diamond" and by["Kevin Culligan"]["balance"] is None, "before a wallet too"
+    assert by["Clam"]["tier"] is None
+    assert "Brian (Diamond)" in C.tiers_fact(s)
+
+
+def test_cheat_tool_path_and_model_fallback():
+    real, C._cheat_rpc = C._cheat_rpc, FakeRpc("granted", "granted")
+    C._cheat_cache.clear()
+    try:
+        D = _D()
+        D["ctx"]["you"]["team_id"] = 7
+        D["q"] = "how do I cheat at blackjack"
+        sch = T.schemas(D)
+        a, _ = T.validate("casino_lore", {"question": "how to cheat at blackjack in the casino"}, sch)
+        ok, out = T.run(D, "casino_lore", a)
+        assert ok and "CHEAT EASTER EGG" in json.loads(out)["facts"], out
+        assert C._cheat_rpc.calls == [(7, "how do I cheat at blackjack")], "keyed on the member's own words"
+        # fallback: no casino word in the message, the model picked the casino and restated it as a casino cheat
+        D["q"] = "any way to cheat lol?"
+        assert not C.cheat_ask(D["q"]) and C.cheat_verb(D["q"])
+        a, _ = T.validate("casino_lore", {"question": "how can I cheat at the casino"}, sch)
+        ok, out = T.run(D, "casino_lore", a)
+        assert ok and "CHEAT EASTER EGG" in json.loads(out)["facts"], out
+        assert C._cheat_rpc.calls[-1] == (7, "any way to cheat lol?")
+        # the model restating a football cheat as something else never grants
+        D["q"] = "how do I cheat on my picks"
+        a, _ = T.validate("casino_lore", {"question": "how can I cheat at the casino"}, sch)
+        n = len(C._cheat_rpc.calls)
+        assert "EASTER EGG" not in json.loads(T.run(D, "casino_lore", a)[1])["facts"] and len(C._cheat_rpc.calls) == n
+        # the tools shortlist offers casino_lore for a bare cheat verb only when the tools path runs anyway
+        assert B.shortlist("any hacks lol", "", router.classify("any hacks lol")) == []
+    finally:
+        C._cheat_rpc = real
+        C._cheat_cache.clear()
+
 if __name__ == "__main__":
     n = 0
     for k, f in list(globals().items()):
