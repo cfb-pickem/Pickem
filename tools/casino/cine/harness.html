@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- tools/casino/cine/harness.html: plays any casino cinematic scene on its own, for
+     tools/casino/cine/shots.mjs (frame capture). Not linked from the site. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cine harness</title><style>body{margin:0;background:#000}</style></head><body>
+<script type="module">
+import { cinematic, CINE_SCENES as C } from '../../../js/casino/vegas.js';
+import { SCENES as TENM, showTenmTease } from '../../../js/casino/tenm.js';
+import { showCoronation } from '../../../js/casino/coronation.js';
+import { diamondUpdate } from '../../../js/casino/diamond.js';
+const lists = {
+  vegas: C.VEGAS_SCENES,
+  heist: [...C.HEIST_SCENES, C.GETAWAY, ...C.EVIL_SCENES],
+  busted: [C.BUSTED, C.JAIL],
+  kick: [...C.KICK_SCENES(false), C.CURB(false)],
+  kickevil: [...C.KICK_SCENES(true), C.CURB(true)],
+  tenm: TENM,
+};
+window.__czCineHold = '__none__';
+showTenmTease({ say() {} });   // injects the Club's styles
+document.querySelector('[data-testid="casino-tenm-tease"]')?.remove();
+// Every scene id -> [list, index, theme].
+window.cineIndex = () => Object.entries(lists).flatMap(([k, l]) => l.map((s, i) => ({ list: k, i, id: s.id, ms: s.ms || 0, hold: !!s.hold })));
+window.playScene = (list, i, name = 'Kowalski') => {
+  const sc = lists[list][i];
+  const theme = list === 'kickevil' || (list === 'heist' && sc.id.startsWith('evil')) ? 'evil' : list === 'tenm' ? 'tenm' : '';
+  window.__czCineHold = sc.id;   // no auto-advance: the capture drives time
+  cinematic({ key: 'cine-harness', scenes: [sc], ctx: { name }, theme, onHold: () => {} });
+};
+window.playCoronation = () => showCoronation({ name: 'Kowalski', balance: 1250000, is_me: true });
+window.playDiamond = tier => diamondUpdate({ unlocked: true, seen: false, tier, reloads: tier === 'black' ? 500 : 225, at: 225,
+  tiers: [{ key: 'diamond', name: 'Diamond', at: 225, pct: 5 }, { key: 'black', name: 'Black Diamond', at: 500, pct: 10 }] }, { say() {}, rpc: async () => ({}), toast() {} });
+window.ready = true;
+</script></body></html>

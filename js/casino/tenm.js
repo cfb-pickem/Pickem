@@ -13,7 +13,8 @@
 //     bars and diamonds pouring down on a win.
 // No chips in here: ui.js builds bets out of tenmItems.js. Reduced motion honored.
 
-import { cinematic, pickyFig, guest, skyline, SKY, stars } from './vegas.js';
+import { cinematic, pickyFig, guest, skyline, SKY } from './vegas.js';
+import { plate, sprite, sparkles, twinkles, confetti, diamondDealer, nameCard } from './cineArt.js';
 import { ITEMS, ITEM_SVG, clubTerms } from './tenmItems.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -74,33 +75,35 @@ export function showTenmTease(casino) {
 }
 
 // The snooty welcome: the vault door, Picky's handshake, the table.
-const SCENES = [
-  { id: 'tenm-vault', ms: 3400, cap: () => 'The vault opens for members only.', svg: () => `${SKY}
-    <rect width="360" height="520" fill="#06080c"/>
-    <circle cx="180" cy="250" r="150" fill="#fff7d6" opacity=".18" class="tm-glow"/>
-    <g class="tm-vault-door"><circle cx="180" cy="250" r="130" fill="#9ca3af" stroke="#e5e7eb" stroke-width="8"/>
-      <circle cx="180" cy="250" r="100" fill="#d1d5db" stroke="#6b7280" stroke-width="5"/>
-      ${[0, 60, 120, 180, 240, 300].map(a => `<rect x="176" y="160" width="8" height="40" rx="3" fill="#6b7280" transform="rotate(${a} 180 250)"/>`).join('')}
-      <circle cx="180" cy="250" r="26" fill="#e0b44a" stroke="#7a5212" stroke-width="3"/></g>
-    <text x="180" y="70" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="#fff7d6" letter-spacing="4">THE $10 MILLION CLUB</text>` },
-  { id: 'tenm-greet', ms: 5600, bubble: c => TENM_GREETING(c.name), svg: () => `${penthouse()}${guest(112, 342, { s: 1.4, arm: true, cls: 'cv-shaker' })}${pickyFig(190, 330, 1.1, { cls: 'cv-walkup' })}` },
-  { id: 'tenm-table', hold: true, cap: () => 'Your table, sir. The chips have been replaced with diamonds.', svg: () => `${penthouse()}
-    <ellipse cx="180" cy="360" rx="160" ry="90" fill="#7a5c16" stroke="#e0f2fe" stroke-width="9"/>
-    <ellipse cx="180" cy="360" rx="132" ry="70" fill="none" stroke="#fff7d6" stroke-width="1.5" opacity=".6"/>
-    ${[[120, 350, 'diamond'], [170, 340, 'bar'], [220, 352, 'watch'], [150, 380, 'key'], [205, 384, 'yacht']].map(([x, y, k]) =>
-      `<svg x="${x - 18}" y="${y - 18}" width="36" height="36" viewBox="0 0 40 40">${ITEM_SVG[k].replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`).join('')}` },
+export const SCENES = [
+  { id: 'tenm-vault', ms: 3800, cam: 'push', cap: () => 'The vault opens for members only.', svg: () => `${SKY}
+    ${plate('tenm-vault')}
+    <circle cx="180" cy="262" r="170" fill="url(#cvWarm)" opacity=".3" class="tm-glow"/>
+    ${sparkles(24, -200, -100, 760, 520, 61)}
+    <g class="tm-prize"><circle cx="180" cy="262" r="90" fill="url(#cvWarm)" opacity=".7"/>${sprite('diamond', 180, 312, 96)}${sparkles(12, 120, 200, 120, 120, 65)}</g>
+    <g transform="translate(180 262)"><g class="tm-vault-door">${sprite('gold-vault-door', 0, 118, 236)}</g></g>
+    <text x="180" y="62" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="url(#cvGold)" letter-spacing="4" style="filter:drop-shadow(0 2px 3px #000)">THE $10 MILLION CLUB</text>
+    <text x="180" y="82" text-anchor="middle" font-family="'Oswald',sans-serif" font-size="8" fill="#fff7d6" letter-spacing="3" opacity=".8">NO CHIPS. NO MAX BET. NO PEASANTS.</text>` },
+  { id: 'tenm-greet', ms: 5800, cam: 'push', bubble: c => TENM_GREETING(c.name), svg: () => `${penthouse()}
+    ${diamondDealer(318, 430, 1.05)}
+    ${guest(108, 334, { s: 1.4, arm: true, cls: 'cv-shaker' })}${pickyFig(190, 330, 1.1, { cls: 'cv-walkup' })}
+    <g class="cv-shakeburst">${sparkles(30, 90, 260, 200, 140, 67)}${confetti(22, 150, 360, 70, 69)}</g>` },
+  { id: 'tenm-table', hold: true, cam: 'push', cap: () => 'Your table, sir. The chips have been replaced with diamonds.', svg: c => `${penthouse()}
+    ${diamondDealer(180, 360, 1.1)}
+    <ellipse cx="180" cy="420" rx="168" ry="70" fill="#7a5c16" stroke="#e0f2fe" stroke-width="8"/>
+    <ellipse cx="180" cy="420" rx="140" ry="52" fill="none" stroke="#fff7d6" stroke-width="1.5" opacity=".6"/>
+    ${sprite('gold', 86, 432, 34)}${sprite('diamond', 270, 430, 30)}${sprite('diamond', 296, 446, 20)}
+    ${[[134, 410, 'diamond'], [172, 404, 'bar'], [212, 410, 'watch'], [150, 440, 'key'], [206, 444, 'yacht']].map(([x, y, k]) =>
+      `<svg x="${x - 18}" y="${y - 18}" width="36" height="36" viewBox="0 0 40 40">${ITEM_SVG[k].replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`).join('')}
+    ${sparkles(20, 20, 360, 320, 110, 71)}
+    ${nameCard(180, 486, 'ENGRAVED', `MR. ${String(c.name || '').toUpperCase()}`, { w: 118 })}` },
 ];
 
 function penthouse() {
-  return `${SKY}<rect width="360" height="520" fill="#0a0d12"/>
-    <rect x="20" y="40" width="320" height="250" fill="url(#cvSky)"/>${stars(30)}<g transform="translate(20 0) scale(.89 1)">${skyline(290)}</g>
-    ${[20, 100, 180, 260, 340].map(x => `<rect x="${x - 3}" y="40" width="6" height="250" fill="#e0b44a"/>`).join('')}<rect x="20" y="36" width="320" height="8" fill="#e0b44a"/>
-    <rect y="290" width="360" height="230" fill="#14110a"/><path d="M0 290 L360 290" stroke="#e0b44a" stroke-width="3"/>
-    ${Array.from({ length: 7 }, (_, i) => `<path d="M${i * 60 - 20} 520 L${180 + (i - 3) * 14} 290" stroke="#3a2f12" stroke-width="1.5"/>`).join('')}
-    <svg x="110" y="0" width="140" height="90" viewBox="0 0 240 150">${CHANDELIER.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
-    <svg x="8" y="200" width="56" height="112" viewBox="0 0 60 120">${TOWER.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
-    <svg x="296" y="200" width="56" height="112" viewBox="0 0 60 120">${TOWER.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
-    `;
+  return `${SKY}${plate('penthouse')}
+    ${twinkles(30, -200, -100, 760, 300, { seed: 63, color: '#e0f2fe' })}
+    <svg x="14" y="250" width="56" height="112" viewBox="0 0 60 120">${TOWER.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
+    <svg x="290" y="250" width="56" height="112" viewBox="0 0 60 120">${TOWER.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`;
 }
 
 function enterClub(casino, btn, v) {
@@ -280,14 +283,16 @@ body.cz-tenm .cbj{--felt:#5c4510}
 .tm-gem{animation:tmTwinkle 2.4s ease-in-out infinite}
 .tm-bubbles circle{animation:tmBubble 2s ease-in infinite}
 .tm-pour{position:fixed;top:-60px;width:38px;height:38px;z-index:300;pointer-events:none;animation:tmPour 2.4s cubic-bezier(.4,0,.8,.6) both}
-.tm-vault-door{transform-box:fill-box;transform-origin:left center;animation:tmVault 1.6s 1.2s ease-in both}
+.tm-vault-door{transform-box:fill-box;transform-origin:center;animation:tmVault 3.8s ease-in-out both}
 .tm-glow{animation:tmGlow 2.6s ease-in-out infinite alternate}
+.tm-prize{opacity:0;animation:cvIn .5s 2.4s both}
+.cv-cine.is-still .tm-prize{opacity:0}
 .cv-cine.is-tenm{background:#05070b}
 @keyframes tmPop{from{opacity:0;transform:scale(.9) translateY(10px)}to{opacity:1;transform:none}}
 @keyframes tmTwinkle{0%,100%{opacity:.6}45%{opacity:1;filter:drop-shadow(0 0 5px #fff)}}
 @keyframes tmBubble{from{transform:translateY(0);opacity:.9}to{transform:translateY(-90px);opacity:0}}
 @keyframes tmPour{from{transform:translateY(0) rotate(0)}to{transform:translateY(112vh) rotate(var(--r))}}
-@keyframes tmVault{to{transform:perspective(600px) rotateY(-80deg);opacity:.3}}
+@keyframes tmVault{0%{transform:rotate(0)}45%{transform:rotate(200deg)}58%{transform:rotate(180deg)}100%{transform:translateX(-150px) scaleX(.12) rotate(180deg);opacity:.85}}
 @keyframes tmGlow{from{opacity:.12}to{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.tm-gem,.tm-bubbles circle,.tm-glow,.tm-card{animation:none}}
 `;
