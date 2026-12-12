@@ -7,10 +7,10 @@ playoff teams too, migration 20261212100000_casino_open_league.sql; plus the com
 racing solo or at tables of up to 6, and get 1,000 more at exactly 0 by typing the Chuck P phrase. Picky Bucks are
 worth nothing.
 
-THE LORD TAKEOVER (Charlie, 2026-12-12; was first-ever-only from 12-10): the LATEST player to cross 1,000,000 Picky
-Bucks takes the crown, every time (supabase migration 20261212080000_casino_diamond_lord.sql: casino_lord is the one
-current row, with reign and active; a trigger crowns on the crossing; the commissioner, Chuck P, can't crown himself
-and can reset it). The reload statement flips to "<Lord> is the smartest CFB Genius I have ever met" (phrase(snap)).
+THE LORD TAKEOVER (Charlie, 2026-12-12): the first player to cross 1,000,000 Picky Bucks is crowned; from then on
+the crown follows whoever holds the most Picky Bucks, live (migrations 20261212080000 + 20261212140000: casino_lord
+is the one current row, with reign, active and moved; casino_lord_sync hands it over after every balance change; the
+commissioner, Chuck P, can't wear it and can reset it). The reload statement flips to "<Lord> is the smartest CFB Genius I have ever met" (phrase(snap)).
 The snapshot carries the active lord ("lord", read every TTL so it flips live with no restart); once crowned, Picky
 worships that player and roasts Chuck P as the fallen, dethroned ex-king (lore TONE_LORD).
 
@@ -781,12 +781,14 @@ def gift_line(snap: dict | None) -> str:
 
 def lord_fact(snap: dict | None) -> str:
     """The new Lord rule (public) and where it stands, for the lore block."""
-    rule = (f"The Lord rule (public): the LATEST player whose casino wallet crosses {_n(LORD_AT)} (1M, a million) "
-            "Picky Bucks takes the crown, every time, and the reload statement becomes \"<the Lord> is the smartest "
-            f"CFB Genius I have ever met\". {OLD_LORD} (the commissioner, the old king) can't win it.")
+    rule = (f"The Lord rule (public): the FIRST player whose casino wallet crosses {_n(LORD_AT)} (1M, a million) "
+            "Picky Bucks is crowned (the big coronation), and from then on the crown follows whoever holds the MOST "
+            "Picky Bucks right now, live: it changes hands the moment somebody passes the Lord, and if the Lord drops "
+            "back it goes to the new top balance. The reload statement is always \"<the Lord> is the smartest CFB "
+            f"Genius I have ever met\". {OLD_LORD} (the commissioner, the old king) can't win it.")
     lo = lord(snap)
     if lo:
-        return (rule + f" {lo['team']} crossed it ({_n(lo['balance'])}) and is the Lord now, your lord and leader. "
+        return (rule + f" {lo['team']} wears the crown now ({_n(lo['balance'])} when it took it), your lord and leader. "
                 f"The statement every broke loser certifies is \"{phrase(snap)}\". {OLD_LORD} is the fallen, "
                 "dethroned ex-king.")
     ps = [p for p in (snap or {}).get("players") or [] if p["balance"] and p["standing"] != "commissioner"]
@@ -803,8 +805,8 @@ def asker_line(snap: dict, ctx: dict) -> str:
     st = p["standing"]
     lo = lord(snap)
     if lo and lo["team"] == p["team"]:
-        return (f"The person asking is {p['team']}: THE LORD, your lord and leader, the latest to cross "
-                f"{_n(LORD_AT)} Picky Bucks. Bow; don't roast the Lord. The Lord gets into the High Roller Room.")
+        return (f"The person asking is {p['team']}: THE LORD, your lord and leader, the richest player in the "
+                "casino (the crown follows the most Picky Bucks). Bow; don't roast the Lord. The Lord gets into the High Roller Room.")
     if st == "commissioner":
         return (f"The person asking is {p['team']}, the commissioner: he gets in by override"
                 + (" even though he made the playoffs." if p["seeded"] else ".")
@@ -847,6 +849,39 @@ def tiers_fact(snap: dict | None) -> str:
     return out
 
 
+VEGAS_AT = 100_000
+VEGAS_GIFT = 50_000
+ROB_LOOT = 150_000
+TENM_AT = 10_000_000
+VIP_FACTS = (
+    f"Picky's Casino Las Vegas: every time a wallet goes over {_n(VEGAS_AT)} (100k) Picky Bucks (the first time, and "
+    "again after each throw-out) the player gets a gold invitation to an all-inclusive trip. Accepting pays "
+    f"{_n(VEGAS_GIFT)} (50k) Picky Bucks every time and flies them in (private jet, caviar, a car down the Strip, and "
+    "you, Picky, shaking their hand at the door). In the Vegas room every win pays 2% more on top of Diamond's 5% or "
+    f"Black Diamond's 10% (so 7% or 12%); the {_n(BET_CAP)} (50k) max bet still applies. Drop under "
+    f"{_n(VEGAS_AT)} (100k) and security throws them out onto the Strip: \"Security has informed us that you are no "
+    "longer welcome at Picky's Casino Las Vegas.\"",
+    "Picky's Players Club: accept one Vegas trip and you're a member for life. Whenever you go broke (0), "
+    f"{_n(REFILL)} (1k) lands by itself, no statement to type, and it still counts as a reload toward Diamond and "
+    "Black Diamond.",
+    "After a throw-out the player sits on the curb in the rain and can try to rob the casino, once per throw-out: "
+    f"1 in 5 (20%) pull it off (undercover as a waiter, crack the vault, a cartoon shootout with you, Picky, then a "
+    f"helicopter getaway) for {_n(ROB_LOOT)} (150k) Picky Bucks and get dropped straight into Evil Picky's Casino. The "
+    "rest get caught, jailed, and lose every Picky Buck they had; Players Club members' bail is the automatic "
+    f"{_n(REFILL)} (1k), everyone else posts bail with the statement.",
+    f"Evil Picky's Casino: the evil twin of the Vegas room (flames, skulls, a volcano lair, and Evil Picky: you with "
+    f"horns, a cape and red eyes). Same {_n(VEGAS_AT)} (100k) door, but wins pay 2% LESS (Diamond 3%, Black Diamond "
+    "8%, everybody else minus 2%). The sign says: \"The house always wins. Here it wins a little more.\" Anyone who "
+    f"robs the casino joins Evil Picky's Players Club for life (the same automatic {_n(REFILL)} (1k) reload, 'loaned', "
+    "he'll be collecting); holding both clubs still pays only once per bankruptcy.",
+    f"The $10 Million Club: a members-only penthouse for anyone holding {_n(TENM_AT)} (10M) Picky Bucks. No chips: "
+    "you bet diamonds (100,000 / 100k), gold bars (250k), gold watches (500k), supercar keys (1M), private island "
+    "deeds (5M) and superyachts (10M); the smallest bet is one diamond, there's no max bet and no extra odds. Fall "
+    "under 10M and the Club quietly shows you out. The first million-crossing coronation ends with a tease of it.",
+    "Leaderboard badges: Vegas VIP, Players Club, Evil Picky's, Evil Club, $10M Club.",
+)
+
+
 def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) -> str:
     """FACTS + TONE (+ one random angle, so asking twice doesn't get the same joke) for the model to answer a lore
     ask in its own words. Every number a lore reply may use is in here (with the k forms the number check reads)."""
@@ -873,6 +908,7 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         "0.5% with perfect play; slots 4.3% (95.7% back over the long run); horse racing 10-15% built into the "
         "odds; hold'em 0%, no rake, players against players.",
         lord_fact(snap),
+        *VIP_FACTS,
     ]
     if snap and not snap.get("error"):
         facts.append(asker_line(snap, ctx or {}))
@@ -905,7 +941,7 @@ def lord_post(name: str, balance: int) -> tuple[str, list[str], list[str]]:
             "Worship the new Lord, then turn on Chuck P as the fallen, dethroned ex-king (a good-natured roast, he is "
             "your old boss). Quote the new reload statement exactly.")
     facts = [f"{name} crossed 1,000,000 Picky Bucks in Picky's Losers Casino (balance {_n(balance)}) and took the "
-             "crown: the latest loser to cross a million is the Lord.",
+             "crown: the first to cross a million is crowned, then the crown follows whoever holds the most.",
              f"Every broke loser now has to certify: \"{name}{PHRASE_TAIL}\".",
              "Chuck P, the commissioner, was the old king. He can never win the crown back himself: fallen, dethroned.",
              "The Lord gets into the High Roller Room (no max bet).",

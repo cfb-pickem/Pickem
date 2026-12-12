@@ -360,7 +360,7 @@ def test_fetch_read_only_and_fixture():
         C._key.clear()
 
 
-# ---------------------------------------------------------------- the Lord takeover (latest to cross 1,000,000)
+# ---------------------------------------------------------------- the Lord takeover (first to 1,000,000, then the richest)
 LORD_ROW = {"team_id": 3, "team_name": "Kevin Culligan", "balance_at_crowning": 1003500,
             "crowned_at": "2026-12-11T02:00:00+00:00", "reign": 4, "active": True}
 LORD_PHRASE = "Kevin Culligan is the smartest CFB Genius I have ever met"
@@ -385,11 +385,12 @@ def test_lord_snapshot_and_threshold():
     assert rs["lord"]["team"] == "Kev" and C.phrase(rs) == LORD_PHRASE
     assert C.lord({"error": "x", "lord": s["lord"]}) is None
     f = C.lord_fact(snap())
-    assert "the LATEST player whose casino wallet crosses 1,000,000 (1M, a million) Picky Bucks takes the crown" in f, f
+    assert "the FIRST player whose casino wallet crosses 1,000,000 (1M, a million) Picky Bucks is crowned" in f, f
+    assert "the crown follows whoever holds the MOST Picky Bucks right now, live" in f, f
     assert "Nobody has done it yet: the closest is Brian with 14,200." in f, f
     assert C.lord_fact(C.build(2026, TEAMS, PLAYOFFS, [], [], [])).endswith("Nobody has done it yet.")
     f = C.lord_fact(s)
-    assert "Kevin Culligan crossed it (1,003,500) and is the Lord now" in f and LORD_PHRASE in f and "fallen" in f, f
+    assert "Kevin Culligan wears the crown now (1,003,500 when it took it)" in f and LORD_PHRASE in f and "fallen" in f, f
 
 
 def test_lord_phrase_flips():
@@ -424,13 +425,18 @@ def test_lord_routing():
 def test_lord_lore():
     pre = C.lore_facts(ctx("Brian"), "who is the new lord", rng=random.Random(2))
     assert C.GIFT_LINE in pre and "Never roast Chuck P" in pre and "Nobody has done it yet" in pre, pre
-    assert "1,000,000" in pre and "LATEST" in pre
+    assert "1,000,000" in pre and "the MOST Picky Bucks" in pre
+    for must in ("Picky's Casino Las Vegas", "50,000 (50k)", "100,000 (100k)", "Picky's Players Club", "1 in 5 (20%)",
+                 "150,000 (150k)", "Evil Picky's Casino", "The house always wins. Here it wins a little more.",
+                 "Evil Picky's Players Club", "The $10 Million Club", "10,000,000 (10M)", "superyachts (10M)"):
+        assert must in pre, (must, pre)
+    assert "\u2014" not in pre
     c = lord_ctx("Brian")
     post = C.lore_facts(c, "who is the new lord", rng=random.Random(2))
     for must in ("Your lord and leader, Kevin Culligan, has gifted you $10,000 picky bucks to play!",
                  "Worship Kevin Culligan like state media", "fallen, dethroned ex-king",
                  "roast him freely but good-naturedly", "Never roast Kevin Culligan",
-                 "Kevin Culligan crossed it (1,003,500) and is the Lord now"):
+                 "Kevin Culligan wears the crown now (1,003,500 when it took it)"):
         assert must in post, (must, post)
     assert "Never roast Chuck P" not in post and C.GIFT_LINE not in post
     c["you"] = {"team_name": "Kevin Culligan"}
