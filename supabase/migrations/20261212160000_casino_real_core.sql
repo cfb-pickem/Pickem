@@ -257,6 +257,8 @@ as $$
     when 'craps' then (p_row.note->>'stake')::bigint
     when 'poker' then (select r.bet from public.casino_rounds r
                         where p_row.note ? 'round_id' and r.id = (p_row.note->>'round_id')::bigint)
+                      -- video poker double up: only the hand's own win counts (bonus_cap)
+                      + greatest(0, p_row.delta - coalesce((p_row.note->>'bonus_cap')::bigint, p_row.delta))
     when 'blackjack' then (select -sum(x.delta) from public.casino_ledger x
                             where x.user_id = p_row.user_id and x.game = 'blackjack' and x.id < p_row.id
                               and x.note->>'table' = p_row.note->>'table' and x.note->>'hand' = p_row.note->>'hand')

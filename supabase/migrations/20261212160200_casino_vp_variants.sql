@@ -139,8 +139,11 @@ begin
   pend := coalesce((r.state->>'pending')::bigint, 0);
   select balance into b0 from public.casino_wallets where user_id = r.user_id;
   if pend > 0 then
+    -- bonus_cap: the odds modifier counts the hand's win before any double up, so
+    -- doubling can't grow the expected bonus (casino_feed_net reads it)
     perform public.casino_apply(r.user_id, 'poker', pend, jsonb_build_object('round_id', r.id, 'what', 'win',
-      'hand', r.state->>'hand', 'doubles', coalesce((r.state->>'doubles')::int, 0)));
+      'hand', r.state->>'hand', 'doubles', coalesce((r.state->>'doubles')::int, 0),
+      'bonus_cap', coalesce((r.state->>'won_pay')::bigint, pend)));
   end if;
   select balance into b1 from public.casino_wallets where user_id = r.user_id;
   update public.casino_rounds set status = 'done', payout = pend, updated_at = now(),
@@ -216,7 +219,7 @@ begin
   end if;
   update public.casino_rounds
      set state = state || jsonb_build_object('final', to_jsonb(cards), 'held', to_jsonb(holds), 'hand', key,
-                 'pending', pay, 'phase', case when pay > 0 then 'won' else 'done' end,
+                 'pending', pay, 'won_pay', pay, 'phase', case when pay > 0 then 'won' else 'done' end,
                  'jackpots', coalesce(state->'jackpots', '[]'::jsonb) || wins),
          updated_at = now()
    where id = r.id returning * into r;
