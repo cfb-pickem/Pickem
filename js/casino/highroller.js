@@ -200,6 +200,12 @@ export function roomUpdate(d, casino) {
   const bar = document.getElementById('cz-room');
   if (!bar || !d) return;
   injectOnce();
+  // Vegas, Evil Picky's and the $10 Million Club draw their own bar (vegas.js).
+  if (['vegas', 'evil', 'tenm'].includes(d.room)) {
+    if (lastInside) { lastInside = false; decorate(false); }
+    lastKey = '';
+    return;
+  }
   const inside = d.room === 'high';
   const key = [d.room, d.high_ok, d.reloads, d.black_at].join('|');
   if (inside !== lastInside) { lastInside = inside; decorate(inside); }

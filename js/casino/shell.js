@@ -9,6 +9,7 @@ import { supabase } from '../supabaseClient.js';
 import { betInput, fmt } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
+import { vipUpdate } from './vegas.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence } from './presence.js';
 
@@ -187,7 +188,7 @@ async function roundOver() {
     showRiding(st.riding);
     showLord(st.lord);
     applyPhrase(st.phrase);
-    tierUpdate(st.diamond);
+    tierUpdate(st.diamond, { settled: true });
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
@@ -291,11 +292,14 @@ function wireBroke() {
 }
 
 // Every diamond view from the server: the tier show, the room, and the bet cap.
-function tierUpdate(d) {
+// settled: after a round (or on entry), so Vegas's invite and throw-out never
+// play over a hand that's still animating; the background poll passes nothing.
+function tierUpdate(d, opts) {
   if (!d) return;
   state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
   diamondUpdate(d, casinoApi);
   roomUpdate(d, casinoApi);
+  vipUpdate(d, casinoApi, opts);
 }
 
 const casinoApi = {

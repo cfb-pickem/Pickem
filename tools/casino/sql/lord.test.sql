@@ -48,6 +48,7 @@ update public.casino_wallets set balance = 1500000 where user_id = '11111111-111
 select pg_temp.check((select team_id from public.casino_lord) = 1, 'update past the line crowns (setup sanity)');
 rollback;
 begin;
+set constraints all immediate;   -- the VIP sync's deferred trigger can't be pending across ALTER TABLE
 alter table public.casino_wallets disable trigger casino_lord_crowning;
 update public.casino_wallets set balance = 1500000 where user_id = '11111111-1111-1111-1111-111111111111';
 alter table public.casino_wallets enable trigger casino_lord_crowning;

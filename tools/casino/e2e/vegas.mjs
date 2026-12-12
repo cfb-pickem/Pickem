@@ -1,0 +1,213 @@
+// tools/casino/e2e/vegas.mjs: Picky's Casino Las Vegas end to end, in a real browser.
+//
+//   node tools/casino/e2e/vegas.mjs local [--team-base 3500] [--shots DIR]
+//
+// A (iPhone) crosses 100,000, gets the gold invitation, accepts (+50,000), rides
+// the trip (frames frozen for screenshots), lands in the Vegas room, gets thrown
+// out under 100,000, sits on the curb, robs the casino and fails (jail, the
+// Players Club bail), climbs back, gets thrown out again, robs it and wins
+// (helicopter, Evil Picky's welcome, the Evil room). Leaderboard badges and the
+// reduced-motion still frames last. LOCAL ONLY: balances and the heist roll are
+// staged through psql. Every test user is removed.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, launch, log } from './lib.mjs';
+
+const argv = process.argv.slice(2);
+const target = argv[0] || 'local';
+if (target !== 'local') throw new Error('vegas.mjs is local-only');
+const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
+const cfg = config(target, arg('--base'));
+cfg.teamBase = Number(arg('--team-base', 3500));
+const PG = process.env.CASINO_PG || 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
+const psql = sql => execFileSync('psql', [PG, '-v', 'ON_ERROR_STOP=1', '-Atc', sql], { encoding: 'utf8' }).trim();
+const SHOTS = arg('--shots');
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const ROLL_SQL = (() => {
+  const m = readFileSync(new URL('../../../supabase/migrations/20261212130000_casino_vegas.sql', import.meta.url), 'utf8')
+    .match(/create or replace function public\.casino_secure_roll\(\)[\s\S]*?\$\$;/);
+  return m[0];
+})();
+const rigRoll = r => psql(`create or replace function public.casino_secure_roll() returns double precision language sql volatile as $$ select ${r}::double precision $$`);
+
+const results = [];
+async function step(what, fn) {
+  try { await fn(); results.push(['PASS', what]); log('PASS', what); }
+  catch (e) { results.push(['FAIL', what, String(e?.stack || e)]); log('FAIL', what, String(e?.message || e).split('\n')[0]); }
+}
+const must = (ok, msg) => { if (!ok) throw new Error(msg); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+const browser = await launch();
+try {
+  const A = await makeUser(cfg, 1);
+  psql(`update teams set team_name = 'Vegas Kowalski' where team_id = ${A.team_id}`);
+  const S = await session(cfg, A);
+  await rpcAs(cfg, S, 'casino_enter');
+  const bal = n => psql(`update casino_wallets set balance = ${n} where user_id = '${A.id}'`);
+  const vip = () => JSON.parse(psql(`select row_to_json(v) from casino_vip v where user_id = '${A.id}'`) || 'null');
+  const { ctx, page } = await newContext(browser, 'iphone');
+  await signInFast(cfg, page, A);
+  const scene = async (id, settle = 1200) => {
+    await page.locator(`[data-testid="casino-cine"][data-scene="${id}"]`).waitFor({ timeout: 15000 });
+    await wait(settle);
+  };
+  const holdNext = async id => { await page.evaluate(h => { window.__czCineHold = h; window.__czCineNext(); }, id); };
+  const settle = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+  await step('crossing 100,000 brings the gold invitation', async () => {
+    bal(120000);
+    must(vip()?.status === 'invited', 'server invite');
+    await page.goto(cfg.base + 'casino.html');
+    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 15000 });
+    const t = await page.getByTestId('casino-vip-invite-text').textContent();
+    must(/all-inclusive trip to Picky's Casino in Las Vegas/.test(t) && /50,000/.test(t) && /2% boost/.test(t) && !/—/.test(t), t);
+    await wait(700);
+    await shot(page, 'vegas-01-invite');
+  });
+
+  await step('Not now closes it; the next visit asks again', async () => {
+    await page.getByTestId('casino-vip-later').click();
+    must(!(await page.getByTestId('casino-vip-invite').count()), 'closed');
+    await page.reload();
+    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 15000 });
+  });
+
+  await step('accept pays 50,000 and the trip plays: tarmac, butler, Strip, doorman, lobby, handshake, table', async () => {
+    await page.evaluate(() => { window.__czCineHold = 'tarmac'; });
+    await page.getByTestId('casino-vip-accept').click();
+    await scene('tarmac', 1800); await shot(page, 'vegas-02-tarmac');
+    must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 170000, 'paid 50,000');
+    must(await page.getByTestId('casino-cine-skip').isHidden(), 'first viewing: no skip');
+    await holdNext('cabin'); await scene('cabin', 2200);
+    must(/Your seafood and caviar, Mr\. Kowalski\./.test(await page.getByTestId('casino-cine-bubble').textContent()), 'butler line');
+    await shot(page, 'vegas-03-butler');
+    await holdNext('flyover'); await scene('flyover', 1800); await shot(page, 'vegas-04-flyover');
+    await holdNext('strip'); await scene('strip', 1900); await shot(page, 'vegas-05-strip');
+    await holdNext('door'); await scene('door', 1900); await shot(page, 'vegas-06-doorman');
+    await holdNext('lobby'); await scene('lobby', 1900); await shot(page, 'vegas-07-lobby');
+    await holdNext('greet'); await scene('greet', 3200);
+    must(/Welcome to my casino, Mr\. Kowalski\. We're very thrilled to have you here\./.test(await page.getByTestId('casino-cine-bubble').textContent()), 'greeting');
+    await shot(page, 'vegas-08-handshake');
+    await holdNext(''); await scene('table', 900);
+    await page.getByTestId('casino-cine-picker').waitFor();
+    await shot(page, 'vegas-09-table');
+    await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Blackjack' }).click();
+    await page.locator('body.cz-vegas').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-vip-inside').waitFor();
+    must(/\+2%/.test(await page.getByTestId('casino-vip-inside').textContent()), 'Vegas bar says +2%');
+    await wait(800);
+    await shot(page, 'vegas-10-room');
+  });
+
+  await step('the room is server-side: room vegas, +2, cap 50,000', async () => {
+    const st = await rpcAs(cfg, S, 'casino_status');
+    must(st.diamond.room === 'vegas' && st.diamond.room_pct === 2 && st.diamond.max_bet === 50000, JSON.stringify(st.diamond).slice(0, 200));
+  });
+
+  await step('under 100,000: security throws them out once, then the curb', async () => {
+    bal(40000);
+    must(vip().status === 'out', 'server kick');
+    await page.evaluate(() => { window.__czCineHold = 'escort'; });
+    await settle();
+    await scene('escort', 1500); await shot(page, 'vegas-11-security');
+    await holdNext('toss'); await scene('toss', 1700);
+    must((await page.getByTestId('casino-cine-caption').textContent()) === "Security has informed us that you are no longer welcome at Picky's Casino Las Vegas.", 'kick text');
+    await shot(page, 'vegas-12-thrown-out');
+    await holdNext(''); await scene('curb', 1200);
+    await page.getByTestId('casino-curb-rob').waitFor();
+    await shot(page, 'vegas-13-curb');
+    must(vip().kick_seen_no === 1, 'kick marked seen');
+  });
+
+  await step('the heist fails: undercover, vault, shootout, busted, jail; the Players Club posts bail', async () => {
+    rigRoll(0.99);
+    await page.evaluate(() => { window.__czCineHold = 'undercover'; });
+    await page.getByTestId('casino-curb-rob').click();
+    await scene('undercover', 2200);
+    must(/Blend in\. Don't get spotted\./.test(await page.getByTestId('casino-cine-mission').textContent()), 'mission text');
+    await shot(page, 'vegas-14-undercover');
+    await holdNext('vault'); await scene('vault', 2400); await shot(page, 'vegas-15-vault');
+    await holdNext('shootout'); await scene('shootout', 1500); await shot(page, 'vegas-16-shootout');
+    await holdNext('busted'); await scene('busted', 1800); await shot(page, 'vegas-17-busted');
+    await holdNext(''); await scene('jail', 900);
+    must(/All your Picky Bucks have been seized\./.test(await page.getByTestId('casino-cine-mission').textContent()), 'seized');
+    const btn = await page.getByTestId('casino-jail-bail').textContent();
+    must(btn.trim() === 'Players Club posted your bail: $1,000 added', btn);
+    await shot(page, 'vegas-18-jail');
+    must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 1000, 'seized then 1,000 club bail');
+    must(psql(`select note->>'what' from casino_ledger where user_id = '${A.id}' and game = 'robbery' order by id desc limit 1`) === 'robbery failed', 'logged');
+    await page.getByTestId('casino-jail-bail').click();
+    must(!(await page.getByTestId('casino-broke').isVisible()), 'no statement for a member');
+  });
+
+  await step('back over 100,000: a new invite and another 50,000', async () => {
+    bal(130000);
+    await settle();
+    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-vip-accept').click();
+    await page.getByTestId('casino-cine-skip').waitFor({ state: 'visible', timeout: 10000 });   // seen before: skippable
+    await page.getByTestId('casino-cine-skip').click();
+    await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Slots' }).click();
+    await page.locator('body.cz-vegas').waitFor({ timeout: 15000 });
+    must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 180000, 'second gift');
+  });
+
+  await step('the heist wins: getaway, then straight into Evil Picky\'s Casino', async () => {
+    bal(9000);
+    await settle();
+    await page.locator('[data-testid="casino-cine"][data-cine="cz-cine-kick"]').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-cine-skip').click();
+    await page.getByTestId('casino-curb-rob').waitFor();
+    rigRoll(0.05);
+    await page.evaluate(() => { window.__czCineHold = 'helicopter'; window.__czCineSpeed = 25; });
+    await page.getByTestId('casino-curb-rob').click();
+    await scene('helicopter', 2600); await shot(page, 'vegas-19-helicopter');
+    await page.evaluate(() => { window.__czCineSpeed = 1; });
+    await holdNext('evil-greet'); await scene('evil-lobby', 1500); await shot(page, 'vegas-20-evil-lobby');
+    await page.evaluate(() => window.__czCineNext());
+    await scene('evil-greet', 3300);
+    must(/Welcome to my casino, Mr\. Kowalski\. I knew you'd be back\. Everyone comes back\./.test(await page.getByTestId('casino-cine-bubble').textContent()), 'evil greeting');
+    await shot(page, 'vegas-21-evil-handshake');
+    await holdNext(''); await scene('evil-table', 600);
+    must(/The house always wins\. Here it wins a little more\./.test(await page.getByTestId('casino-cine-caption').textContent()), 'evil sign');
+    await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Blackjack' }).click();
+    await page.locator('body.cz-evil').waitFor({ timeout: 15000 });
+    must(/-2%/.test(await page.getByTestId('casino-vip-inside').textContent()), 'evil odds in the bar');
+    await wait(800);
+    await shot(page, 'vegas-22-evil-room');
+    const v = vip();
+    must(v.status === 'evil' && v.evil_club_at && v.club_at, 'both clubs, evil status');
+    must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 159000, '+150,000');
+  });
+
+  await step('leaderboard badges: Evil Picky\'s, Players Club, Evil Club', async () => {
+    await page.goto(cfg.base + 'casino.html#leaderboard');
+    await page.reload();
+    const row = page.locator(`[data-testid="leaderboard-row"][data-team-id="${A.team_id}"]`);
+    await row.waitFor({ timeout: 15000 });
+    for (const t of ['leaderboard-evil-mark', 'leaderboard-club-mark', 'leaderboard-evilclub-mark']) await row.getByTestId(t).waitFor({ timeout: 10000 });
+    await row.scrollIntoViewIfNeeded();
+    await shot(page, 'vegas-23-badges');
+  });
+
+  await step('reduced motion: the throw-out comes as still frames', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await page.locator('#cz-casino').waitFor({ state: 'visible' });
+    bal(20000);
+    await settle();
+    await page.locator('.cv-cine.is-still[data-cine="cz-cine-kick"]').waitFor({ timeout: 15000 });
+    must(/demons/.test(await page.getByTestId('casino-cine-caption').textContent()), 'evil escort caption');
+    await shot(page, 'vegas-24-still-evil-kick');
+  });
+  await ctx.close();
+} finally {
+  try { psql(ROLL_SQL); } catch (e) { log('could not restore casino_secure_roll', e.message); }
+  await browser.close();
+  log('cleanup:', await cleanup(cfg));
+}
+const fails = results.filter(r => r[0] === 'FAIL');
+for (const f of fails) console.log('FAIL', f[1], '\n   ', f[2]);
+console.log(`\n${results.length - fails.length} passed, ${fails.length} failed (${target})`);
+process.exit(fails.length ? 1 : 0);

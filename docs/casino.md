@@ -259,3 +259,31 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
 - Knobs: `casino_join_cfg()`. Tests: `tools/casino/run.sh join`,
   `node tools/casino/e2e/join.mjs local` (two browsers, mid-hand accept, decline,
   timeout), `node tools/casino/e2e/join-smoke.mjs prod` (RPC round trip).
+
+## Picky's Casino Las Vegas, the Players Clubs, the heist, Evil Picky's Casino (migration 20261212130000)
+
+All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 100,000, `gift` 50,000,
+`vegas_pct` +2, `evil_pct` -2, `club_reload` 1,000, `rob_odds` 0.20, `rob_loot` 150,000, `tenm_at` 10,000,000,
+`tenm_pct` 0, `tenm_min` 100,000, and the club names.
+
+- "Balance" for every VIP rule is wallet + money on the felt (`casino_total`), so placing a bet never kicks anyone
+  out; losing it does once the hand settles. `casino_vip_sync(uid)` runs from deferred constraint triggers on
+  `casino_wallets`, `casino_seats` and `casino_rounds` (end of each transaction) and moves `casino_vip.status`:
+  none/out → invited at 100,000; invited → none below it; vegas/evil → out below it (kick_no + 1, VIP seats
+  stood up, room back to main). It never raises (a warning instead), so a VIP hiccup can't break a bet.
+- `casino_vip_accept()` pays the gift once per invitation (`paid_invite`), opens the Vegas room, and makes the
+  player a Players Club member for life. Re-crossing after a kick-out is a new invitation and a new gift.
+- Room odds fold into the Diamond bonus (`casino_diamond_bonus`): tier pct + room pct (Vegas 5→7, 10→12; Evil
+  5→3, 10→8, none → -2), on net winnings only, clamped so a win never pays back less than its stake.
+- Players Clubs: at exactly 0 with nothing riding, a member gets 1,000 automatically (`game='broke'`, note
+  `{"auto": "players club auto-reload", "club": ...}`, `broke_grants + 1`). One per bankruptcy even with both clubs.
+- The heist: `casino_rob()` (public) draws `casino_secure_roll()` (gen_random_uuid bits) and calls the internal
+  `casino_rob_resolve(uid, roll)`. One try per kick-out (`robbed_kick`), every try in `casino_rob_log`. Success:
+  +150,000, status evil, Evil club for life, straight into the Evil room (no invite). Failure: the wallet is
+  seized to 0 (`note.what = 'robbery failed'`); club members get their 1,000 right away, others use the normal
+  Post bail (the statement reload).
+- `casino_room('tenm')`: the $10 Million Club, open while wallet + riding ≥ 10,000,000; no max bet, 100,000 min.
+- `casino_badges()` (anon + authenticated, like the leaderboard): vegas / evil / club / evil_club / tenm per team.
+- Page: `js/casino/vegas.js` (invite, trip, throw-out, curb, heist, jail, Evil arrival, room looks, badges).
+  Cinematics skip after the first viewing (localStorage) and show still frames under prefers-reduced-motion.
+- Tests: `tools/casino/run.sh vegas`, `node tools/casino/e2e/vegas.mjs local --shots DIR` (local only).

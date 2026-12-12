@@ -18,6 +18,7 @@
 import { fmt } from './ui.js';
 import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
+import { badgeTags } from './vegas.js';
 
 const POLL_MS = 10000;
 const CSS = `
@@ -165,6 +166,7 @@ export function rowHtml(p, hasLord = false) {
       ? `<${el} class="clb-tag is-black" data-testid="leaderboard-black-mark"><span class="clb-gem" aria-hidden="true">🖤</span> Black Diamond</${end}>`
       : `<${el} class="clb-tag is-diamond" data-testid="leaderboard-diamond-mark"><span class="clb-gem" aria-hidden="true">💎</span> Diamond</${end}>`);
   }
+  tags.push(...badgeTags(p.badges));
   if (p.is_me) tags.push('<span class="clb-tag is-you">You</span>');
   const prog = p.is_lord
     ? '<span class="clb-pct">Crowned</span>'
@@ -227,8 +229,10 @@ export default function mount(el, casino) {
     if (busy || document.hidden || el.closest('[hidden]')) return;
     busy = true;
     try {
-      const b = await casino.rpc('casino_leaderboard');
-      const ps = ordered(b && b.players);
+      const [b, badges] = await Promise.all([casino.rpc('casino_leaderboard'),
+        casino.rpc('casino_badges').catch(() => [])]);
+      const byTeam = new Map((badges || []).map(x => [String(x.team_id), x]));
+      const ps = ordered(b && b.players).map(p => ({ ...p, badges: byTeam.get(String(p.team_id)) }));
       house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
       list.innerHTML = ps.length ? ps.map(p => rowHtml(p, !!(b && b.lord))).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
       rule.textContent = b && b.lord
