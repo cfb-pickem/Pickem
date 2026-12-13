@@ -13,7 +13,8 @@ const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const cfg = config(target, arg('--base'));
 cfg.teamBase = target === 'local' ? 3900 : 9900;
 const SHOTS = arg('--shots');
-const shot = async (p, name) => { if (SHOTS) { await p.bringToFront(); await p.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+// screenshots only after the join: shooting one page briefly hides the other, and a hidden page leaves the floor
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const results = [];
 async function step(what, fn) {
   try { await fn(); results.push(['PASS', what]); log('PASS', what); }
@@ -61,7 +62,7 @@ try {
     await row.getByTestId('casino-join').waitFor({ state: 'visible', timeout: 25000 });
     log(`  Join showed ${Date.now() - t0} ms after the list opened`);
     must(/Blackjack solo/.test(await row.textContent()), await row.textContent());
-    await shot(pb.page, 'presence-list');
+    // (no screenshot here: headless Chrome hides the other page while it shoots one)
   });
   await step('B taps Join: A\'s banner within 6 s, B\'s screen already on blackjack', async () => {
     const t0 = Date.now();
