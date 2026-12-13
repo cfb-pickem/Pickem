@@ -58,6 +58,10 @@
   <link rel="stylesheet" href="./css/tailwind.css?v=50fe6cfc">
   <style>
     html, body { overflow-x: hidden; overscroll-behavior-y: contain; }
+    /* iPhone: two quick taps on a chip are two chips, not Safari's double-tap zoom.
+       manipulation still allows pinch-zoom; :where() keeps it at zero specificity so a
+       game's own touch-action (the slots lever's none) still wins. */
+    :where(html, body, body *) { touch-action: manipulation; }
     .cz-wrap { max-width: 64rem; margin: 0 auto; }
     .cz-hero { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; margin-bottom: .75rem;
       background: radial-gradient(120% 140% at 0% 0%, rgba(218,165,32,.18), transparent 60%), linear-gradient(180deg, #0f1d16, #0a0b0d);

@@ -91,7 +91,7 @@ const CSS = `
 .cbj-tray i{position:absolute;left:1px;right:1px;bottom:1px;background:repeating-linear-gradient(0deg,#f8fafc 0 1px,#94a3b8 1px 2px)}
 .cbj-sides{display:flex;gap:.35rem;align-items:center;justify-content:center;flex-wrap:wrap;font:600 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .cbj-sides label{display:flex;align-items:center;gap:.25rem}
-.cbj-sides input{width:4.6rem;min-height:40px;background:#0a0b0d;border:1px solid rgba(218,165,32,.45);color:#fff;border-radius:.4rem;text-align:center;font:600 .9rem 'Oswald',sans-serif}
+.cbj-sides input{width:4.6rem;min-height:40px;background:#0a0b0d;border:1px solid rgba(218,165,32,.45);color:#fff;border-radius:.4rem;text-align:center;font:600 1rem 'Oswald',sans-serif}
 .cbj-sres{font:600 .72rem/1.3 'Oswald',sans-serif;letter-spacing:.05em;color:#fde68a;text-align:center;min-height:1em}
 .cbj-sres .cbj-bad{color:#fca5a5}
 .cbj-ins{background:#a16207}.cbj-sur{background:#475569}
