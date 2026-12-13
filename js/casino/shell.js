@@ -344,7 +344,9 @@ function tierUpdate(d, opts) {
   if (title && ROOM_TITLES[d.room || 'main']) title.textContent = ROOM_TITLES[d.room || 'main'];
   state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
   state.minBet = Number(d.min_bet || 1);   // 5,000 in Vegas / Evil, a diamond in the $10M Club
+  const roomWas = state.room;
   state.room = d.room || 'main';
+  if (state.room !== roomWas) document.dispatchEvent(new CustomEvent('casino:room'));   // ui.js: the room's chips
   diamondUpdate(d, casinoApi);
   roomUpdate(d, casinoApi);
   vipUpdate(d, casinoApi, opts);

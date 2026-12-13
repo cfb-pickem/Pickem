@@ -14,7 +14,7 @@ import { MACHINES, MACHINE_IDS, validBet } from '../../js/casino/machines.js';
 import { coverage, DZ } from '../../js/casino/rouletteLogic.js';
 import { addBet, POINTS, ODDS_MAX, LAY_MAX } from '../../js/casino/crapsLogic.js';
 import { GAMES } from '../../js/casino/vpVariants.js';
-import { fitBet } from '../../js/casino/ui.js';
+import { fitBet, CHIP_SETS, roomChips, chipLabel } from '../../js/casino/ui.js';
 
 test('jackpot meter notes and the last-hit line', () => {
   assert.equal(meterNote({ tier: 'mini', must_hit_by: 2500 }), 'Must hit by 2,500');
@@ -151,4 +151,27 @@ test('copy audit: no em dashes in any casino page or screen', () => {
     const s = readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
     assert.ok(!s.includes('—'), `${f} has an em dash`);
   }
+});
+
+test('bet chips: Vegas and Evil get high-roller chips; the common bets take 1 to 3 taps after Clear', () => {
+  assert.deepEqual(roomChips('main'), [10, 50, 100, 500, 1000]);
+  assert.deepEqual(roomChips('high'), roomChips('main'), 'the High Roller Room keeps the floor chips');
+  assert.deepEqual(roomChips(undefined), roomChips('main'));
+  assert.deepEqual(roomChips('vegas'), [1000, 5000, 10000, 25000, 100000]);
+  assert.ok(Math.max(...roomChips('evil')) > Math.max(...roomChips('vegas')), 'Evil goes bigger still');
+  assert.deepEqual(CHIP_SETS.vegas.map(chipLabel), ['+1K', '+5K', '+10K', '+25K', '+100K']);
+  assert.equal(chipLabel(250000), '+250K');
+  assert.equal(chipLabel(50), '+50');
+  // Clear shows the 5,000 minimum (1 tap); after it, chips stack from zero
+  const taps = (set, bet) => {
+    if (bet === 5000) return 1;
+    let best = Infinity;
+    const go = (sum, n) => { if (sum === bet) best = Math.min(best, n); if (sum >= bet || n >= 4) return; for (const c of set) go(sum + c, n + 1); };
+    go(0, 1);
+    return best;
+  };
+  for (const room of ['vegas', 'evil']) {
+    for (const bet of [5000, 10000, 25000, 50000, 100000]) assert.ok(taps(CHIP_SETS[room], bet) <= 3, `${room} ${bet}`);
+  }
+  assert.ok(taps(CHIP_SETS.evil, 250000) <= 2);
 });

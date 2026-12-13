@@ -29,6 +29,10 @@ const CSS = `
 .cbet-chip[data-v="10"]{background:#1d4ed8}.cbet-chip[data-v="50"]{background:#b91c1c}
 .cbet-chip[data-v="100"]{background:#111;border-color:var(--cfp-gold,#DAA520)}
 .cbet-chip[data-v="500"]{background:#6d28d9}.cbet-chip[data-v="1000"]{background:#a16207}
+/* Vegas / Evil high-roller chips: the same house colors as the table stacks (live.js DENOMS) */
+.cbet-chip[data-v="5000"]{background:#9a3412}.cbet-chip[data-v="10000"]{background:#4338ca}
+.cbet-chip[data-v="25000"]{background:#db2777}.cbet-chip[data-v="100000"]{background:#0284c7;border-color:#e0f2fe}
+.cbet-chip[data-v="250000"]{background:#c2410c;border-color:var(--cfp-gold,#DAA520)}
 .cbet-mini{min-height:44px;padding:0 .7rem;border-radius:.5rem;background:transparent;border:1px solid rgba(255,255,255,.2);
   color:#d1d5db;font:600 .75rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
 .cbet :disabled{opacity:.45;cursor:not-allowed}
@@ -49,6 +53,8 @@ const CSS = `
   .cbet-input{width:5.6rem;min-height:38px;font-size:1rem;padding:.2rem .3rem}
   .cbet-mini{min-height:38px;padding:0 .5rem;font-size:.7rem;letter-spacing:.06em}
   .cbet-chip{min-width:40px;min-height:38px;padding:0 .4rem;font-size:.74rem}
+  .cbet-chip[data-v="100000"],.cbet-chip[data-v="250000"]{padding:0 .25rem;font-size:.68rem}   /* +100K fits the slot cabinet */
+  .cz-vegas .cbet-chips,.cz-evil .cbet-chips{gap:.15rem}
   .cbet-cap{font-size:.58rem}
 }
 `;
@@ -61,7 +67,18 @@ function injectOnce() {
   document.head.appendChild(s);
 }
 
-const CHIPS = [10, 50, 100, 500, 1000];
+// The chip row per room. Vegas and Evil are high rollers (5,000 table minimum,
+// no max, wallets 100,000+), so their chips go up to match; the main floor and
+// the High Roller Room keep the small set. The $10M Club has items, not chips.
+export const CHIP_SETS = {
+  main: [10, 50, 100, 500, 1000],
+  vegas: [1000, 5000, 10000, 25000, 100000],
+  evil: [5000, 10000, 25000, 100000, 250000],
+};
+export const roomChips = room => CHIP_SETS[room] || CHIP_SETS.main;
+export const chipLabel = v => `+${v >= 1000 ? `${v / 1000}K` : v}`;
+const chipButtons = room => roomChips(room).map(v =>
+  `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${fmt(v)}">${chipLabel(v)}</button>`).join('');
 
 /** Pure: what the bet box shows after the balance moves. The chosen bet, cut to
  *  what's affordable (balance and the room's max, down to a multiple of step);
@@ -83,6 +100,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     if (room === 'vegas' || room === 'evil') return `${room === 'vegas' ? 'Vegas' : "Evil Picky's"}: ${fmt(lo)} minimum, no max bet`;
     return capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`;
   };
+  let chipRoom = casino.room ? casino.room() : 'main';
   if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
   initial = Math.max(initial, casino.minBet ? casino.minBet() : 1);   // Vegas / Evil: the table minimum
   injectOnce();
@@ -100,7 +118,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
       ${club ? `<div class="cbet-items" data-testid="${testid}-items">
         ${ITEMS.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add a ${it.one} (${fmt(it.value)})"><i>${ITEM_SVG[it.key]}</i><span>${it.one}<small>${it.short}</small></span></button>`).join('')}
       </div>` : `<div class="cbet-chips">
-        ${CHIPS.map(v => `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${v}">+${v >= 1000 ? '1K' : v}</button>`).join('')}
+        ${chipButtons(chipRoom)}
         ${rebet ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
       </div>`}
       ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capText()}</div>`}
@@ -131,7 +149,10 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     e.stopImmediatePropagation();
   }, true);
   let wanted = Math.floor(Number(initial) || 0);   // the bet the player chose
-  const choose = v => { wanted = v; input.value = v; };
+  // After Clear the box shows the table minimum, but the next chip starts the
+  // stack from zero: in Vegas Clear then +25K bets 25,000, not 30,000.
+  let cleared = false;
+  const choose = v => { wanted = v; input.value = v; cleared = false; };
   // the balance moved: never leave a bet up that the wallet can't cover
   function fit() {
     if (!input.isConnected || casino.balance() == null || document.activeElement === input) return;   // never under their thumb; change clamps it
@@ -139,10 +160,22 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   }
   document.addEventListener('casino:balance', fit);
   fit();
-  el.querySelectorAll('.cbet-chip').forEach(b => b.addEventListener('click', () => {
-    choose(clamp(Number(input.value || 0) + Number(b.dataset.v)));
+  const wireChips = () => el.querySelectorAll('.cbet-chip').forEach(b => b.addEventListener('click', () => {
+    choose(clamp((cleared ? 0 : Number(input.value || 0)) + Number(b.dataset.v)));
   }));
-  el.querySelector('[data-act="clear"]').addEventListener('click', () => { choose(Math.min(minNow(), casino.balance())); });
+  wireChips();
+  // the room is known (or changes) after the box is drawn: swap in that room's chips
+  if (!club) document.addEventListener('casino:room', () => {
+    const room = casino.room();
+    const row = el.querySelector('.cbet-chips');
+    if (!row || !el.isConnected || roomChips(room) === roomChips(chipRoom)) return;
+    chipRoom = room;
+    row.querySelectorAll('.cbet-chip').forEach(b => b.remove());
+    row.insertAdjacentHTML('afterbegin', chipButtons(room));
+    row.querySelectorAll('.cbet-chip').forEach(b => { b.disabled = input.disabled; });
+    wireChips();
+  });
+  el.querySelector('[data-act="clear"]').addEventListener('click', () => { choose(Math.min(minNow(), casino.balance())); cleared = true; });
   el.querySelector('[data-act="max"]').addEventListener('click', () => { choose(maxBet()); });
   // Rebet: the last bet placed here; 2x: double it. Both fit the wallet and the room.
   const lastKey = `cz-last-bet:${testid}`;
