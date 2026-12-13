@@ -426,11 +426,13 @@ def test_lord_lore():
     pre = C.lore_facts(ctx("Brian"), "who is the new lord", rng=random.Random(2))
     assert C.GIFT_LINE in pre and "Never roast Chuck P" in pre and "Nobody has done it yet" in pre, pre
     assert "1,000,000" in pre and "the MOST Picky Bucks" in pre
-    for must in ("Picky's Casino Las Vegas", "50,000 (50k)", "100,000 (100k)", "Picky's Players Club", "1 in 5 (20%)",
+    for must in ("Picky's Casino Las Vegas", "50,000 (50k)", "100,000 (100k)", "Picky's Players Club", "odds are a house secret",
                  "150,000 (150k)", "Evil Picky's Casino", "The house always wins. Here it wins a little more.",
                  "Evil Picky's Players Club", "The $10 Million Club", "10,000,000 (10M)", "superyachts (10M)"):
         assert must in pre, (must, pre)
     assert "\u2014" not in pre
+    for leak in ("1 in 5", "20%", "one in five", "0.2"):
+        assert leak not in pre, (leak, pre)
     c = lord_ctx("Brian")
     post = C.lore_facts(c, "who is the new lord", rng=random.Random(2))
     for must in ("Your lord and leader, Kevin Culligan, has gifted you $10,000 picky bucks to play!",

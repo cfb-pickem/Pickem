@@ -4,8 +4,8 @@
 // The server owns every rule (migration 20261212130000_casino_vegas.sql): the
 // invite when a wallet crosses 100,000, the 50,000 gift (once per invite), the
 // Vegas room (+2% on wins, Evil -2%), the kick-out under 100,000, the Players
-// Clubs' automatic 1,000 reloads, and the heist's roll (1 in 5, drawn in
-// Postgres). This module is the show:
+// Clubs' automatic 1,000 reloads, and the heist's roll (drawn in Postgres; the
+// odds are a house secret and never reach the page). This module is the show:
 //   * the gold invitation (Accept / Not now; Not now asks again next visit),
 //   * the trip: jet on the tarmac, the butler, the flight over the Strip, the
 //     car, the doorman, the resort lobby, Picky's handshake, a seat and a game,
@@ -529,10 +529,9 @@ function showCurb(v, casino, evil) {
     key: 'cz-cine-curb', scenes: [CURB(evil)], ctx: ctxOf(v), theme: evil ? 'evil' : '',
     onHold: (id, me) => {
       me.el.querySelector('.cv-skip').hidden = true;
-      const pct = Math.round(Number(v.rob_odds || 0.2) * 100);
       me.ui.innerHTML += `<div class="cv-choices" data-testid="casino-curb">
         ${v.kick.can_rob ? `<button type="button" class="cv-red-btn" data-act="rob" data-testid="casino-curb-rob">Try to rob the casino</button>
-          <small>1 in ${Math.round(100 / pct)} pulls it off and walks away with ${fmt(v.rob_loot)}. Get caught and they seize every Picky Buck you have.</small>` : ''}
+          <small>Pull it off and walk away with ${fmt(v.rob_loot)}. The odds are a house secret. Get caught and they seize every Picky Buck you have.</small>` : ''}
         <button type="button" class="cv-plain-btn" data-act="back" data-testid="casino-curb-back">Go back to the regular casino</button></div>`;
       me.ui.querySelector('[data-act="back"]').addEventListener('click', async () => {
         try { await casino.rpc('casino_vip_back'); } catch (e) { /* the curb shows again next visit */ }

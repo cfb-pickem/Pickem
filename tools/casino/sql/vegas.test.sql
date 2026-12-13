@@ -143,14 +143,26 @@ reset role;
 -- THE HEIST, success: +150,000, straight into Evil Picky's Casino, Evil club for life.
 update public.casino_vip set kick_no = 2 where user_id = '44444444-4444-4444-4444-444444444444';
 update public.casino_wallets set balance = 5000 where user_id = '44444444-4444-4444-4444-444444444444';
-select pg_temp.check(public.casino_rob_resolve('44444444-4444-4444-4444-444444444444', 0.199) @> '{"success": true, "loot": 150000, "balance": 155000}', 'a 0.199 roll wins (20%)');
+select pg_temp.check(public.casino_rob_resolve('44444444-4444-4444-4444-444444444444', 0.199) @> '{"success": true, "loot": 150000, "balance": 155000}', 'a roll under the odds wins');
 select pg_temp.check((pg_temp.vip('44444444-4444-4444-4444-444444444444')).status = 'evil'
                      and (pg_temp.vip('44444444-4444-4444-4444-444444444444')).evil_club_at is not null, 'in the Evil casino and its club');
 set role authenticated;
 select casino_test.as_user('44444444-4444-4444-4444-444444444444');
 select pg_temp.check(public.casino_status()->'diamond' @> '{"room": "evil", "room_pct": -2}', 'no invite: dropped right in, -2');
 select pg_temp.check(pg_temp.err('public.casino_vip_accept()') like '%no invitation%', 'nothing to accept for Evil');
+-- The odds are a house secret: never in what the page gets.
+select pg_temp.check(not (public.casino_status()->'diamond'->'vip' ? 'rob_odds'), 'the page never sees the heist odds');
+select pg_temp.check(public.casino_status()::text !~ 'rob_odds|0\.2[^0-9]', 'no odds anywhere in casino_status');
 reset role;
+-- Robbing pays the loot and only the loot: no Vegas gift on the way into Evil, not
+-- even after repeated syncs (Charlie 2026-12-12).
+select public.casino_vip_sync('44444444-4444-4444-4444-444444444444');
+select public.casino_vip_sync('44444444-4444-4444-4444-444444444444');
+select pg_temp.check((pg_temp.vip('44444444-4444-4444-4444-444444444444')).status = 'evil', 'syncs keep a robber in Evil (no invite)');
+select pg_temp.check((select count(*) from public.casino_ledger where user_id = '44444444-4444-4444-4444-444444444444'
+                       and (note ? 'vegas_gift' or game = 'vegas')) = 0, 'no 50,000 Vegas gift for a robber');
+select pg_temp.check((select sum(delta) from public.casino_ledger where user_id = '44444444-4444-4444-4444-444444444444'
+                       and game = 'robbery' and delta > 0) = 150000, 'exactly 150,000 for the job');
 -- Evil odds: -2 with no tier, Diamond 3, Black 8.
 select pg_temp.check(pg_temp.jackpot('44444444-4444-4444-4444-444444444444') = -5000 + 25000 - 400, 'Evil -2%');
 update public.casino_wallets set broke_grants = 225 where user_id = '44444444-4444-4444-4444-444444444444';
@@ -221,6 +233,6 @@ select casino_test.as_user('33333333-3333-3333-3333-333333333333');
 select pg_temp.check(pg_temp.err('public.casino_rob()') like '%league members only%', 'no team: no heist');
 reset role;
 select pg_temp.check((select bool_and(r >= 0 and r < 1) from (select public.casino_secure_roll() r from generate_series(1, 2000)) x), 'secure roll in [0,1)');
-select pg_temp.check((select avg((public.casino_secure_roll() < 0.2)::int) from generate_series(1, 20000)) between 0.18 and 0.22, '20% odds roughly 20%');
+select pg_temp.check((select avg((public.casino_secure_roll() < 0.2)::int) from generate_series(1, 20000)) between 0.18 and 0.22, 'secure roll is uniform');
 select pg_temp.check((select x @> '{"vegas": false, "club": true}' from jsonb_array_elements(public.casino_badges()) x where (x->>'team_id')::int = 2), 'A: Players Club badge');
 select pg_temp.check((select x @> '{"evil_club": true}' from jsonb_array_elements(public.casino_badges()) x where (x->>'team_id')::int = 4), 'B: Evil club badge');

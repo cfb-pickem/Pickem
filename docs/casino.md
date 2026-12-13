@@ -263,7 +263,7 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
 ## Picky's Casino Las Vegas, the Players Clubs, the heist, Evil Picky's Casino (migration 20261212130000)
 
 All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 100,000, `gift` 50,000,
-`vegas_pct` +2, `evil_pct` -2, `club_reload` 1,000, `rob_odds` 0.20, `rob_loot` 150,000, `tenm_at` 10,000,000,
+`vegas_pct` +2, `evil_pct` -2, `club_reload` 1,000, `rob_odds` (a house secret: never in the page, the view, Picky or any text), `rob_loot` 150,000, `tenm_at` 10,000,000,
 `tenm_pct` 0, `tenm_min` 100,000, and the club names.
 
 - "Balance" for every VIP rule is wallet + money on the felt (`casino_total`), so placing a bet never kicks anyone
