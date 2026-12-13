@@ -2,8 +2,8 @@
 //
 // Everything that matters is decided in Postgres (supabase/migrations/*_bowlmania.sql):
 // who can join, when a game locks, whose picks you can see, the standings and the
-// tiebreaks. This file draws bowlmania_board() and sends bowlmania_join / _pick /
-// _set_paid. The themes (js/bowlmania/themes.js) are decoration on top of a plain,
+// tiebreaks, the spread and when it locks. This file draws bowlmania_board() and sends
+// bowlmania_join / _pick. No payment tracking here (the $30 goes to Clam off-site). The themes (js/bowlmania/themes.js) are decoration on top of a plain,
 // readable pick grid and leaderboard.
 
 import { supabase } from '../supabaseClient.js';
@@ -84,8 +84,8 @@ function renderJoin() {
     return;
   }
   box.innerHTML = `<div class="bm-joinbox" data-testid="bm-joinbox">
-    <p class="bm-notice" data-testid="bm-buyin"><b>${esc(L.BUY_IN_TEXT)}</b><br><span>Payment goes to Charlie, not through the site. You're not signed up until you join.</span></p>
-    <label class="bm-ack"><input type="checkbox" id="bm-ack" data-testid="bm-ack"> I've paid Charlie the $30 buy-in.</label>
+    <p class="bm-notice" data-testid="bm-buyin"><b>${esc(L.BUY_IN_TEXT)}</b><br><span>Payment goes to Clam, not through the site. You're not signed up until you join.</span></p>
+    <label class="bm-ack"><input type="checkbox" id="bm-ack" data-testid="bm-ack"> I've paid Clam the $30 buy-in.</label>
     <button class="bm-btn" id="bm-join-btn" data-testid="bm-join" disabled>Join Bowl Mania</button>
     <p class="bm-err" id="bm-join-err" role="alert"></p></div>`;
   $('#bm-ack').addEventListener('change', e => { $('#bm-join-btn').disabled = !e.target.checked; });
@@ -115,8 +115,10 @@ function teamButton(g, side, pick, st, canPick) {
   if (st.result === 'lost' && picked) cls.push('is-gagged');
   const score = pts != null && (g.locked || g.final) ? `<span class="bm-score">${Number(pts)}</span>` : '';
   const mark = picked ? '<span class="bm-mark" aria-hidden="true">✓</span>' : '';
+  const sp = L.sideSpread(g, side);
+  const spread = sp ? `<span class="bm-side-spread" data-testid="bm-side-spread">${esc(sp)}</span>` : '';
   return `<button type="button" class="${cls.join(' ')}" data-testid="bm-pick" data-team="${esc(name)}" data-side="${side}"
-      aria-pressed="${picked}" ${canPick ? '' : 'disabled'}>${mark}<span class="bm-tname">${esc(name)}</span>${score}</button>`;
+      aria-pressed="${picked}" ${canPick ? '' : 'disabled'}>${mark}<span class="bm-tname">${esc(name)}</span>${spread}${score}</button>`;
 }
 
 function stateChip(g, st) {
@@ -126,7 +128,7 @@ function stateChip(g, st) {
     case 'live': return '<span class="bm-chip is-live">Live</span>';
     case 'locked': return '<span class="bm-chip is-locked" data-testid="bm-locked">Locked</span>';
     case 'tbd': return '<span class="bm-chip">Matchup TBD</span>';
-    default: return '<span class="bm-chip is-open">Locks at kickoff</span>';
+    default: return '<span class="bm-chip is-open">Pick locks at kickoff</span>';
   }
 }
 
@@ -136,8 +138,13 @@ function card(g, picks, entered) {
   const st = L.cardState(g, pick);
   const canPick = entered && st.state === 'open' && !busy;
   const line = st.state === 'final' && g.winner
-    ? `<p class="bm-line" data-testid="bm-line"><b>${esc(g.winner)}:</b> ${esc(th.win)} <span class="bm-line-lose">${esc(g.winner === g.away ? g.home : g.away)}: ${esc(th.lose)}</span></p>`
+    ? `<p class="bm-line" data-testid="bm-line"><b>${esc(g.winner)} covered:</b> ${esc(th.win)} <span class="bm-line-lose">${esc(g.winner === g.away ? g.home : g.away)}: ${esc(th.lose)}</span></p>`
     : `<p class="bm-tag">${esc(th.tag)}</p>`;
+  const lt = L.lineText(g);
+  const ls = L.lineStatus(g);
+  const spread = g.away && g.home
+    ? `<p class="bm-spread is-${ls.state}" data-testid="bm-spread" data-line-state="${ls.state}"><b>${esc(lt || 'No line yet')}</b>${lt ? `<span class="bm-spread-tag">${esc(ls.label)}</span>` : ''}</p>`
+    : '';
   return `<article class="bm-card is-${st.state}${st.result ? ' is-' + st.result : ''}" id="bm-g-${g.game_id}" data-testid="bm-game"
       data-game="${g.game_id}" data-bowl="${esc(g.bowl)}" data-theme="${th.key}" data-state="${st.state}"
       style="--bm-a:${th.bg[0]};--bm-b:${th.bg[1]};--bm-ink:${th.ink}">
@@ -147,6 +154,7 @@ function card(g, picks, entered) {
     </header>
     <div class="bm-card-body">
       <div class="bm-teams">${teamButton(g, 'away', pick, st, canPick)}<span class="bm-vs">vs</span>${teamButton(g, 'home', pick, st, canPick)}</div>
+      ${spread}
       ${line}
     </div>
     <div class="bm-gag" aria-hidden="true"></div>
@@ -165,7 +173,6 @@ function renderPicks() {
 
 function renderStandings() {
   const e = board.entries;
-  const commish = !!board.me?.commissioner;
   const ties = L.tiedRanks(e);
   const games = new Map(board.games.map(g => [String(g.game_id), g]));
   const rows = e.map(x => {
@@ -174,7 +181,7 @@ function renderStandings() {
       .sort((a, b) => String(a[0].kickoff).localeCompare(String(b[0].kickoff)))
       .map(([g, p]) => {
         const res = g.final ? (p === g.winner ? 'won' : 'lost') : '';
-        return `<li class="bm-pchip ${res ? 'is-' + res : ''}"><span>${esc(themeFor(g.bowl).short)}</span><b>${esc(p)}</b>${res === 'won' ? ' ✓' : res === 'lost' ? ' ✗' : ''}</li>`;
+        return `<li class="bm-pchip ${res ? 'is-' + res : ''}"><span>${esc(themeFor(g.bowl).short)}</span><b data-testid="bm-pchip-pick">${esc(L.pickWithLine(g, p))}</b>${res === 'won' ? ' ✓' : res === 'lost' ? ' ✗' : ''}</li>`;
       }).join('');
     const open = openRows.has(x.team_id);
     return `<tr class="bm-row${x.is_me ? ' is-me' : ''}" data-testid="bm-standing" data-team="${x.team_id}" tabindex="0" aria-expanded="${open}">
@@ -183,18 +190,17 @@ function renderStandings() {
         <td data-testid="bm-wl">${x.wins}-${x.losses}</td>
         <td>${x.max_wins}</td>
         <td class="bm-bal">$${L.money(x.balance)}</td>
-        ${commish ? `<td><button type="button" class="bm-paid${x.paid ? ' is-paid' : ''}" data-testid="bm-paid-toggle" data-team="${x.team_id}" aria-pressed="${!!x.paid}">${x.paid ? 'Paid' : 'Unpaid'}</button></td>` : ''}
       </tr>
-      <tr class="bm-picks-row" ${open ? '' : 'hidden'}><td colspan="${commish ? 6 : 5}">
+      <tr class="bm-picks-row" ${open ? '' : 'hidden'}><td colspan="5">
         ${pickChips ? `<ul class="bm-pchips">${pickChips}</ul>` : '<p class="bm-muted">No picks showing yet. Picks show up at each game\'s kickoff.</p>'}
         ${x.coin && board.final ? `<p class="bm-coin" data-testid="bm-coin">Coin: <code>${esc(x.coin.slice(0, 16))}…</code></p>` : ''}
       </td></tr>`;
   }).join('');
   const t = board.totals || {};
   $('#bm-panel-standings').innerHTML = e.length ? `
-    <p class="bm-muted">${t.done ?? 0} of ${t.games ?? 0} bowls final · ${t.remaining ?? 0} left. Tap a row for their picks (each one shows at its kickoff).</p>
+    <p class="bm-muted">${t.done ?? 0} of ${t.games ?? 0} bowls final · ${t.remaining ?? 0} left. Against the spread: a win is a cover of the locked line. Tap a row for their picks (each one shows at its kickoff).</p>
     <div class="bm-table-wrap"><table class="bm-table" data-testid="bm-standings">
-      <thead><tr><th>#</th><th>Entrant</th><th>W-L</th><th title="Max possible wins">Max</th><th title="Picky's Casino balance (tiebreak 1)">Casino</th>${commish ? '<th>$30</th>' : ''}</tr></thead>
+      <thead><tr><th>#</th><th>Entrant</th><th title="Against the spread">W-L</th><th title="Max possible wins: covers so far plus every ungraded game you picked or can still pick">Max</th><th title="Picky's Casino balance (tiebreak 1)">Casino</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     <p class="bm-tiebreak" data-testid="bm-tiebreak">${esc(L.tiebreakNote(board))}</p>`
     : '<p class="bm-empty">Nobody\'s in yet. Be first.</p>';
@@ -318,16 +324,12 @@ async function pick(gameId, team, el) {
     b.classList.toggle('is-picked', on);
     b.setAttribute('aria-pressed', String(on));
   });
-  const { error } = await supabase.rpc('bowlmania_pick', { p_game_id: Number(gameId), p_pick: team });
+  const { data, error } = await supabase.rpc('bowlmania_pick', { p_game_id: Number(gameId), p_pick: team });
   busy = false;
+  const g = board.games.find(x => String(x.game_id) === String(gameId));
   if (error) toast(L.errorText(error));
-  else toast(`${team} it is.`);
-  await load().catch(() => {});
-}
-
-async function setPaid(teamId, paid) {
-  const { error } = await supabase.rpc('bowlmania_set_paid', { p_team_id: Number(teamId), p_paid: paid });
-  if (error) toast(L.errorText(error));
+  else if (g && data && !data.line_locked) toast(`${L.pickWithLine(g, team)} for now. Graded on the line that locks ${L.fmtLockAt(g.line_lock_at) || 'the day before'}.`);
+  else toast(`${g ? L.pickWithLine(g, team) : team} it is.`);
   await load().catch(() => {});
 }
 
@@ -344,8 +346,6 @@ function wire() {
       if (el) playGag(el, themeFor(el.dataset.bowl, { cfp: el.classList.contains('bm-cfp') }));
       return;
     }
-    const paid = t.closest('[data-testid="bm-paid-toggle"]');
-    if (paid) { e.stopPropagation(); setPaid(paid.dataset.team, paid.getAttribute('aria-pressed') !== 'true'); return; }
     const row = t.closest('.bm-row');
     if (row) {
       const id = Number(row.dataset.team);

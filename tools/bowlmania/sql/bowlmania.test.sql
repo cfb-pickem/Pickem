@@ -1,4 +1,5 @@
--- Bowl Mania: opt-in, locks, one pick per game, RLS reveal, grading, tiebreaks.
+-- Bowl Mania: opt-in, locks, one pick per game, RLS reveal, ATS grading, tiebreaks.
+-- (Line lock + sync: lines.test.sql.)
 -- Run: tools/bowlmania/run.sh bowlmania
 -- Cast (tools/casino/mirror.sql): L 1111 team 1 eliminated, L2 4444 team 4 eliminated,
 -- P 2222 team 2 seeded, N 3333 no team, X 5555 Picky's exhibition team 3, C 6666 commissioner team 5.
@@ -17,19 +18,25 @@ exception when others then
 end $$;
 grant execute on function pg_temp.refused(text, text) to anon, authenticated;
 
--- Games: 9001 kicked off an hour ago (locked), 9002 tomorrow, 9003 a bowl whose matchup is TBD
--- (not in all_games yet), 9004 final yesterday (favorite Alabama won 20-17 but did not cover:
--- straight-up still Alabama), 9005 a CFP game: shown in the playoff strip, never picked or graded.
-insert into public.all_games ("GameId", cfb_season, week, "Start (CT)", "Away", "Home", "AwayPts", "HomePts", "Status") values
-  (9001, 2026, 16, pg_temp.ct('-1 hour'), 'Tulsa', 'Kennesaw State', null, null, null),
-  (9002, 2026, 16, pg_temp.ct('1 day'),   'Buffalo', 'North Texas', null, null, null),
-  (9004, 2026, 16, pg_temp.ct('-1 day'),  'Cincinnati', 'Alabama', 17, 20, 'final');
+-- Games: 9001 kicked off an hour ago (locked; Kennesaw State -3.5), 9002 in 3 days (North Texas
+-- -11.5, line still open), 9003 a bowl whose matchup is TBD (not in all_games yet), 9004 final
+-- yesterday (Alabama -6.5 won 20-17: did NOT cover, so Cincinnati wins ATS), 9005 a CFP game:
+-- shown in the playoff strip, never picked or graded. Lines are the home team's number.
+insert into public.all_games ("GameId", cfb_season, week, "Start (CT)", "Away", "Home", "AwayPts", "HomePts", "Status", line) values
+  (9001, 2026, 16, pg_temp.ct('-1 hour'), 'Tulsa', 'Kennesaw State', null, null, null, -3.5),
+  (9002, 2026, 16, pg_temp.ct('3 days'),  'Buffalo', 'North Texas', null, null, null, -11.5),
+  (9004, 2026, 16, pg_temp.ct('-1 day'),  'Cincinnati', 'Alabama', 17, 20, 'final', -6.5);
 insert into public.bowlmania_games (game_id, season, bowl, kind, start_ct, away, home) values
   (9001, 2026, 'Salute to Veterans Bowl', 'bowl', (now() at time zone 'America/Chicago') - interval '1 hour', 'Tulsa', 'Kennesaw State'),
-  (9002, 2026, 'Frisco Football Classic', 'bowl', (now() at time zone 'America/Chicago') + interval '1 day', 'Buffalo', 'North Texas'),
+  (9002, 2026, 'Frisco Football Classic', 'bowl', (now() at time zone 'America/Chicago') + interval '3 days', 'Buffalo', 'North Texas'),
   (9003, 2026, 'Liberty Bowl', 'bowl', (now() at time zone 'America/Chicago') + interval '30 days', null, null),
   (9005, 2026, 'College Football Playoff First Round Game', 'cfp', (now() at time zone 'America/Chicago') + interval '2 days', 'Indiana', 'BYU'),
   (9004, 2026, 'Gasparilla Bowl', 'bowl', (now() at time zone 'America/Chicago') - interval '1 day', 'Cincinnati', 'Alabama');
+-- The every-minute cron job freezes lines past noon-day-before: 9001 and 9004, not 9002.
+select pg_temp.check(public.bowlmania_lock_lines() = 2, 'two lines frozen');
+select pg_temp.check((select line from public.bowlmania_games where game_id = 9001) = -3.5
+                     and (select line from public.bowlmania_games where game_id = 9004) = -6.5
+                     and (select line from public.bowlmania_games where game_id = 9002) is null, 'frozen = all_games.line at the lock');
 
 -- Casino wallets for the tiebreak.
 insert into public.casino_wallets (user_id, balance) values
@@ -86,7 +93,10 @@ select pg_temp.refused($$update public.bowlmania_entries set final_balance = 999
 select pg_temp.refused($$update public.bowlmania_games set void = true$$, 'permission denied');
 select pg_temp.refused($$insert into public.bowlmania_paid (season, team_id, paid) values (2026, 1, true)$$, 'permission denied');
 select pg_temp.refused($$select public.bowlmania_finalize()$$, 'permission denied');
-select pg_temp.refused($$select public.bowlmania_set_paid(1, true)$$, 'bowlmania: commissioner only');
+select pg_temp.refused($$select public.bowlmania_lock_lines()$$, 'permission denied');
+select pg_temp.refused($$update public.bowlmania_games set line = 1.5$$, 'permission denied');
+-- No payment tracking on the site (Charlie, 2026-12-13): the paid toggle's RPC is closed.
+select pg_temp.refused($$select public.bowlmania_set_paid(1, true)$$, 'permission denied');
 select pg_temp.refused($$select public.bowlmania_set_void(9002, true)$$, 'bowlmania: commissioner only');
 reset role;
 
@@ -114,9 +124,9 @@ select pg_temp.check((select e->'picks' ? '9001' and not (e->'picks' ? '9002')
                      'board: locked pick shown, open pick hidden');
 select pg_temp.check((select e->'picks' ? '9002' from jsonb_array_elements(public.bowlmania_board()->'entries') e
                        where (e->>'team_id')::int = 4), 'board: my own open pick shown');
-select pg_temp.check((select bool_and(e->'paid' = 'null'::jsonb) from jsonb_array_elements(public.bowlmania_board()->'entries') e),
-                     'board: paid hidden from non-commissioner');
-select pg_temp.check((select count(*) from public.bowlmania_paid) = 0, 'paid table unreadable by members');
+select pg_temp.check((select bool_and(not (e ? 'paid')) from jsonb_array_elements(public.bowlmania_board()->'entries') e),
+                     'board: no paid flag at all');
+select pg_temp.check((select count(*) from public.bowlmania_paid) = 0, 'nothing written to the paid table');
 reset role;
 set role anon;
 select casino_test.as_user(null);
@@ -125,43 +135,64 @@ select pg_temp.check((select count(*) from public.bowlmania_picks where game_id 
 select pg_temp.check(jsonb_array_length(public.bowlmania_board()->'entries') = 2, 'anon can read the board');
 reset role;
 
--- The commissioner (who can play too) does NOT see open picks early, but does see paid.
+-- The commissioner (who can play too) does NOT see open picks early, and has no paid toggle.
 set role authenticated;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select pg_temp.check((select count(*) from public.bowlmania_picks where game_id = 9002) = 0, 'commissioner: open picks hidden');
-select pg_temp.check((public.bowlmania_set_paid(1, true)->>'paid')::boolean, 'commissioner marks L paid');
-select pg_temp.check((select (e->>'paid')::boolean from jsonb_array_elements(public.bowlmania_board()->'entries') e
-                       where (e->>'team_id')::int = 1), 'commissioner sees L paid');
-select pg_temp.check((select not (e->>'paid')::boolean from jsonb_array_elements(public.bowlmania_board()->'entries') e
-                       where (e->>'team_id')::int = 4), 'commissioner sees L2 unpaid');
-select pg_temp.check((select count(*) from public.bowlmania_paid) = 2, 'commissioner reads the paid table');
-select pg_temp.refused($$select public.bowlmania_set_paid(2, true)$$, 'bowlmania: not an entrant');
+select pg_temp.check((select e->'picks' ? '9001' and not (e->'picks' ? '9002')
+                        from jsonb_array_elements(public.bowlmania_board()->'entries') e where (e->>'team_id')::int = 1),
+                     'commissioner board: kicked-off picks only, like everyone');
+select pg_temp.refused($$select public.bowlmania_set_paid(1, true)$$, 'permission denied');
 reset role;
 
--- ---- grading: straight up ----------------------------------------------------------------
--- 9004 Cincinnati 17 @ Alabama 20, final: Alabama wins straight up. L picked Alabama (1-0).
--- L2 joined late and missed 9001 and 9004: 0-1, max = 0 + 9002 (picked) = 1 (9001 locked unpicked).
--- L: max = 1 + 9001 (picked, pending) + 9002 (picked) + 9003 (open) = 4.
-select pg_temp.check((select (e->>'wins')::int = 1 and (e->>'losses')::int = 0 and (e->>'max_wins')::int = 4
+-- ---- lock/reveal = the main pool's functions, game by game ---------------------------------
+select pg_temp.check(bool_and(x.locked = not coalesce(public.picks_open_for_game(x.game_id), false)
+                              and x.revealed = coalesce(public.picks_revealed_for_game(x.game_id), false)),
+                     'locked/revealed are picks_open_for_game / picks_revealed_for_game')
+  from public.bowlmania_slate(2026) x;
+select pg_temp.check((select locked and revealed from public.bowlmania_slate(2026) where game_id = 9001), '9001 kicked off: locked + revealed');
+select pg_temp.check((select not locked and not revealed and pickable from public.bowlmania_slate(2026) where game_id = 9002), '9002: open, hidden');
+
+-- ---- grading: against the frozen spread ---------------------------------------------------
+-- 9004 Cincinnati 17 @ Alabama 20, Alabama -6.5: Alabama won by 3, Cincinnati covered. L picked
+-- Alabama: 0-1. L2 joined late and missed 9001 and 9004: 0-1.
+-- L: max = 0 + 9001 (picked, pending) + 9002 (picked) + 9003 (open) = 3.
+-- L2: max = 0 + 9002 (picked) + 9003 (not kicked off) = 2; 9001 kicked off unpicked.
+select pg_temp.check((select (e->>'wins')::int = 0 and (e->>'losses')::int = 1 and (e->>'max_wins')::int = 3
                        from jsonb_array_elements(public.bowlmania_board()->'entries') e where (e->>'team_id')::int = 1),
-                     'L 1-0, max 4');
+                     'L 0-1 (Alabama won but did not cover), max 3');
 select pg_temp.check((select (e->>'wins')::int = 0 and (e->>'losses')::int = 1 and (e->>'max_wins')::int = 2
                        from jsonb_array_elements(public.bowlmania_board()->'entries') e where (e->>'team_id')::int = 4),
                      'L2 0-1, max 2 (9002 picked + 9003 still open)');
 select pg_temp.check((public.bowlmania_board()->'totals'->>'remaining')::int = 3, '3 games remaining');
 select pg_temp.check((select g->>'winner' from jsonb_array_elements(public.bowlmania_board()->'games') g
-                       where (g->>'game_id')::int = 9004) = 'Alabama', 'straight-up winner Alabama');
+                       where (g->>'game_id')::int = 9004) = 'Cincinnati', 'ATS winner Cincinnati (+6.5)');
+select pg_temp.check((select (g->>'line')::numeric = -6.5 and (g->>'line_locked')::boolean
+                        from jsonb_array_elements(public.bowlmania_board()->'games') g where (g->>'game_id')::int = 9004),
+                     'board: frozen line -6.5, marked locked');
+select pg_temp.check((select (g->>'line')::numeric = -11.5 and not (g->>'line_locked')::boolean
+                             and (g->>'line_lock_at')::timestamp = ((pg_temp.ct('3 days'))::date - 1) + time '12:00'
+                        from jsonb_array_elements(public.bowlmania_board()->'games') g where (g->>'game_id')::int = 9002),
+                     'board: 9002 shows the current line, not final, locks noon the day before');
+-- The market moves before the lock: the board follows it.
+update public.all_games set line = -13.5 where "GameId" = 9002;
+select pg_temp.check((select (g->>'line')::numeric from jsonb_array_elements(public.bowlmania_board()->'games') g
+                       where (g->>'game_id')::int = 9002) = -13.5, 'unlocked line follows all_games.line');
 
 -- ---- end of season: finalize is a no-op while games remain --------------------------------
 reset role;
 select pg_temp.check(public.bowlmania_finalize() is null, 'no finalize with games left');
 select pg_temp.check(not exists (select 1 from public.bowlmania_results), 'no results row yet');
 
--- Make every game final. 9003 gets its matchup (L2 and L both pick it before kickoff), then
--- everything ends. L: 9001 Tulsa (wins), 9002 North Texas (loses), 9004 Alabama (wins), 9003 Georgia (loses) = 2.
--- L2: 9002 Buffalo (wins), 9003 Ohio State (wins) = 2. Tied on wins; L2 picks one more then...
-insert into public.all_games ("GameId", cfb_season, week, "Start (CT)", "Away", "Home")
-  values (9003, 2026, 18, pg_temp.ct('30 days'), 'Ohio State', 'Georgia');
+-- Make every game final. 9003 gets its matchup and a line (Georgia -2.5; L and L2 pick it before
+-- kickoff), then everything ends, each graded against its frozen line:
+--   9001 KSU -3.5, Tulsa 24-21 outright: Tulsa covers.        L Tulsa (W)
+--   9002 UNT -13.5 (frozen at the lock), Buffalo 30-27: Buffalo. L UNT (L), L2 Buffalo (W)
+--   9004 Alabama -6.5, 20-17: Cincinnati.                     L Alabama (L)
+--   9003 Georgia -2.5, Ohio State 31-28: Ohio State.          L Georgia (L), L2 Ohio State (W)
+-- L 1, L2 2.
+insert into public.all_games ("GameId", cfb_season, week, "Start (CT)", "Away", "Home", line)
+  values (9003, 2026, 18, pg_temp.ct('30 days'), 'Ohio State', 'Georgia', -2.5);
 set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111');
 select public.bowlmania_pick(9003, 'Georgia');
@@ -174,10 +205,21 @@ update public.all_games set "AwayPts" = 30, "HomePts" = 27, "Status" = 'final' w
 update public.all_games set "Start (CT)" = pg_temp.ct('-2 hours') where "GameId" = 9002;
 update public.all_games set "Start (CT)" = pg_temp.ct('-30 minutes'), "AwayPts" = 31, "HomePts" = 28, "Status" = 'final'
  where "GameId" = 9003;  -- Ohio State
+-- Final but its line isn't frozen yet: not graded until the cron job freezes it.
+select pg_temp.check((select not (g->>'final')::boolean from jsonb_array_elements(public.bowlmania_board()->'games') g
+                       where (g->>'game_id')::int = 9003), 'no frozen line = not graded yet');
+select pg_temp.check(public.bowlmania_lock_lines() = 2, '9002 and 9003 frozen');
+-- The market moving after the lock changes nothing.
+update public.all_games set line = -1.5 where "GameId" = 9002;
+select pg_temp.check((select line from public.bowlmania_games where game_id = 9002) = -13.5, '9002 frozen at -13.5');
 select pg_temp.check((select (e->>'wins')::int from jsonb_array_elements(public.bowlmania_board()->'entries') e
-                       where (e->>'team_id')::int = 1) = 2, 'L ends with 2');
+                       where (e->>'team_id')::int = 1) = 1, 'L ends with 1 cover');
 select pg_temp.check((select (e->>'wins')::int from jsonb_array_elements(public.bowlmania_board()->'entries') e
-                       where (e->>'team_id')::int = 4) = 2, 'L2 ends with 2');
+                       where (e->>'team_id')::int = 4) = 2, 'L2 ends with 2 covers');
+-- L2's 9003 pick won't stand alone for the tiebreak test: give L the 9002 cover by hand.
+update public.bowlmania_picks set pick = 'Buffalo' where team_id = 1 and game_id = 9002;
+select pg_temp.check((select (e->>'wins')::int from jsonb_array_elements(public.bowlmania_board()->'entries') e
+                       where (e->>'team_id')::int = 1) = 2, 'L now 2');
 
 -- Tiebreak 1 (balance) is live until final: L 5000 vs L2 5000, still tied; then L2 wins chips.
 select pg_temp.check((select count(distinct e->>'rank') from jsonb_array_elements(public.bowlmania_board()->'entries') e) = 1,

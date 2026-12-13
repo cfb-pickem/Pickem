@@ -93,6 +93,9 @@ test('card state: open, tbd, locked, live, final won/lost/no pick, void', () => 
   assert.equal(L.cardState({ ...base, pickable: false }).state, 'tbd');
   assert.equal(L.cardState({ ...base, locked: true, pickable: false }).state, 'locked');
   assert.equal(L.cardState({ ...base, locked: true, status: 'in', away_pts: 7 }).state, 'live');
+  // The pool's lock calls a game with no schedule row "closed"; before kickoff that's still TBD.
+  assert.equal(L.cardState({ ...base, locked: true, started: false, pickable: false }).state, 'tbd');
+  assert.equal(L.cardState({ ...base, locked: true, started: true, pickable: false }).state, 'locked');
   const fin = { ...base, locked: true, final: true, winner: 'Tulsa' };
   assert.deepEqual(L.cardState(fin, 'Tulsa'), { state: 'final', result: 'won' });
   assert.deepEqual(L.cardState(fin, 'Kennesaw State'), { state: 'final', result: 'lost' });
@@ -126,10 +129,42 @@ test('nudge: only eliminated members who have not joined, while it is open', () 
   assert.equal(L.NUDGE_TEXT, "You're out of the playoffs. Get back in it: Bowl Mania");
 });
 
-test('buy-in notice is the exact wording', () => {
-  assert.equal(L.BUY_IN_TEXT, '$30 buy-in, pay Charlie before joining, winner take all.');
+test('buy-in notice is the exact wording (pay Clam), rules say ATS with the noon-day-before lock', () => {
+  assert.equal(L.BUY_IN_TEXT, '$30 buy-in, pay Clam before joining, winner take all.');
   const html = readFileSync(join(root, 'bowlmania.html'), 'utf8');
-  assert.match(html, /straight up \(no spreads\)/);
+  assert.match(html, /against the spread/);
+  assert.match(html, /line locks at noon CT the day before the game/);
+  assert.match(html, /graded against the locked line/);
+  assert.doesNotMatch(html, /straight up|no spreads/);
+});
+
+test('no payment tracking on the page: no paid toggle, no set_paid call, nobody but Clam named', () => {
+  const js = readFileSync(join(root, 'js/bowlmania/page.js'), 'utf8');
+  assert.doesNotMatch(js, /bowlmania_set_paid|bm-paid|setPaid/);
+  assert.match(js, /I've paid Clam the \$30 buy-in/);
+  assert.doesNotMatch(js, /Charlie/);
+});
+
+test('line text: favourite and number, the main site\'s pool-line style', () => {
+  const g = { away: 'Boise State', home: 'Texas', line: -20.5 };
+  assert.equal(L.lineText(g), 'Texas -20.5');
+  assert.equal(L.lineText({ away: 'Alabama', home: 'Oklahoma', line: 1.5 }), 'Alabama -1.5');
+  assert.equal(L.lineText({ away: 'A', home: 'B', line: null }), null);
+  assert.equal(L.lineText({ away: null, home: 'B', line: -3.5 }), null);
+  assert.equal(L.sideSpread(g, 'home'), '-20.5');
+  assert.equal(L.sideSpread(g, 'away'), '+20.5');
+  assert.equal(L.sideSpread({ line: null }, 'home'), null);
+  assert.equal(L.pickWithLine(g, 'Boise State'), 'Boise State +20.5');
+  assert.equal(L.pickWithLine(g, 'Texas'), 'Texas -20.5');
+  assert.equal(L.pickWithLine({ ...g, line: null }, 'Texas'), 'Texas');
+});
+
+test('line status: locked vs not final yet (with the noon-day-before time) vs none', () => {
+  assert.equal(L.fmtLockAt('2026-12-18T12:00:00'), 'Fri 12/18 noon CT');
+  assert.deepEqual(L.lineStatus({ line: -3.5, line_locked: true }), { state: 'locked', label: 'Line locked' });
+  assert.deepEqual(L.lineStatus({ line: -3.5, line_locked: false, line_lock_at: '2026-12-18T12:00:00' }),
+    { state: 'open', label: 'Not final · locks Fri 12/18 noon CT' });
+  assert.deepEqual(L.lineStatus({ line: null, line_locked: false }), { state: 'none', label: 'No line yet' });
 });
 
 test('server errors become short lines', () => {

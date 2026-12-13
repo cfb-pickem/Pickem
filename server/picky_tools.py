@@ -1590,10 +1590,11 @@ def schemas(D) -> dict[str, dict]:
         "casino_lore": ("Picky's Losers Casino facts and tone for questions like what the casino is, what a Picky Buck "
                         "is worth, how to get more, why someone can't get in, which games, or how to cheat at the "
                         "casino: answer in your own words from these facts.", {"question": _s("the member's question restated plainly")}),
-        "bowl_mania": ("Picky's Bowl Mania, the separate opt-in bowl pick'em ($30 to Charlie, winner take all, "
-                       "straight-up picks on every non-CFP bowl): who's in, standings, a member's record and their "
-                       "picks on games that have kicked off, latest results, what's next, the rules and tiebreaks, "
-                       "the link. Answer in your own words from the facts.",
+        "bowl_mania": ("Picky's Bowl Mania, the separate opt-in bowl pick'em ($30 to Clam, winner take all, "
+                       "picks AGAINST THE SPREAD on every non-CFP bowl, each line locking at noon CT the day before "
+                       "its game): who's in, standings, a member's record and their picks on games that have kicked "
+                       "off, latest results, what's next, every bowl's line (locked or not final yet), the rules and "
+                       "tiebreaks, the link. Answer in your own words from the facts.",
                        {"view": _s("what to look up", bowlmania.VIEWS), "member": mem(False)}),
         "search_facts": ("Keyword search over Picky's fact pack (season results, league lore and history, The Pit, "
                          "head-to-head, rules). Use when no other tool fits.", {"query": _s("a few keywords")}),

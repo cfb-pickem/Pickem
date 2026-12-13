@@ -1,7 +1,8 @@
 """Picky's Bowl Mania (bowlmania.html): facts for Picky, read-only.
 
-Charlie, 2026-12-12: an opt-in pick'em on every non-CFP bowl, straight up, $30 buy-in paid to Charlie, winner take
-all; ties broken by Picky's Casino balance, then a coin flip. The rules live in Postgres
+Charlie, 2026-12-12/13: an opt-in pick'em on every non-CFP bowl AGAINST THE SPREAD (each line locks at noon CT the
+day before its game; picks lock at kickoff and are graded against the locked line), $30 buy-in paid to Clam (a league
+member, by team name), winner take all; ties broken by Picky's Casino balance, then a coin flip. The rules live in Postgres
 (supabase/migrations/*_bowlmania.sql); this module reads bowlmania_board() with the service key (no auth.uid(), so
 the function itself hides every pick whose game hasn't kicked off and every paid flag) and turns it into facts.
 
@@ -26,15 +27,19 @@ log = logging.getLogger("picky.bowlmania")
 URL = "https://cfb-pickem.github.io/Pickem/bowlmania.html"
 API = "https://vopdioszofwdkwnujtiq.supabase.co/rest/v1/rpc/bowlmania_board"
 TTL_S = 60
-VIEWS = ["standings", "entrants", "member", "results", "upcoming", "rules", "link"]
+VIEWS = ["standings", "entrants", "member", "results", "upcoming", "lines", "rules", "link"]
 _ASK = re.compile(r"\bbowl[\s-]*mania\b|\bbowl (pick'?em|pool|contest|challenge)\b|\bbowl picks?\b", re.I)
 
 RULES = ("Picky's Bowl Mania: a separate, opt-in contest (not the league pool). Members choose to join on the site; "
-         "nobody is signed up automatically. Pick the straight-up winner (no spreads) of every bowl game; the "
-         "College Football Playoff games are NOT part of it. Each game locks at its own kickoff and every pick stays "
-         "hidden until that kickoff. $30 buy-in, paid to Charlie before joining (not through the site), winner take "
-         "all. Most wins takes it. Tiebreak 1: Picky's Casino balance (Picky Bucks), frozen when the last bowl ends. "
-         "Tiebreak 2: a coin flip seeded by the last bowl's final score, done once at the end, shown on the page.")
+         "nobody is signed up automatically. Pick every bowl game AGAINST THE SPREAD; the College Football Playoff "
+         "games are NOT part of it. Each bowl's line locks at 12:00 noon Central the day before that game and never "
+         "moves after that, even if the market does; before the lock the page shows the current line marked not "
+         "final. Picks can be made any time until that game's kickoff, and every pick is graded against the locked "
+         "line, even one made before the line locked. Lines end in .5, so there are no pushes. Each pick locks at its "
+         "game's kickoff and every pick stays hidden until that kickoff. $30 buy-in, paid to Clam before joining (not "
+         "through the site, which doesn't track payment), winner take all. Most covers takes it. Tiebreak 1: Picky's "
+         "Casino balance (Picky Bucks), frozen when the last bowl ends. Tiebreak 2: a coin flip seeded by the last "
+         "bowl's final score, done once at the end, shown on the page.")
 
 _cache: dict = {"at": 0.0, "snap": None}
 
@@ -88,6 +93,44 @@ def _pts(x) -> str:
     return "" if x is None else str(int(x))
 
 
+def _num(x: float) -> str:
+    return f"{float(x):g}"
+
+
+def line_text(g: dict) -> str | None:
+    """"Texas -8.5": favourite and number (line = the home team's number, the pool's convention)."""
+    ln, a, h = g.get("line"), g.get("away"), g.get("home")
+    if ln is None or not a or not h:
+        return None
+    ln = float(ln)
+    if ln == 0:
+        return "Pick'em"
+    return f"{h} {_num(ln)}" if ln < 0 else f"{a} -{_num(ln)}"
+
+
+def pick_text(g: dict, pick: str) -> str:
+    """A pick with its own number: "Boise State +20.5"."""
+    ln = g.get("line")
+    if ln is None or pick not in (g.get("away"), g.get("home")):
+        return pick
+    n = float(ln) if pick == g.get("home") else -float(ln)
+    return f"{pick} {'+' if n > 0 else ''}{_num(n)}"
+
+
+def _lock_when(ts: str | None) -> str:
+    k = _kick(ts)
+    return k.replace("12:00 PM", "noon") if k != "time TBA" else "noon the day before"
+
+
+def line_state(g: dict) -> str:
+    lt = line_text(g)
+    if not lt:
+        return "no line yet"
+    if g.get("line_locked"):
+        return f"{lt} (locked)"
+    return f"{lt} (current line, not final; locks {_lock_when(g.get('line_lock_at'))})"
+
+
 def _find(snap: dict, member: str | None) -> dict | None:
     if not member:
         return None
@@ -116,22 +159,34 @@ def results_lines(snap: dict, n: int = 6) -> list[str]:
     games.sort(key=lambda g: g.get("kickoff") or "", reverse=True)
     out = []
     for g in games[:n]:
-        w = g.get("winner")
-        lo = g.get("home") if w == g.get("away") else g.get("away")
-        ws, ls = (g.get("away_pts"), g.get("home_pts")) if w == g.get("away") else (g.get("home_pts"), g.get("away_pts"))
+        w = g.get("winner")  # the side that covered the locked line
+        a, h, ap, hp = g.get("away"), g.get("home"), g.get("away_pts"), g.get("home_pts")
+        if ap is not None and hp is not None and ap != hp:
+            su, sl, ws, ls = (a, h, ap, hp) if ap > hp else (h, a, hp, ap)
+            score = f"{su} beat {sl} {_pts(ws)}-{_pts(ls)}"
+        else:
+            score = f"{a} {_pts(ap)}, {h} {_pts(hp)}"
         gid = str(g.get("game_id"))
         got = [e["name"] for e in snap.get("entries") or [] if (e.get("picks") or {}).get(gid) == w]
         missed = [e["name"] for e in snap.get("entries") or [] if e["name"] not in got]
-        out.append(f"{_short(g.get('bowl'))}: {w} beat {lo} {_pts(ws)}-{_pts(ls)}. Got it: {', '.join(got) or 'nobody'}. "
-                   f"Missed: {', '.join(missed) or 'nobody'}.")
+        out.append(f"{_short(g.get('bowl'))}: {score}. Locked line {line_text(g) or 'none'}: {pick_text(g, w)} covered. "
+                   f"Got it: {', '.join(got) or 'nobody'}. Missed: {', '.join(missed) or 'nobody'}.")
     return out
 
 
 def upcoming_lines(snap: dict, n: int = 5) -> list[str]:
     games = [g for g in snap.get("games") or [] if not g.get("final") and not g.get("void")]
     games.sort(key=lambda g: g.get("kickoff") or "")
-    return [f"{_short(g.get('bowl'))}: {g.get('away') or 'TBD'} vs {g.get('home') or 'TBD'}, {_kick(g.get('kickoff'))}"
-            + (" (locked/under way)" if g.get("locked") else "") for g in games[:n]]
+    return [f"{_short(g.get('bowl'))}: {g.get('away') or 'TBD'} vs {g.get('home') or 'TBD'}, {_kick(g.get('kickoff'))}, "
+            f"line {line_state(g)}" + (" (picks locked/under way)" if g.get("locked") and g.get("started", True) else "")
+            for g in games[:n]]
+
+
+def lines_lines(snap: dict) -> list[str]:
+    """Every bowl not final yet with its line: locked lines are final, the rest can still move."""
+    games = [g for g in snap.get("games") or [] if not g.get("final") and not g.get("void") and g.get("away")]
+    games.sort(key=lambda g: g.get("kickoff") or "")
+    return [f"{_short(g.get('bowl'))} ({_kick(g.get('kickoff'))}): {line_state(g)}" for g in games]
 
 
 def member_lines(snap: dict, e: dict) -> list[str]:
@@ -141,8 +196,8 @@ def member_lines(snap: dict, e: dict) -> list[str]:
         g = games.get(gid)
         if not g:
             continue
-        mark = (" (right)" if p == g.get("winner") else " (wrong)") if g.get("final") else " (pending)"
-        picks.append(f"{_short(g.get('bowl'))}: {p}{mark}")
+        mark = (" (covered)" if p == g.get("winner") else " (didn't cover)") if g.get("final") else " (pending)"
+        picks.append(f"{_short(g.get('bowl'))}: {pick_text(g, p)}{mark}")
     return [f"{e.get('name')}: rank {e.get('rank')}, {e.get('wins')}-{e.get('losses')}, max {e.get('max_wins')} wins, "
             f"casino ${int(e.get('balance') or 0):,}.",
             "Picks so far (only games that have kicked off are visible): " + ("; ".join(picks) or "none visible yet")]
@@ -170,6 +225,8 @@ def facts(ctx: dict | None, view: str = "standings", member: str | None = None) 
         body = ["Latest finals:"] + (results_lines(snap) or ["none yet"])
     elif view == "upcoming":
         body = ["Next up:"] + (upcoming_lines(snap) or ["no bowls left"])
+    elif view == "lines":
+        body = ["Lines (home team's spread shown as favourite -N):"] + (lines_lines(snap) or ["no bowls left"])
     elif view in ("rules", "link", "entrants"):
         body = []
     else:
@@ -181,5 +238,7 @@ def note(ctx: dict, q: str) -> str:
     """The classic path's block for a Bowl Mania ask."""
     if not wants(q):
         return ""
-    view = "results" if re.search(r"\b(who (got|won)|result|final|beat)\b", q or "", re.I) else "standings"
+    view = ("results" if re.search(r"\b(who (got|won)|result|final|beat|cover(ed)?)\b", q or "", re.I)
+            else "lines" if re.search(r"\b(line|lines|spread|spreads|favou?red|favou?rite)\b", q or "", re.I)
+            else "standings")
     return "BOWL MANIA FACTS (answer only from these, in your own words):\n" + facts(ctx, view)

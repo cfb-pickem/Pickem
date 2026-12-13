@@ -5,9 +5,10 @@
 //   node tools/bowlmania/e2e/bowlmania.e2e.mjs [--shots DIR]
 //
 // Join (buy-in notice, opt-in), pick, change a pick, lock at kickoff (UI + server), picks hidden
-// until kickoff, grading straight up, standings + max wins, tiebreak 1 (casino balance, live),
-// the end (snapshot + coin flip, seed shown), commissioner-only paid toggle, the eliminated nudge,
-// the playoff strip, no sideways scroll. Every test user is removed afterwards.
+// until kickoff, grading against the frozen spread, standings + max wins, tiebreak 1 (casino
+// balance, live), the end (snapshot + coin flip, seed shown), no paid toggle anywhere, the
+// eliminated nudge, the playoff strip, no sideways scroll. Every test user is removed afterwards.
+// (12-13: needs the local Docker stack; the no-stack iPhone check is ats-mobile.sh.)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { config, makeUser, cleanup, session, rpcAs, launch, signInFast, noHorizontalScroll, VIEWPORTS, log } from '../../casino/e2e/lib.mjs';
@@ -42,11 +43,11 @@ function seed() {
   // id(4) a bowl with no matchup yet; id(9) a CFP game (playoff strip only).
   psql(`insert into public.teams (team_id, team_name) values (${S}, 'Seeded ${S}') on conflict do nothing;
     insert into public.playoffs values (${S}, ${S}, 1, 'e2e') on conflict do nothing;
-    insert into public.all_games ("GameId", cfb_season, week, "Start (CT)", "Away", "Home") values
-      (${id(1)}, ${S}, 16, ${ct(1440)}, 'Buffalo', 'North Texas'),
-      (${id(2)}, ${S}, 17, ${ct(2880)}, 'Illinois', 'North Carolina'),
-      (${id(3)}, ${S}, 16, ${ct(180)}, 'Western Michigan', 'Texas State'),
-      (${id(9)}, ${S}, 16, ${ct(600)}, 'Indiana', 'BYU');
+    insert into public.all_games ("GameId", cfb_season, week, "Start (CT)", "Away", "Home", line) values
+      (${id(1)}, ${S}, 16, ${ct(1440)}, 'Buffalo', 'North Texas', -11.5),
+      (${id(2)}, ${S}, 17, ${ct(2880)}, 'Illinois', 'North Carolina', 6.5),
+      (${id(3)}, ${S}, 16, ${ct(180)}, 'Western Michigan', 'Texas State', -2.5),
+      (${id(9)}, ${S}, 16, ${ct(600)}, 'Indiana', 'BYU', -1.5);
     insert into public.bowlmania_games (game_id, season, bowl, kind, start_ct, away, home) values
       (${id(1)}, ${S}, 'Frisco Football Classic', 'bowl', ${ct(1440)}, 'Buffalo', 'North Texas'),
       (${id(2)}, ${S}, 'Duke''s Mayo Bowl', 'bowl', ${ct(2880)}, 'Illinois', 'North Carolina'),
@@ -86,7 +87,7 @@ try {
 
   await step('signed out: the page reads, the buy-in notice shows, joining needs a sign-in', async () => {
     const { ctx, page } = await open(browser, null);
-    must((await page.getByTestId('bm-buyin').textContent()).includes('$30 buy-in, pay Charlie before joining, winner take all.'), 'notice');
+    must((await page.getByTestId('bm-buyin').textContent()).includes('$30 buy-in, pay Clam before joining, winner take all.'), 'notice');
     await page.getByTestId('bm-signin').waitFor();
     must(await page.locator('[data-testid="bm-game"]').count() === 4, 'four bowls (CFP left out)');
     must(await page.locator('[data-testid="bm-pick"]:enabled').count() === 0, 'no pick buttons signed out');
@@ -138,7 +139,7 @@ try {
     const a = (await rpcAs(cfg, sB, 'bowlmania_board')).entries.find(e => e.team_id === A.team_id);
     must(Object.keys(a.picks).length === 0, 'B sees none of A\'s open picks: ' + JSON.stringify(a.picks));
     const direct = await rpcAs(cfg, sB, 'bowlmania_board');
-    must(direct.entries.every(e => e.paid === null), 'B does not see paid');
+    must(direct.entries.every(e => !('paid' in e)), 'no paid flag on the board');
   });
 
   await step('kickoff locks the game: UI disables it, the server refuses, the pick is revealed', async () => {
@@ -156,9 +157,11 @@ try {
     await shot(pa.page, 'locked');
   });
 
-  await step('a final grades straight up and the standings show W-L and max wins', async () => {
-    // Texas State 31-28: A right, B wrong.
-    psql(`update public.all_games set "AwayPts" = 28, "HomePts" = 31, "Status" = 'final' where "GameId" = ${id(3)}`);
+  await step('a final grades against the frozen spread and the standings show W-L and max wins', async () => {
+    // Texas State -2.5 wins 31-28: covers. A right, B wrong. The cron job freezes the line first.
+    psql(`update public.all_games set "AwayPts" = 28, "HomePts" = 31, "Status" = 'final' where "GameId" = ${id(3)};
+          select public.bowlmania_lock_lines();`);
+    must((await cardOf(pa.page, 3).getByTestId('bm-spread').textContent()).includes('Texas State -2.5'), 'line shown');
     await pa.page.reload();
     await pa.page.locator('#bm-app').waitFor({ state: 'visible' });
     await cardOf(pa.page, 3).getByTestId('bm-final').waitFor();
@@ -180,8 +183,9 @@ try {
   });
 
   await step('tiebreak 1: tied on wins, the bigger casino balance ranks first (live)', async () => {
-    // Buffalo wins id(1): B right, A wrong -> both 1-1.
-    psql(`update public.all_games set "Start (CT)" = ${ct(-120)}, "AwayPts" = 30, "HomePts" = 20, "Status" = 'final' where "GameId" = ${id(1)}`);
+    // Buffalo +11.5 wins id(1) outright: B right, A wrong -> both 1-1.
+    psql(`update public.all_games set "Start (CT)" = ${ct(-120)}, "AwayPts" = 30, "HomePts" = 20, "Status" = 'final' where "GameId" = ${id(1)};
+          select public.bowlmania_lock_lines();`);
     psql(`update public.casino_wallets set balance = 9000 where user_id = '${B.id}'`);
     const e = (await rpcAs(cfg, sA, 'bowlmania_board')).entries;
     must(e[0].team_id === B.team_id && e[0].wins === 1 && e[1].wins === 1, 'B first on balance: ' + JSON.stringify(e.map(x => [x.team_id, x.wins, x.balance])));
@@ -190,22 +194,16 @@ try {
     must(t[0].rank === t[1].rank, 'still tied before the flip');
   });
 
-  await step('commissioner: paid toggle (only they see it)', async () => {
+  await step('no payment tracking: nobody gets a paid toggle, the commissioner included', async () => {
     const pc = await open(browser, C);
     await pc.page.getByTestId('bm-tab-standings').click();
-    const t = row(pc.page, A).getByTestId('bm-paid-toggle');
-    must((await t.textContent()).trim() === 'Unpaid', 'starts unpaid');
-    await t.click();
-    await pc.page.waitForFunction(n => document.querySelector(`[data-testid="bm-standing"][data-team="${n}"] [data-testid="bm-paid-toggle"]`)?.textContent.trim() === 'Paid', A.team_id);
-    await shot(pc.page, 'commish-paid');
+    await pc.page.getByTestId('bm-standings').waitFor();
+    must(await pc.page.getByTestId('bm-paid-toggle').count() === 0, 'commissioner sees no paid toggle');
     await pc.ctx.close();
-    await pa.page.reload();
-    await pa.page.locator('#bm-app').waitFor({ state: 'visible' });
-    await pa.page.getByTestId('bm-tab-standings').click();
-    must(await pa.page.getByTestId('bm-paid-toggle').count() === 0, 'members see no paid column');
   });
 
   await step('the end: snapshot + coin flip once, seed shown, lowest hash wins', async () => {
+    // Illinois -6.5 wins 21-14: covers.
     psql(`update public.all_games set "Start (CT)" = ${ct(-90)}, "AwayPts" = 21, "HomePts" = 14, "Status" = 'final' where "GameId" = ${id(2)};
           update public.bowlmania_games set void = true where game_id = ${id(4)};`);
     const r = JSON.parse(psql(`select public.bowlmania_finalize(${S})`));

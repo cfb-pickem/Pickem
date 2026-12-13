@@ -1,7 +1,9 @@
 // js/bowlmania/logic.js: pure helpers for the Bowl Mania page (no DOM, no network).
 // Tested by tools/bowlmania/logic.test.mjs.
 
-export const BUY_IN_TEXT = '$30 buy-in, pay Charlie before joining, winner take all.';
+import { poolLineText } from '../cfpBracket.js';
+
+export const BUY_IN_TEXT = '$30 buy-in, pay Clam before joining, winner take all.';
 export const NUDGE_TEXT = 'You\'re out of the playoffs. Get back in it: Bowl Mania';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -49,7 +51,9 @@ export function byDay(games) {
 /**
  * What a card shows for one game and one viewer's pick.
  *   state: 'void' | 'final' | 'live' | 'locked' | 'tbd' | 'open'
- *   result: 'won' | 'lost' | 'nopick' | null (final only)
+ *   result: 'won' | 'lost' | 'nopick' | null (final only; won = your side covered the locked line)
+ * `locked` is the pool's picks_open_for_game(); a game it calls closed that hasn't kicked off
+ * (no schedule row yet) is still "matchup TBD", not locked.
  */
 export function cardState(g, myPick) {
   if (g.void) return { state: 'void', result: null };
@@ -57,12 +61,54 @@ export function cardState(g, myPick) {
     if (!myPick) return { state: 'final', result: 'nopick' };
     return { state: 'final', result: myPick === g.winner ? 'won' : 'lost' };
   }
-  if (g.locked) {
+  if (g.locked && g.started !== false) {
     const live = g.status && g.status !== 'final' && g.status !== 'pre';
     return { state: live || g.away_pts != null ? 'live' : 'locked', result: null };
   }
   if (!g.pickable) return { state: 'tbd', result: null };
   return { state: 'open', result: null };
+}
+
+// ---------- the spread (all_games convention: line = the HOME team's number) ----------
+
+/** "Texas -8.5": the favourite and the number, exactly like the main site's pool line. */
+export function lineText(g) {
+  if (!g || !g.away || !g.home) return null;
+  return poolLineText({ Home: g.home, Away: g.away, line: g.line });
+}
+
+/** One side's number, the picks page way: "-8.5" / "+8.5". */
+export function sideSpread(g, side) {
+  if (g?.line == null || !Number.isFinite(Number(g.line))) return null;
+  const n = side === 'home' ? Number(g.line) : -Number(g.line);
+  return n > 0 ? `+${n}` : String(n);
+}
+
+/** A pick with its number: "Boise State +20.5". */
+export function pickWithLine(g, pick) {
+  if (!pick) return '';
+  const side = pick === g?.home ? 'home' : pick === g?.away ? 'away' : null;
+  const n = side ? sideSpread(g, side) : null;
+  return n ? `${pick} ${n}` : pick;
+}
+
+/** "Fri 12/18 noon CT" for a line lock (always noon, the day before kickoff). */
+export function fmtLockAt(ts) {
+  const p = ctParts(ts);
+  if (!p) return null;
+  const clock = p.h === 12 && p.mi === 0 ? 'noon' : fmtKick(ts).split(' · ')[1].replace(' CT', '');
+  return `${DAYS[p.dow]} ${p.mo}/${p.d} ${clock} CT`;
+}
+
+/**
+ * The line's status for a card.
+ *   { state: 'locked' | 'open' | 'none', label }
+ */
+export function lineStatus(g) {
+  if (g?.line_locked) return { state: 'locked', label: 'Line locked' };
+  if (g?.line == null) return { state: 'none', label: 'No line yet' };
+  const at = fmtLockAt(g.line_lock_at);
+  return { state: 'open', label: at ? `Not final · locks ${at}` : 'Not final yet' };
 }
 
 /** My progress: how many open games still need a pick. */

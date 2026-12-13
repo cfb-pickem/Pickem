@@ -18,19 +18,20 @@ SNAP = {
     "totals": {"games": 3, "done": 1, "remaining": 2},
     "games": [
         {"game_id": 11, "bowl": "Union Home Mortgage Gasparilla Bowl", "kickoff": "2026-12-18T13:30:00", "away": "Cincinnati",
-         "home": "Alabama", "away_pts": 17, "home_pts": 20, "final": True, "winner": "Alabama", "locked": True, "void": False},
+         "home": "Alabama", "away_pts": 17, "home_pts": 20, "final": True, "winner": "Cincinnati", "locked": True, "void": False,
+         "line": -6.5, "line_locked": True, "line_lock_at": "2026-12-17T12:00:00", "started": True},
         {"game_id": 12, "bowl": "Duke's Mayo Bowl", "kickoff": "2026-12-26T14:30:00", "away": "Illinois",
          "home": "North Carolina", "away_pts": None, "home_pts": None, "final": False, "winner": None, "locked": True,
-         "void": False},
+         "void": False, "line": 6.5, "line_locked": True, "line_lock_at": "2026-12-25T12:00:00", "started": True},
         {"game_id": 13, "bowl": "Pop-Tarts Bowl", "kickoff": "2026-12-29T16:30:00", "away": "Oklahoma State",
          "home": "Clemson", "away_pts": None, "home_pts": None, "final": False, "winner": None, "locked": False,
-         "void": False},
+         "void": False, "line": -2.5, "line_locked": False, "line_lock_at": "2026-12-28T12:00:00", "started": False},
     ],
     "entries": [
         {"team_id": 1, "name": "Alpha", "rank": 1, "wins": 1, "losses": 0, "max_wins": 3, "balance": 12000,
-         "picks": {"11": "Alabama", "12": "Illinois"}, "paid": None},
+         "picks": {"11": "Cincinnati", "12": "Illinois"}},
         {"team_id": 2, "name": "Bravo", "rank": 2, "wins": 0, "losses": 1, "max_wins": 2, "balance": 9000,
-         "picks": {"11": "Cincinnati"}, "paid": None},
+         "picks": {"11": "Alabama"}},
     ],
     "playoff": [],
 }
@@ -54,20 +55,55 @@ def test_facts_standings_and_rules():
     f = BM.facts({"bowlmania": SNAP}, "standings")
     assert "1. Alpha: 1-0 (max 3 wins, casino $12,000)" in f
     assert "2. Bravo: 0-1" in f
-    assert "$30 buy-in, paid to Charlie" in f and "straight-up" in f and "NOT part of it" in f
+    assert "$30 buy-in, paid to Clam" in f and "AGAINST THE SPREAD" in f and "NOT part of it" in f
+    assert "locks at 12:00 noon Central the day before" in f and "graded against the locked line" in f
+    assert "Charlie" not in f and "straight-up" not in f
     assert "Entrants (2): Alpha, Bravo" in f and BM.URL in f
     assert "Never reveal or guess a pick" in f
 
 
 def test_results_member_upcoming():
     r = BM.facts({"bowlmania": SNAP}, "results")
-    assert "Gasparilla Bowl: Alabama beat Cincinnati 20-17. Got it: Alpha. Missed: Bravo." in r
+    assert ("Gasparilla Bowl: Alabama beat Cincinnati 20-17. Locked line Alabama -6.5: Cincinnati +6.5 covered. "
+            "Got it: Alpha. Missed: Bravo.") in r, r
     m = BM.facts({"bowlmania": SNAP}, "member", "alpha")
-    assert "Alpha: rank 1, 1-0" in m and "Gasparilla Bowl: Alabama (right)" in m and "Mayo Bowl: Illinois (pending)" in m
+    assert "Alpha: rank 1, 1-0" in m and "Gasparilla Bowl: Cincinnati +6.5 (covered)" in m
+    assert "Mayo Bowl: Illinois -6.5 (pending)" in m
+    assert "Gasparilla Bowl: Alabama -6.5 (didn't cover)" in BM.facts({"bowlmania": SNAP}, "member", "Bravo")
     assert "hasn't joined" in BM.facts({"bowlmania": SNAP}, "member", "Zulu")
     u = BM.facts({"bowlmania": SNAP}, "upcoming")
-    assert "Pop-Tarts Bowl: Oklahoma State vs Clemson, 12/29 4:30 PM CT" in u
-    assert "Mayo Bowl: Illinois vs North Carolina, 12/26 2:30 PM CT (locked/under way)" in u
+    assert ("Pop-Tarts Bowl: Oklahoma State vs Clemson, 12/29 4:30 PM CT, line Clemson -2.5 (current line, not final; "
+            "locks 12/28 noon CT)") in u, u
+    assert "Mayo Bowl: Illinois vs North Carolina, 12/26 2:30 PM CT, line Illinois -6.5 (locked) (picks locked/under way)" in u
+
+
+def test_lines_view_and_helpers():
+    f = BM.facts({"bowlmania": SNAP}, "lines")
+    assert "Mayo Bowl (12/26 2:30 PM CT): Illinois -6.5 (locked)" in f
+    assert "Pop-Tarts Bowl (12/29 4:30 PM CT): Clemson -2.5 (current line, not final; locks 12/28 noon CT)" in f
+    assert "Gasparilla" not in f.split("Lines (")[1]  # final games aren't listed
+    assert BM.line_text({"away": "Boise State", "home": "Texas", "line": -20.5}) == "Texas -20.5"
+    assert BM.line_text({"away": "Alabama", "home": "Oklahoma", "line": 1.5}) == "Alabama -1.5"
+    assert BM.line_text({"away": "A", "home": "B", "line": None}) is None
+    assert BM.pick_text({"away": "Boise State", "home": "Texas", "line": -20.5}, "Boise State") == "Boise State +20.5"
+    assert BM.line_state({"away": "A", "home": "B", "line": None}) == "no line yet"
+    assert "lines" in BM.VIEWS
+    assert BM.note({"bowlmania": SNAP}, "what's the bowl mania line on the pop-tarts bowl").count("Clemson -2.5") == 1
+
+
+def test_line_rail_leaves_bowl_mania_lines_alone():
+    # A Bowl Mania line on a team the pool has picked at a different number is not a pool-line claim.
+    import line_rail as LR
+    rows = [{"cfb_season": 2026, "week": 14, "Away": "Texas", "Home": "Georgia", "line": -9.5, "Status": "final",
+             "AwayPts": 17, "HomePts": 34, "picked": True}]
+    LR.set_games(rows)
+    try:
+        g = LR._STATE["games"]
+        for t in ("In Bowl Mania it's Texas -20.5, and that line is locked.",
+                  "Texas -20.5 is locked for Bowl Mania."):
+            assert LR.fix(t, g, feed={"Texas"}) == t, t
+    finally:
+        LR.set_games(None)
 
 
 def test_tie_and_final():
@@ -93,6 +129,10 @@ def test_tool_schema_and_run():
     ok, out = T.run(D, "bowl_mania", a)
     o = json.loads(out)
     assert ok and "1. Alpha: 1-0" in o["facts"] and o["link"] == BM.URL
+    assert "AGAINST THE SPREAD" in sch["bowl_mania"]["function"]["description"]
+    assert "Clam" in sch["bowl_mania"]["function"]["description"]
+    a, err = T.validate("bowl_mania", {"view": "lines", "member": "none"}, sch)
+    assert not err and "Clemson -2.5" in json.loads(T.run(D, "bowl_mania", a)[1])["facts"]
     a, _ = T.validate("bowl_mania", {"view": "member", "member": "Bravo"}, sch)
     assert "Bravo: rank 2, 0-1" in json.loads(T.run(D, "bowl_mania", a)[1])["facts"]
     D2 = league()

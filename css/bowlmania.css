@@ -95,11 +95,23 @@ html, body { overflow-x: hidden; }
 .bm-team:disabled { cursor: default; }
 .bm-team.is-picked { background: color-mix(in srgb, var(--bm-a) 30%, #1b1f29); border-color: #ffd166; box-shadow: 0 0 0 1px #ffd166 inset; }
 .bm-team.is-tbd { color: #8a8f99; font-weight: 500; border-style: dashed; }
-.bm-team.is-winner .bm-tname::after { content: ' W'; color: #5eff8a; font-size: .75rem; }
+.bm-team.is-winner .bm-tname::after { content: ' covered'; color: #5eff8a; font-size: .7rem; font-weight: 600; }
 .bm-team.is-loser { opacity: .6; }
 .bm-mark { color: #ffd166; }
 .bm-score { font-family: 'Teko', sans-serif; font-size: 1.35rem; line-height: 1; margin-left: .25rem; color: #fff; }
 .bm-tag, .bm-line { margin: .5rem 0 0; font-size: .82rem; color: #b9b3a3; line-height: 1.35; }
+/* The spread. Same convention as the pool's pick cards: each side shows its own number,
+   and the line row shows the favourite ("Texas -8.5"). Solid dark backing so it reads on
+   every bowl's theme colours. */
+.bm-side-spread { font-family: 'Teko', sans-serif; font-size: 1.15rem; line-height: 1; color: #ffd166; margin-left: .15rem; white-space: nowrap; }
+.bm-team.is-picked .bm-side-spread { color: #fff; }
+.bm-spread { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .5rem; margin: .5rem 0 0;
+  padding: .3rem .55rem; border-radius: .55rem; background: rgba(0,0,0,.55); color: #f2efe6; font-size: .85rem; line-height: 1.2; }
+.bm-spread b { font-family: 'Oswald', sans-serif; font-weight: 600; letter-spacing: .02em; }
+.bm-spread-tag { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: .1rem .4rem; border-radius: 999px; }
+.bm-spread.is-locked .bm-spread-tag { background: #12301c; color: #8fe3a8; }
+.bm-spread.is-open .bm-spread-tag { background: #3a2c08; color: #ffd166; }
+.bm-spread.is-none { color: #b9b3a3; }
 .bm-line b { color: #5eff8a; }
 .bm-line-lose { display: block; color: #ff9b9b; }
 .bm-card.is-won { border-color: #2fbf5b; box-shadow: 0 0 0 1px #2fbf5b, 0 6px 18px rgba(0,0,0,.35); }
@@ -154,8 +166,6 @@ html, body { overflow-x: hidden; }
 .bm-name { font-weight: 700; white-space: normal !important; }
 .bm-you { font-size: .65rem; background: #DAA520; color: #1a1205; border-radius: 999px; padding: .05rem .4rem; vertical-align: middle; }
 .bm-bal { color: #8fe3a8; font-variant-numeric: tabular-nums; }
-.bm-paid { min-height: 36px; padding: .2rem .6rem; border-radius: 999px; border: 1px solid #8a2b2b; background: #2a1414; color: #ffb3b3; font-weight: 700; cursor: pointer; }
-.bm-paid.is-paid { border-color: #2fbf5b; background: #12301c; color: #8fe3a8; }
 .bm-picks-row td { background: #0d0f14; white-space: normal; }
 .bm-pchips { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: 0; padding: 0; }
 .bm-pchip { font-size: .78rem; background: #1b1f29; border: 1px solid rgba(255,255,255,.1); border-radius: .5rem; padding: .2rem .45rem; }
