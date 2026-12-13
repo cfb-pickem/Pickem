@@ -1,0 +1,7 @@
+{"lines": [
+ {"id": "d1", "text": "<|emotion:helplessness|><|sfx:sigh|>Haah, is it morning? <|emotion:helplessness|>Why is the sun so loud?"},
+ {"id": "d2", "text": "<|style:whispering|>Happy New Year, everybody. Please whisper."},
+ {"id": "d3", "text": "<|emotion:anger|><|style:shouting|>Ahh! Not the whistle!"},
+ {"id": "d4", "text": "<|emotion:helplessness|><|prosody:speed_slow|>Bowl games all day today. I'll be watching. With my eyes closed."},
+ {"id": "d5", "text": "<|style:whispering|>Text me if you need me. Lowercase only."}
+]}

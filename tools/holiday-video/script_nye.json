@@ -1,0 +1,44 @@
+{
+ "lines": [
+  {
+   "id": "n1",
+   "text": "<|emotion:elation|><|prosody:expressive_high|>Happy New Year's Eve from Aruba, baby!"
+  },
+  {
+   "id": "n2",
+   "text": "<|emotion:amusement|>It's midnight here at ten Central."
+  },
+  {
+   "id": "n3",
+   "text": "<|emotion:pride|>I picked the one island where you old guys can party with me and still be in bed by ten thirty."
+  },
+  {
+   "id": "n4",
+   "text": "<|emotion:elation|><|prosody:expressive_high|>Five, four, three!"
+  },
+  {
+   "id": "n5",
+   "text": "<|emotion:surprise|>Oh, come on!"
+  },
+  {
+   "id": "n6",
+   "text": "<|emotion:determination|>Fine. From three."
+  },
+  {
+   "id": "n7",
+   "text": "<|emotion:elation|><|prosody:expressive_high|>Three, two, one!"
+  },
+  {
+   "id": "n8",
+   "text": "<|emotion:elation|><|prosody:expressive_high|>Happy New Year!"
+  },
+  {
+   "id": "n9",
+   "text": "<|emotion:enthusiasm|><|prosody:expressive_high|>Twenty twenty-seven, baby! Everybody covers!"
+  },
+  {
+   "id": "n10",
+   "text": "<|emotion:amusement|><|sfx:laughter|>Haha, somebody hide my sunglasses. I'm gonna need them tomorrow."
+  }
+ ]
+}

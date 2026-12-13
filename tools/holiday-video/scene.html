@@ -1,0 +1,674 @@
+<!doctype html>
+<!-- Picky's holiday videos (New Year's Eve 2026 in Aruba / New Year's Day 2027 hungover). 720x1280, all art drawn here
+     (inline SVG + canvas), GSAP timeline paused and driven frame by frame by render_pc.mjs (window.__seek(t)).
+     compose.py writes timing.js next to this file: window.TIMING = {scene, dur, ev: {...}, mouth, words}.
+     Original art only: the site's Picky football (js/picky.js) + party gear; no logos, no real marks. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: "Picky Oswald"; src: url("assets/oswald.ttf") format("truetype"); font-weight: 200 700; }
+html, body { margin: 0; width: 720px; height: 1280px; overflow: hidden; background: #05060f; }
+#root { position: absolute; inset: 0; overflow: hidden; font-family: "Picky Oswald", sans-serif; }
+.layer { position: absolute; left: 0; top: 0; width: 720px; height: 1280px; }
+canvas.layer { pointer-events: none; }
+#pk-pos { position: absolute; left: 0; top: 0; width: 360px; height: 300px; transform-origin: 50% 85%; }
+#pk-dance, #pk-squash { position: absolute; inset: 0; transform-origin: 50% 90%; }
+#pk-pos svg { position: absolute; left: 0; top: 0; width: 360px; height: 300px; overflow: visible; }
+#head { position: absolute; left: 0; right: 0; top: 34px; text-align: center; color: #f2c14e; font-weight: 700;
+        font-size: 50px; letter-spacing: 8px; text-shadow: 0 3px 0 #000, 0 0 18px rgba(0,0,0,.8); }
+#rule { position: absolute; left: 300px; width: 120px; top: 104px; height: 4px; background: #f2c14e; border-radius: 2px; }
+#chip { position: absolute; left: 0; right: 0; top: 124px; text-align: center; }
+#chip-in { display: inline-block; background: #f2c14e; color: #1a1002; font-weight: 700; font-size: 26px;
+           letter-spacing: 3px; padding: 5px 18px; border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.cap { position: absolute; left: 24px; right: 24px; top: 1112px; text-align: center; font-weight: 700; font-size: 60px;
+       line-height: 1.08; text-transform: uppercase; color: #fff; opacity: 0;
+       text-shadow: 0 0 2px #000, 0 4px 0 #000, 0 0 16px rgba(0,0,0,.95); }
+.w { display: inline-block; margin: 0 .13em; }
+.card { position: absolute; opacity: 0; }
+#clocks { left: 60px; top: 230px; width: 600px; }
+#clocks .box { background: rgba(10,12,30,.86); border-top: 5px solid #f2c14e; border-radius: 22px; padding: 18px 18px 16px;
+               box-shadow: 0 16px 50px rgba(0,0,0,.55); display: flex; justify-content: space-around; align-items: center; }
+.clk { text-align: center; color: #fff; }
+.clk svg { width: 150px; height: 150px; }
+.clk .city { font-size: 30px; letter-spacing: 3px; font-weight: 700; margin-top: 4px; }
+.clk .time { font-size: 26px; color: #c9c9d6; letter-spacing: 2px; }
+.clk.hot .time { color: #f2c14e; }
+.eq { font-size: 64px; color: #f2c14e; font-weight: 700; }
+#clocks .sub { margin-top: 12px; text-align: center; color: #fff; font-size: 30px; font-weight: 700; letter-spacing: 2px;
+               text-transform: uppercase; text-shadow: 0 3px 0 #000; }
+#count { position: absolute; left: 330px; top: 330px; width: 380px; text-align: center; font-weight: 700; font-size: 300px; line-height: 1;
+         color: #ffd76a; opacity: 0; text-shadow: 0 0 30px rgba(255,190,60,.9), 0 8px 0 #4a2a00; }
+#flagcard { left: 30px; top: 210px; width: 660px; }
+#flagcard .box { border-radius: 20px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+#flagcard .stripe { height: 30px; background: repeating-linear-gradient(90deg, #111 0 30px, #f5f5f5 30px 60px); }
+#flagcard .txt { background: #ffd400; color: #111; text-align: center; padding: 14px 16px 16px; font-weight: 700; }
+#flagcard .t1 { font-size: 64px; letter-spacing: 2px; line-height: 1; }
+#flagcard .t2 { font-size: 34px; letter-spacing: 1px; margin-top: 6px; }
+#hny { position: absolute; left: 0; right: 0; top: 200px; text-align: center; opacity: 0; font-weight: 700; color: #fff;
+       text-shadow: 0 0 24px rgba(255,200,90,.85), 0 6px 0 #2a1600; }
+#hny .a { font-size: 96px; letter-spacing: 4px; line-height: .95; }
+#hny .y { font-size: 190px; line-height: 1; color: #ffd76a; letter-spacing: 6px; }
+#endcard { position: absolute; left: 0; right: 0; top: 190px; text-align: center; opacity: 0; color: #fff; font-weight: 700;
+           text-shadow: 0 4px 0 #000, 0 0 20px rgba(0,0,0,.8); }
+#endcard .l1 { font-size: 74px; line-height: 1; letter-spacing: 3px; }
+#endcard .l2 { font-size: 40px; color: #f2c14e; margin-top: 12px; letter-spacing: 3px; }
+#endcard .l3 { font-size: 30px; color: #e8e8f0; margin-top: 10px; letter-spacing: 2px; }
+#tweet { position: absolute; left: 330px; top: 470px; width: 360px; opacity: 0; }
+#tv { position: absolute; left: 488px; top: 790px; width: 232px; opacity: 0; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+#vig { position: absolute; inset: 0; pointer-events: none; }
+</style></head>
+<body>
+<div id="root">
+  <svg id="bgsvg" class="layer" viewBox="0 0 720 1280"></svg>
+  <canvas id="back" class="layer" width="720" height="1280"></canvas>
+  <svg id="midsvg" class="layer" viewBox="0 0 720 1280"></svg>
+  <div id="pk-pos"><div id="pk-dance"><div id="pk-squash"><svg id="pk" viewBox="-30 -50 180 150"></svg></div></div></div>
+  <svg id="frontsvg" class="layer" viewBox="0 0 720 1280"></svg>
+  <canvas id="front" class="layer" width="720" height="1280"></canvas>
+  <div id="vig"></div>
+  <div id="head">PICKY</div><div id="rule"></div>
+  <div id="chip"><span id="chip-in">LIVE FROM ARUBA</span></div>
+  <div id="cards"></div>
+  <div id="count"></div>
+  <div id="caps"></div>
+  <div id="flash"></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script src="timing.js"></script>
+<script>
+"use strict";
+const T = window.TIMING;
+const NIGHT = T.scene === "nye";
+const $ = s => document.querySelector(s);
+const W = 720, H = 1280;
+
+// ---------- seeded random (deterministic frames) ----------
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+
+// ---------- palette ----------
+const P = NIGHT ? {
+  sky: [["0", "#070a24"], [".45", "#1b1446"], [".62", "#4a2056"], [".7", "#8a3a5a"]],
+  sea: [["0", "#2a1a44"], [".12", "#0f2546"], ["1", "#041222"]],
+  sand: [["0", "#5d4a52"], ["1", "#2c2230"]],
+  frond: "#0a1f18", frondRim: "#2c5a4a", trunk: "#1c1410", trunkRing: "#2e221a", isle: "#0b0b1e",
+} : {
+  sky: [["0", "#3fa7e8"], [".5", "#8fd3f7"], [".7", "#dff3fb"]],
+  sea: [["0", "#7fe0e6"], [".2", "#29b8c9"], ["1", "#0a7f99"]],
+  sand: [["0", "#f6dcaa"], ["1", "#e3b874"]],
+  frond: "#2f8a3e", frondRim: "#6cc35a", trunk: "#8a6236", trunkRing: "#6e4b27", isle: "#5e9aa8",
+};
+const HORIZON = 700, SHORE = 1000;
+
+function grad(id, stops, x2 = 0, y2 = 1) {
+  return `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">` +
+    stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("") + `</linearGradient>`;
+}
+
+// ---------- background SVG: sky, moon/sun, island, sea, beach, palms ----------
+function palm(x0, y0, x1, y1, scale, flip, id) {
+  // curved trunk from (x0,y0) base to (x1,y1) top, ringed; frond crown at the top
+  const cx = (x0 + x1) / 2 + (flip ? -60 : 60) * scale, cy = (y0 + y1) / 2;
+  let rings = "";
+  for (let i = 1; i < 22; i++) {
+    const t = i / 22, a = 1 - t;
+    const px = a * a * x0 + 2 * a * t * cx + t * t * x1, py = a * a * y0 + 2 * a * t * cy + t * t * y1;
+    const w = (26 - 12 * t) * scale;
+    rings += `<path d="M${px - w} ${py} q${w} ${-7 * scale} ${2 * w} 0" stroke="${P.trunkRing}" stroke-width="${3 * scale}" fill="none" opacity=".9"/>`;
+  }
+  const trunk = `<path d="M${x0 - 26 * scale} ${y0} Q${cx - 18 * scale} ${cy} ${x1 - 12 * scale} ${y1} L${x1 + 12 * scale} ${y1} Q${cx + 18 * scale} ${cy} ${x0 + 26 * scale} ${y0} Z" fill="${P.trunk}"/>`;
+  let fr = "";
+  const angles = [-170, -140, -110, -70, -40, -10, 20, -95, -125, -55];
+  angles.forEach((ang, k) => {
+    const L = (150 + (k % 3) * 22) * scale, r = ang * Math.PI / 180;
+    const ex = x1 + Math.cos(r) * L, ey = y1 + Math.sin(r) * L * 0.55 + L * 0.45;
+    const mx = x1 + Math.cos(r) * L * 0.5, my = y1 + Math.sin(r) * L * 0.5 - 30 * scale;
+    const nx = -Math.sin(r) * 22 * scale, ny = Math.cos(r) * 22 * scale;
+    fr += `<path d="M${x1} ${y1} Q${mx + nx} ${my + ny} ${ex} ${ey} Q${mx - nx} ${my - ny} ${x1} ${y1} Z" fill="${P.frond}"/>`;
+    // leaflets: a serrated edge
+    let ser = "";
+    for (let j = 1; j < 9; j++) {
+      const t = j / 9, a = 1 - t;
+      const px = a * a * x1 + 2 * a * t * mx + t * t * ex, py = a * a * y1 + 2 * a * t * my + t * t * ey;
+      ser += `<line x1="${px}" y1="${py}" x2="${px + nx * 0.9 * (1 - t)}" y2="${py + ny * 1.2 * (1 - t) + 10 * scale}" stroke="${P.frond}" stroke-width="${5 * scale}" stroke-linecap="round"/>`;
+    }
+    fr += ser + `<path d="M${x1} ${y1} Q${mx} ${my} ${ex} ${ey}" stroke="${P.frondRim}" stroke-width="${2.2 * scale}" fill="none" opacity=".8"/>`;
+  });
+  const nuts = `<circle cx="${x1 - 10 * scale}" cy="${y1 + 12 * scale}" r="${11 * scale}" fill="${NIGHT ? "#231a12" : "#6b4a22"}"/>
+                <circle cx="${x1 + 10 * scale}" cy="${y1 + 14 * scale}" r="${10 * scale}" fill="${NIGHT ? "#1d150f" : "#5c3f1c"}"/>`;
+  return `<g id="${id}">${trunk}${rings}${nuts}${fr}</g>`;
+}
+
+function buildBg() {
+  const bg = $("#bgsvg");
+  let s = `<defs>${grad("sky", P.sky)}${grad("sea", P.sea)}${grad("sand", P.sand)}
+    <radialGradient id="moonglow"><stop offset="0" stop-color="#fff6d8" stop-opacity=".55"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/></radialGradient>
+    <radialGradient id="sunglow"><stop offset="0" stop-color="#fffbe6" stop-opacity="1"/><stop offset=".35" stop-color="#fff3b0" stop-opacity=".85"/><stop offset="1" stop-color="#fff3b0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="torch"><stop offset="0" stop-color="#ffb347" stop-opacity=".55"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient>
+  </defs>`;
+  s += `<rect width="720" height="${HORIZON + 4}" fill="url(#sky)"/>`;
+  if (NIGHT) {
+    s += `<circle cx="560" cy="250" r="150" fill="url(#moonglow)"/><circle cx="560" cy="250" r="46" fill="#fff4d6"/>
+          <circle cx="545" cy="240" r="9" fill="#efe2bf" opacity=".7"/><circle cx="574" cy="266" r="6" fill="#efe2bf" opacity=".6"/>`;
+  } else {
+    s += `<g id="sun"><circle cx="560" cy="250" r="260" fill="url(#sunglow)"/><circle cx="560" cy="250" r="70" fill="#fffdf2"/></g>`;
+    // a few soft clouds
+    [[140, 330, 1], [330, 230, .8], [620, 470, .7]].forEach(([x, y, k]) => {
+      s += `<g opacity=".85" fill="#ffffff"><ellipse cx="${x}" cy="${y}" rx="${80 * k}" ry="${24 * k}"/><ellipse cx="${x - 30 * k}" cy="${y - 14 * k}" rx="${40 * k}" ry="${22 * k}"/><ellipse cx="${x + 26 * k}" cy="${y - 18 * k}" rx="${46 * k}" ry="${26 * k}"/></g>`;
+    });
+  }
+  // a far island with a lit resort on the horizon
+  s += `<path d="M0 ${HORIZON} L0 ${HORIZON - 26} Q60 ${HORIZON - 48} 130 ${HORIZON - 34} Q190 ${HORIZON - 58} 250 ${HORIZON - 30} L290 ${HORIZON} Z" fill="${P.isle}"/>`;
+  if (NIGHT) for (let i = 0; i < 16; i++) s += `<rect x="${30 + i * 14}" y="${HORIZON - 20 - (i % 3) * 7}" width="4" height="4" fill="#ffd98a" opacity="${.5 + (i % 2) * .4}"/>`;
+  s += `<rect y="${HORIZON}" width="720" height="${SHORE - HORIZON + 40}" fill="url(#sea)"/>`;
+  s += `<path d="M0 ${SHORE} Q120 ${SHORE - 22} 250 ${SHORE - 4} T520 ${SHORE - 10} T720 ${SHORE - 2} L720 1280 L0 1280 Z" fill="url(#sand)"/>`;
+  s += `<path d="M0 ${SHORE} Q120 ${SHORE - 22} 250 ${SHORE - 4} T520 ${SHORE - 10} T720 ${SHORE - 2}" stroke="${NIGHT ? "#8aa6c8" : "#ffffff"}" stroke-width="6" fill="none" opacity="${NIGHT ? .35 : .8}"/>`;
+  bg.innerHTML = s;
+}
+
+function buildMid() {
+  // palms + party set (in front of the sea, behind Picky)
+  let s = "";
+  s += palm(150, 1090, 205, 360, 1.15, false, "palmL");
+  s += palm(640, 1060, 590, 610, 0.8, true, "palmR");
+  if (NIGHT) {
+    // string lights: two catenaries between the palms
+    const bulbs = [];
+    [[205, 430, 590, 650, 150], [180, 560, 600, 720, 120]].forEach(([x0, y0, x1, y1, sag], k) => {
+      let d = `M${x0} ${y0}`;
+      const n = 13;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t + sag * 4 * t * (1 - t);
+        d += ` L${x} ${y}`;
+        bulbs.push([x, y + 8, k * 20 + i]);
+      }
+      s += `<path d="${d}" stroke="#151515" stroke-width="2.5" fill="none"/>`;
+    });
+    const cols = ["#ffcf5a", "#ff6b8b", "#6be3ff", "#9dff7a", "#ffa14a"];
+    bulbs.forEach(([x, y, i]) => {
+      s += `<circle class="bulbglow" data-i="${i}" cx="${x}" cy="${y}" r="16" fill="${cols[i % 5]}" opacity=".28"/><circle cx="${x}" cy="${y}" r="6" fill="${cols[i % 5]}"/>`;
+    });
+    // tiki torches
+    [[70, 1150], [668, 1120]].forEach(([x, y], k) => {
+      s += `<circle cx="${x}" cy="${y - 150}" r="90" fill="url(#torch2)" opacity=".8"/>
+            <rect x="${x - 7}" y="${y - 130}" width="14" height="170" fill="#3a2414"/>
+            <path d="M${x - 20} ${y - 150} L${x + 20} ${y - 150} L${x + 12} ${y - 118} L${x - 12} ${y - 118} Z" fill="#6b4a2a"/>
+            <g class="flame" id="flame${k}" style="transform-origin:${x}px ${y - 150}px">
+              <path d="M${x} ${y - 215} Q${x + 24} ${y - 170} ${x + 14} ${y - 152} Q${x} ${y - 142} ${x - 14} ${y - 152} Q${x - 24} ${y - 170} ${x} ${y - 215} Z" fill="#ff8a1e"/>
+              <path d="M${x} ${y - 196} Q${x + 12} ${y - 168} ${x + 7} ${y - 156} Q${x} ${y - 150} ${x - 7} ${y - 156} Q${x - 12} ${y - 168} ${x} ${y - 196} Z" fill="#ffe27a"/></g>`;
+    });
+    // the party sign
+    s += `<g transform="translate(470 905) rotate(4)"><rect x="-6" y="40" width="10" height="110" fill="#3a2414"/><rect x="176" y="40" width="10" height="110" fill="#3a2414"/>
+          <rect x="-20" y="-6" width="220" height="64" rx="8" fill="#6b4524" stroke="#3a2414" stroke-width="5"/>
+          <text x="90" y="24" text-anchor="middle" font-family="Picky Oswald" font-weight="700" font-size="22" fill="#ffd76a" letter-spacing="2">PICKY'S</text>
+          <text x="90" y="49" text-anchor="middle" font-family="Picky Oswald" font-weight="700" font-size="22" fill="#fff" letter-spacing="2">BEACH PARTY</text></g>`;
+    s = `<defs><radialGradient id="torch2"><stop offset="0" stop-color="#ffb347" stop-opacity=".5"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient></defs>` + s;
+  } else {
+    // morning after: umbrella, lounger, side table + tiny TV, confetti + a sad 2027 balloon, a water bottle
+    s += `<g id="umb"><rect x="236" y="640" width="9" height="420" fill="#d9d4cc" transform="rotate(-8 240 1060)"/>
+          <path d="M60 690 Q240 520 440 650 Z" fill="#ff5d5d"/>
+          <path d="M60 690 Q120 600 170 610 L200 662 Z" fill="#ffffff"/><path d="M250 590 Q320 600 360 612 L330 660 L240 662 Z" fill="#ffffff"/>
+          <path d="M60 690 Q240 520 440 650" stroke="#c43b3b" stroke-width="4" fill="none"/></g>`;
+    s += `<g id="lounger"><path d="M120 1060 L560 1060 L560 1078 L120 1078 Z" fill="#c78a44"/>
+          <path d="M120 1060 L60 930 L80 922 L142 1060 Z" fill="#c78a44"/>
+          <path d="M130 1056 L80 950 L92 945 L520 1050 Z" fill="#4fc3d9" opacity=".95"/>
+          <rect x="140" y="1078" width="12" height="60" fill="#9a6a34"/><rect x="530" y="1078" width="12" height="60" fill="#9a6a34"/></g>`;
+    s += `<g id="table"><rect x="560" y="990" width="140" height="14" rx="4" fill="#8a5a2c"/><rect x="622" y="1004" width="14" height="110" fill="#6e4520"/>
+          <rect x="620" y="935" width="20" height="56" rx="6" fill="#bfe9ff" opacity=".85"/><rect x="623" y="926" width="14" height="12" fill="#3aa0ff"/></g>`;
+    const r = rng(7), cols = ["#ff5d8f", "#ffd34a", "#4ad7ff", "#8cff6a", "#ff9a3c", "#c48cff"];
+    for (let i = 0; i < 70; i++) {
+      const x = r() * 720, y = SHORE + 30 + r() * 240;
+      s += `<rect x="${x}" y="${y}" width="${6 + r() * 6}" height="${3 + r() * 3}" fill="${cols[i % 6]}" transform="rotate(${r() * 180} ${x} ${y})" opacity=".9"/>`;
+    }
+    s += `<g id="balloon" style="transform-origin:640px 1110px"><path d="M640 1110 Q648 1030 612 960" stroke="#ddd" stroke-width="2" fill="none"/>
+          <text x="606" y="960" text-anchor="middle" font-family="Picky Oswald" font-weight="700" font-size="70" fill="#d4b13c" stroke="#a7861f" stroke-width="2" transform="rotate(-24 618 935)">2027</text></g>`;
+  }
+  $("#midsvg").innerHTML = s;
+}
+
+// ---------- Picky (the site's football) + gear ----------
+function buildPicky() {
+  const leiCols = ["#ff5d8f", "#ffb02e", "#ffe14d", "#ffffff", "#ff7ab8", "#ff9a3c"];
+  let lei = "";
+  for (let i = 0; i <= 12; i++) {
+    const a = Math.PI * (0.08 + 0.84 * i / 12), x = 60 - Math.cos(a) * 50, y = 40 + Math.sin(a) * 26.5;
+    const c = NIGHT ? leiCols[i % 6] : ["#b98aa0", "#b8a06a", "#b7a98a", "#cfc6c0"][i % 4];
+    let f = "";
+    for (let p = 0; p < 5; p++) { const pa = p * 1.2566 + i; f += `<circle cx="${x + Math.cos(pa) * 3.2}" cy="${y + Math.sin(pa) * 3.2}" r="2.9" fill="${c}"/>`; }
+    lei += f + `<circle cx="${x}" cy="${y}" r="1.6" fill="${NIGHT ? "#ffef9a" : "#9c8f70"}"/>`;
+  }
+  const hat = `<g id="hat" transform="${NIGHT ? "translate(14 -5) rotate(24 66 14)" : "translate(-6 2) rotate(-30 50 14)"}">
+      <path d="M50 14 L66 -30 L82 14 Z" fill="${NIGHT ? "#7a3cff" : "#8f7ab8"}" stroke="#2a1366" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M55.5 1 L71.5 4 M59.5 -10 L72.8 -7 M63 -20 L69 -19" stroke="#ffd34a" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="66" cy="-31" r="5.5" fill="#ff5d8f"/><circle cx="64" cy="-33" r="2" fill="#ffc2d6"/>
+      <path d="M50 14 Q66 18 82 14" stroke="#2a1366" stroke-width="1.6" fill="none"/></g>`;
+  const shades = `<g id="shades">
+      <path d="M36 22 Q48 18 58 22 Q57 33 47 33 Q37 33 36 22 Z" fill="#111" stroke="#000" stroke-width="1"/>
+      <path d="M62 22 Q72 18 84 22 Q83 33 73 33 Q63 33 62 22 Z" fill="#111" stroke="#000" stroke-width="1"/>
+      <path d="M58 23 Q60 21 62 23" stroke="#000" stroke-width="2" fill="none"/>
+      <path d="M36 22 L26 20 M84 22 L94 20" stroke="#000" stroke-width="2"/>
+      <path d="M40 24 L45 24 M66 24 L71 24" stroke="${NIGHT ? "#7af0ff" : "#ffffff"}" stroke-width="2" stroke-linecap="round" opacity=".8"/></g>`;
+  const arm = (id, x, y, flip) => `<g id="${id}" style="transform-origin:${x}px ${y}px">
+      <path d="M${x} ${y} Q${x + (flip ? 14 : -14)} ${y + 2} ${x + (flip ? 22 : -22)} ${y - 10}" stroke="#6b3a16" stroke-width="5.4" fill="none" stroke-linecap="round"/>
+      <circle cx="${x + (flip ? 23 : -23)}" cy="${y - 12}" r="5.4" fill="#fbfbf6" stroke="#cfcac0" stroke-width="1"/></g>`;
+  const icepack = NIGHT ? "" : `<g id="ice"><path d="M38 6 Q60 -14 86 6 Q84 16 62 16 Q40 16 38 6 Z" fill="#6ec6ff" stroke="#2f86c4" stroke-width="1.6"/>
+      <path d="M48 2 Q60 -6 74 2" stroke="#d8f1ff" stroke-width="2" fill="none"/></g>`;
+  const pk = `<defs><clipPath id="mclip"><path id="mclip-path" d="M52 52 Q60 54.5 68 52 Q60 57 52 52 Z"/></clipPath></defs>
+    ${arm("armL", 12, 44, false)}${arm("armR", 108, 44, true)}
+    <ellipse cx="60" cy="40" rx="52" ry="28" fill="#8B4A1C" stroke="#4a2810" stroke-width="2.5"/>
+    <ellipse cx="46" cy="30" rx="18" ry="6" fill="#a7622a" opacity="0.55"/>
+    <path d="M10 40 Q18 28 18 40 Q18 52 10 40" fill="#f5efe4" opacity="0.9"/>
+    <path d="M110 40 Q102 28 102 40 Q102 52 110 40" fill="#f5efe4" opacity="0.9"/>
+    <rect x="56" y="34" width="8" height="12" rx="1.5" fill="#f5efe4"/>
+    <line x1="52" y1="38" x2="68" y2="38" stroke="#f5efe4" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="52" y1="42" x2="68" y2="42" stroke="#f5efe4" stroke-width="1.8" stroke-linecap="round"/>
+    <g id="eyes"><g id="eyeL"><circle cx="48" cy="26" r="6" fill="#fff"/><circle class="pupil" cx="49" cy="27" r="2.5" fill="#111"/></g>
+    <g id="eyeR"><circle cx="72" cy="26" r="6" fill="#fff"/><circle class="pupil" cx="73" cy="27" r="2.5" fill="#111"/></g></g>
+    <path id="brows" d="M41 17 Q48 14 54 17 M66 17 Q72 14 79 17" stroke="#3a1e0a" stroke-width="2" fill="none" stroke-linecap="round" opacity="${NIGHT ? 0 : 1}"/>
+    <path id="smirk" d="M52 52 Q60 58 68 52" fill="none" stroke="#2a1708" stroke-width="2.5" stroke-linecap="round"/>
+    <path id="groggy" d="M52 55 Q60 51 68 55" fill="none" stroke="#2a1708" stroke-width="2.5" stroke-linecap="round" opacity="0"/>
+    <g id="mouth-g" opacity="0">
+      <path id="mouth-open" d="M52 52 Q60 54.5 68 52 Q60 57 52 52 Z" fill="#2a1708" stroke="#2a1708" stroke-width="1.4" stroke-linejoin="round"/>
+      <ellipse cx="60" cy="63" rx="5.2" ry="3.4" fill="#b5452f" clip-path="url(#mclip)"/></g>
+    <g id="lei">${lei}</g>
+    ${shades}${icepack}${hat}
+    <g id="bottle" opacity="0" transform="translate(112 20) rotate(-20)">
+      <rect x="-5" y="0" width="10" height="26" rx="4" fill="#1f5a32"/><rect x="-2.6" y="-10" width="5.2" height="12" fill="#1f5a32"/>
+      <rect x="-3" y="-12" width="6" height="6" fill="#e0b84a"/><rect x="-5" y="9" width="10" height="9" fill="#f3e6c2"/></g>
+    <g id="flagheld" opacity="0" transform="translate(116 30)"><path d="M0 0 Q8 -6 16 0 Q10 8 0 4 Z" fill="#ffd400" stroke="#c9a800"/><circle cx="1" cy="2" r="2" fill="#333"/></g>`;
+  $("#pk").innerHTML = pk;
+}
+
+// ---------- front SVG: the ref (flag / whistle hand), the cork ----------
+function buildFront() {
+  let s = `<g id="flag" opacity="0" style="transform-origin:0px 0px">
+      <path d="M-40 -26 Q0 -44 40 -24 Q30 8 40 30 Q0 14 -40 28 Q-30 0 -40 -26 Z" fill="#ffd400" stroke="#c9a800" stroke-width="3"/>
+      <circle cx="-30" cy="-16" r="9" fill="#222"/></g>
+    <g id="cork" opacity="0"><path d="M-9 -12 L9 -12 L7 12 L-7 12 Z" fill="#d8b07a" stroke="#9a7240" stroke-width="2"/></g>
+    <g id="refhand" opacity="0">
+      <rect x="0" y="-26" width="260" height="52" fill="url(#refstripe)"/>
+      <ellipse cx="-6" cy="0" rx="34" ry="30" fill="#e8b98a"/>
+      <rect x="-70" y="-12" width="48" height="22" rx="9" fill="#c9ccd2" stroke="#7d8189" stroke-width="2"/>
+      <circle cx="-78" cy="0" r="14" fill="#c9ccd2" stroke="#7d8189" stroke-width="2"/></g>
+    <defs><pattern id="refstripe" width="40" height="52" patternUnits="userSpaceOnUse"><rect width="20" height="52" fill="#111"/><rect x="20" width="20" height="52" fill="#f4f4f4"/></pattern></defs>`;
+  $("#frontsvg").innerHTML = s;
+}
+
+// ---------- cards ----------
+function clockSvg(h, m, hot) {
+  const ha = ((h % 12) + m / 60) * 30 - 90, ma = m * 6 - 90, r = Math.PI / 180;
+  let ticks = "";
+  for (let i = 0; i < 12; i++) { const a = i * 30 * r; ticks += `<line x1="${75 + Math.cos(a) * 58}" y1="${75 + Math.sin(a) * 58}" x2="${75 + Math.cos(a) * 66}" y2="${75 + Math.sin(a) * 66}" stroke="#fff" stroke-width="${i % 3 ? 2 : 4}"/>`; }
+  return `<svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="70" fill="${hot ? "#2b1d05" : "#141833"}" stroke="${hot ? "#f2c14e" : "#8a90b8"}" stroke-width="6"/>${ticks}
+    <line x1="75" y1="75" x2="${75 + Math.cos(ha * r) * 36}" y2="${75 + Math.sin(ha * r) * 36}" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+    <line x1="75" y1="75" x2="${75 + Math.cos(ma * r) * 54}" y2="${75 + Math.sin(ma * r) * 54}" stroke="${hot ? "#f2c14e" : "#fff"}" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="75" cy="75" r="6" fill="${hot ? "#f2c14e" : "#fff"}"/></svg>`;
+}
+function buildCards() {
+  let s = "";
+  if (NIGHT) {
+    s += `<div class="card" id="clocks"><div class="box">
+        <div class="clk">${clockSvg(10, 0, false)}<div class="city">CHICAGO</div><div class="time">10:00 PM</div></div>
+        <div class="eq">=</div>
+        <div class="clk hot">${clockSvg(12, 0, true)}<div class="city">ARUBA</div><div class="time">MIDNIGHT</div></div></div>
+        <div class="sub">Party with Picky. Bed by 10:30.</div></div>`;
+    s += `<div class="card" id="flagcard"><div class="box"><div class="stripe"></div><div class="txt">
+        <div class="t1">FALSE START</div><div class="t2">PICKY, BALL DROP. 5 YARDS. REDO THE COUNTDOWN.</div></div><div class="stripe"></div></div></div>`;
+    s += `<div id="hny"><div class="a">HAPPY<br>NEW YEAR</div><div class="y">2027</div></div>`;
+    s += `<div id="endcard"><div class="l1">HAPPY NEW YEAR<br>FROM ARUBA</div><div class="l2">LOVE, PICKY</div><div class="l3">MIDNIGHT HERE = 10 PM CENTRAL</div></div>`;
+  } else {
+    s += `<div class="card" id="flagcard"><div class="box"><div class="stripe"></div><div class="txt">
+        <div class="t1">FLAG ON THE REF</div><div class="t2">UNNECESSARY NOISE NEAR A HUNGOVER FOOTBALL. 15 YARDS.</div></div><div class="stripe"></div></div></div>`;
+    s += `<div id="tweet"><svg viewBox="0 0 320 200"><path d="M160 6 L188 52 L240 22 L228 76 L310 70 L254 112 L316 150 L232 150 L246 196 L186 160 L150 198 L134 152 L64 188 L92 136 L6 120 L80 92 L20 40 L104 58 L112 8 Z" fill="#fff36b" stroke="#111" stroke-width="5"/>
+        <text x="162" y="122" text-anchor="middle" font-family="Picky Oswald" font-weight="700" font-size="52" fill="#e2203a" letter-spacing="1">TWEEET!</text></svg></div>`;
+    s += `<div id="tv"><svg viewBox="0 0 200 170"><rect x="10" y="10" width="180" height="125" rx="14" fill="#2a2a2a" stroke="#111" stroke-width="5"/>
+        <rect x="24" y="22" width="152" height="100" rx="6" fill="#2f8f3a"/>
+        <path d="M24 72 L176 72 M62 22 L62 122 M100 22 L100 122 M138 22 L138 122" stroke="#d8f5d8" stroke-width="2" opacity=".7"/>
+        <ellipse cx="100" cy="60" rx="20" ry="11" fill="#8B4A1C" stroke="#4a2810" stroke-width="2"/>
+        <rect x="24" y="100" width="152" height="22" fill="#111"/><text x="100" y="117" text-anchor="middle" font-family="Picky Oswald" font-weight="700" font-size="15" fill="#ffd76a" letter-spacing="1">BOWL GAMES ALL DAY</text>
+        <rect x="60" y="135" width="10" height="26" fill="#222"/><rect x="130" y="135" width="10" height="26" fill="#222"/></svg></div>`;
+    s += `<div id="endcard" style="left:70px;right:70px;padding:26px 10px 22px;background:rgba(20,40,60,.72);border-radius:26px"><div class="l1" style="text-transform:none">happy new year.</div><div class="l2" style="text-transform:none">inside voices, please.</div><div class="l3">LOVE, PICKY &nbsp;zzz</div></div>`;
+  }
+  $("#cards").innerHTML = s;
+}
+
+// ---------- captions (Picky's videos: 3 words a group, current word gold) ----------
+function buildCaps(tl) {
+  const ws = T.words; // [[word, t0, t1, line]]
+  const groups = [];
+  let g = [];
+  ws.forEach((w, i) => {
+    const prev = ws[i - 1];
+    if (g.length && (g.length >= 3 || w[3] !== prev[3] || w[1] - prev[2] > 0.45 || /[.!?]$/.test(prev[0]))) { groups.push(g); g = []; }
+    g.push(w);
+  });
+  if (g.length) groups.push(g);
+  let html = "";
+  groups.forEach((gr, gi) => { html += `<div class="cap" id="cap${gi}">` + gr.map((w, wi) => `<span class="w" id="w${gi}_${wi}">${w[0].replace(/</g, "")}</span>`).join(" ") + `</div>`; });
+  $("#caps").innerHTML = html;
+  groups.forEach((gr, gi) => {
+    const a = Math.max(0, gr[0][1] - 0.05), next = groups[gi + 1], end = next ? Math.min(next[0][1] - 0.05, gr[gr.length - 1][2] + 0.6) : gr[gr.length - 1][2] + 0.6;
+    tl.set(`#cap${gi}`, { opacity: 1 }, a).set(`#cap${gi}`, { opacity: 0 }, end);
+    tl.fromTo(`#cap${gi}`, { scale: .86 }, { scale: 1, duration: .12, ease: "back.out(3)" }, a);
+    gr.forEach((w, wi) => { tl.set(`#w${gi}_${wi}`, { color: "#f2c14e" }, w[1]).set(`#w${gi}_${wi}`, { color: "#ffffff" }, w[2] + 0.02); });
+  });
+}
+
+// ---------- mouth from the voice track ----------
+function buildMouth(tl) {
+  for (const [t, o, d] of T.mouth) {
+    tl.set("#mouth-open", { attr: { d } }, t).set("#mclip-path", { attr: { d } }, t);
+    tl.set("#smirk", { opacity: o < .06 && NIGHT ? 1 : 0 }, t);
+    tl.set("#groggy", { opacity: o < .06 && !NIGHT ? 1 : 0 }, t);
+    tl.set("#mouth-g", { opacity: o < .06 ? 0 : 1 }, t);
+    tl.set("#pk-squash", { scaleY: 1 + .05 * o, scaleX: 1 - .025 * o }, t);
+  }
+}
+
+// ---------- particles (drawn from t: same frame every time) ----------
+const back = $("#back").getContext("2d"), front = $("#front").getContext("2d");
+const STARS = (() => { const r = rng(3); return Array.from({ length: 140 }, () => [r() * 720, r() * (HORIZON - 60), r() * 1.6 + .4, r() * 6.28]); })();
+const FW_COLS = ["#ffd76a", "#ff5d8f", "#6be3ff", "#9dff7a", "#ffffff", "#c48cff", "#ff9a3c"];
+function bursts() {  // compose.py writes the schedule (the audio booms use the same one)
+  if (!NIGHT) return [];
+  const r = rng(11);
+  return (T.bursts || []).map(([t, x, y, kind], i) => ({ t, x, y, kind, col: FW_COLS[i % 7], seed: Math.floor(r() * 1e6) }));
+}
+const BURSTS = bursts();
+function burstParticles(bu) {
+  if (bu._p) return bu._p;
+  const r = rng(bu.seed), p = [];
+  if (bu.kind === "football") {
+    // a football-shaped shell: an oval ring + the laces
+    for (let i = 0; i < 56; i++) { const a = i / 56 * 6.283; p.push([Math.cos(a) * 1.25, Math.sin(a) * .62, bu.col]); }
+    for (let i = -4; i <= 4; i++) p.push([i * .09, 0, "#ffffff"]);
+    for (let i = -3; i <= 3; i++) { p.push([i * .2, -.12, "#ffffff"]); p.push([i * .2, .12, "#ffffff"]); }
+  } else {
+    const n = bu.kind === "willow" ? 70 : 64;
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + r() * .1, s = .8 + r() * .35; p.push([Math.cos(a) * s, Math.sin(a) * s, r() < .25 ? "#ffffff" : bu.col]); }
+  }
+  bu._p = p;
+  return p;
+}
+function drawFireworks(ctx, t, reflect) {
+  for (const bu of BURSTS) {
+    const up = 0.75, dt = t - bu.t;
+    if (dt < -up || dt > 2.6) continue;
+    if (dt < 0) { // the launch trail
+      const k = 1 + dt / up, y = HORIZON + 40 - (HORIZON + 40 - bu.y) * (1 - Math.pow(1 - k, 2));
+      ctx.fillStyle = "rgba(255,230,180,.9)"; ctx.beginPath(); ctx.arc(bu.x, y, 2.6, 0, 6.283); ctx.fill();
+      for (let j = 1; j < 8; j++) { ctx.fillStyle = `rgba(255,200,120,${.5 - j * .06})`; ctx.beginPath(); ctx.arc(bu.x + Math.sin(j) * .8, y + j * 9, 2 - j * .2, 0, 6.283); ctx.fill(); }
+      continue;
+    }
+    const R = (bu.kind === "willow" ? 150 : 135) * (1 - Math.exp(-3.2 * dt)), fall = 34 * dt * dt * (bu.kind === "willow" ? 1.8 : 1);
+    const alpha = Math.max(0, 1 - dt / 2.4);
+    if (dt < .12 && !reflect) { ctx.fillStyle = `rgba(255,250,230,${.6 * (1 - dt / .12)})`; ctx.beginPath(); ctx.arc(bu.x, bu.y, 70, 0, 6.283); ctx.fill(); }
+    for (const [dx, dy, col] of burstParticles(bu)) {
+      const x = bu.x + dx * R, y = bu.y + dy * R + fall;
+      const tw = (bu.kind !== "football" && dt > 1.2) ? (Math.sin((dx * 97 + dy * 61 + t * 30)) > 0 ? 1 : .35) : 1;
+      ctx.globalAlpha = alpha * tw;
+      ctx.fillStyle = col;
+      if (bu.kind === "willow") { ctx.fillRect(x - 1.3, y - 1.3, 2.6, 2.6 + 10 * Math.min(1, dt)); }
+      else { ctx.beginPath(); ctx.arc(x, y, dt < .5 ? 3.1 : 2.4, 0, 6.283); ctx.fill(); ctx.globalAlpha = alpha * .25; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.283); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+const CONF = (() => { const r = rng(21); return Array.from({ length: 180 }, () => ({ x: r() * 760 - 20, v: 120 + r() * 170, s: r() * 6.28, w: 8 + r() * 8, h: 4 + r() * 4, c: FW_COLS[Math.floor(r() * 7)], d: r() * 1.4 })); })();
+function drawConfetti(ctx, t, t0, dur) {
+  if (t < t0 || t > t0 + dur) return;
+  const dt = t - t0;
+  for (const c of CONF) {
+    const tt = dt - c.d; if (tt < 0) continue;
+    const y = -30 + c.v * tt, x = c.x + Math.sin(tt * 2.4 + c.s) * 26;
+    if (y > 1290) continue;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tt * 4 + c.s); ctx.scale(1, Math.cos(tt * 6 + c.s));
+    ctx.globalAlpha = Math.min(1, (t0 + dur - t) / .8);
+    ctx.fillStyle = c.c; ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawSpray(ctx, t, t0, x, y) { // bubbly spray from the bottle (sparkles, PG)
+  const dt = t - t0; if (dt < 0 || dt > 1.6) return;
+  const r = rng(77);
+  for (let i = 0; i < 90; i++) {
+    const a = -1.25 + (r() - .5) * .7, v = 260 + r() * 260, s = r() * .5, tt = dt - s * .6; if (tt < 0) continue;
+    const px = x + Math.cos(a) * v * tt, py = y + Math.sin(a) * v * tt + 380 * tt * tt;
+    ctx.globalAlpha = Math.max(0, 1 - tt / 1.1); ctx.fillStyle = i % 3 ? "#fff6c8" : "#ffffff";
+    ctx.beginPath(); ctx.arc(px, py, 2.2 + (i % 3), 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawDizzy(ctx, t, t0, cx, cy) { // stars around his head after the cork
+  const dt = t - t0; if (dt < 0 || dt > 2.2) return;
+  for (let i = 0; i < 3; i++) {
+    const a = dt * 6 + i * 2.09, x = cx + Math.cos(a) * 80, y = cy + Math.sin(a) * 22;
+    ctx.globalAlpha = Math.min(1, (2.2 - dt) / .4); ctx.fillStyle = "#ffe14d";
+    ctx.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? 6 : 14, aa = k * .628 - 1.57; ctx.lineTo(x + Math.cos(aa) * rr, y + Math.sin(aa) * rr); } ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawZzz(ctx, t, t0, x, y) {
+  if (t < t0) return;
+  for (let i = 0; i < 3; i++) {
+    const dt = ((t - t0) + i * .7) % 2.1;
+    ctx.globalAlpha = Math.max(0, 1 - dt / 2.1); ctx.fillStyle = "#ffffff"; ctx.font = `700 ${34 + dt * 16}px "Picky Oswald"`;
+    ctx.fillText("z", x + dt * 40 + i * 6, y - dt * 70);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawThrob(ctx, t) { // headache marks next to his head, pulsing
+  const r = $("#pk-pos").getBoundingClientRect(), cx = r.left + r.width * .5, cy = r.top + r.height * .32;
+  const k = (Math.sin(t * 7) + 1) / 2;
+  ctx.strokeStyle = `rgba(190,20,30,${.6 + .4 * k})`; ctx.lineWidth = 8; ctx.lineCap = "round";
+  [[-130, -50, -2.5], [-95, -105, -2.0], [-35, -135, -1.7], [140, -80, -.6]].forEach(([dx, dy, a]) => {
+    const L = 30 + 12 * k, x = cx + dx, y = cy + dy;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); ctx.stroke();
+  });
+}
+function drawSea(ctx, t) {
+  // moonlight / sunlight shimmer on the water + wave lines
+  const r = rng(5);
+  for (let i = 0; i < 90; i++) {
+    const y = HORIZON + 8 + Math.pow(r(), 1.6) * (SHORE - HORIZON - 30), spread = 18 + (y - HORIZON) * .5;
+    const x = 560 + (r() - .5) * spread * 2 + Math.sin(t * 1.3 + i) * 6;
+    const on = Math.sin(t * 3 + i * 1.7) > -.2;
+    if (!on) continue;
+    ctx.fillStyle = NIGHT ? "rgba(255,244,214,.55)" : "rgba(255,255,255,.75)";
+    ctx.fillRect(x, y, 10 + r() * 26, 2.2);
+  }
+  ctx.strokeStyle = NIGHT ? "rgba(140,170,210,.22)" : "rgba(255,255,255,.5)"; ctx.lineWidth = 2;
+  for (let k = 0; k < 7; k++) {
+    const y = HORIZON + 40 + k * 40 + Math.sin(t * .8 + k) * 4;
+    ctx.beginPath();
+    for (let x = 0; x <= 720; x += 24) ctx.lineTo(x, y + Math.sin(x * .03 + t * 1.6 + k) * 3);
+    ctx.stroke();
+  }
+  // the shore: foam that comes and goes
+  const f = (Math.sin(t * 1.1) + 1) / 2;
+  ctx.strokeStyle = NIGHT ? `rgba(200,220,255,${.25 + .2 * f})` : `rgba(255,255,255,${.6 + .3 * f})`; ctx.lineWidth = 5;
+  ctx.beginPath(); for (let x = 0; x <= 720; x += 20) ctx.lineTo(x, SHORE - 14 + f * 10 + Math.sin(x * .02 + t) * 4); ctx.stroke();
+}
+function draw(t) {
+  back.clearRect(0, 0, W, H); front.clearRect(0, 0, W, H);
+  if (NIGHT) {
+    for (const [x, y, rr, ph] of STARS) { back.globalAlpha = .45 + .55 * Math.abs(Math.sin(t * 1.7 + ph)); back.fillStyle = "#fff"; back.fillRect(x, y, rr, rr); }
+    back.globalAlpha = 1;
+    drawFireworks(back, t, false);
+    // reflections of the fireworks in the sea
+    back.save(); back.beginPath(); back.rect(0, HORIZON, 720, SHORE - HORIZON); back.clip();
+    back.translate(0, 2 * HORIZON); back.scale(1, -1); back.globalAlpha = .28; drawFireworks(back, t, true); back.restore(); back.globalAlpha = 1;
+  }
+  drawSea(back, t);
+  const E = T.ev;
+  if (NIGHT) {
+    drawConfetti(front, t, E.boom, T.dur - E.boom);
+    drawSpray(front, t, E.pop, sprayX, sprayY);
+    drawDizzy(front, t, E.bonk, 360, pkHeadY());
+  } else {
+    drawZzz(front, t, E.zzz, 420, 820);
+    if (t < E.whistle - .2 || t > E.throw + 1) drawThrob(front, t);
+  }
+}
+let sprayX = 520, sprayY = 760;
+function pkHeadY() { const r = $("#pk-pos").getBoundingClientRect(); return r.top + 70; }
+
+// ---------- the timeline ----------
+function build() {
+  buildBg(); buildMid(); buildPicky(); buildFront(); buildCards();
+  const tl = gsap.timeline({ paused: true });
+  const E = T.ev;
+  gsap.set("#pk-pos", { x: 180, y: 760 });
+  // header
+  tl.fromTo("#head", { opacity: 0, y: -24 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, 0);
+  tl.fromTo("#rule", { scaleX: 0 }, { scaleX: 1, duration: .4 }, .1);
+  tl.fromTo("#chip-in", { scale: 0, rotation: -8 }, { scale: 1, rotation: 0, duration: .45, ease: "back.out(2.5)" }, .25);
+  // the vignette
+  gsap.set("#vig", { background: NIGHT ? "radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%)" : "radial-gradient(ellipse at 50% 45%, rgba(255,255,255,0) 60%, rgba(255,250,220,.35) 100%)" });
+  buildMouth(tl);
+  buildCaps(tl);
+  // blinks (NYE only: his eyes are behind shades on New Year's Day)
+  if (NIGHT) for (const b of T.blinks) tl.to("#eyeL, #eyeR", { scaleY: .1, transformOrigin: "50% 50%", duration: .06 }, b).to("#eyeL, #eyeR", { scaleY: 1, duration: .08 }, b + .1);
+  if (NIGHT) nye(tl, E); else nyd(tl, E);
+  tl.set({}, {}, T.dur);
+  return tl;
+}
+
+function dance(tl, t0, t1, amp = 1) { // bounce on the beat (120 bpm) between t0 and t1
+  const beat = .5;
+  for (let t = t0; t < t1 - .01; t += beat) {
+    const k = Math.round((t - t0) / beat) % 2 ? 1 : -1;
+    tl.to("#pk-dance", { y: -18 * amp, rotation: 6 * k * amp, duration: beat / 2, ease: "sine.out" }, t)
+      .to("#pk-dance", { y: 0, duration: beat / 2, ease: "sine.in" }, t + beat / 2);
+  }
+  tl.to("#pk-dance", { rotation: 0, y: 0, duration: .2 }, t1);
+}
+function chip(tl, t, text) { tl.set("#chip-in", { textContent: text }, t).fromTo("#chip-in", { scale: .4 }, { scale: 1, duration: .35, ease: "back.out(3)" }, t); }
+
+function nye(tl, E) {
+  gsap.set("#shades", { y: -19, x: -6, rotation: -8, transformOrigin: "60px 26px" });
+  gsap.set("#flame0, #flame1", { scaleY: 1 });
+  // flames flicker + string lights pulse (deterministic tweens)
+  for (let t = 0; t < T.dur; t += .18) { tl.to("#flame0", { scaleY: .82 + ((t * 7) % 1) * .3, scaleX: .9 + ((t * 3) % 1) * .2, duration: .18 }, t); tl.to("#flame1", { scaleY: .85 + ((t * 5) % 1) * .3, duration: .18 }, t); }
+  document.querySelectorAll(".bulbglow").forEach((b, i) => { for (let t = (i % 4) * .25; t < T.dur; t += 1) tl.to(b, { attr: { opacity: .55 }, duration: .25 }, t).to(b, { attr: { opacity: .18 }, duration: .5 }, t + .25); });
+  // 1) Picky drops in and dances
+  gsap.set("#pk-pos", { scale: 1.18 });
+  tl.fromTo("#pk-pos", { y: -400 }, { y: 760, duration: .8, ease: "bounce.out" }, 0);
+  dance(tl, .8, E.card_in);
+  tl.to("#armL", { rotation: 40, duration: .25 }, .9).to("#armR", { rotation: -40, duration: .25 }, .9);
+  tl.to("#armL", { rotation: 0, duration: .25 }, E.card_in).to("#armR", { rotation: 0, duration: .25 }, E.card_in);
+  // 2) the clocks: midnight in Aruba = 10 PM Central
+  tl.fromTo("#clocks", { opacity: 0, y: -50, scale: .9 }, { opacity: 1, y: 0, scale: 1, duration: .45, ease: "back.out(1.8)" }, E.card_in);
+  tl.to("#pk-pos", { x: 180, y: 790, scale: 1.0, duration: .4 }, E.card_in);
+  tl.to(".clk.hot", { scale: 1.08, duration: .25, yoyo: true, repeat: 3 }, E.card_in + .9);
+  tl.to("#armR", { rotation: -70, duration: .2 }, E.pride).to("#armR", { rotation: 0, duration: .3 }, E.pride + 1.2);
+  dance(tl, E.pride + .2, E.card_out, .6);
+  tl.to("#clocks", { opacity: 0, y: -40, duration: .35 }, E.card_out);
+  // 3) the Aruba ball drop: Picky at the top of the palm, in disco sparkle
+  chip(tl, E.card_out, "THE ARUBA BALL DROP");
+  tl.to("#pk-pos", { x: 34, y: 232, scale: .62, duration: .55, ease: "power2.inOut" }, E.card_out);
+  tl.to("#pk-dance", { rotation: 0, y: 0, duration: .2 }, E.card_out);
+  tl.to("#pk", { filter: "drop-shadow(0 0 18px rgba(255,230,140,.95))", duration: .3 }, E.card_out + .3);
+  const cd = (t, n) => tl.set("#count", { textContent: n, opacity: 1 }, t).fromTo("#count", { scale: 1.6 }, { scale: 1, duration: .25, ease: "back.out(2)" }, t);
+  cd(E.c5, "5"); cd(E.c4, "4"); cd(E.c3, "3");
+  // ... he jumps at THREE: false start
+  tl.to("#pk-pos", { y: 760, x: 120, rotation: 300, duration: .55, ease: "power2.in" }, E.fall1);
+  tl.to("#pk", { filter: "drop-shadow(0 0 0px rgba(0,0,0,0))", duration: .2 }, E.fall1);
+  tl.to("#armL", { rotation: 80, duration: .15, yoyo: true, repeat: 3 }, E.fall1).to("#armR", { rotation: -80, duration: .15, yoyo: true, repeat: 3 }, E.fall1);
+  tl.to("#pk-pos", { rotation: 360, scaleY: .38, scaleX: .7, duration: .12 }, E.fall1 + .55).to("#pk-pos", { scaleY: .55, scaleX: .55, duration: .2, ease: "back.out(3)" }, E.fall1 + .67);
+  tl.to("#count", { opacity: 0, duration: .15 }, E.fall1 + .3);
+  // the flag
+  tl.set("#flag", { opacity: 1, x: 780, y: 420, rotation: 0 }, E.whistle);
+  tl.to("#flag", { x: 330, y: 1000, rotation: -540, duration: .6, ease: "power1.out" }, E.whistle);
+  chip(tl, E.whistle, "FLAG ON THE PLAY");
+  tl.fromTo("#flagcard", { opacity: 0, y: -60, rotation: -3 }, { opacity: 1, y: 0, rotation: -2, duration: .4, ease: "back.out(2)" }, E.whistle + .25);
+  tl.to("#pk-pos", { rotation: 360, y: 740, duration: .2, yoyo: true, repeat: 1 }, E.come_on);
+  tl.to("#flagcard", { opacity: 0, y: -40, duration: .3 }, E.climb);
+  tl.to("#flag", { opacity: 0, duration: .3 }, E.climb);
+  // climb back up (fast scramble up the trunk)
+  chip(tl, E.climb, "REDO FROM THREE");
+  tl.to("#pk-pos", { x: 34, y: 230, rotation: 0, duration: .9, ease: "power1.inOut" }, E.climb + .1);
+  for (let k = 0; k < 6; k++) tl.to("#pk-dance", { x: k % 2 ? 8 : -8, duration: .075, yoyo: true, repeat: 1 }, E.climb + .1 + k * .15);
+  tl.to("#pk", { filter: "drop-shadow(0 0 18px rgba(255,230,140,.95))", duration: .3 }, E.climb + 1);
+  cd(E.d3, "3"); cd(E.d2, "2"); cd(E.d1, "1");
+  // on time: the drop
+  tl.to("#count", { opacity: 0, duration: .1 }, E.drop);
+  tl.to("#pk-pos", { y: 770, x: 180, scale: 1.1, rotation: 360 * 2, duration: .55, ease: "power2.in" }, E.drop);
+  tl.to("#pk", { filter: "drop-shadow(0 0 0px rgba(0,0,0,0))", duration: .2 }, E.drop + .4);
+  tl.to("#flash", { opacity: .85, duration: .06 }, E.boom).to("#flash", { opacity: 0, duration: .5 }, E.boom + .06);
+  tl.to("#pk-pos", { scaleY: .8, scaleX: 1.25, duration: .08 }, E.boom).to("#pk-pos", { scaleY: 1.1, scaleX: 1.1, duration: .3, ease: "elastic.out(1,.4)" }, E.boom + .08);
+  tl.set("#pk-pos", { rotation: 0 }, E.boom + .4);
+  chip(tl, E.boom, "IT'S 2027 IN ARUBA");
+  tl.fromTo("#hny", { opacity: 0, scale: .3 }, { opacity: 1, scale: 1, duration: .5, ease: "back.out(2)" }, E.boom + .05);
+  tl.to("#armL", { rotation: 120, duration: .2 }, E.boom + .1).to("#armR", { rotation: -120, duration: .2 }, E.boom + .1);
+  dance(tl, E.boom + .5, E.bottle, 1.1);
+  tl.to("#hny", { opacity: 0, y: -60, scale: .8, duration: .4 }, E.hny_out);
+  // the bubbly: the cork pops and bonks him
+  tl.to("#armL", { rotation: 0, duration: .2 }, E.bottle).to("#armR", { rotation: -20, duration: .2 }, E.bottle);
+  tl.set("#bottle", { opacity: 1 }, E.bottle).fromTo("#bottle", { scale: 0, transformOrigin: "50% 100%" }, { scale: 1, duration: .25, ease: "back.out(3)" }, E.bottle);
+  tl.to("#bottle", { rotation: -10, x: 2, duration: .08, yoyo: true, repeat: 5 }, E.pop - .5);
+  tl.set("#cork", { opacity: 1, x: 520, y: 770 }, E.pop);
+  tl.to("#cork", { y: 320, x: 470, rotation: 720, duration: .45, ease: "power2.out" }, E.pop).to("#cork", { y: 712, x: 395, rotation: 1080, duration: .4, ease: "power2.in" }, E.pop + .45);
+  tl.to("#cork", { y: 860, x: 300, opacity: 0, duration: .5 }, E.bonk);
+  tl.to("#pk-dance", { rotation: -14, duration: .08, yoyo: true, repeat: 5 }, E.bonk);
+  tl.to("#eyes", { scaleY: .2, transformOrigin: "60px 26px", duration: .06 }, E.bonk).to("#eyes", { scaleY: 1, duration: .1 }, E.bonk + .4);
+  // shades down for tomorrow
+  tl.to("#shades", { y: 0, x: 0, rotation: 0, duration: .35, ease: "bounce.out" }, E.shades);
+  tl.to("#bottle", { opacity: 0, duration: .3 }, E.end_in);
+  tl.to("#pk-pos", { x: 180, y: 830, scale: 1.0, duration: .5 }, E.end_in);
+  tl.fromTo("#endcard", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: .5, ease: "power3.out" }, E.end_in);
+  chip(tl, E.end_in, "SEE YOU AT 10:30");
+  dance(tl, E.end_in + .3, T.dur, .5);
+}
+
+function nyd(tl, E) {
+  // lying on the lounger, ice pack on, shades on, hat knocked sideways
+  gsap.set("#pk-pos", { x: 130, y: 745, rotation: -18, scale: 1.3 });
+  gsap.set("#shades", { y: 0 });
+  tl.set("#head", { color: "#ffffff" }, 0);
+  tl.set("#chip-in", { textContent: "NEW YEAR'S DAY", background: "#ffffff", color: "#333" }, 0);
+  // the sun is LOUD: it throbs
+  for (let t = 0; t < T.dur; t += 1.6) tl.to("#sun", { scale: 1.07, transformOrigin: "560px 250px", duration: .8, ease: "sine.inOut" }, t).to("#sun", { scale: 1, duration: .8, ease: "sine.inOut" }, t + .8);
+  tl.to("#sun", { scale: 1.3, transformOrigin: "560px 250px", duration: .25, yoyo: true, repeat: 1 }, E.loud);
+  tl.to("#pk-pos", { rotation: -22, duration: .4, yoyo: true, repeat: 1 }, E.loud);
+  // slow breathing
+  for (let t = 0; t < T.dur; t += 2.4) tl.to("#pk-dance", { scaleY: 1.03, duration: 1.2, ease: "sine.inOut" }, t).to("#pk-dance", { scaleY: 1, duration: 1.2, ease: "sine.inOut" }, t + 1.2);
+  tl.to("#armR", { rotation: 30, duration: .6 }, E.shh).to("#armR", { rotation: 0, duration: .6 }, E.shh + 1.6);
+  // the ref's whistle in his ear
+  tl.set("#refhand", { opacity: 1, x: 900, y: 860 }, E.whistle - .35);
+  tl.to("#refhand", { x: 540, duration: .3, ease: "power2.out" }, E.whistle - .35);
+  tl.to("#refhand", { y: 700, duration: .22, ease: "power2.out" }, E.whistle);
+  tl.fromTo("#tweet", { opacity: 0, scale: .2, rotation: -10 }, { opacity: 1, scale: 1, rotation: 4, duration: .18, ease: "back.out(3)" }, E.whistle);
+  tl.to("#tweet", { x: 6, duration: .04, yoyo: true, repeat: 9 }, E.whistle + .18);
+  tl.to("#pk-pos", { y: 540, rotation: 10, duration: .22, ease: "power2.out" }, E.whistle).to("#pk-pos", { y: 745, rotation: -18, duration: .35, ease: "bounce.out" }, E.whistle + .25);
+  tl.to("#ice", { y: -140, x: 60, rotation: 200, duration: .4, ease: "power2.out" }, E.whistle).to("#ice", { y: 0, x: 0, rotation: 0, duration: .45, ease: "bounce.out" }, E.whistle + .4);
+  tl.to("#hat", { rotation: -80, duration: .3 }, E.whistle).to("#hat", { rotation: 0, duration: .4, ease: "bounce.out" }, E.throw + .7);
+  tl.to("#tweet", { opacity: 0, duration: .2 }, E.whistle + .75);
+  tl.to("#armL, #armR", { rotation: (i) => i ? -60 : 60, duration: .15 }, E.whistle + .05);
+  // Picky throws a flag ON THE REF
+  tl.set("#flagheld", { opacity: 1 }, E.throw - .3);
+  tl.to("#armR", { rotation: -110, duration: .15 }, E.throw - .15).to("#armR", { rotation: 30, duration: .15 }, E.throw);
+  tl.set("#flagheld", { opacity: 0 }, E.throw + .05);
+  tl.set("#flag", { opacity: 1, x: 420, y: 760, rotation: 0 }, E.throw + .05);
+  tl.to("#flag", { x: 610, y: 690, rotation: 400, duration: .35, ease: "power1.out" }, E.throw + .05);
+  tl.fromTo("#flagcard", { opacity: 0, y: -60, rotation: 3 }, { opacity: 1, y: 0, rotation: 2, duration: .35, ease: "back.out(2)" }, E.throw + .25);
+  tl.to("#refhand", { x: 900, duration: .35, ease: "power2.in" }, E.throw + .45);
+  tl.to("#flag", { opacity: 0, duration: .3 }, E.throw + .9);
+  tl.to("#armL, #armR", { rotation: 0, duration: .4 }, E.throw + .6);
+  tl.to("#flagcard", { opacity: 0, y: -40, duration: .3 }, E.card_out);
+  chip(tl, E.whistle, "PERSONAL FOUL");
+  // the TV: bowl games all day; he watches with his eyes closed
+  chip(tl, E.bowls, "BOWL GAMES ALL DAY");
+  tl.to("#balloon", { scaleY: .2, opacity: 0, svgOrigin: "640 1110", duration: .6, ease: "power2.in" }, E.bowls - .3);
+  tl.fromTo("#tv", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: .4 }, E.bowls);
+  tl.to("#shades", { y: -14, duration: .3 }, E.eyes).to("#eyes", { scaleY: .08, transformOrigin: "60px 26px", duration: .4 }, E.eyes + .1).to("#shades", { y: 0, duration: .3 }, E.eyes + 1.1);
+  tl.set("#chip-in", { textContent: "text me. lowercase only.", }, E.text);
+  tl.fromTo("#chip-in", { scale: .4 }, { scale: 1, duration: .3, ease: "back.out(3)" }, E.text);
+  tl.to("#balloon", { rotation: 16, svgOrigin: "640 1110", duration: 6, ease: "sine.inOut" }, .5);
+  tl.fromTo("#endcard", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .6 }, E.end_in);
+}
+
+window.__tl = build();
+window.__seek = t => { window.__tl.seek(t, false); draw(t); };
+document.fonts.ready.then(() => { window.__seek(0); window.__ready = true; });
+</script>
+</body></html>
