@@ -211,6 +211,7 @@ export function startPresence(casino, { openTab }) {
         : '<span class="czj-none">Nobody else in the casino right now.</span>');
     }
     if (hero) hero.classList.toggle('has-here', ps.length > 0);
+    here.dataset.live = rtOk ? '1' : '0';   // Realtime presence up (tests, debugging)
     here.innerHTML = ps.length
       ? `<span class="czh-dot" aria-hidden="true"></span><span class="czh-avs">${ps.slice(0, 4).map(p => face(p.name)).join('')}</span>`
         + `<span data-testid="casino-here-count">${ps.length} here</span>`
