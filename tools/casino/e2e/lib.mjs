@@ -116,6 +116,12 @@ export const VIEWPORTS = {
 export async function newContext(browser, vp = 'iphone') {
   const ctx = await browser.newContext({ ...VIEWPORTS[vp] });
   const page = await ctx.newPage();
+  // The daily chest (once a day, a new player gets one) sits over the floor; a
+  // game test taps Later whenever it is in the way. bowls-daily.mjs tests the chest
+  // and makes its own pages.
+  // Another notice on top of it (the Vegas invitation) goes first: the test handles that one.
+  await page.addLocatorHandler(page.getByTestId('casino-daily'),
+    async m => { await m.getByTestId('casino-daily-later').click({ timeout: 2000 }).catch(() => {}); }, { noWaitAfter: true });
   page._errors = [];
   // Only the casino page's errors count: the local mirror has none of the
   // leaderboard's tables, so the sign-in landing page logs noise there.
