@@ -87,7 +87,7 @@ export const SCENES = [
   { id: 'tenm-greet', ms: 5800, cam: 'push', bubble: c => TENM_GREETING(c.name), svg: () => `${penthouse()}
     ${diamondDealer(318, 430, 1.05)}
     ${guest(108, 334, { s: 1.4, arm: true, cls: 'cv-shaker' })}${pickyFig(190, 330, 1.1, { cls: 'cv-walkup' })}
-    <g class="cv-shakeburst">${sparkles(30, 90, 260, 200, 140, 67)}${confetti(22, 150, 360, 70, 69)}</g>` },
+    <g class="cv-shakeburst">${sparkles(30, 90, 260, 200, 140, 67)}${confetti(22, 150, 360, 70, 69, { delay: 2 })}</g>` },
   { id: 'tenm-table', hold: true, cam: 'push', cap: () => 'Your table, sir. The chips have been replaced with diamonds.', svg: c => `${penthouse()}
     ${diamondDealer(180, 360, 1.1)}
     <ellipse cx="180" cy="420" rx="168" ry="70" fill="#7a5c16" stroke="#e0f2fe" stroke-width="8"/>

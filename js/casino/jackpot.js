@@ -10,6 +10,7 @@
 
 import { fmt } from './ui.js';
 import { fanfare, soundEnabled } from '../slotsound.js';
+import { FX, celebrate as fxCelebrate, shake as fxShake, countUp } from './fx.js';
 
 const CSS = `
 .cjp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem;margin-bottom:.75rem}
@@ -34,10 +35,25 @@ const CSS = `
 .cjp.cjp-mini .cjp-s{display:none}
 .cjp-recent{grid-column:1/-1;font:500 .7rem/1.3 'Oswald',sans-serif;letter-spacing:.04em;color:#b4b9c2;text-align:center;min-height:1.3em}
 @media (max-width:420px){.cjp-v{font-size:.98rem}.cjp-m[data-tier="grand"] .cjp-v{font-size:1.08rem}.cjp-n{letter-spacing:.1em}}
-.cjw{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;padding:1rem;
-  background:radial-gradient(circle at 50% 40%,rgba(253,230,138,.28),rgba(0,0,0,.88) 65%)}
-.cjw-card{max-width:24rem;width:100%;text-align:center;padding:1.4rem 1rem;border-radius:1.1rem;background:#0d0a05;
-  border:2px solid #f0c75e;box-shadow:0 0 60px rgba(240,199,94,.55)}
+.cjw{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;padding:1rem;overflow:hidden;
+  perspective:900px;background:radial-gradient(circle at 50% 40%,rgba(253,230,138,.28),rgba(0,0,0,.88) 65%);animation:cjwBg .35s ease-out both}
+@keyframes cjwBg{from{opacity:0}}
+.cjw-rays{position:absolute;left:50%;top:42%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;pointer-events:none;opacity:.5;
+  background:repeating-conic-gradient(from 0deg,rgba(253,230,138,.26) 0 6deg,transparent 6deg 18deg);
+  -webkit-mask:radial-gradient(circle,#000 8%,transparent 58%);mask:radial-gradient(circle,#000 8%,transparent 58%);
+  will-change:transform;animation:cjwRays 14s linear infinite,cjwBg .9s ease-out both}
+@keyframes cjwRays{to{transform:rotate(360deg)}}
+.cjw-card{position:relative;max-width:24rem;width:100%;text-align:center;padding:1.4rem 1rem;border-radius:1.1rem;
+  background:linear-gradient(160deg,#1c150a,#0d0a05 55%,#160f04);overflow:hidden;
+  border:2px solid #f0c75e;box-shadow:0 0 60px rgba(240,199,94,.55),0 30px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,240,200,.35);
+  transform-origin:50% 60%;animation:cjwIn .9s var(--cz-spring,cubic-bezier(.34,1.56,.64,1)) both}
+@keyframes cjwIn{0%{opacity:0;transform:translateY(60px) rotateX(38deg) scale(.6)}40%{opacity:1}100%{transform:none}}
+.cjw-card::after{content:"";position:absolute;inset:-40% auto -40% -60%;width:40%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,250,220,.45),transparent);transform:translateX(-120%) skewX(-18deg);
+  animation:cjwShine 2.6s .7s ease-in-out infinite}
+@keyframes cjwShine{0%{transform:translateX(0) skewX(-18deg)}45%,100%{transform:translateX(520%) skewX(-18deg)}}
+.cjw-a.is-done{animation:cjwLand .5s var(--cz-spring,cubic-bezier(.34,1.56,.64,1))}
+@keyframes cjwLand{0%{transform:scale(1.22)}100%{transform:none}}
 .cjw-k{font:700 .85rem/1 'Oswald',sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#d6c08a}
 .cjw-t{margin:.45rem 0;font:700 2.1rem/1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#fde68a;
   text-shadow:0 0 18px rgba(253,230,138,.7);animation:cjwPulse .9s ease-in-out infinite alternate}
@@ -47,9 +63,8 @@ const CSS = `
 .cjw-ok{margin-top:1rem;width:100%;min-height:50px;border:0;border-radius:.7rem;cursor:pointer;
   font:700 1.05rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#000;
   background:linear-gradient(180deg,#fde68a,#daa520)}
-.cjw-coin{position:fixed;top:-30px;z-index:76;font-size:22px;pointer-events:none;animation:cjwFall linear forwards}
-@keyframes cjwFall{to{transform:translateY(110vh) rotate(540deg)}}
-@media (prefers-reduced-motion:reduce){.cjp-m::after,.cjw-t,.cjp-m.cjp-hit{animation:none}.cjw-coin{display:none}}
+.cjw canvas{z-index:2}.cjw-card{z-index:3}
+@media (prefers-reduced-motion:reduce){.cjp-m::after,.cjw-t,.cjp-m.cjp-hit,.cjw,.cjw-rays,.cjw-card,.cjw-card::after,.cjw-a.is-done{animation:none}}
 `;
 
 function injectCss() {
@@ -176,7 +191,7 @@ export function celebrate(wins, casino) {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.dataset.testid = 'jackpot-win';
-  box.innerHTML = `<div class="cjw-card">
+  box.innerHTML = `<div class="cjw-rays"></div><div class="cjw-card">
     <div class="cjw-k">Progressive Jackpot</div>
     <div class="cjw-t">${NAMES[top.tier] || top.tier}!</div>
     <div class="cjw-a" data-testid="jackpot-win-amount">+0</div>
@@ -185,30 +200,35 @@ export function celebrate(wins, casino) {
   </div>`;
   document.body.appendChild(box);
   const amt = box.querySelector('.cjw-a');
-  const t0 = performance.now();
-  const run = now => {
-    const k = Math.min(1, (now - t0) / 2200);
-    amt.textContent = '+' + fmt(Math.round(total * (1 - Math.pow(1 - k, 3))));
-    if (k < 1 && box.isConnected) requestAnimationFrame(run);
-  };
-  requestAnimationFrame(run);
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The count-up lands with a spring when it hits the total.
+  countUp(amt, 0, total, { ms: reduce ? 0 : 2200, fmt: n => '+' + fmt(Math.round(n)) })
+    .then?.(() => box.isConnected && amt.classList.add('is-done'));
+  let fx = null;
   if (!reduce) {
-    const n = top.tier === 'grand' ? 90 : top.tier === 'major' ? 60 : 30;
-    for (let i = 0; i < n; i++) {
-      const c = document.createElement('div');
-      c.className = 'cjw-coin';
-      c.textContent = i % 5 === 0 ? '💎' : '🪙';
-      c.style.left = Math.random() * 100 + 'vw';
-      c.style.animationDuration = 1.8 + Math.random() * 2.2 + 's';
-      c.style.animationDelay = Math.random() * 1.2 + 's';
-      document.body.appendChild(c);
-      setTimeout(() => c.remove(), 5000);
-    }
+    // One canvas for the whole party: a burst off the title, then a coin and confetti rain sized to the tier.
+    fx = new FX(box, { z: 2, size: { width: innerWidth, height: innerHeight } });
+    const big = top.tier === 'grand' ? 2 : top.tier === 'major' ? 1.4 : 1;
+    const card = box.querySelector('.cjw-card');
+    setTimeout(() => {
+      if (!box.isConnected) return;
+      const r = box.querySelector('.cjw-t').getBoundingClientRect();
+      fxCelebrate(fx, r.left + r.width / 2, r.top + r.height / 2,
+        { coins: Math.round(18 * big), confetti: Math.round(50 * big), sparks: Math.round(30 * big) });
+      if (top.tier === 'grand' || top.tier === 'major') fxShake(card, { px: top.tier === 'grand' ? 10 : 6, ms: 480 });
+    }, 420);
+    const sky = { x: -20, y: -30, w: innerWidth + 40, h: 1 };
+    fx.emit('coin', sky, { rate: 14 * big, ms: 2600 * big, delay: 600, rain: true });
+    fx.emit('confetti', sky, { rate: 22 * big, ms: 2400 * big, delay: 700, rain: true });
+    if (top.tier === 'grand') setTimeout(() => {
+      if (!box.isConnected) return;
+      const r = card.getBoundingClientRect();
+      fxCelebrate(fx, r.left + r.width / 2, r.top + r.height * 0.6, { coins: 30, confetti: 60, sparks: 50 });
+    }, 2300);
   }
   if (soundEnabled()) { fanfare(); setTimeout(fanfare, 900); }
   casino?.say?.(QUIPS[top.tier] || QUIPS.mini);
-  const close = () => { box.remove(); refreshJackpots(); };
+  const close = () => { fx?.destroy(); box.remove(); refreshJackpots(); };
   box.querySelector('.cjw-ok').addEventListener('click', close);
   box.querySelector('.cjw-ok').focus();
   for (const b of boards) {

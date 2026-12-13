@@ -27,6 +27,12 @@ window.playScene = (list, i, name = 'Kowalski') => {
   window.__czCineHold = sc.id;   // no auto-advance: the capture drives time
   cinematic({ key: 'cine-harness', scenes: [sc], ctx: { name }, theme, onHold: () => {} });
 };
+// A whole list in real time (perf.mjs): resolves when it ends or hits a hold scene.
+window.playList = (list, name = 'Kowalski') => new Promise(res => {
+  window.__czCineHold = '__none__';
+  const theme = list === 'kickevil' ? 'evil' : list === 'tenm' ? 'tenm' : '';
+  cinematic({ key: 'cine-harness-' + list, scenes: lists[list], ctx: { name }, theme, onHold: (id, me) => setTimeout(() => { me.finish(true); res(); }, 2500), onDone: res });
+});
 window.playCoronation = () => showCoronation({ name: 'Kowalski', balance: 1250000, is_me: true });
 window.playDiamond = tier => diamondUpdate({ unlocked: true, seen: false, tier, reloads: tier === 'black' ? 500 : 225, at: 225,
   tiers: [{ key: 'diamond', name: 'Diamond', at: 225, pct: 5 }, { key: 'black', name: 'Black Diamond', at: 500, pct: 10 }] }, { say() {}, rpc: async () => ({}), toast() {} });

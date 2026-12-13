@@ -18,6 +18,7 @@
 // inline SVG and CSS. No em dashes in copy.
 
 import { PICKY_SVG } from './shell.js';
+import { FX, EASE, shake } from './fx.js';
 import { plate, sprite, preload, scatter, twinkles, sparkles, confetti, cashStream, cashRain, rain, flute, monocle, neon,
   pedestrian, impersonator, slot, donut, moneyBag, lasers, bat, skullChandelier, cellmate, tally, nameCard } from './cineArt.js';
 
@@ -97,7 +98,8 @@ export function guest(x, y, { cls = '', waiter = false, s = 1, arm = false, hat 
 export const SKY = `<defs><linearGradient id="cvSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050816"/><stop offset=".7" stop-color="#1b1f4b"/><stop offset="1" stop-color="#4c1d5f"/></linearGradient>
   <linearGradient id="cvGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7d6"/><stop offset=".45" stop-color="#F0C75E"/><stop offset=".55" stop-color="#a16207"/><stop offset="1" stop-color="#fff2b8"/></linearGradient>
   <radialGradient id="cvWarm" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff3c4" stop-opacity=".95"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
-  <linearGradient id="cvBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
+  <linearGradient id="cvBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <radialGradient id="cvShadow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".6" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`;
 // Stars, scattered (they used to line up in streaks).
 export const stars = (n, seed = 2) => scatter(n, 0, 0, 360, 200, seed).map(([x, y, k]) =>
   `<circle class="cv-star" style="animation-delay:${(k * 2.4).toFixed(2)}s" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${k > .7 ? 1.6 : 1}" fill="#fff"/>`).join('');
@@ -178,7 +180,7 @@ const VEGAS_SCENES = [
     <g class="cv-crowd">${[...scatter(8, -160, 420, 260, 14, 31), ...scatter(6, 318, 420, 200, 14, 37)].map(([x, y, k]) => pedestrian(x.toFixed(0), y.toFixed(0), k, { s: 1.35 })).join('')}
       ${impersonator(276, 440, 1.3)}<text x="276" y="356" text-anchor="middle" font-size="8" font-family="Georgia,serif" font-style="italic" fill="#fff7d6">thank you very much</text></g>
     <g class="cv-car" transform="translate(110 462)">${sprite('car', 0, 0, 64)}<path d="M120 -30 L230 -48 L230 0 Z" fill="#fef9c3" opacity=".28"/></g>` },
-  { id: 'door', ms: 4600, cam: 'push', cap: c => `Welcome to Picky's Casino Las Vegas, Mr. ${c.name}.`, svg: () => `${SKY}
+  { id: 'door', ms: 4600, cam: 'push', sweep: true, cap: c => `Welcome to Picky's Casino Las Vegas, Mr. ${c.name}.`, svg: () => `${SKY}
     ${plate('door')}
     <g transform="translate(180 50)"><rect x="-120" y="-26" width="240" height="56" rx="10" fill="#0b0712" stroke="url(#cvGold)" stroke-width="3"/>
       <text x="0" y="2" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="url(#cvGold)" letter-spacing="2">PICKY'S CASINO</text>
@@ -215,7 +217,7 @@ function lobbySvg(evil, dim2 = false) {
 // The guest and Picky meet in the middle of the lobby and shake on it.
 function handshake(evil) {
   return `${guest(108, 334, { s: 1.4, arm: true, cls: 'cv-shaker' })}${pickyFig(190, 330, 1.1, { evil, cls: 'cv-walkup' })}
-    <g class="cv-shakeburst">${confetti(26, 150, 360, 70, evil ? 61 : 7)}</g>`;
+    ${confetti(34, 150, 360, 70, evil ? 61 : 7, { delay: 2 })}`;
 }
 
 function tableSvg(evil, c = {}) {
@@ -235,7 +237,7 @@ const HEIST_SCENES = [
       <text class="cv-huh" x="26" y="-160" font-family="Georgia,serif" font-weight="700" font-size="28" fill="#fff7d6">?</text></g>
     <g class="cv-sneak" transform="translate(150 340)"><g transform="scale(1.4)">${guest(0, 0, { waiter: true })}
       <g transform="translate(-22 30)"><ellipse rx="16" ry="3" fill="#d1d5db"/>${flute(-6, -2, .55)}${flute(6, -2, .55)}</g></g></g>` },
-  { id: 'vault', ms: 5200, cam: 'push', mission: 'Crack the vault.', svg: () => `${SKY}
+  { id: 'vault', ms: 5200, cam: 'push', sweep: true, mission: 'Crack the vault.', svg: () => `${SKY}
     ${plate('vault')}
     ${sparkles(20, 20, 140, 320, 200, 51)}
     <g class="cv-gold-pile">${sprite('gold', 120, 470, 70)}${sprite('gold', 250, 474, 58)}${moneyBag(60, 470, 1.1)}${moneyBag(312, 470, .95)}${moneyBag(190, 478, .8)}</g>
@@ -329,6 +331,102 @@ const CURB = evil => ({ id: 'curb', hold: true, cam: 'push', cap: () => (evil ? 
 
 let active = null;
 
+// The camera: every scene drifts (bg at about half the speed of fg, so the
+// painted plate reads as far away), on top of its named move. Web Animations on
+// HTML layers: the compositor runs them, nothing repaints.
+const CAMS = {
+  push: { from: [1, 0, 0], to: [1.13, 0, -1.5] },
+  pull: { from: [1.18, 0, 2], to: [1, 0, 0] },
+  pan: { from: [1.08, 4.5, 0], to: [1.08, -4.5, 0] },
+  shake: { from: [1.05, 0, 0], to: [1.1, 0, -1] },
+  drift: { from: [1.02, 1, 0], to: [1.06, -1, -1] },
+};
+const camKf = ([s, x, y], k) => `translate3d(${(x * k).toFixed(2)}%,${(y * k).toFixed(2)}%,0) scale(${(1 + (s - 1) * k).toFixed(4)})`;
+function camera(layer, cam, ms, k) {
+  const c = CAMS[cam] || CAMS.drift;
+  return layer.animate([{ transform: camKf(c.from, k) }, { transform: camKf(c.to, k) }],
+    { duration: ms, easing: cam === 'pan' ? 'cubic-bezier(.45,.05,.55,.95)' : 'cubic-bezier(.33,.1,.3,1)', fill: 'both' });
+}
+
+// Captions arrive a word at a time. textContent stays the exact sentence.
+const words = text => esc(text).split(/(\s+)/).map((w, i) => (/^\s+$/.test(w) || !w ? w
+  : `<span class="cv-w" style="--i:${i >> 1}">${w}</span>`)).join('');
+
+// Film grain: one small noise tile, made once.
+let grainUrl = '';
+function grain() {
+  if (grainUrl) return grainUrl;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), d = g.createImageData(128, 128);
+    for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 26; }
+    g.putImageData(d, 0, 0);
+    grainUrl = c.toDataURL();
+  } catch (e) { grainUrl = 'none'; }
+  return grainUrl;
+}
+
+// Stage (360 x 520, meet) -> px inside a layer of size w x h.
+function stageMap(w, h) {
+  const s = Math.min(w / 360, h / 520), ox = (w - 360 * s) / 2, oy = (h - 520 * s) / 2;
+  const m = (x, y) => [ox + x * s, oy + y * s];
+  m.s = s; m.box = (x, y, bw, bh) => ({ x: ox + x * s, y: oy + y * s, w: bw * s, h: bh * s });
+  return m;
+}
+
+// The particle markers (cineArt.js) -> canvas emitters.
+function wireMarkers(f, fg, svg, m) {
+  svg.querySelectorAll('.cv-fxm').forEach(el => {
+    const kind = el.dataset.fx, n = Number(el.dataset.n || 10), delay = Number(el.dataset.delay || 0) * 1000;
+    const bx = m.box(+el.getAttribute('x'), +el.getAttribute('y'), +el.getAttribute('width'), +el.getAttribute('height'));
+    // a moving marker: read it at most every 120 ms (each read forces a layout) and glide between reads
+    let lastAt = 0, a0 = bx, a1 = bx;
+    const read = () => {
+      const L = fg.querySelector('.cv-l-fg').getBoundingClientRect(), r = el.getBoundingClientRect(), k = innerWidth / (L.width || 1);
+      return { x: (r.left - L.left) * k, y: (r.top - L.top) * k, w: r.width * k, h: r.height * k };
+    };
+    const track = el.dataset.track ? () => {
+      const now = performance.now();
+      if (now - lastAt > 120) { a0 = a1; a1 = read(); lastAt = now; }
+      const t = Math.min(1, (now - lastAt) / 120);
+      return { x: a0.x + (a1.x - a0.x) * t, y: a0.y + (a1.y - a0.y) * t, w: a1.w, h: a1.h };
+    } : bx;
+    const ground = m(0, 470)[1];
+    if (kind === 'glint') f.emit('glint', track, { rate: n / 1.3, prewarm: Math.round(n * 0.6), color: el.dataset.color, scale: m.s * 0.9 });
+    else if (kind === 'confetti') {
+      at(f, delay, () => f.burst('confetti', bx.x + bx.w / 2, bx.y, n * 1.6, { speed: 620, spread: 1.6, scale: m.s }));
+      f.emit('confetti', { x: bx.x, y: bx.y - 10, w: bx.w, h: 4 }, { rate: n / 2.2, delay: delay + 400, speed: 420, spread: 1.2, scale: m.s });
+    } else if (kind === 'bill') f.emit('bill', track, { rate: n / 1.6, speed: 160, angle: Math.PI / 2, spread: 2.4, scale: m.s });
+    else if (kind === 'billrain') f.emit('bill', bx, { rate: n / 2.2, rain: true, scale: m.s, prewarm: 0 });
+    else if (kind === 'rain') f.emit('rain', { x: bx.x - 40, y: -20, w: bx.w + 80, h: 1 }, { rate: n * 3.2, ground, wind: -70 });
+  });
+}
+
+// Extra effects per scene: (fx, map, scene element) at the right beats.
+const at = (f, ms, fn) => { const n = f.scene; setTimeout(() => { if (!f.dead && f.scene === n) fn(); }, ms); };
+const SCENE_FX = {
+  tarmac: (f, m) => { const [x, y] = m(250, 392); f.emit('smoke', { x, y, w: 10, h: 6 }, { rate: 5, vx: 40, vy: -8, tone: '210,215,230', alpha: .5, scale: m.s }); },
+  door: (f, m) => [400, 1100, 1900, 2600].forEach(t => at(f, t, () => { const [x, y] = m([30, 330, 20, 345][[400, 1100, 1900, 2600].indexOf(t)], 290); f.burst('glint', x, y, 1, { scale: m.s * 2.6, life: .5 }); })),
+  table: (f, m) => { const b = m.box(100, 380, 200, 80); f.emit('glint', b, { rate: 4, color: '#fff7d6', scale: m.s }); },
+  vault: (f, m) => {
+    const [x, y] = m(180, 260);
+    at(f, 2000, () => f.burst('spark', x + 40 * m.s, y - 30 * m.s, 26, { speed: 420, spread: 6.28, scale: m.s }));
+    at(f, 3100, () => { f.burst('smoke', x, y + 60 * m.s, 10, { vy: -20, tone: '180,170,150', alpha: .6, scale: m.s * 1.3 }); f.burst('ring', x, y, 1, { r1: 220 * m.s, color: 'rgba(255,230,150,1)' }); });
+    at(f, 3400, () => f.emit('glint', m.box(60, 400, 260, 80), { rate: 14, ms: 2400, color: '#fff7d6', scale: m.s * 1.2 }));
+  },
+  shootout: (f, m) => {
+    const shots = [[232, 300, 600], [150, 360, 1150], [196, 330, 1500], [232, 300, 2100], [150, 360, 2600], [196, 330, 3300], [232, 300, 3900]];
+    shots.forEach(([sx, sy, t]) => at(f, t, () => { const [x, y] = m(sx, sy); f.burst('spark', x, y, 18, { speed: 520, spread: 6.28, scale: m.s }); f.burst('smoke', x, y, 3, { tone: '220,220,220', alpha: .55, scale: m.s }); }));
+  },
+  helicopter: (f, m) => { const g = m.box(110, 446, 160, 14); f.emit('smoke', g, { rate: 16, ms: 1600, vx: 0, vy: -12, tone: '190,175,150', alpha: .55, scale: m.s, grow: 2.2 }); },
+  toss: (f, m) => at(f, 1340, () => { const [x, y] = m(150, 440); f.burst('smoke', x, y, 8, { vy: -16, tone: '170,170,185', alpha: .7, scale: m.s }); f.burst('drop', x, y, 22); }),
+  'evil-lobby': (f, m) => f.emit('ember', m.box(-200, 380, 760, 140), { rate: 22, prewarm: 20, scale: m.s }),
+  'evil-greet': (f, m) => f.emit('ember', m.box(-200, 380, 760, 140), { rate: 18, prewarm: 16, scale: m.s }),
+  'evil-table': (f, m) => f.emit('ember', m.box(-200, 400, 760, 120), { rate: 14, prewarm: 12, scale: m.s }),
+  greet: (f, m) => at(f, 2000, () => { const [x, y] = m(150, 330); f.burst('ring', x, y, 1, { r1: 160 * m.s }); f.burst('spark', x, y, 24, { speed: 520, spread: 6.28, scale: m.s }); }),
+};
+SCENE_FX['evil-greet'] = (f, m) => { SCENE_FX.greet(f, m); f.emit('ember', m.box(-200, 380, 760, 140), { rate: 18, prewarm: 16, scale: m.s }); };
+
 export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone }) {
   if (active) active.finish(true);
   injectOnce();
@@ -340,7 +438,8 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone })
   ov.dataset.cine = key;
   ov.setAttribute('role', 'dialog');
   ov.setAttribute('aria-modal', 'true');
-  ov.innerHTML = `<div class="cv-stage"></div><div class="cv-ui"></div>
+  ov.innerHTML = `<div class="cv-stage"></div><div class="cv-fxl"></div><div class="cv-grain" style="background-image:url(${still ? 'none' : grain()})"></div>
+    <div class="cv-lb cv-lb-t"></div><div class="cv-lb cv-lb-b"></div><div class="cv-ui"></div>
     <button type="button" class="cv-skip" data-testid="casino-cine-skip" ${seen || still ? '' : 'hidden'}>Skip</button>`;
   document.body.appendChild(ov);
   // Slow phone? If the first second runs under 40 fps, thin the particles and drop glow filters.
@@ -348,12 +447,24 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone })
     let frames = 0; const t0 = performance.now();
     const tick = (t) => { frames++; if (t - t0 < 1000) requestAnimationFrame(tick); else if (frames < 40) ov.classList.add('is-lite'); };
     requestAnimationFrame(tick);
+    requestAnimationFrame(() => ov.classList.add('is-on'));
   }
   const stage = ov.querySelector('.cv-stage');
   const ui = ov.querySelector('.cv-ui');
+  const fxl = ov.querySelector('.cv-fxl');
+  // One particle canvas for the whole cinematic (the overlay is fixed and full
+  // screen, so the viewport is its size: no layout read). It rides the same camera
+  // as the scene in front, and particles live on across a cut.
+  const size = { width: innerWidth, height: innerHeight };
+  const fx = still ? null : new FX(fxl, { z: 1, size });
+  if (fx && window.__czNoFx) fx.off = true;
+  const map = stageMap(size.width, size.height);
+  let fxCam = null;
   let i = -1;
   let timer = null;
   let done = false;
+  let cur = null;
+  const prepared = new Map();
   const me = {
     el: ov, stage, ui,
     next() { clearTimeout(timer); show(i + 1); },
@@ -362,23 +473,78 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone })
       done = true;
       clearTimeout(timer);
       store.set(key, '1');
+      fx?.destroy();
       ov.remove();
       if (active === me) { active = null; window.__czCineNext = undefined; }
       if (!silent) onDone?.(result);
     },
   };
+  // Build a scene's DOM (detached). The painted plate goes on its own layer (it
+  // was the big repaint), the rest stays SVG.
+  function prepare(n) {
+    if (prepared.has(n)) return prepared.get(n);
+    const sc = scenes[n];
+    const plates = [];
+    const body = sc.svg(ctx).replace(/<image class="cv-plate[^>]*\/>/g, m => { plates.push(m); return ''; });
+    const el = document.createElement('div');
+    el.className = `cv-scene cv-s-${sc.id}`;
+    el.dataset.scene = sc.id;
+    el.style.setProperty('--ms', `${sc.ms || 6500}ms`);
+    const VB = 'viewBox="0 0 360 520" preserveAspectRatio="xMidYMid meet" aria-hidden="true"';
+    el.innerHTML = `<div class="cv-rig"><div class="cv-l cv-l-bg"><svg class="cv-art" ${VB}>${plates.join('')}</svg></div>
+      <div class="cv-l cv-l-fg"><svg class="cv-art" ${VB}><g class="cv-cam">${body}</g></svg></div></div>
+      <div class="cv-grade"></div>${sc.sweep ? '<div class="cv-sweep"></div>' : ''}
+      ${sc.bubble ? bubble(sc.bubble(ctx), sc.id.startsWith('evil') ? 'is-evil' : '') : ''}`;
+    prepared.set(n, el);
+    preload(plates.join('') + body);
+    return el;
+  }
+  // The next scene is parsed while this one plays (idle time), not at the cut.
+  const idle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 900 }) : setTimeout(fn, 350));
+  function leave(old) {
+    if (!old) return;
+    old.querySelector('.cv-bubble')?.remove();
+    old.classList.add('is-leaving');
+    if (still || !old.animate) { old.remove(); return; }
+    old.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.045)' }], { duration: 560, easing: EASE.inOut, fill: 'forwards' })
+      .finished.catch(() => {}).then(() => old.remove());
+  }
   function show(n) {
+    const perf = window.__czPerf, b0 = perf ? performance.now() : 0;
+    build(n);
+    if (perf) (perf.build ||= []).push(performance.now() - b0);
+  }
+  function build(n) {
     if (n >= scenes.length) { me.finish(); return; }
     i = n;
     const sc = scenes[n];
+    const ms = sc.ms || 6500;
     ov.dataset.scene = sc.id;
-    stage.innerHTML = `<div class="cv-scene cv-s-${sc.id}" data-scene="${sc.id}" style="--ms:${sc.ms || 4000}ms">
-      <svg class="cv-art" viewBox="0 0 360 520" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g class="cv-cam${sc.cam ? ' cam-' + sc.cam : ''}">${sc.svg(ctx)}</g></svg>
-      ${sc.bubble ? bubble(sc.bubble(ctx), sc.id.startsWith('evil') ? 'is-evil' : '') : ''}</div>`;
+    ov.classList.toggle('is-hold', !!sc.hold);
+    const el = prepare(n);
+    prepared.delete(n);
+    stage.appendChild(el);
+    const prev = cur;
+    cur = el;
+    leave(prev);
+    if (!still) {
+      camera(el.querySelector('.cv-l-bg'), sc.cam, ms, 0.55);
+      camera(el.querySelector('.cv-l-fg'), sc.cam, ms, 1);
+      fxCam?.cancel();
+      fxCam = camera(fxl, sc.cam, ms, 1);
+      if (prev) el.animate([{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 620, easing: EASE.out });
+      if (sc.cam === 'shake') [1100, 1550, 2000].forEach(t => setTimeout(() => !done && i === n && shake(el.querySelector('.cv-rig'), { px: 7, ms: 380 }), t));
+      if (fx && !fx.off) {
+        fx.ems = [];                       // the last scene's emitters stop; its particles finish their fall
+        fx.scene = n;
+        wireMarkers(fx, el, el.querySelector('.cv-l-fg svg'), map);
+        SCENE_FX[sc.id]?.(fx, map, el);
+      }
+    }
     ui.innerHTML = sc.mission
-      ? `<div class="cv-mission" data-testid="casino-cine-mission"><small>Objective</small><b>${esc(sc.mission)}</b></div>`
-      : sc.cap ? `<p class="cv-cap" data-testid="casino-cine-caption">${esc(sc.cap(ctx))}</p>` : '';
-    if (scenes[n + 1]) preload(scenes[n + 1].svg(ctx));   // the next scene's art, while this one plays
+      ? `<div class="cv-mission" data-testid="casino-cine-mission"><small>Objective</small><b>${words(sc.mission)}</b></div>`
+      : sc.cap ? `<p class="cv-cap" data-testid="casino-cine-caption">${words(sc.cap(ctx))}</p>` : '';
+    if (scenes[n + 1]) idle(() => { if (!done && i === n) prepare(n + 1); });
     if (sc.hold) { onHold?.(sc.id, me); return; }
     if (window.__czCineHold === sc.id) return;   // tests: freeze a frame for a screenshot
     const speed = Number(window.__czCineSpeed || 1);
@@ -391,7 +557,6 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone })
   if (still) stage.addEventListener('click', () => { if (!scenes[i]?.hold) me.next(); });
   active = me;
   window.__czCineNext = () => me.next();
-  preload(scenes[0].svg(ctx));
   show(0);
   return me;
 }
@@ -731,8 +896,31 @@ const CSS = `
 .cv-cine{position:fixed;inset:0;z-index:400;background:#05060f;display:flex;flex-direction:column;overflow:hidden;color:#f5f0e0}
 .cv-cine.is-evil{background:#120202}
 .cv-stage{position:relative;flex:1;min-height:0}
-.cv-scene{position:absolute;inset:0;animation:cvIn .45s ease-out both}
-.cv-art{position:absolute;inset:0;width:100%;height:100%}
+.cv-scene{position:absolute;inset:0;overflow:hidden;animation:cvIn .5s ease-out both}
+.cv-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cv-rig,.cv-l{position:absolute;inset:0}
+.cv-l{will-change:transform;transform-origin:50% 56%;backface-visibility:hidden}
+.cv-fxl{position:absolute;inset:0;z-index:2;pointer-events:none;transform-origin:50% 56%;will-change:transform}
+.cv-grade{position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:radial-gradient(ellipse 90% 72% at 50% 46%,transparent 50%,rgba(0,0,0,.6) 100%),linear-gradient(180deg,rgba(12,8,40,.28),transparent 26%,transparent 72%,rgba(0,0,0,.4))}
+.cv-cine.is-evil .cv-grade{background:radial-gradient(ellipse 90% 72% at 50% 46%,transparent 44%,rgba(50,0,0,.72) 100%),linear-gradient(180deg,rgba(60,0,0,.3),transparent 30%)}
+.cv-sweep{position:absolute;inset:-25%;pointer-events:none;z-index:2;background:linear-gradient(105deg,transparent 42%,rgba(255,240,200,.16) 50%,transparent 58%);
+  transform:translate3d(-70%,0,0);animation:cvSweepLight 2.6s .4s cubic-bezier(.45,.05,.55,.95) both}
+@keyframes cvSweepLight{to{transform:translate3d(70%,0,0)}}
+.cv-grain{position:absolute;inset:-64px;pointer-events:none;z-index:3;opacity:.9;will-change:transform;animation:cvGrain .42s steps(1) infinite}
+@keyframes cvGrain{0%{transform:translate3d(0,0,0)}25%{transform:translate3d(-23px,17px,0)}50%{transform:translate3d(19px,-31px,0)}75%{transform:translate3d(-11px,-9px,0)}}
+.cv-lb{position:absolute;left:0;right:0;height:6.5vh;background:#000;z-index:4;pointer-events:none;transition:transform 1s cubic-bezier(.16,1,.3,1)}
+.cv-lb-t{top:0;transform:translate3d(0,-100%,0)}.cv-lb-b{bottom:0;transform:translate3d(0,100%,0)}
+.cv-cine.is-on:not(.is-hold) .cv-lb{transform:none}
+.cv-cine .cv-ui,.cv-cine .cv-skip{z-index:5}
+.cv-w{display:inline-block;opacity:0;transform:translate3d(0,.5em,0);animation:cvWord .55s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(.3s + var(--i) * 60ms)}
+@keyframes cvWord{to{opacity:1;transform:none}}
+.cv-mission{animation:cvMission .75s both;animation-timing-function:var(--cz-spring,cubic-bezier(.34,1.56,.64,1))}
+@keyframes cvMission{from{opacity:0;transform:skewX(-8deg) translate3d(-48px,0,0) scaleX(1.25)}to{opacity:1;transform:skewX(-8deg)}}
+.cv-sp.is-person{}
+@keyframes cvBreath{50%{transform:scale(1.006,1.016)}}
+.cv-cine.is-still .cv-grain,.cv-cine.is-still .cv-lb,.cv-cine.is-still .cv-sweep{display:none}
+.cv-cine.is-still .cv-w{opacity:1;transform:none}
 .cv-ui{position:absolute;left:0;right:0;bottom:0;padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:.7rem;
   background:linear-gradient(transparent,rgba(0,0,0,.75) 40%)}
 .cv-cap{margin:0;max-width:34rem;text-align:center;font:600 clamp(1rem,4.4vw,1.3rem)/1.3 Georgia,'Times New Roman',serif;color:#fff7d6;text-shadow:0 2px 6px #000}
@@ -742,8 +930,9 @@ const CSS = `
 .cv-mission b{font:800 clamp(1.05rem,5vw,1.5rem)/1.15 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#fff;text-shadow:2px 2px 0 #000}
 .cv-skip{position:absolute;top:calc(.7rem + env(safe-area-inset-top));right:.7rem;min-height:44px;padding:0 1rem;border-radius:999px;cursor:pointer;
   background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.4);font:600 .8rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase}
-.cv-bubble{position:absolute;left:50%;top:9%;transform:translateX(-50%);width:min(86vw,22rem);padding:.8rem 1rem;border-radius:1rem;background:#fffdf5;color:#1a0f02;
-  font:600 clamp(.95rem,4vw,1.1rem)/1.35 Georgia,serif;box-shadow:0 8px 24px rgba(0,0,0,.5);animation:cvPop .5s .6s both}
+.cv-bubble{position:absolute;left:50%;top:9%;z-index:3;transform:translateX(-50%);transform-origin:70% 130%;width:min(86vw,22rem);padding:.8rem 1rem;border-radius:1rem;background:#fffdf5;color:#1a0f02;
+  font:600 clamp(.95rem,4vw,1.1rem)/1.35 Georgia,serif;box-shadow:0 14px 34px rgba(0,0,0,.55),0 2px 0 rgba(0,0,0,.2);animation:cvBubbleIn .8s .55s both;animation-timing-function:var(--cz-spring,cubic-bezier(.34,1.56,.64,1))}
+@keyframes cvBubbleIn{from{opacity:0;transform:translateX(-50%) translate3d(0,26px,0) scale(.35)}30%{opacity:1}to{opacity:1;transform:translateX(-50%) scale(1)}}
 .cv-bubble::after{content:'';position:absolute;bottom:-12px;right:30%;border:12px solid transparent;border-top-color:#fffdf5;border-bottom:0}
 .cv-bubble.is-evil{background:#1a0202;color:#fecaca;border:2px solid #dc2626;box-shadow:0 0 24px rgba(220,38,38,.5)}
 .cv-bubble.is-evil::after{border-top-color:#dc2626}
@@ -778,7 +967,7 @@ const CSS = `
 /* cabin */
 .cv-butler{animation:cvButler 2.2s ease-out both}
 /* flyover */
-.cv-fly{animation:cvFly 4.4s linear both}
+.cv-fly{animation:cvFly 4.4s cubic-bezier(.3,.1,.6,1) both}
 .cv-searchlight{transform-box:fill-box;transform-origin:50% 100%;animation:cvSweep 2.6s ease-in-out infinite alternate}
 /* strip */
 .cv-signlayer{animation:cvParaSlow var(--ms) linear both}
@@ -800,7 +989,7 @@ const CSS = `
 .cv-sleeper{animation:cvBreathe 2.2s ease-in-out infinite}
 .cv-zzz text{opacity:0;animation:cvZ 2.4s ease-out infinite}.cv-zzz text:nth-child(2){animation-delay:.5s}.cv-zzz text:nth-child(3){animation-delay:1s}
 /* table */
-.cv-deal{animation:cvDeal .5s ease-out both}
+.cv-deal{animation:cvDeal .62s cubic-bezier(.2,.75,.3,1) both}
 /* heist */
 .cv-sneak{animation:cvSneak 5s ease-in-out both}
 .cv-sneak .cv-guest-in{transform-box:fill-box;transform-origin:50% 100%;animation:cvTiptoe .4s ease-in-out infinite alternate}
@@ -818,7 +1007,7 @@ const CSS = `
 .cv-dart{opacity:0;animation:cvDart 1s linear infinite}
 .cv-pew{opacity:0;animation:cvPew 1s .3s steps(1) 3}
 .cv-flash{opacity:0;animation:cvFlash .5s steps(1) 4}.cv-flash.b{animation-delay:.25s}
-.cv-heli{animation:cvHeli 5.6s ease-in both}
+.cv-heli{animation:cvHeli 5.6s cubic-bezier(.5,0,.6,1) both}
 .cv-heli-shadow{animation:cvOut 1s 1.4s both}
 .cv-rotor{transform-box:fill-box;transform-origin:center;animation:cvRotor .12s linear infinite}
 .cv-siren.r{animation:cvSirenR .6s steps(1) infinite}.cv-siren.b{animation:cvSirenB .6s steps(1) infinite}
@@ -941,14 +1130,14 @@ body.cz-vegas .cz-wrap,body.cz-evil .cz-wrap{position:relative;z-index:1}
 @keyframes cvWalk{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-3px) rotate(2deg)}}
 @keyframes cvWandL{from{transform:rotate(-25deg)}to{transform:rotate(20deg)}}
 @keyframes cvWandR{from{transform:rotate(25deg)}to{transform:rotate(-20deg)}}
-@keyframes cvButler{from{transform:translate(450px,470px)}55%,100%{transform:translate(278px,470px)}}
-@keyframes cvFly{from{transform:translate(-160px,250px) rotate(-6deg)}to{transform:translate(470px,130px) rotate(-6deg)}}
+@keyframes cvButler{0%{transform:translate(450px,470px)}8%{transform:translate(458px,470px)}48%{transform:translate(268px,470px) rotate(-1.5deg)}60%{transform:translate(281px,470px) rotate(.6deg)}70%,100%{transform:translate(278px,470px)}}
+@keyframes cvFly{0%{transform:translate(-160px,250px) rotate(-3deg)}35%{transform:translate(70px,196px) rotate(-8deg)}60%{transform:translate(230px,170px) rotate(-5deg)}100%{transform:translate(470px,118px) rotate(-10deg) scale(.86)}}
 @keyframes cvSweep{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}
 @keyframes cvParaSlow{from{transform:translateX(18px)}to{transform:translateX(-18px)}}
 @keyframes cvParaFast{from{transform:translateX(40px)}to{transform:translateX(-40px)}}
 @keyframes cvSwivel{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 @keyframes cvNotes{from{transform:translate(0,0);opacity:1}to{transform:translate(8px,-18px);opacity:0}}
-@keyframes cvCar{from{transform:translate(-280px,462px)}to{transform:translate(640px,462px)}}
+@keyframes cvCar{0%{transform:translate(-280px,462px)}50%{transform:translate(180px,461px)}52%{transform:translate(200px,462.5px)}100%{transform:translate(640px,462px)}}
 @keyframes cvDoorGlow{from{opacity:0}to{opacity:.85}}
 @keyframes cvPap{0%{opacity:0}4%{opacity:1}18%,100%{opacity:0}}
 @keyframes cvBow{0%,100%{transform:translate(292px,452px)}45%,60%{transform:translate(292px,452px) rotate(-9deg)}}
@@ -958,8 +1147,8 @@ body.cz-vegas .cz-wrap,body.cz-evil .cz-wrap{position:relative;z-index:1}
 @keyframes cvCoin{0%{opacity:0;transform:translate(0,0)}10%{opacity:1}45%{transform:translate(calc(var(--dx) * .6),-46px)}100%{opacity:0;transform:translate(var(--dx),40px)}}
 @keyframes cvBreathe{0%,100%{transform:translateY(0)}50%{transform:translateY(1.5px)}}
 @keyframes cvZ{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(8px,-14px)}}
-@keyframes cvDeal{from{transform:translateY(-260px) rotate(-30deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes cvSneak{from{transform:translate(-70px,340px)}to{transform:translate(430px,340px)}}
+@keyframes cvDeal{0%{transform:translate(70px,-280px) rotate(-210deg) scale(.55);opacity:0}12%{opacity:1}68%{transform:translate(0,3px) rotate(5deg) scale(1.06)}84%{transform:translate(0,-1px) rotate(-2deg) scale(.98)}100%{transform:none;opacity:1}}
+@keyframes cvSneak{0%{transform:translate(-70px,340px)}34%{transform:translate(118px,340px)}40%{transform:translate(124px,336px)}56%{transform:translate(128px,340px)}100%{transform:translate(430px,340px)}}
 @keyframes cvTiptoe{from{transform:translateY(0) rotate(-3deg)}to{transform:translateY(-5px) rotate(3deg)}}
 @keyframes cvMunch{0%,30%,100%{transform:translate(0,0)}50%,60%{transform:translate(26px,-24px)}}
 @keyframes cvCrumb{0%,55%{opacity:0;transform:translate(0,0)}60%{opacity:1}100%{opacity:0;transform:translate(4px,60px)}}
@@ -972,7 +1161,7 @@ body.cz-vegas .cz-wrap,body.cz-evil .cz-wrap{position:relative;z-index:1}
 @keyframes cvDart{from{opacity:1;transform:translateX(0)}to{opacity:1;transform:translateX(-120px)}}
 @keyframes cvPew{0%{opacity:1}50%{opacity:0}}
 @keyframes cvFlash{0%{opacity:1}50%{opacity:0}}
-@keyframes cvHeli{0%{transform:translate(190px,456px)}28%{transform:translate(190px,430px) rotate(-2deg)}100%{transform:translate(318px,170px) rotate(8deg) scale(.7)}}
+@keyframes cvHeli{0%{transform:translate(190px,456px)}10%{transform:translate(190px,460px) scale(1.02,.97)}30%{transform:translate(188px,418px) rotate(-4deg)}42%{transform:translate(196px,404px) rotate(-6deg)}100%{transform:translate(330px,150px) rotate(10deg) scale(.62)}}
 @keyframes cvRotor{0%{transform:scaleX(1)}50%{transform:scaleX(.25)}100%{transform:scaleX(1)}}
 @keyframes cvSirenR{0%{opacity:.25}50%{opacity:0}}
 @keyframes cvSirenB{0%{opacity:0}50%{opacity:.25}}
@@ -984,7 +1173,7 @@ body.cz-vegas .cz-wrap,body.cz-evil .cz-wrap{position:relative;z-index:1}
 @keyframes cvFlame{from{transform:scaleY(.85)}to{transform:scaleY(1.15)}}
 @keyframes cvCarry{from{transform:translateX(-50px)}to{transform:translateX(230px)}}
 @keyframes cvDangle{from{transform:translate(180px,314px) scale(1.15) rotate(-5deg)}to{transform:translate(180px,322px) scale(1.15) rotate(5deg)}}
-@keyframes cvToss{0%{transform:translate(430px,240px)}45%{transform:translate(290px,100px)}84%{transform:translate(160px,396px)}91%{transform:translate(152px,384px)}100%{transform:translate(148px,396px)}}
+@keyframes cvToss{0%{transform:translate(430px,240px)}45%{transform:translate(290px,100px);animation-timing-function:cubic-bezier(.5,0,1,.6)}84%{transform:translate(160px,396px) scale(1.08,.86)}90%{transform:translate(153px,380px) scale(.96,1.05)}95%{transform:translate(150px,398px) scale(1.03,.97)}100%{transform:translate(148px,396px)}}
 @keyframes cvTumble{from{transform:rotate(0)}84%{transform:rotate(-430deg)}to{transform:rotate(-450deg)}}
 @keyframes cvHatFly{0%{transform:translate(430px,226px)}50%{transform:translate(230px,40px)}100%{transform:translate(36px,452px)}}
 @keyframes cvSpin{to{transform:rotate(360deg)}}
@@ -1010,6 +1199,7 @@ function injectOnce() {
   s.id = 'casino-vegas-css';
   s.textContent = CSS;
   document.head.appendChild(s);
+  document.documentElement.style.setProperty('--cz-spring', EASE.spring);
 }
 
 // Every scene list, for the frame-capture harness (tools/casino/cine/shots.mjs).

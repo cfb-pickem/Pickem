@@ -39,6 +39,8 @@ export const oddsText = pct => `Every win at Blackjack, Slots, Video Poker and t
 const tiersOf = d => (d && Array.isArray(d.tiers) && d.tiers.length ? d.tiers : DEFAULT_TIERS);
 const tierOf = (d, key) => tiersOf(d).find(t => t.key === key) || DEFAULT_TIERS.find(t => t.key === key);
 
+import { FX, shake as fxShake } from './fx.js';
+
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -294,40 +296,20 @@ function buzz(pattern) {
 const SHARD_COLORS = ['#ffffff', '#a5f3fc', '#67e8f9', '#c4b5fd', '#818cf8', '#e0f2fe', '#F0C75E'];
 const BLACK_COLORS = ['#F0C75E', '#DAA520', '#fff7d6', '#e5e7eb', '#111827', '#374151', '#ffffff'];
 
+// The shards and the rain run on one canvas (fx.js) over the takeover.
+let partyFx = null;
 function shardBurst(x, y, n = 56, colors = SHARD_COLORS) {
-  if (reduced()) return;
-  for (let i = 0; i < n; i++) {
-    const s = document.createElement('i');
-    s.className = 'czd-shard';
-    const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
-    const d = 120 + Math.random() * Math.max(innerWidth, innerHeight) * 0.45;
-    s.style.left = x - 6 + 'px';
-    s.style.top = y - 8 + 'px';
-    s.style.background = colors[i % colors.length];
-    s.style.setProperty('--dx', Math.cos(a) * d + 'px');
-    s.style.setProperty('--dy', Math.sin(a) * d + 'px');
-    s.style.setProperty('--rot', (Math.random() * 900 - 450) + 'deg');
-    s.style.animationDelay = Math.random() * 0.12 + 's';
-    const k = 0.6 + Math.random() * 1.1;
-    s.style.width = 12 * k + 'px'; s.style.height = 16 * k + 'px';
-    document.body.appendChild(s);
-    setTimeout(() => s.remove(), 1900);
-  }
+  if (reduced() || !partyFx) return;
+  partyFx.burst('ring', x, y, 1, { r1: Math.max(innerWidth, innerHeight) * 0.6, width: 9, color: colors === SHARD_COLORS ? 'rgba(165,243,252,1)' : 'rgba(255,236,170,1)' });
+  partyFx.burst('gem', x, y, n, { speed: 980, spread: Math.PI * 2, colors });
+  partyFx.burst('spark', x, y, Math.round(n * 0.6), { speed: 1100, spread: Math.PI * 2, color: '#ffffff' });
+  partyFx.burst('glint', x, y, 6, { scale: 2.6, life: .8 });
 }
 
-function diamondRain(n = 110, colors = SHARD_COLORS) {
-  if (reduced()) return;
-  for (let i = 0; i < n; i++) {
-    const c = document.createElement('i');
-    c.className = 'czd-confetti';
-    c.style.left = Math.random() * 100 + 'vw';
-    c.style.background = colors[i % colors.length];
-    c.style.animationDelay = Math.random() * 1.6 + 's';
-    c.style.animationDuration = 2.6 + Math.random() * 1.6 + 's';
-    c.style.setProperty('--rot', (Math.random() * 1080 - 540) + 'deg');
-    document.body.appendChild(c);
-    setTimeout(() => c.remove(), 5000);
-  }
+function diamondRain(n, colors) {
+  if (reduced() || !partyFx) return;
+  partyFx.emit('gem', { x: -20, y: -30, w: innerWidth + 40, h: 1 }, { rate: n / 2.6, ms: 2600, rain: true, colors });
+  partyFx.emit('confetti', { x: -20, y: -30, w: innerWidth + 40, h: 1 }, { rate: n / 5, ms: 2600, rain: true, colors });
 }
 
 function sparkles(gem) {
@@ -411,7 +393,10 @@ function openReveal(d, casino) {
   document.body.appendChild(el);
   document.body.style.overflow = 'hidden';
   const gem = el.querySelector('.czd-gem');
+  partyFx?.destroy();
+  partyFx = reduced() ? null : new FX(el, { z: 3, size: { width: innerWidth, height: innerHeight } });
   if (!reduced()) sparkles(gem);
+  if (partyFx) setTimeout(() => fxShake(el.querySelector('.czd-stage'), { px: black ? 11 : 8, ms: 520 }), black ? 560 : 380);
   const ok = el.querySelector('.czd-cta');
   setTimeout(() => ok.focus({ preventScroll: true }), reduced() ? 50 : (black ? 4300 : 3600));
   // The show: burst from the gem as it lands, then the rain. Black Diamond: two waves, more of everything.
@@ -427,7 +412,7 @@ function openReveal(d, casino) {
   if (black) setTimeout(() => diamondRain(120, colors), 2600);
   ok.addEventListener('click', async () => {
     el.classList.add('is-leaving');
-    setTimeout(() => { el.remove(); document.body.style.overflow = ''; revealOpen = false; }, reduced() ? 0 : 380);
+    setTimeout(() => { partyFx?.destroy(); partyFx = null; el.remove(); document.body.style.overflow = ''; revealOpen = false; }, reduced() ? 0 : 380);
     setFlair(d.tier);
     casino.say(black
       ? 'Black Diamond. The High Roller Room is yours, no max bet. Wins pay you 10% more. I have never respected and pitied someone this much.'

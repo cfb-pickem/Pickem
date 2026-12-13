@@ -25,9 +25,10 @@ export const plate = (n, { cls = '', style = '' } = {}) =>
   `<image class="cv-plate ${cls}" href="${artUrl(n)}" x="-235" y="-155" width="830" height="830" preserveAspectRatio="xMidYMid slice"${style ? ` style="${style}"` : ''}/>`;
 
 // A sprite whose bottom-center sits at (x, y), h stage units tall.
-export function sprite(n, x, y, h, { cls = '', style = '' } = {}) {
+const PEOPLE = new Set(['butler', 'doorman', 'guard', 'guest', 'waiter']);
+export function sprite(n, x, y, h, { cls = '', style = '', shadow = PEOPLE.has(n) } = {}) {
   const w = h * AR[n];
-  return `<image class="cv-sp ${cls}" href="${artUrl(n)}" x="${(x - w / 2).toFixed(1)}" y="${(y - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h}"${style ? ` style="${style}"` : ''}/>`;
+  return `${shadow ? `<ellipse cx="${x}" cy="${(y - h * 0.012).toFixed(1)}" rx="${(w * 0.46).toFixed(1)}" ry="${(h * 0.04).toFixed(1)}" fill="url(#cvShadow)"/>` : ''}<image class="cv-sp ${PEOPLE.has(n) ? 'is-person ' : ''}${cls}" href="${artUrl(n)}" x="${(x - w / 2).toFixed(1)}" y="${(y - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h}"${style ? ` style="${style}"` : ''}/>`;
 }
 
 // Warm the cache for a scene's images before it shows.
@@ -43,23 +44,26 @@ export function scatter(n, x0, y0, w, h, seed = 1) {
 }
 
 // ---------- particles ----------
+// Particles are markers now: an invisible box in stage units that the
+// cinematic engine (vegas.js) hands to the canvas particle system (fx.js), so
+// confetti flutters in 3D, bills tumble, rain splashes and nothing repaints the
+// SVG every frame. data-track: the marker moves (read its position each frame).
+const mark = (kind, x, y, w, h, extra = '') =>
+  `<rect class="cv-fxm" data-fx="${kind}" x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" width="${(+w).toFixed(1)}" height="${(+h).toFixed(1)}" fill="none" stroke="none"${extra}/>`;
 
-export const twinkles = (n, x0, y0, w, h, { seed = 3, color = '#fff' } = {}) => `<g class="cv-twinkles">${scatter(n, x0, y0, w, h, seed).map(([x, y, k]) =>
-  `<path class="cv-tw" style="animation-delay:${(k * 2.2).toFixed(2)}s" d="M${x.toFixed(1)} ${(y - 4).toFixed(1)} l1.2 2.8 2.8 1.2 -2.8 1.2 -1.2 2.8 -1.2 -2.8 -2.8 -1.2 2.8 -1.2z" fill="${color}"/>`).join('')}</g>`;
+export const twinkles = (n, x0, y0, w, h, { color = '#fff' } = {}) => mark('glint', x0, y0, w, h, ` data-n="${n}" data-color="${color}"`);
 
-export const sparkles = (n, x0, y0, w, h, seed = 5) => twinkles(n, x0, y0, w, h, { seed, color: '#fff7d6' });
+export const sparkles = (n, x0, y0, w, h) => twinkles(n, x0, y0, w, h, { color: '#fff7d6' });
 
-export const confetti = (n, x0, y0, w, seed = 7) => `<g class="cv-confetti">${scatter(n, x0, y0, w, 1, seed).map(([x, y, k], i) =>
-  `<rect style="animation-delay:${(k * 1.4).toFixed(2)}s;--dx:${((k - .5) * 90).toFixed(0)}px" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${i % 3 ? 5 : 8}" height="${i % 3 ? 9 : 5}" rx="1" fill="${['#f472b6', '#22d3ee', '#F0C75E', '#ef4444', '#fff', '#a78bfa'][i % 6]}"/>`).join('')}</g>`;
+// A confetti fountain over [x0, x0 + w] at y0 (delay: seconds before it starts).
+export const confetti = (n, x0, y0, w, seed = 7, { delay = 0 } = {}) => mark('confetti', x0, y0, w, 1, ` data-n="${n}" data-delay="${delay}"`);
 
-const bill = (x, y, d, k) => `<g transform="translate(${x} ${y})"><g class="cv-bill" style="animation-delay:${d}s;--dx:${k}px"><rect x="-9" y="-5" width="18" height="10" rx="1.5" fill="#4ade80" stroke="#166534" stroke-width="1"/><circle r="2.6" fill="none" stroke="#166534"/></g></g>`;
 // Bills pouring out of a point (moves with whatever group it's in).
-export const cashStream = (n, x, y, seed = 11) => `<g class="cv-cashstream">${scatter(n, 0, 0, 1, 1, seed).map(([, , k], i) => bill(x, y, (i * 0.13).toFixed(2), ((k - .5) * 140).toFixed(0))).join('')}</g>`;
+export const cashStream = (n, x, y) => mark('bill', x - 2, y - 2, 4, 4, ` data-n="${n}" data-track="1"`);
 // Bills raining over the whole stage.
-export const cashRain = (n, seed = 13) => `<g class="cv-cashrain">${scatter(n, -200, -160, 760, 1, seed).map(([x, , k], i) => bill(x.toFixed(0), -160, (k * 2.4).toFixed(2), ((k - .5) * 60).toFixed(0))).join('')}</g>`;
+export const cashRain = n => mark('billrain', -200, -160, 760, 1, ` data-n="${n}"`);
 
-export const rain = (n, seed = 17) => `<g class="cv-rain">${scatter(n, -220, -160, 800, 1, seed).map(([x, , k]) =>
-  `<line style="animation-delay:${(-k).toFixed(2)}s" x1="${x.toFixed(0)}" y1="-160" x2="${(x - 6).toFixed(0)}" y2="-140" stroke="#bfdbfe" stroke-width="1.3" opacity=".55"/>`).join('')}</g>`;
+export const rain = n => mark('rain', -220, -160, 800, 1, ` data-n="${n}"`);
 
 // ---------- props and gags ----------
 
