@@ -306,6 +306,7 @@ html.ny-on .cz-hero{position:relative;isolation:isolate}
   radial-gradient(circle at 46% 88%,#5ee6d0 0 2px,transparent 3px),radial-gradient(circle at 63% 26%,#ff8a3d 0 2px,transparent 3px),
   radial-gradient(circle at 78% 76%,#c77dff 0 2px,transparent 3px),radial-gradient(circle at 92% 40%,#ffd166 0 2px,transparent 3px)}
 .ny-hero-deco.is-out .ny-hero-confetti{opacity:.3;filter:saturate(.4)}
+@media (max-width:600px){.ny-lights,.ny-lights-b{top:-2px;height:10px;background-size:40px 10px}}
 `;
 }
 
