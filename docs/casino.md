@@ -418,3 +418,58 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   the boost is worth far more than its percent (roulette even money at bet 1 is about 146% RTP with +5%,
   blackjack about 131%). At normal bets (100) the highest combo is about 105-106% (video poker / blackjack at
   +12%). See REPORT.md, "Over 110%".
+
+## Daily chest + the giveaway budget (migration 20261213071500)
+
+Charlie, 2026-12-12: a daily login bonus with a streak, kept small ("Picky is already losing money, I don't want
+it too juiced"), and ONE house-wide budget every free-money source draws from.
+
+- `casino_giveaway_cfg` (key, value): `day_cap` 50,000 (whole house per Chicago day), `week_cap` 250,000 (last 7
+  Chicago days), `player_day_cap` 25,000, `daily_1`..`daily_7` = 500 / 1,000 / 1,500 / 2,500 / 3,500 / 5,000 /
+  7,500, `bowl_player_cap` 2,500. Change one with an UPDATE (with a WHERE).
+- Budgeted = ledger games `daily`, `bowl`, `promo` (every promo payout: free chips, bounce-back, reload match, win
+  boost, insurance, free spins). `casino_giveaway_left(uid)` takes the budget lock and returns what's left; a BEFORE
+  INSERT trigger on casino_ledger (`casino_giveaway_guard`) refuses a bigger giveaway row: "Picky's tapped out on
+  free chips today". A promo claim is refused and stays claimable, an armed promo just doesn't fire, the promo
+  runner's validate fails so nothing is sent. Not budgeted: the welcome gift, broke / Players Club reloads (the
+  floor), Charlie's apology top-ups (`kind = 'apology'`), the canary's `source = 'test'` offers.
+- `casino_daily()` / `casino_daily_claim()` (authenticated): once per (user, America/Chicago day) by primary key
+  on `casino_daily_claims`, so a double tap pays once and both taps get the same answer. Day n of an unbroken
+  streak pays `daily_n` (7+ holds at `daily_7`); a missed day restarts at day 1. Budget out = the day still counts
+  for the streak, pays 0 (`paused`).
+- Page: `js/casino/daily.js` puts a flame (`casino-streak`) under the balance and shows the chest card
+  (`casino-daily`, `-open`, `-amount`, `-ok`, `-later`) on the first visit of the day, only once no other notice
+  (welcome, Vegas, coronation...) is up.
+- Tests: `tools/casino/run.sh daily` (once a day, streak math, reset, caps, promo refusal, apology exempt, dblink
+  double tap, two players racing for the last of the budget).
+
+## Bowl Night: live bowl rooms (migration 20261213073000)
+
+While a bowl game is live the casino dresses as that bowl, with a small bonus per bowl.
+
+- Live = `bowlmania_games` (Bowl Mania's bowl list, `bowl` and `cfp`) joined to `all_games."Status" =
+  'in_progress'` (the site's score feed, sync_espn_scores). `casino_bowls_live()` lists them, FEATURED first:
+  closest score, ties to the later kickoff.
+- MULTIPLE BOWLS: each live bowl is its own room. The Bowl Night strip (`casino-bowl-night`) lists them with live
+  scores; "Main floor" (`casino-bowl-main`, shown when 2+ are live) follows the featured bowl; tapping a chip
+  (`casino-bowl-room`) calls `casino_bowl_enter(game_id)` (null = main floor; only a live bowl). A picked room that
+  goes final falls back to the main floor. Bonuses come only from the room you're in (`casino_bowl_room_of`).
+- `casino_bowl_bonuses`: one row per bowl (regex on the ESPN name, `default` for the rest): Mayo Dunk, Toaster Pop,
+  Hot Potato, Elvis Tip, Gator Chomp, Onion Tears, Peach Pit, Orange Squeeze, Rose Toss, Sugar Rush, Cotton Candy,
+  Piñata Smash, Trophy Polish (title), Bowl Bonus. A winning payout of slots / video poker / blackjack / racing /
+  roulette / craps (ledger trigger `casino_bowl_ledger`, secure RNG) fires the room's bonus with `chance_pct`% and
+  pays `pct`% of the net win (min 1), capped by `cap` per win (400-750), `bowl_player_cap` per player per bowl and
+  the giveaway budget. Logged as ledger game `bowl` (note: bowl_game, bonus, ledger, net).
+- RTP: the boost is at most chance_pct x pct / 10000 of a game's return (E[net win] < 1 chip per chip bet for every
+  game here); a CHECK (`chance_pct * pct <= 100`) keeps every row at +1.0% or less. Shipped rows: 0.75%-1.0% at the
+  top, ~0.4% on even-money games, less with the caps. Hold'em (player vs player) is left out.
+- Page: `js/casino/bowls.js` uses Bowl Mania's `js/bowlmania/themes.js` (colors, costume, gag item) and
+  `art.js` (Picky in costume, items): hero + felt tint with the bowl's item on the felt, the header Picky and Picky
+  on the classic reels in costume, a slow drift of the bowl's item, a bonus pop + gag (`casino-bowl-pop`; the Mayo
+  room dunks). prefers-reduced-motion: no drift, no rain. Polls `casino_bowls` every 30 s and 1.2 s after any
+  balance change.
+- Picky: `server/casino.py` lore (daily chest, budget, Bowl Night) and the live rooms from
+  `casino_bowls_public()` (service role).
+- Tests: `tools/casino/run.sh bowls` (0 / 1 / 2+ live bowls on a mocked feed, caps, trigger hit rate, the RTP
+  CHECK, grants); `node tools/casino/e2e/bowls-daily.mjs` (iPhone, whole API mocked, no stack: chest, one notice at
+  a time, 0 / 1 / 3 live bowls, room picking, reduced motion).
