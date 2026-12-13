@@ -9,6 +9,7 @@
 import { WHEELS, DZ, color, label, layoutRows, coverage, PAYS, KIND_NAMES, MAX_BETS } from './rouletteLogic.js';
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
+import { balanceAfterResult } from './pace.js';
 import { historyPanel } from './history.js';
 import { scheduleClick, fanfare, soundEnabled, unlock } from '../slotsound.js';
 
@@ -279,7 +280,6 @@ export default function mount(el, casino) {
     numEl.textContent = res.label;
     numEl.className = `crl-num ${res.color}`;
     el.querySelectorAll(`.crl-c[data-x="${res.pocket}"]`).forEach(c => c.classList.add('hit'));
-    casino.setBalance(Number(res.balance));
     const pay = Number(res.payout); const total = Number(res.total);
     if (pay > 0) {
       msg.className = 'crl-msg won';
@@ -293,6 +293,7 @@ export default function mount(el, casino) {
     last = sent;
     bets = [];
     paintChips();
+    await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
     busy = false; spinBtn.disabled = false;
     hist.refresh();
     casino.roundOver();

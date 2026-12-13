@@ -39,7 +39,9 @@ export async function spinOnce(page) {
     const r = document.querySelector('[data-testid="slots-result"]').textContent.trim();
     // At $0 the Spin button stays disabled by design (the broke prompt takes over).
     const broke = document.querySelector('[data-testid="casino-balance"]').textContent.replace(/[^0-9]/g, '') === '0';
-    return (!b.disabled || broke) && r && !/spinning/i.test(r);
+    // idle: the round is over, header balance included (it moves after the result, pace.js)
+    const idle = document.querySelector('.csl').dataset.state === 'idle';
+    return (!b.disabled || broke) && idle && r && !/spinning/i.test(r);
   }, null, { timeout: 20000 });
   return (await tid(page, 'slots-result').textContent()).trim();
 }

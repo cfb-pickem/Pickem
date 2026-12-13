@@ -16,6 +16,7 @@ import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { tableLink, chips, anim, injectLiveCss } from './live.js';
 import { quip } from './standing.js';
+import { PACE } from './pace.js';
 
 const POLL_MS = 1200;
 const BETTING = ['preflop', 'flop', 'turn', 'river'];
@@ -186,9 +187,9 @@ function injectCss() {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
-function cardHtml(c, extra = '') {
+function cardHtml(c, extra = '', style = '') {
   if (c === null || c === undefined) return `<div class="che-card back ${extra}"></div>`;
-  return `<div class="che-card ${isRed(c) ? 'red' : ''} ${extra}" aria-label="${rankText(c)}${suitText(c)}">` +
+  return `<div class="che-card ${isRed(c) ? 'red' : ''} ${extra}"${style ? ` style="${style}"` : ''} aria-label="${rankText(c)}${suitText(c)}">` +
     `<span class="r">${rankText(c)}</span><span class="s">${suitText(c)}</span></div>`;
 }
 
@@ -520,10 +521,11 @@ export default function mount(el, casino) {
     }
     const board = V.board || [];
     let bh = '';
+    let fresh = 0;   // a flop (or an all-in run-out) turns one card at a time
     for (let i = 0; i < 5; i++) {
       if (i < board.length) {
         const id = `${V.hand_no}:${board[i]}`;
-        bh += cardHtml(board[i], seenCards.has(id) ? '' : 'anim');
+        bh += seenCards.has(id) ? cardHtml(board[i]) : cardHtml(board[i], 'anim', `animation-delay:${(fresh++) * PACE.CARD_MS}ms`);
         seenCards.add(id);
       } else bh += '<div class="che-slot"></div>';
     }

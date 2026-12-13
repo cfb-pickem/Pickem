@@ -11,6 +11,7 @@
 import { MACHINES, MACHINE_IDS, payText } from './machines.js';
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
+import { balanceAfterResult } from './pace.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { scheduleClick, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
@@ -157,7 +158,7 @@ export default function mount(el, casino) {
     win.innerHTML = m.reels.map((_, r) => `<div class="cvs-reel" data-r="${r}" style="height:${h * m.rows}px"><div class="cvs-strip"></div></div>`).join('');
     current.forEach((s, r) => setReel(r, s));
     const old = bet ? bet.value : 100;
-    bet = casino.betInput($('.cvs-bet'), { min: m.lineCount, initial: Math.max(m.lineCount, Math.floor(old / m.lineCount) * m.lineCount), testid: 'vslot-bet' });
+    bet = casino.betInput($('.cvs-bet'), { min: m.lineCount, initial: Math.max(m.lineCount, Math.floor(old / m.lineCount) * m.lineCount), testid: 'vslot-bet', step: m.lineCount });
     $('.cvs-bet').addEventListener('change', perLine);
     $('.cvs-bet').addEventListener('click', () => setTimeout(perLine, 0));
     $('.cvs-bet').addEventListener('input', perLine);
@@ -290,7 +291,6 @@ export default function mount(el, casino) {
         await wait(quick ? 150 : (fs.credits > 0 ? 900 : 350));
       }
     }
-    casino.setBalance(Number(res.balance));
     const pay = Number(res.payout);
     if (pay > 0) {
       msg.className = 'cvs-msg won';
@@ -303,6 +303,7 @@ export default function mount(el, casino) {
       msg.textContent = 'No win';
     }
     if (res.jackpots && res.jackpots.length) celebrate(res.jackpots, casino);
+    await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
     busy = false; spinBtn.disabled = false; bet.disable(false);
     hist.refresh();
     casino.roundOver();

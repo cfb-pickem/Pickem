@@ -8,6 +8,11 @@
 // In the $10 Million Club there are no chips: the picker builds the bet out of
 // diamonds, gold bars, watches, keys, island deeds and superyachts (tenmItems.js),
 // smallest bet one diamond (100,000), no max.
+// The box remembers the bet the player chose and, whenever the balance moves
+// (a loss, a broke reload, a club reload, page load), shows the most of it they
+// can afford: min(chosen, balance, the room's max). Under the table minimum it
+// shows the minimum (the room's own message explains). step: bets that must be
+// a multiple (video poker coins, video slot lines) round down to one.
 import { ITEMS, ITEM_SVG, TENM_MIN } from './tenmItems.js';
 
 const CSS = `
@@ -47,9 +52,18 @@ function injectOnce() {
 }
 
 const CHIPS = [10, 50, 100, 500, 1000];
+
+/** Pure: what the bet box shows after the balance moves. The chosen bet, cut to
+ *  what's affordable (balance and the room's max, down to a multiple of step);
+ *  under the table minimum, the minimum. */
+export function fitBet({ wanted, balance, cap = Infinity, min = 1, step = 1 }) {
+  let top = Math.min(cap, Math.floor(Number(balance) || 0));
+  if (top !== Infinity) top = Math.floor(top / step) * step;
+  return top < min ? min : Math.max(Math.min(Math.floor(Number(wanted) || 0), top), min);
+}
 const CAP = 50000;                 // casino_take_bet's max outside the High Roller Room
 
-export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false } = {}) {
+export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1 } = {}) {
   const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
   const club = casino.room && casino.room() === 'tenm';
   if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
@@ -72,7 +86,11 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
       ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`}</div>`}
     </div>`;
   const input = el.querySelector('input');
-  const maxBet = () => Math.min(noCap ? Infinity : capNow(), Math.floor(casino.balance() || 0));
+  const stepNow = () => Math.max(1, Math.floor(Number(typeof step === 'function' ? step() : step) || 1));
+  const maxBet = () => {
+    const top = Math.min(noCap ? Infinity : capNow(), Math.floor(casino.balance() || 0));
+    return top === Infinity ? top : Math.floor(top / stepNow()) * stepNow();
+  };
   // the room's table minimum can change while the box is up (walking into Vegas)
   const minNow = () => Math.max(min, casino.minBet ? casino.minBet() : 1);
   const clamp = n => {
@@ -92,15 +110,24 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  let wanted = Math.floor(Number(initial) || 0);   // the bet the player chose
+  const choose = v => { wanted = v; input.value = v; };
+  // the balance moved: never leave a bet up that the wallet can't cover
+  function fit() {
+    if (!input.isConnected || casino.balance() == null || document.activeElement === input) return;   // never under their thumb; change clamps it
+    input.value = fitBet({ wanted, balance: casino.balance(), cap: noCap ? Infinity : capNow(), min: minNow(), step: stepNow() });
+  }
+  document.addEventListener('casino:balance', fit);
+  fit();
   el.querySelectorAll('.cbet-chip').forEach(b => b.addEventListener('click', () => {
-    input.value = clamp(Number(input.value || 0) + Number(b.dataset.v));
+    choose(clamp(Number(input.value || 0) + Number(b.dataset.v)));
   }));
-  el.querySelector('[data-act="clear"]').addEventListener('click', () => { input.value = Math.min(minNow(), casino.balance()); });
-  el.querySelector('[data-act="max"]').addEventListener('click', () => { input.value = maxBet(); });
+  el.querySelector('[data-act="clear"]').addEventListener('click', () => { choose(Math.min(minNow(), casino.balance())); });
+  el.querySelector('[data-act="max"]').addEventListener('click', () => { choose(maxBet()); });
   input.addEventListener('change', () => {
     const raw = Math.floor(Number(input.value) || 0);
     const v = clamp(raw);
-    input.value = v;
+    choose(v);
     if (raw > v) {
       holdUntil = Date.now() + 1500;
       input.classList.add('cbet-flash');
@@ -112,7 +139,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     /** True for a moment after a typed bet was cut down to the max. */
     get held() { return Date.now() < holdUntil; },
     get value() { return Math.floor(Number(input.value) || 0); },
-    set value(n) { input.value = n; },
+    set value(n) { choose(n); },
     disable(on) { el.querySelectorAll('input,button').forEach(x => { x.disabled = !!on; }); },
   };
 }

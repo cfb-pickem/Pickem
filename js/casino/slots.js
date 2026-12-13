@@ -18,6 +18,7 @@ import { scheduleClick, scheduleStop, fanfare, lever, soundEnabled, setSoundEnab
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { quip } from './standing.js';
+import { balanceAfterResult } from './pace.js';
 
 // --- symbols ---------------------------------------------------------------
 
@@ -475,7 +476,6 @@ export default function mount(el, casino) {
     await Promise.all(res.stops.map((s, r) => spinReel(r, current[r], s, plan[r].turns, plan[r].ms)));
     current = res.stops.slice();
 
-    casino.setBalance(Number(res.balance));
     if (res.jackpots && res.jackpots.length) celebrate(res.jackpots, casino);
     hist?.refresh();
     resultEl.textContent = resultText(res);
@@ -494,6 +494,7 @@ export default function mount(el, casino) {
     const q = quipFor(res.win, losses);
     if (q) casino.say(q);
     if (!quick && res.win) await wait(400);
+    await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
     finish();
     casino.roundOver();
   }

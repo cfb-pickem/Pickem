@@ -14,6 +14,7 @@ import { MACHINES, MACHINE_IDS, validBet } from '../../js/casino/machines.js';
 import { coverage, DZ } from '../../js/casino/rouletteLogic.js';
 import { addBet, POINTS, ODDS_MAX, LAY_MAX } from '../../js/casino/crapsLogic.js';
 import { GAMES } from '../../js/casino/vpVariants.js';
+import { fitBet } from '../../js/casino/ui.js';
 
 test('jackpot meter notes and the last-hit line', () => {
   assert.equal(meterNote({ tier: 'mini', must_hit_by: 2500 }), 'Must hit by 2,500');
@@ -128,6 +129,19 @@ test('video poker: paytable columns and bet splitting', () => {
   assert.equal(splitBet(101, 5), null);
   assert.equal(splitBet(3, 5), null);
   assert.equal(splitBet(0, 1), null);
+});
+
+test('bet box: the remembered bet fits the wallet after every balance change', () => {
+  // bet 50k, go broke, the reload brings 1,000: the box shows 1,000, not an error
+  assert.equal(fitBet({ wanted: 50000, balance: 0, cap: 50000 }), 1, 'broke: the minimum');
+  assert.equal(fitBet({ wanted: 50000, balance: 1000, cap: 50000 }), 1000);
+  assert.equal(fitBet({ wanted: 50000, balance: 30000, cap: 50000 }), 30000, 'climbs back toward the chosen bet');
+  assert.equal(fitBet({ wanted: 50000, balance: 900000, cap: 50000 }), 50000, 'never past the room max');
+  assert.equal(fitBet({ wanted: 200000, balance: 150000, cap: Infinity, min: 5000 }), 150000, 'Vegas: no max');
+  assert.equal(fitBet({ wanted: 200000, balance: 3000, cap: Infinity, min: 5000 }), 5000, 'under the table minimum: the minimum');
+  assert.equal(fitBet({ wanted: 100, balance: 9000, cap: Infinity, min: 5000 }), 5000, 'a small bet comes up to the minimum');
+  assert.equal(fitBet({ wanted: 5000, balance: 1234, cap: 50000, step: 5 }), 1230, 'video poker coins: a multiple of the step');
+  assert.equal(fitBet({ wanted: 40, balance: 9999, cap: 50000 }), 40, 'an affordable bet is left alone');
 });
 
 test('copy audit: no em dashes in any casino page or screen', () => {

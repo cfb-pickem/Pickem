@@ -13,6 +13,7 @@ import { fmt } from './ui.js';
 import { historyPanel } from './history.js';
 import { scheduleClick, soundEnabled, unlock, fanfare } from '../slotsound.js';
 import { quip } from './standing.js';
+import { PACE, balanceAfterResult } from './pace.js';
 
 export const SEVEN_OUT = {
   any: ['Seven out. The rail takes everything.'],
@@ -50,7 +51,7 @@ const CSS = `
   display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:7px}
 .ccr-die i{width:10px;height:10px;border-radius:50%;background:#111;place-self:center;visibility:hidden}
 .ccr-die i.on{visibility:visible}
-.ccr-die.roll{animation:ccrRoll .7s cubic-bezier(.3,.7,.4,1)}
+.ccr-die.roll{animation:ccrRoll var(--ccr-roll,1.2s) cubic-bezier(.3,.7,.4,1)}
 @keyframes ccrRoll{0%{transform:translate(-60px,-30px) rotate(-260deg)}70%{transform:translate(6px,4px) rotate(20deg)}100%{transform:none}}
 .ccr-msg{min-height:2.8em;text-align:center;font:700 1rem/1.3 'Oswald',sans-serif;letter-spacing:.04em;color:#d1d5db}
 .ccr-msg.won{color:#fde68a}
@@ -280,12 +281,11 @@ export default function mount(el, casino) {
     casino.setBalance(Number(v.balance) - ret);
     const dice = el.querySelectorAll('.ccr-die');
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    dice.forEach((die, i) => { die.classList.remove('roll'); void die.offsetWidth; die.innerHTML = dieHTML(d[i]); if (!reduce) die.classList.add('roll'); });
-    if (soundEnabled()) { scheduleClick(0, 1, 1); scheduleClick(0.25, 0.8, 1); scheduleClick(0.45, 0.6, 0); }
-    await new Promise(r => setTimeout(r, reduce ? 80 : 720));
+    dice.forEach((die, i) => { die.classList.remove('roll'); void die.offsetWidth; die.innerHTML = dieHTML(d[i]); die.style.setProperty('--ccr-roll', `${PACE.DICE_MS}ms`); if (!reduce) die.classList.add('roll'); });
+    if (soundEnabled()) { scheduleClick(0, 1, 1); scheduleClick(0.35, 0.8, 1); scheduleClick(0.7, 0.6, 0); scheduleClick(0.95, 0.4, 0); }
+    await new Promise(r => setTimeout(r, reduce ? 80 : PACE.DICE_MS + PACE.RESULT_BEAT_MS));   // the dice land, then the result
     const hadPoint = table.point;
     apply(v);
-    casino.setBalance(v.balance);
     const sum = d[0] + d[1];
     const res = last.results || [];
     const won = res.filter(r => r.result === 'win');
@@ -294,8 +294,9 @@ export default function mount(el, casino) {
     msg.innerHTML = `${head}<small>${res.length ? res.map(resultLine).join(' &middot; ') : 'No decision'}${ret ? ` &middot; paid ${fmt(ret)}` : ''}</small>`;
     if (won.some(r => Number(r.ret) - Number(r.stake) >= 15 * Math.max(1, Number(r.stake))) && soundEnabled()) fanfare();
     if (hadPoint && sum === 7 && res.some(r => r.result === 'lose') && Math.random() < 0.4) casino.say(quip(SEVEN_OUT));
-    busy = false; rollBtn.disabled = false;
     paint();
+    await balanceAfterResult(casino, Number(v.balance));   // the header moves after the result is up
+    busy = false; rollBtn.disabled = false;
     hist.refresh();
     casino.roundOver();
   }

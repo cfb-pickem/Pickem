@@ -13,6 +13,7 @@ import { cardRank, cardSuit, isRed, RANKS, SUITS } from './blackjackLogic.js';
 import { freshShell } from './fresh.js';
 import { tableLink, chips, anim, RING, ringTick, injectLiveCss } from './live.js';
 import { quip } from './standing.js';
+import { PACE, balanceAfterResult } from './pace.js';
 
 const CSS = `
 .cbj{--felt:#0b5d3b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -293,7 +294,8 @@ export default function mount(el, casino) {
     const my = ++seq;
     try {
       const data = await casino.rpc(fn, args || {});
-      if (data && typeof data.balance === 'number') casino.setBalance(data.balance);
+      // a hand that just settled: the header moves after the reveal (render), not before
+      if (data && typeof data.balance === 'number' && !unrevealed(data)) casino.setBalance(data.balance);
       return { data, my };
     } catch (err) {
       if (!quiet) casino.toast(err.message);
@@ -304,6 +306,9 @@ export default function mount(el, casino) {
     // Vegas security is walking over: the busted hand stays on the felt (the
     // server already took the seat) until the throw-out starts
     if (casino.held?.()) return;
+    // a settled hand still being revealed (cards landing, result, balance, the
+    // after-round check) keeps the felt even if the server already took the seat
+    if (revealing && (!data || data.table === null || data.table_id == null)) return;
     if (my < applied) return;
     applied = my;
     if (!data || data.table === null || data.table_id == null) { view = null; relink(); render(); return; }
@@ -361,14 +366,22 @@ export default function mount(el, casino) {
 
   // ---------- helpers ----------
   const mySeat = () => (view ? view.seats.find(s => s.me) : null) || null;
+  function unrevealed(d) {
+    const s = d && d.seats && d.seats.find(x => x.me);
+    return !!(s && s.hands && s.hands.length && s.payout !== null && reported !== `${d.table_id}:${d.hand_no}` && !firstView);
+  }
   function riding(s) {
     if (!s || !s.bet) return false;
     return s.hands.length === 0 || s.payout === null;
   }
-  const ANIM_MS = 450;
+  const ANIM_MS = PACE.CARD_LAND_MS;
+  let landsAt = 0;           // when the last card in flight lands (performance.now)
+  let revealing = false;     // my settled hand is on its way up (until roundOver answers)
+  let landTimer = 0;
   function bigCard(c, key, delay, extra = '') {
     let a = seen.get(key);
     if (!a) { a = { at: performance.now() + delay * 1000, cls: extra || ' cbj-in' }; seen.set(key, a); }
+    landsAt = Math.max(landsAt, a.at + ANIM_MS);
     const age = performance.now() - a.at;
     const cls = age < ANIM_MS ? a.cls : '';
     const d = Math.round(-age / 10) / 100;
@@ -421,9 +434,11 @@ export default function mount(el, casino) {
     leaveBtn.disabled = busy || riding(me);
     drawClock();
 
-    // card animation order: dealer first, then seats in seat order
+    // card animation order: dealer first, then seats in seat order, one at a
+    // time (PACE.CARD_MS apart), so a dealer's draws come one by one
     let n = 0;
-    const delay = () => (n++) * 0.12;
+    const delay = () => (n++) * PACE.CARD_MS / 1000;
+    landsAt = 0;
     if (seenHand !== hk) {
       seenHand = hk;
       for (const k of seen.keys()) if (!k.startsWith(hk + ':')) seen.delete(k);
@@ -445,7 +460,6 @@ export default function mount(el, casino) {
       const k = `${hk}:d:${i}`;
       return bigCard(c, k, seen.has(k) ? 0 : delay());
     }).join(''));
-    dTotal.textContent = dc.length ? String(view.dealer.total) : '';
 
     // other seats: plate (name, stack, clock ring), betting circle, cards, status
     setHTML(others, view.seats.filter(s => !s.me).map(s => {
@@ -493,8 +507,16 @@ export default function mount(el, casino) {
         `<div class="cbj-hbet">${me && me.bet ? `In for ${fmt(me.bet)}` : '&nbsp;'}</div></div>`);
     }
 
-    // result line + Picky + broke check, once per hand
-    const done = me && me.hands.length > 0 && me.payout !== null;
+    // The table is still dealing: the dealer's total, the result, the balance
+    // and Picky wait for the last card to land, then come up together.
+    const landing = !firstView && performance.now() < landsAt;
+    if (me && me.hands.length && me.payout !== null && !firstView && reported !== `${view.table_id}:${view.hand_no}`) revealing = true;
+    clearTimeout(landTimer);
+    if (landing) landTimer = setTimeout(render, landsAt - performance.now() + PACE.RESULT_BEAT_MS);
+    dTotal.textContent = dc.length && !landing ? String(view.dealer.total) : '';
+
+    // result line + Picky + broke check, once per hand; it stays up until the next deal
+    const done = me && me.hands.length > 0 && me.payout !== null && !landing;
     if (done) {
       const { text, net } = resultLine(me);
       resultEl.textContent = text;
@@ -503,7 +525,13 @@ export default function mount(el, casino) {
       if (reported !== rk) {
         reported = rk;
         if (!firstView) quip(me, net);
-        casino.roundOver();
+        const settle = view.balance;
+        (async () => {
+          try {
+            if (typeof settle === 'number') await balanceAfterResult(casino, settle);
+            await casino.roundOver();
+          } finally { revealing = false; }
+        })();
       }
     } else {
       resultEl.textContent = '';
@@ -541,7 +569,7 @@ export default function mount(el, casino) {
     $('.cbj-ctrl').classList.toggle('cbj-notyet', view.phase === 'playing' && !view.can.hit && !!(me && me.hands.length && !done));
 
     // controls
-    for (const b of actBtns) b.disabled = busy || !view.can[b.dataset.act];
+    for (const b of actBtns) b.disabled = busy || landing || !view.can[b.dataset.act];
     insRow.hidden = view.phase !== 'insurance';
     $('[data-testid="bj-surrender"]').hidden = view.phase === 'insurance';
     // side bet results come up with the deal
@@ -563,8 +591,8 @@ export default function mount(el, casino) {
     }
     el.querySelectorAll('[data-side]').forEach(x => { x.disabled = busy || !view.can.bet; });
     dealBtn.textContent = view.solo ? 'Deal' : 'Place bet';
-    dealBtn.disabled = busy || !view.can.bet;
-    bet.disable(busy || !view.can.bet);
+    dealBtn.disabled = busy || landing || !view.can.bet;   // no new hand over one still being dealt
+    bet.disable(busy || landing || !view.can.bet);
   }
 
   // server time -> local ms

@@ -13,6 +13,7 @@ import { GAMES, GAME_IDS, MAX_COINS } from './vpVariants.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { quip } from './standing.js';
+import { PACE, balanceAfterResult, sleep } from './pace.js';
 
 const CSS = `
 .cpk{--cpk-blue:#0b1a5c;--cpk-blue-2:#13277f;--cpk-gold:var(--cfp-gold,#DAA520);--cpk-gold-2:var(--cfp-gold-2,#F0C75E);
@@ -72,7 +73,7 @@ const CSS = `
 .cpk-back::after{content:'P';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:700 10cqw/1 'Oswald',sans-serif;color:var(--cpk-gold-2);text-shadow:0 2px 0 #000}
 @keyframes cpk-flip{from{transform:rotateY(90deg)}to{transform:none}}
-.cpk-flip{animation:cpk-flip .22s ease-out both}
+.cpk-flip{animation:cpk-flip .35s ease-out both}
 .cpk-result{min-height:1.9em;margin-top:8px;text-align:center;font:700 1.25rem/1.5 'Oswald',sans-serif;
   letter-spacing:.06em;text-transform:uppercase;color:#c7cbe0}
 .cpk-result.cpk-won{color:#fde68a;text-shadow:0 0 14px rgba(253,230,138,.6)}
@@ -194,7 +195,7 @@ export default function mount(el, casino) {
   const dealBtn = $('[data-testid="vp-deal"]'), drawBtn = $('[data-testid="vp-draw"]');
   const wonRow = $('[data-won]'), collectBtn = $('[data-testid="vp-collect"]'), doubleBtn = $('[data-testid="vp-double"]');
   const betBox = $('.cpk-bet');
-  const bet = casino.betInput(betBox, { initial: 100, testid: 'vp-bet' });
+  const bet = casino.betInput(betBox, { initial: 100, testid: 'vp-bet', step: () => coins });
   jackpotBoard($('.cpk-jp'), { compact: true, testid: 'vp-jackpots' });
   const hist = historyPanel($('.cpk-hist'), casino, 'poker', { testid: 'vp-history' });
 
@@ -239,7 +240,7 @@ export default function mount(el, casino) {
       if (k >= 0) {
         const card = s.querySelector('.cpk-card');
         card.classList.add('cpk-flip');
-        card.style.animationDelay = `${k * 70}ms`;
+        card.style.animationDelay = `${k * PACE.CARD_MS}ms`;   // one at a time
       }
     });
   }
@@ -260,6 +261,9 @@ export default function mount(el, casino) {
     seenJp = list.length;
   }
 
+  // the flipped cards have all landed (one at a time, PACE.CARD_MS apart)
+  const landMs = flip => (flip.length ? (flip.length - 1) * PACE.CARD_MS + 350 + PACE.RESULT_BEAT_MS : 0);
+
   function show(v, flip = []) {
     view = v && v.status === 'open' ? v : null;
     const ph = phase();
@@ -277,8 +281,9 @@ export default function mount(el, casino) {
       if (d && d.result && d.cards) cards = [d.dealer, ...d.cards];
       handEl.textContent = v.hand_name || '';
       hintEl.textContent = v.can_double ? 'Collect it, or double it' : 'Collect your win';
-      resultEl.textContent = `${v.hand_name || 'Win'}! +${fmt(v.pending)}`;
-      resultEl.classList.add('cpk-won');
+      resultEl.textContent = '';
+      const t = `${v.hand_name || 'Win'}! +${fmt(v.pending)}`;
+      setTimeout(() => { if (phase() === 'won') { resultEl.textContent = t; resultEl.classList.add('cpk-won'); } }, landMs(flip));
     } else if (ph === 'deal') {
       cards = v.cards.slice();
       held = new Set();
@@ -293,7 +298,7 @@ export default function mount(el, casino) {
     paintMode();
   }
 
-  function showDone(v, flip) {
+  async function showDone(v, flip) {
     view = null;
     const d = v.double;
     const lostDouble = d && d.result === 'lose';
@@ -302,12 +307,16 @@ export default function mount(el, casino) {
     const pay = Number(v.payout || 0);
     const won = pay > 0;
     const name = v.hand_name || '';
+    // the cards land first, then the result (it stays until the next deal)
+    resultEl.textContent = ''; handEl.textContent = '';
+    paintCards(flip);
+    await sleep(landMs(flip));
     handEl.textContent = won ? name : '';
     duMsg.textContent = lostDouble ? 'Dealer wins the double. Gone.' : '';
     hintEl.textContent = 'Deal again?';
     resultEl.textContent = won ? `${name || 'Win'}! +${fmt(pay)}` : lostDouble ? 'Lost the double' : 'No win';
     resultEl.classList.toggle('cpk-won', won);
-    paintCards(flip);
+    paintCards();
     paintPaytable(won && !lostDouble ? v.hand : null, won);
     paintMode();
     const k = v.hand;
@@ -317,18 +326,22 @@ export default function mount(el, casino) {
     else if (!won && Math.random() < 0.3) casino.say(pick(QUIPS.none));
   }
 
-  async function call(fn, args) {
+  async function call(fn, args, { holdBalance = false } = {}) {
     const v = await casino.rpc(fn, args);
-    casino.setBalance(v.balance);
+    if (!holdBalance) casino.setBalance(v.balance);   // a finished round's balance waits for the reveal
     jackpots(v);
     return v;
   }
 
   async function finishRound(v, flip) {
     // no double up wanted: bank the win right away, like a real machine
-    if (v.status === 'open' && v.phase === 'won' && !doubleOn) v = await call('casino_vpx_collect', {});
-    if (v.status === 'open') show(v, flip);
-    else { showDone(v, flip); hist.refresh(); casino.roundOver(); }
+    if (v.status === 'open' && v.phase === 'won' && !doubleOn) v = await call('casino_vpx_collect', {}, { holdBalance: true });
+    if (v.status === 'open') { casino.setBalance(v.balance); show(v, flip); }
+    else {
+      await showDone(v, flip);
+      await balanceAfterResult(casino, Number(v.balance));
+      hist.refresh(); casino.roundOver();
+    }
   }
 
   async function deal() {
@@ -354,8 +367,7 @@ export default function mount(el, casino) {
     busy = true; paintMode(); paintCards();
     const before = cards.slice();
     try {
-      const v = await call('casino_vpx_draw', { p_holds: [...held].sort() });
-      busy = false;
+      const v = await call('casino_vpx_draw', { p_holds: [...held].sort() }, { holdBalance: true });
       const after = v.cards || [];
       await finishRound(v, [0, 1, 2, 3, 4].filter(i => !held.has(i) || before[i] !== after[i]));
     } catch (err) {
@@ -369,7 +381,7 @@ export default function mount(el, casino) {
   async function collect() {
     if (busy || phase() !== 'won') return;
     busy = true; paintMode();
-    try { const v = await call('casino_vpx_collect', {}); busy = false; await finishRound(v, []); } catch (err) { casino.toast(err.message); await resume(); }
+    try { const v = await call('casino_vpx_collect', {}, { holdBalance: true }); await finishRound(v, []); } catch (err) { casino.toast(err.message); await resume(); }
     busy = false; paintMode();
   }
 
@@ -384,8 +396,7 @@ export default function mount(el, casino) {
     if (busy || phase() !== 'double' || i < 1) return;
     busy = true; paintMode();
     try {
-      const v = await call('casino_vpx_pick', { p_idx: i - 1 });
-      busy = false;
+      const v = await call('casino_vpx_pick', { p_idx: i - 1 }, { holdBalance: true });
       await finishRound(v, [1, 2, 3, 4]);
     } catch (err) { casino.toast(err.message); await resume(); }
     busy = false; paintMode(); paintCards();
