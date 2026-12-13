@@ -430,6 +430,8 @@ function feedLine(r) {
   if (r.game === 'jackpot') return `${who} hit a progressive jackpot for ${fmt(r.delta)}!`;
   if (r.game === 'broke') return `${who} went broke and certified the statement. ${escapeHtml(lordName())} thanks you.`;
   if (r.game === 'promo') return `${who} cashed one of Picky's offers: ${fmt(r.delta)}. Picky wants it back.`;
+  if (r.game === 'daily') return `${who} opened Picky's daily chest: ${fmt(r.delta)}. Same time tomorrow.`;
+  if (r.game === 'bowl') return `${who} cashed a Bowl Night bonus: ${fmt(r.delta)}.`;
   return `${who} cashed ${fmt(r.delta)} at ${GAME_NAMES[r.game] || r.game}.`;
 }
 function escapeHtml(s) {
