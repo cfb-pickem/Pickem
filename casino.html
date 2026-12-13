@@ -355,5 +355,13 @@
         .catch(function () { start('h' + Math.floor(Date.now() / 36e5)); });
     })();
   </script>
+  <!-- Santa Picky's Christmas video (js/holidayVideo.js): a featured card under the nav from Dec 23
+       through Dec 25, 2026 (Chicago). Outside those days it is one date check and nothing else.
+       ?holiday previews it on any day. -->
+  <script type="module">
+    import('./js/holidayVideo.js')
+      .then(m => m.initHolidayVideo({ force: new URLSearchParams(location.search).has('holiday') }))
+      .catch(e => console.warn('holiday video module failed:', e));
+  </script>
 </body>
 </html>
