@@ -14,7 +14,7 @@
 import { describeFull, quickSizes, clampRaise, rankText, suitText, isRed, rank7, category, TURN_SECONDS } from './holdemLogic.js';
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
-import { tableLink, chips, anim, injectLiveCss } from './live.js';
+import { tableLink, chips, anim, injectLiveCss, hueOf, rollNums } from './live.js';
 import { quip } from './standing.js';
 import { PACE } from './pace.js';
 
@@ -61,7 +61,7 @@ const CSS = `
 .che-status{margin-top:.15rem;font-size:.78rem;min-height:1.1em;color:#e7f5ec}
 .che-seat{position:absolute;z-index:2;transform:translate(-50%,-50%);width:min(27%,118px);text-align:center;transition:opacity .2s}
 .che-seat.folded,.che-seat.out{opacity:.45}
-.che-av{position:relative;width:46px;height:46px;margin:0 auto;border-radius:50%;background:#1f2937;border:2px solid #374151;
+.che-av{position:relative;width:46px;height:46px;margin:0 auto;border-radius:50%;background:#1f2937;border:2px solid rgba(255,255,255,.45);
   display:flex;align-items:center;justify-content:center;font:600 .95rem 'Oswald',sans-serif;color:#f5f0e0}
 .che-seat.me .che-av{border-color:var(--cfp-gold,#DAA520)}
 .che-seat.win .che-av{border-color:#4ade80;box-shadow:0 0 14px rgba(74,222,128,.75)}
@@ -230,6 +230,7 @@ export default function mount(el, casino) {
   const seenCards = new Set();
   const keys = {};
   const fx = new Map();       // live.js anim() start times
+  const nums = new Map();     // live.js rollNums() state
   let link = null, linkId = null;
 
   el.innerHTML = '<div class="che"><div class="che-msg">Shuffling up...</div></div>';
@@ -250,6 +251,7 @@ export default function mount(el, casino) {
     clearTimeout(pollTimer); pollTimer = null;
     clearInterval(ticker); ticker = null;
     document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('casino:seated', onSeated);
     if (link) { link.close(); link = null; linkId = null; }
   }
   // one Realtime channel per shared table (bots don't need pokes)
@@ -260,6 +262,12 @@ export default function mount(el, casino) {
     link = null; linkId = want;
     if (want !== null) link = tableLink('holdem', want, () => { if (!busy && alive()) { clearTimeout(pollTimer); poll(); } });
   }
+  // what the floor sees (presence.js), and a Join tap elsewhere seating me
+  function tellFloor() {
+    casino.here?.('holdem', V && V.table_id ? { table: V.table_id, solo: !!V.solo, seats: (V.seats || []).length, max: V.max_seats || 6 } : null);
+  }
+  const onSeated = e => { if (alive() && e.detail && e.detail.game === 'holdem') { clearTimeout(pollTimer); poll(); } };
+  document.addEventListener('casino:seated', onSeated);
   const poke = () => { if (link) link.poke(); };
   function schedule() {
     clearTimeout(pollTimer); pollTimer = null;
@@ -302,13 +310,13 @@ export default function mount(el, casino) {
     if (!v.table_id) {
       const was = seated();
       V = null; buyOpen = false; lastHandSeen = undefined; lastStack = null;
-      relink();
+      relink(); tellFloor();
       render();
       if (was) { casino.toast('You left the table'); casino.roundOver(); }   // a deferred stand-up finished
       return;
     }
     V = v;
-    relink();
+    relink(); tellFloor();
     if (v.server_now) clockOffset = Date.now() - Date.parse(v.server_now);
     quips();
     render();
@@ -504,8 +512,8 @@ export default function mount(el, casino) {
         if (f.cls) say = `<span class="${f.cls}${/^(Raise|Bet|All in)/.test(s.last_action) ? ' lv-up' : /^Fold/.test(s.last_action) ? ' lv-bad' : ''}" style="${f.style}" data-testid="holdem-seat-act">${esc(actionText(s.last_action))}</span>`;
       }
       h += `<div class="${cls}" style="left:${x}%;top:${y}%" data-seat="${seat}" data-testid="holdem-seat" data-name="${esc(s.name)}">${say}
-          <div class="che-av">${esc(initials(s.name))}${ring}${dealer}${s.bot ? '<span class="che-bot">BOT</span>' : ''}${minis}</div>
-          <div class="che-plate"><div class="che-nm">${s.me ? 'You' : esc(s.name)}</div><div class="che-stk">${fmt(s.stack)}</div></div>
+          <div class="che-av lv-face" style="--hue:${hueOf(s.name)}">${esc(initials(s.name))}${ring}${dealer}${s.bot ? '<span class="che-bot">BOT</span>' : ''}${minis}</div>
+          <div class="che-plate"><div class="che-nm">${s.me ? 'You' : esc(s.name)}</div><div class="che-stk" data-roll="h${seat}:${esc(s.name)}" data-v="${s.stack}">${fmt(s.stack)}</div></div>
           <div class="che-act">${act}</div></div>`;
       const [bx, by] = narrow ? CHIPS_NARROW[k] : [x + (50 - x) * 0.3, y + (50 - y) * 0.3];
       if (betting && s.bet > 0) {
@@ -549,6 +557,7 @@ export default function mount(el, casino) {
     h += `<div class="che-center"><div class="che-board">${bh}</div><div class="che-pot">${potLine}</div>
           <div class="che-status">${status}</div></div>`;
     region('felt', h, key);
+    rollNums(root, nums);   // stacks count up / down as pots move
   }
 
   function renderResult() {

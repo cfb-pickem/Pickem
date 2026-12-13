@@ -241,7 +241,8 @@ Migration `20261212080000_casino_diamond_lord.sql` (additive).
 
 Charlie, 2026-12-12: see who's playing what and ask to join their table.
 
-- The page checks in every 4 s (`casino_here(p_game)`, the open tab). `casino_presence`
+- The page checks in (`casino_here(p_game)`, the open tab; every 20 s since
+  2026-12-13, see "Who's here now" below). `casino_presence`
   keeps one row per player; the "Playing now" strip (`#cz-playing`, above the tabs,
   so it shows in the lobby and on the Leaderboard) lists everyone seen in the last
   45 s. Join shows only where `casino_join_why_not()` is null: a table game
@@ -259,6 +260,81 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
 - Knobs: `casino_join_cfg()`. Tests: `tools/casino/run.sh join`,
   `node tools/casino/e2e/join.mjs local` (two browsers, mid-hand accept, decline,
   timeout), `node tools/casino/e2e/join-smoke.mjs prod` (RPC round trip).
+
+### Who's here now + one-tap Join (2026-12-13, migration 20261213200000)
+
+Charlie, 2026-12-13: make it obvious who else is in the casino, and Join must take
+you to the table in one tap (it used to leave you on the game's lobby: the game tab
+was already mounted with no table, and only polls while seated, so it never looked
+again; the root cause of "I had to tap another button").
+
+- **Presence** is one Supabase Realtime presence channel, `casino-floor`, keyed by
+  auth uid. Each page tracks `{name, game, table, solo, seats, max, room}` (the tab it
+  has open; game screens report their table through `casino.here(game, info)`), and
+  untracks while hidden. Presence lives in the Realtime server, not Postgres.
+- It draws: the header cluster (`casino-here`: live dot, up to 4 faces, "N here";
+  tap for the list `casino-here-list`), the lobby strip (`#cz-playing`, now "Here
+  now", rows say "Brian is at Blackjack table 12, 3 of 6 seats"), a green count on
+  each game tab (`casino-tab-count-<tab>`), and "Brian just walked in" through
+  `casino.notify` (not for people already there when you arrive; once per session).
+- `casino_here` still runs (join requests, seat hand-offs, Picky's view of who's
+  around) but every **20 s** while Realtime is up instead of every 4 s; 3 s only while
+  my join request is open; back to 4 s if the channel errors. A `join` broadcast
+  `{to: name}` on the same channel makes the other side check in at once (request,
+  answer, cancel), so the banner still shows up right away.
+- `casino_join_view` rows now carry `table`, `solo`, `seats`, `max`.
+- **Join**: a friend at a SHARED table: `casino_sit(game, false, table)` (after
+  `casino_leave` if I'm at another table of that game), the tab opens and a
+  `casino:seated` event makes the game screen fetch its state: seated in one tap
+  (~350 ms locally). A friend at their own solo table: the Let in / No thanks
+  request as before, but the screen goes to the game right away and seats you the
+  moment they let you in. Any failure of the direct seat (other room, a hand
+  riding) falls back to the request.
+- **Links**: `casino.html?join=<name>` (for Picky DMs) joins that friend once they
+  show on the list (20 s window); the param is removed from the address.
+- Tests: `join.mjs local` now also covers the header list one-tap seat and the
+  `?join=` link (10 steps).
+
+## Table feel + the blackjack dealer (2026-12-13)
+
+Charlie, 2026-12-13: "it should feel like I'm sitting at the table with someone",
+his own balance always readable, and a live-dealer style dealer for blackjack.
+
+Research notes (what the big ones do, what we took): live-dealer blackjack
+(Evolution, Pragmatic) puts the dealer on top, seats in an arc below, each seat with
+name, bet chips and a decision bubble, a countdown ring for whoever is deciding, and
+per-seat win/lose flashes; dealers rotate on shifts. Poker rooms (PokerStars,
+GGPoker, WSOP/Zynga, Pokerrrr) show an avatar + stack under every seat, action
+chips ("Call 200", "Fold") that fade, a timer ring, and stacks that count up after a
+pot. Social/crypto rooms (Stake, Rollbit) add a live "who's here" list and big-win
+callouts. For a friends' league on an iPhone: faces + live stacks + bet + action
+bubble + ring + a +/- float per seat, a small dealer character (not video), and a
+balance that rolls. No chat-bubble spam, no sound.
+
+- **My balance**: the header number has a gold chip and rolls up/down to the new
+  value (`rollBalance` in shell.js; the text is always the real number, the roll is
+  drawn in `::after`). Phones: 1.55rem in the sticky game bar. Desktop: once the room
+  bar scrolls away, the balance rides at the end of the sticky tabs (`#cz-tabbal`).
+  The notice job's "+50" balance tick (notice.js) still sits next to it.
+- **Seats** (blackjack, hold'em, racing): `live.js` `face()` (initials on a colour
+  from the name), `rollNums()` (stacks count up/down: `data-roll`/`data-v`),
+  `delta()` (+2,500 / -1,000 float after a hand). Blackjack seats are pods on an arc
+  above my spot: hands, the bet circle with the status, face + name + live stack,
+  the action bubble (Hit / Stand / Double!), the turn ring. Everything comes from
+  `casino_bj_view` as before: **no new RPCs, no SQL**.
+- **Dealer** (`js/casino/dealer.js`): five original SVG characters (Vinnie, Lola,
+  Coach Gus, Dot, Picky himself) with lines for hello / bets / your turn / insurance /
+  totals / bust / dealer blackjack / player blackjack / new shoe. The dealer on duty
+  is `dealerAt(table_id, server clock)`: same on every phone, zero DB. Shift change
+  every 20 min (`globalThis.CZ_DEALER_SHIFT_MS` overrides), only between hands: the
+  old dealer walks off with an ON BREAK sign, the new one walks in, "Dealer change.
+  Vinnie's on break, Lola is in." The deal flick runs on the same delays as the
+  cards (no added wait); reduced motion drops the movement.
+- **DB load**: measured with `table-feel.mjs --load-only` (RPCs one seated phone
+  makes in 30 s, old build vs new); numbers in the commit message.
+- Tests: `node tools/casino/e2e/table-feel.mjs local` (3 iPhones at one table: same
+  dealer everywhere, faces + stacks, ring + dealer names you, identical result line,
+  +/- floats, shift change, chat still opens, no page errors), `layout.mjs`.
 
 ## Picky's Casino Las Vegas, the Players Clubs, the heist, Evil Picky's Casino (migration 20261212130000)
 

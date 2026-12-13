@@ -12,6 +12,12 @@
 // chips(amount): a stack of casino chips for a betting circle.
 // anim(seen, key, cls, ms): an animation that survives re-renders (a poll that
 //   redraws the seat while the chips are still flying carries on, not restarts).
+// face(name, opts): a seat's avatar, a colored disc with initials (same color for
+//   the same player at every table).
+// rollNums(root, store): stack numbers (data-roll="key") count up or down to the
+//   new value instead of jumping; delta(...): the "+2,500" / "-1,000" that floats
+//   off a seat when a hand settles. All of it is drawn from the state the table
+//   already polls: no extra requests.
 import { supabase } from '../supabaseClient.js';
 import { openChat } from './chat.js';
 
@@ -76,6 +82,62 @@ export function anim(seen, key, cls, ms, done = '') {
   return { cls, style: d ? `animation-delay:${d}s;` : '' };
 }
 
+// A player's color: hashed from the name, so it's the same everywhere.
+const HUES = [4, 28, 45, 95, 150, 175, 200, 225, 265, 290, 320, 345];
+export function hueOf(name) {
+  let h = 0;
+  for (const c of String(name || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return HUES[h % HUES.length];
+}
+export const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+const escAttr = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// cls: the game's own avatar class (its size); inner: e.g. the countdown ring
+export function face(name, { cls = 'lv-face', attrs = '', inner = '' } = {}) {
+  return `<span class="${cls} lv-face" style="--hue:${hueOf(name)}"${attrs}>${escAttr(initials(name))}${inner}</span>`;
+}
+
+// Chip counts that roll to the new number. data-roll is the key, data-v the value.
+// The markup always carries the real number (data-v); the roll only draws the
+// in-between frames. First sight of a key never rolls.
+const fmtN = n => Math.round(n).toLocaleString('en-US');
+export function rollNums(root, store) {
+  const reduce = !!(globalThis.matchMedia && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  root.querySelectorAll('[data-roll]').forEach(el => {
+    const k = el.dataset.roll, v = Number(el.dataset.v);
+    if (!Number.isFinite(v)) return;
+    const st = store.get(k);
+    if (!st) { store.set(k, { to: v }); return; }
+    if (st.to === v) { if (st.raf) paint(el, st); return; }
+    const from = st.raf ? st.cur : st.to;
+    if (reduce || Math.abs(v - from) < 1) { cancelAnimationFrame(st.raf); store.set(k, { to: v }); return; }
+    cancelAnimationFrame(st.raf);
+    const n = { to: v, from, cur: from, t0: performance.now(), ms: Math.min(900, 450 + Math.log10(Math.abs(v - from) + 1) * 90), dir: v > from ? 'up' : 'down' };
+    store.set(k, n);
+    const step = () => {
+      const t = Math.min(1, (performance.now() - n.t0) / n.ms);
+      n.cur = n.from + (n.to - n.from) * (1 - Math.pow(1 - t, 3));
+      const node = root.querySelector(`[data-roll="${k}"]`);
+      if (node) paint(node, n, t >= 1);
+      if (t < 1) n.raf = requestAnimationFrame(step);
+      else n.raf = 0;
+    };
+    n.raf = requestAnimationFrame(step);
+  });
+}
+function paint(el, st, done = false) {
+  el.textContent = fmtN(done ? st.to : st.cur);
+  el.classList.toggle('lv-roll-up', !done && st.dir === 'up');
+  el.classList.toggle('lv-roll-down', !done && st.dir === 'down');
+}
+
+// The "+2,500" that floats off a seat once per settled hand (key), then is gone.
+export function delta(seen, key, net, { testid = '' } = {}) {
+  if (!net) return '';
+  const a = anim(seen, key, 'lv-delta', 1700);
+  if (!a.cls) return '';
+  return `<span class="lv-delta ${net > 0 ? 'lv-plus' : 'lv-minus'}" style="${a.style}"${testid ? ` data-testid="${testid}"` : ''}>${net > 0 ? '+' : '-'}${fmtN(Math.abs(net))}</span>`;
+}
+
 // A countdown ring around a seat's avatar. The avatar carries data-ends (when
 // the clock runs out, local ms) and data-total (seconds); ringTick() runs it down.
 export const RING = '<svg class="lv-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" pathLength="100"/></svg>';
@@ -121,9 +183,20 @@ const CSS = `
   18%{transform:translateY(3px) scale(1.06,.92);animation-timing-function:cubic-bezier(.4,0,.8,.5)}
   100%{opacity:0;transform:translate(22px,-100px) scale(.55) rotate(30deg)}}
 .lv-gone{visibility:hidden}
+.lv-face{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,hsl(var(--hue,200) 70% 62%),hsl(var(--hue,200) 60% 34%) 70%);
+  color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.5);font-weight:700;letter-spacing:.02em}
+.lv-roll-up{color:#86efac!important}.lv-roll-down{color:#fca5a5!important}
+.lv-delta{position:absolute;left:50%;top:30%;z-index:6;pointer-events:none;white-space:nowrap;
+  font:700 1rem/1 'Teko','Oswald',sans-serif;letter-spacing:.02em;padding:.12rem .45rem;border-radius:999px;
+  background:rgba(0,0,0,.72);box-shadow:0 2px 8px rgba(0,0,0,.5);animation:lv-delta 1.7s cubic-bezier(.2,.7,.3,1) both}
+.lv-delta.lv-plus{color:#86efac;border:1px solid rgba(134,239,172,.6)}.lv-delta.lv-minus{color:#fca5a5;border:1px solid rgba(252,165,165,.5)}
+@keyframes lv-delta{0%{opacity:0;transform:translate(-50%,6px) scale(.7)}14%{opacity:1;transform:translate(-50%,-6px) scale(1.12)}
+  26%{transform:translate(-50%,-10px) scale(1)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-34px)}}
 .lv-dots::after{content:"";display:inline-block;width:1.1em;text-align:left;animation:lv-dots 1.2s steps(4) infinite}
+@keyframes lv-fade{0%,85%{opacity:1}100%{opacity:0}}
 @keyframes lv-dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
-@media (prefers-reduced-motion:reduce){.lv-say,.lv-drop,.lv-pay,.lv-take{animation-duration:.01s}.lv-dots::after{animation:none;content:"..."}}
+@media (prefers-reduced-motion:reduce){.lv-say,.lv-drop,.lv-pay,.lv-take{animation-duration:.01s}.lv-delta{animation:lv-fade 1.7s linear both}.lv-dots::after{animation:none;content:"..."}}
 `;
 
 export function injectLiveCss() {

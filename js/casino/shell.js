@@ -154,12 +154,47 @@ function setBalance(n) {
   }
   const was = state.balance;
   state.balance = n;
-  if (el) el.textContent = fmt(n);
+  if (el) { el.textContent = fmt(n); rollBalance(el, state.balShown ? was : n, n); state.balShown = true; }
+  const mini = $('cz-tabbal');
+  if (mini) mini.textContent = fmt(n);
   lordText();
   // Down to zero mid-hand: show what is still on the felt ("+50 on the felt")
   // so a 0 in the header doesn't read as broke while a bet is riding.
   if (n === 0 && was !== 0) refreshRidingSoon();
   document.dispatchEvent(new CustomEvent('casino:balance', { detail: n }));
+}
+
+// The header balance rolls to the new number (drawn in ::after from data-roll; the
+// element's own text is already the real balance, which is what tests and screen
+// readers read).
+let balRoll = 0;
+function rollBalance(el, from, to) {
+  cancelAnimationFrame(balRoll);
+  const shown = el.dataset.roll ? Number(el.dataset.roll.replace(/[^0-9-]/g, '')) : from;
+  const start = Number.isFinite(shown) && el.classList.contains('is-rolling') ? shown : from;
+  if (!Number.isFinite(start) || start === to || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) {
+    el.classList.remove('is-rolling'); delete el.dataset.roll; return;
+  }
+  const ms = Math.min(1000, 450 + Math.log10(Math.abs(to - start) + 1) * 110), t0 = performance.now();
+  el.classList.add('is-rolling');
+  const step = () => {
+    const t = Math.min(1, (performance.now() - t0) / ms);
+    el.dataset.roll = fmt(Math.round(start + (to - start) * (1 - Math.pow(1 - t, 3))));
+    if (t < 1) balRoll = requestAnimationFrame(step);
+    else { el.classList.remove('is-rolling'); delete el.dataset.roll; }
+  };
+  step();
+}
+
+// Desktop: when the room bar scrolls off, the balance shows at the end of the sticky tabs.
+function watchHeroBalance() {
+  const hero = document.querySelector('#cz-casino .cz-hero'), tabs = document.querySelector('.cz-tabs'), mini = $('cz-tabbal');
+  if (!hero || !tabs || !mini || !window.IntersectionObserver) return;
+  new IntersectionObserver(([e]) => {
+    const show = !e.isIntersecting && innerWidth > 480;
+    mini.hidden = !show;
+    tabs.classList.toggle('has-bal', show);
+  }).observe(hero);
 }
 
 let ridingTimer = null;
@@ -516,6 +551,7 @@ export async function startCasino() {
   await standing;
   $('cz-loading').hidden = true;
   $('cz-casino').hidden = false;
+  watchHeroBalance();
   setBalance(entered.balance);
   wireTabs();
   wireBroke();

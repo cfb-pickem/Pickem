@@ -76,6 +76,20 @@
     .cz-bal-label { font: 600 .72rem/1 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #9ca3af; }
     .cz-bal-num { font: 700 1.4rem/1.1 'Teko', 'Oswald', sans-serif; color: #fff; white-space: nowrap; }
     .cz-bal-num.up { color: #4ade80; } .cz-bal-num.down { color: #f87171; }
+    /* Your balance, always readable while you play (Charlie, 2026-12-13): a chip in front,
+       and it rolls up or down to the new number. The element's text is always the real
+       balance; the roll is drawn in ::after from data-roll (js/casino/shell.js). */
+    .cz-bal-num { position: relative; font-variant-numeric: tabular-nums; }
+    .cz-bal-num::before { content: ""; display: inline-block; width: .62em; height: .62em; margin-right: .22em; vertical-align: .04em; border-radius: 50%;
+      background: radial-gradient(circle at 50% 50%, #F0C75E 0 34%, #7a5a10 36% 42%, #F0C75E 44% 100%); box-shadow: 0 0 0 1.5px rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.5); }
+    .cz-bal-num.is-rolling { color: transparent; }
+    .cz-bal-num.is-rolling::after { content: attr(data-roll); position: absolute; right: 0; top: 0; white-space: nowrap; color: #fff; }
+    .cz-bal-num.is-rolling.up::after { color: #4ade80; } .cz-bal-num.is-rolling.down::after { color: #f87171; }
+    /* desktop: once the room bar scrolls away, the balance rides at the end of the sticky tabs */
+    .cz-tabs.has-bal { grid-template-columns: repeat(6, 1fr) auto; }
+    .cz-tabbal { display: flex; align-items: center; justify-content: flex-end; padding: 0 .8rem 0 .9rem; border-left: 1px solid rgba(218,165,32,.35);
+      font: 700 1.5rem/1 'Teko', 'Oswald', sans-serif; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cz-tabbal[hidden] { display: none; }
     .cz-bal-riding { font-size: .72rem; color: #9ca3af; max-width: 9.5rem; margin-left: auto; overflow-wrap: anywhere; }
     @media (max-width: 480px) { .cz-title { font-size: 1.02rem; } .cz-picky { width: 50px; height: 34px; } .cz-bal-num { font-size: 1.2rem; } }
     /* Picky's line changes length every time he talks; on a phone it gets its own
@@ -163,7 +177,9 @@
       body[data-cz-tab] .cz-picky { width: 38px; height: 26px; }
       body[data-cz-tab] .cz-title { font-size: .86rem; line-height: 1; }
       body[data-cz-tab] .cz-bal-label { display: none; }
-      body[data-cz-tab] .cz-bal-num { font-size: 1.15rem; }
+      body[data-cz-tab] .cz-bal-num { font-size: 1.55rem; line-height: 1; letter-spacing: .01em; }
+      body[data-cz-tab] .cz-bal-riding { max-width: 5.6rem; line-height: 1.05; text-align: right; }
+      .cz-tabbal { display: none !important; }
       body[data-cz-tab] .cz-bal-riding { font-size: .62rem; }
       /* the balance, what's riding and the daily-chest flame share one line */
       body[data-cz-tab] .cz-bal { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 0; }
@@ -240,6 +256,7 @@
           <button class="cz-tab" role="tab" data-tab="tables" data-testid="casino-tab-tables"><span class="cz-ico" aria-hidden="true">🎡</span>Tables</button>
           <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker"><span class="cz-ico" aria-hidden="true">♠</span>Poker</button>
           <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing"><span class="cz-ico" aria-hidden="true">🏇</span>Racing</button>
+          <div class="cz-tabbal" id="cz-tabbal" data-testid="casino-balance-mini" aria-hidden="true" hidden></div>
         </nav>
 
         <section class="cz-panel" data-panel="leaderboard" role="tabpanel" hidden></section>
@@ -316,7 +333,7 @@
       var CASINO_MODULES = ['js/cfpBracket.js', 'js/holidayVideo.js', 'js/nav.js', 'js/newyear.js', 'js/newyearLogic.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
         'js/supabaseClient.js', 'js/utils.js', 'js/vendor/supabase.js', 'js/bowlmania/art.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js',
         'js/bowlmania/themes.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js', 'js/casino/bowls.js',
-        'js/casino/chat.js', 'js/casino/cineArt.js', 'js/casino/coronation.js', 'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/daily.js',
+        'js/casino/chat.js', 'js/casino/cineArt.js', 'js/casino/coronation.js', 'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/daily.js', 'js/casino/dealer.js',
         'js/casino/diamond.js', 'js/casino/fresh.js', 'js/casino/fx.js', 'js/casino/highroller.js', 'js/casino/history.js', 'js/casino/notice.js',
         'js/casino/holdem.js', 'js/casino/holdemLogic.js', 'js/casino/jackpot.js', 'js/casino/leaderboard.js', 'js/casino/live.js',
         'js/casino/machines.js', 'js/casino/offers.js', 'js/casino/pace.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js',
