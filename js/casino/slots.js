@@ -438,6 +438,7 @@ export default function mount(el, casino) {
   async function doSpin() {
     if (!ready()) { paintReady(); return; }
     const amount = bet.value;
+    bet.placed(amount);
     spinning = true;
     spinBtn.disabled = true;
     bet.disable(true);

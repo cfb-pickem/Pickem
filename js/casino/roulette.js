@@ -151,7 +151,7 @@ export default function mount(el, casino) {
     <div class="crl-hist"></div>
   </div>`;
   const $ = s => el.querySelector(s);
-  const chip = casino.betInput($('.crl-bet'), { initial: 100, testid: 'roulette-chip' });
+  const chip = casino.betInput($('.crl-bet'), { initial: 100, testid: 'roulette-chip', rebet: false });   // the felt has its own Rebet / 2x
   const wheelEl = $('.crl-wheel'); const numEl = $('.crl-num'); const msg = $('.crl-msg'); const spinBtn = $('.crl-go');
   const board = $('.crl-board');
   const hist = historyPanel($('.crl-hist'), casino, 'roulette', {

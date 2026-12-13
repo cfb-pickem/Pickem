@@ -138,7 +138,7 @@ export default function mount(el, casino) {
     <div class="ccr-hist"></div>
   </div>`;
   const $ = s => el.querySelector(s);
-  const chip = casino.betInput($('.ccr-bet'), { initial: 60, testid: 'craps-chip' });
+  const chip = casino.betInput($('.ccr-bet'), { initial: 60, testid: 'craps-chip', rebet: false });   // a chip size, not a bet
   const felt = $('.ccr-felt'); const msg = $('.ccr-msg'); const rollBtn = $('.ccr-go');
   const hist = historyPanel($('.ccr-hist'), casino, 'craps', { testid: 'craps-history' });
 

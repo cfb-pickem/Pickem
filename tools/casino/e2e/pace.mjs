@@ -10,6 +10,7 @@
 //  - video poker: the draw flips one card at a time; result up after the flips,
 //    still up 5 s later
 //  - the bet box: bet 50,000, go broke, the reload brings 1,000 -> the box shows 1,000
+//  - Rebet brings back the last bet, 2x doubles it, both fit the wallet
 // Every user it creates is removed at the end.
 import { execFileSync } from 'node:child_process';
 import { config, makeUser, cleanup, newContext, signInFast, launch, log } from './lib.mjs';
@@ -112,6 +113,31 @@ try {
     bal(30000); await settle();
     await page.waitForFunction(() => document.querySelector('[data-testid="bj-bet-amount"]').value === '30000', null, { timeout: 5000 })
       .catch(async () => { throw new Error(`bet box shows ${await box.inputValue()} at 30,000, want 30000`); });
+  });
+
+  await step('Rebet and 2x: the last bet back, then doubled (fit to the wallet)', async () => {
+    bal(20000); await settle(); await sleep(600);
+    const box = page.getByTestId('bj-bet-amount');
+    await box.fill('300'); await box.dispatchEvent('change');
+    const prev = await page.evaluate(() => document.querySelector('.cbj').dataset.hand);
+    await page.getByTestId('bj-deal').click();
+    await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 8000 });
+    for (let i = 0; i < 8; i++) {
+      if (await page.evaluate(() => !!document.querySelector('[data-testid="bj-result"]').textContent.trim())) break;
+      if (await page.evaluate(() => !document.querySelector('[data-testid="bj-stand"]').disabled)) await page.getByTestId('bj-stand').click();
+      await sleep(900);
+    }
+    await page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 15000 });
+    await box.fill('50'); await box.dispatchEvent('change');
+    await page.getByTestId('bj-bet-rebet').click();
+    must(await box.inputValue() === '300', `Rebet shows the last bet (${await box.inputValue()})`);
+    await page.getByTestId('bj-bet-double').click();
+    must(await box.inputValue() === '600', `2x doubles it (${await box.inputValue()})`);
+    bal(450); await settle();
+    await page.waitForFunction(() => document.querySelector('[data-testid="bj-bet-amount"]').value === '450', null, { timeout: 5000 })
+      .catch(async () => { throw new Error(`short wallet: box shows ${await box.inputValue()}, want 450`); });
+    await page.getByTestId('bj-bet-double').click();
+    must(await box.inputValue() === '450', `2x never past the wallet (${await box.inputValue()})`);
   });
 
   await step('video poker: the draw flips one card at a time, result after the flips, still up 5 s later', async () => {

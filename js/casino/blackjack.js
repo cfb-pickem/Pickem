@@ -733,6 +733,7 @@ export default function mount(el, casino) {
     if (!(v >= 1)) { casino.toast('Pick a bet first'); return; }
     const pp = sideVal('pp'), t3 = sideVal('t3');
     if (pp > v || t3 > v) { casino.toast('A side bet can be up to your main bet.'); return; }
+    bet.placed(v);
     if (pp || t3) act('casino_bj_bet2', { p_bet: v, p_pp: pp, p_t3: t3 });
     else act('casino_bj_bet', { p_bet: v });
   });

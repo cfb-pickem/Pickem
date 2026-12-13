@@ -239,6 +239,7 @@ export default function mount(el, casino) {
     let amount = Math.floor(bet.value / step) * step;
     if (amount < step) { casino.toast(`This machine bets at least ${step} (1 a line).`); return; }
     if (amount !== bet.value) { bet.value = amount; perLine(); }
+    bet.placed(amount);
     busy = true; spinBtn.disabled = true; bet.disable(true);
     clearInterval(litTimer); light([]);
     fsBar.classList.remove('on');

@@ -266,6 +266,7 @@ export default function mount(el, casino) {
   }
 
   async function addBet() {
+    bet.placed(bet.value);
     const r = rich(view)
       ? await call('casino_race_add_bet', { p_type: btype, p_horses: picks, p_unit: bet.value })
       : await call('casino_race_bet', { p_horse: picks[0], p_bet: bet.value });

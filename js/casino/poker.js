@@ -349,6 +349,7 @@ export default function mount(el, casino) {
     if (bet.held) return;
     const sp = splitBet(bet.value, coins);
     if (!sp) { casino.toast(`Bet has to split evenly into ${coins} coin${coins > 1 ? 's' : ''}.`); return; }
+    bet.placed(bet.value);
     busy = true; paintMode();
     try {
       seenJp = 0;

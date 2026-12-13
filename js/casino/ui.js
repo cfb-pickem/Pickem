@@ -63,7 +63,7 @@ export function fitBet({ wanted, balance, cap = Infinity, min = 1, step = 1 }) {
 }
 const CAP = 50000;                 // casino_take_bet's max outside the High Roller Room
 
-export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1 } = {}) {
+export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true } = {}) {
   const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
   const club = casino.room && casino.room() === 'tenm';
   if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
@@ -75,13 +75,16 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
         <span class="cbet-label">Bet</span>
         <input class="cbet-input" type="number" inputmode="numeric" min="${min}" step="1"
                value="${initial}" aria-label="Bet amount" data-testid="${testid}-amount">
-        <button type="button" class="cbet-mini" data-act="clear">Clear</button>
+        ${rebet ? `<button type="button" class="cbet-mini" data-act="rebet" data-testid="${testid}-rebet" title="Same as your last bet">Rebet</button>
+        <button type="button" class="cbet-mini" data-act="double" data-testid="${testid}-double" title="Double your last bet">2x</button>` : ''}
+        ${!rebet || club ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
         <button type="button" class="cbet-mini" data-act="max" data-testid="${testid}-max">Max</button>
       </div>
       ${club ? `<div class="cbet-items" data-testid="${testid}-items">
         ${ITEMS.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add a ${it.one} (${fmt(it.value)})"><i>${ITEM_SVG[it.key]}</i><span>${it.one}<small>${it.short}</small></span></button>`).join('')}
       </div>` : `<div class="cbet-chips">
         ${CHIPS.map(v => `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${v}">+${v >= 1000 ? '1K' : v}</button>`).join('')}
+        ${rebet ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
       </div>`}
       ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`}</div>`}
     </div>`;
@@ -124,6 +127,15 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   }));
   el.querySelector('[data-act="clear"]').addEventListener('click', () => { choose(Math.min(minNow(), casino.balance())); });
   el.querySelector('[data-act="max"]').addEventListener('click', () => { choose(maxBet()); });
+  // Rebet: the last bet placed here; 2x: double it. Both fit the wallet and the room.
+  const lastKey = `cz-last-bet:${testid}`;
+  let last = Math.floor(Number((() => { try { return localStorage.getItem(lastKey); } catch (e) { return 0; } })()) || 0);
+  const fitNow = n => fitBet({ wanted: n, balance: casino.balance(), cap: noCap ? Infinity : capNow(), min: minNow(), step: stepNow() });
+  el.querySelector('[data-act="rebet"]')?.addEventListener('click', () => {
+    if (!last) { casino.toast?.('No last bet yet. Place one first.'); return; }
+    choose(fitNow(last));
+  });
+  el.querySelector('[data-act="double"]')?.addEventListener('click', () => { choose(fitNow(2 * (last || Math.floor(Number(input.value) || 0)))); });
   input.addEventListener('change', () => {
     const raw = Math.floor(Number(input.value) || 0);
     const v = clamp(raw);
@@ -140,6 +152,11 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     get held() { return Date.now() < holdUntil; },
     get value() { return Math.floor(Number(input.value) || 0); },
     set value(n) { choose(n); },
+    /** The game took this bet: Rebet and 2x work from it. */
+    placed(n) {
+      last = Math.floor(Number(n) || 0);
+      try { localStorage.setItem(lastKey, String(last)); } catch (e) { /* private mode */ }
+    },
     disable(on) { el.querySelectorAll('input,button').forEach(x => { x.disabled = !!on; }); },
   };
 }
