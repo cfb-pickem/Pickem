@@ -1,0 +1,236 @@
+// js/casino/daily.js: Picky's daily chest (the login bonus with a streak).
+//
+// The server decides everything (casino_daily / casino_daily_claim, migration
+// 20261213071500): once per America/Chicago day, day n of a streak pays the
+// ladder's rung n (day 7 and on hold at the top), a missed day starts over, and the
+// house-wide giveaway budget can pause it ("tapped out": the day still counts). This
+// file only shows it: a small flame in the header with the streak, and the chest
+// card on the first visit of the day. The card waits until no other notice is up
+// (welcome gift, Vegas invite, coronation...), so only one shows at a time.
+
+import { fmt } from './ui.js';
+
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const CSS = `
+.czs-flame{display:inline-flex;align-items:center;gap:.2rem;margin-top:.2rem;padding:.1rem .45rem;border-radius:999px;
+  border:1px solid rgba(240,199,94,.45);background:rgba(0,0,0,.35);color:#ffd27a;font:600 .72rem/1.3 'Oswald',sans-serif;
+  letter-spacing:.04em;cursor:pointer;white-space:nowrap}
+.czs-flame.is-ready{animation:czs-glow 1.6s ease-in-out infinite;border-color:#f0c75e;color:#fff}
+@keyframes czs-glow{0%,100%{box-shadow:0 0 0 rgba(240,199,94,0)}50%{box-shadow:0 0 12px rgba(240,199,94,.75)}}
+.czs-card{max-width:22rem}
+.czs-card h2{font:700 1.25rem/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cfp-gold-2,#f0c75e);margin:0 0 .35rem}
+.czs-sub{font-size:.88rem;color:#d1d5db;margin:0 0 .6rem}
+.czs-ladder{display:grid;grid-template-columns:repeat(7,1fr);gap:.25rem;margin:.2rem 0 .75rem}
+.czs-rung{border-radius:.45rem;padding:.25rem 0;background:rgba(255,255,255,.06);font:600 .62rem/1.15 'Oswald',sans-serif;color:#9ca3af}
+.czs-rung b{display:block;font-size:.8rem;color:#e5e7eb}
+.czs-rung.is-done{background:rgba(240,199,94,.18);color:#f0c75e}
+.czs-rung.is-today{background:linear-gradient(180deg,#f0c75e,#daa520);color:#000}
+.czs-rung.is-today b{color:#000}
+.czs-chest{display:block;margin:0 auto;width:150px;height:120px;border:0;background:none;cursor:pointer;position:relative}
+.czs-chest svg{width:100%;height:100%;overflow:visible}
+.czs-lid{transform-origin:20px 52px;transition:transform .45s cubic-bezier(.2,1.6,.4,1)}
+.czs-chest.is-open .czs-lid{transform:rotate(-38deg)}
+.czs-chest:not(.is-open):not(:disabled){animation:czs-wiggle 1.8s ease-in-out infinite}
+@keyframes czs-wiggle{0%,80%,100%{transform:rotate(0)}84%{transform:rotate(-4deg)}88%{transform:rotate(4deg)}92%{transform:rotate(-3deg)}96%{transform:rotate(2deg)}}
+.czs-coin{position:absolute;left:50%;top:40%;width:16px;height:16px;margin-left:-8px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#fff6c8,#f0c75e 45%,#b8860b);animation:czs-pop .9s ease-out forwards}
+@keyframes czs-pop{0%{transform:translate(0,0) scale(.4);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
+.czs-amt{font:700 2.1rem/1 'Teko','Oswald',sans-serif;color:#4ade80;min-height:2.1rem;margin:.45rem 0 .2rem}
+.czs-amt.is-paused{font-size:1.1rem;color:#fca5a5;line-height:1.25}
+.czs-msg{font-size:.85rem;color:#e5e7eb;min-height:1.2em;margin:0 0 .7rem}
+.czs-row{display:flex;gap:.5rem;justify-content:center}
+.czs-later{background:none;border:0;color:#9ca3af;font-size:.8rem;text-decoration:underline;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.czs-flame.is-ready,.czs-chest:not(.is-open):not(:disabled){animation:none}
+  .czs-lid{transition:none}.czs-coin{display:none}}
+`;
+
+function addCss() {
+  if (document.getElementById('czs-css')) return;
+  const s = document.createElement('style');
+  s.id = 'czs-css';
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+
+const CHEST = `<svg viewBox="0 0 150 120" aria-hidden="true">
+  <ellipse cx="75" cy="112" rx="58" ry="6" fill="rgba(0,0,0,.35)"/>
+  <rect x="20" y="52" width="110" height="56" rx="6" fill="#8b4a1c" stroke="#3b1d08" stroke-width="3"/>
+  <rect x="20" y="70" width="110" height="9" fill="#d4a017" stroke="#3b1d08" stroke-width="2"/>
+  <rect x="64" y="64" width="22" height="22" rx="3" fill="#f0c75e" stroke="#3b1d08" stroke-width="2"/>
+  <circle cx="75" cy="75" r="3.5" fill="#3b1d08"/>
+  <g class="czs-lid">
+    <path d="M20 52 Q20 22 75 22 Q130 22 130 52 Z" fill="#a0592a" stroke="#3b1d08" stroke-width="3"/>
+    <path d="M24 46 Q75 30 126 46" fill="none" stroke="#d4a017" stroke-width="6"/>
+  </g>
+</svg>`;
+
+// Anything already asking for the player's attention? Then the chest waits.
+function screenBusy() {
+  const shown = el => el.getClientRects().length > 0;
+  return [...document.querySelectorAll('[aria-modal="true"], .cz-modal:not([hidden])')].some(shown);
+}
+
+let api = null;
+let view = null;      // last casino_daily answer
+let flame = null;
+let modal = null;
+let dismissedDay = null;
+
+function flameText(v) {
+  if (!v.claimed) return v.streak > 0 ? `🔥 ${v.streak} · 🎁` : '🎁 Daily chest';
+  return `🔥 ${v.streak}`;
+}
+
+function paintFlame() {
+  if (!view) return;
+  if (!flame) {
+    flame = document.createElement('button');
+    flame.type = 'button';
+    flame.className = 'czs-flame';
+    flame.dataset.testid = 'casino-streak';
+    flame.addEventListener('click', () => {
+      if (view && !view.claimed) { openCard(true); return; }
+      api.toast(`Day ${view.streak} streak. Tomorrow's chest: ${fmt(view.next_amount)}. Skip a day and it starts over.`);
+    });
+    const bal = document.querySelector('.cz-bal');
+    if (!bal) return;
+    bal.appendChild(flame);
+  }
+  flame.textContent = flameText(view);
+  flame.dataset.streak = String(view.streak);
+  flame.classList.toggle('is-ready', !view.claimed);
+  flame.setAttribute('aria-label', view.claimed
+    ? `${view.streak} day streak. Daily chest claimed.`
+    : `Daily chest ready. Day ${view.next_streak} pays ${fmt(view.next_amount)}.`);
+}
+
+function ladderHtml(v, today) {
+  const ladder = v.ladder || [];
+  // the week the player is in: rungs 1..7, today's rung lit (7+ keeps lighting 7)
+  const at = Math.min(today, 7);
+  return ladder.map((amt, i) => {
+    const n = i + 1;
+    const cls = n < at ? 'is-done' : n === at ? 'is-today' : '';
+    return `<div class="czs-rung ${cls}" data-testid="casino-daily-rung">Day ${n}${n === 7 ? '+' : ''}<b>${fmt(amt)}</b></div>`;
+  }).join('');
+}
+
+function closeCard() {
+  if (modal) { modal.remove(); modal = null; }
+}
+
+function burst(chest) {
+  if (reduced()) return;
+  for (let i = 0; i < 14; i++) {
+    const c = document.createElement('i');
+    c.className = 'czs-coin';
+    const ang = -Math.PI / 2 + (Math.random() - .5) * 2.2;
+    const r = 60 + Math.random() * 50;
+    c.style.setProperty('--dx', `${Math.cos(ang) * r}px`);
+    c.style.setProperty('--dy', `${Math.sin(ang) * r}px`);
+    c.style.animationDelay = `${Math.random() * .2}s`;
+    chest.appendChild(c);
+    setTimeout(() => c.remove(), 1300);
+  }
+}
+
+function countUp(el, to) {
+  if (reduced()) { el.textContent = `+${fmt(to)}`; return; }
+  const t0 = performance.now(), dur = 700;
+  const step = t => {
+    const k = Math.min(1, (t - t0) / dur);
+    el.textContent = `+${fmt(Math.round(to * (1 - Math.pow(1 - k, 3))))}`;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function openCard(byTap = false) {
+  if (!view || view.claimed || modal) return;
+  if (!byTap && screenBusy()) return;
+  const v = view;
+  modal = document.createElement('div');
+  modal.className = 'cz-modal';
+  modal.dataset.testid = 'casino-daily';
+  modal.innerHTML = `<div class="cz-card czs-card" role="dialog" aria-modal="true" aria-labelledby="czs-h">
+    <h2 id="czs-h">Picky's daily chest</h2>
+    <p class="czs-sub" data-testid="casino-daily-sub">${v.next_streak > 1
+      ? `Day ${v.next_streak} in a row. Keep it going.`
+      : 'Come back every day and the chest gets bigger. Miss a day, back to day 1.'}</p>
+    <div class="czs-ladder">${ladderHtml(v, v.next_streak)}</div>
+    <button type="button" class="czs-chest" data-testid="casino-daily-open" aria-label="Open the chest">${CHEST}</button>
+    <div class="czs-amt" data-testid="casino-daily-amount" aria-live="polite"></div>
+    <p class="czs-msg" data-testid="casino-daily-msg">Tap the chest.</p>
+    <div class="czs-row">
+      <button type="button" class="cz-btn" data-testid="casino-daily-ok" hidden>Nice</button>
+      <button type="button" class="czs-later" data-testid="casino-daily-later">Later</button>
+    </div>
+  </div>`;
+  document.body.appendChild(modal);
+  const chest = modal.querySelector('.czs-chest');
+  const amt = modal.querySelector('.czs-amt');
+  const msg = modal.querySelector('.czs-msg');
+  const ok = modal.querySelector('[data-testid="casino-daily-ok"]');
+  const later = modal.querySelector('.czs-later');
+  later.addEventListener('click', () => { dismissedDay = v.day; closeCard(); });
+  ok.addEventListener('click', closeCard);
+  chest.addEventListener('click', async () => {
+    chest.disabled = true;
+    later.hidden = true;
+    msg.textContent = 'Picky is counting...';
+    let r;
+    try {
+      r = await api.rpc('casino_daily_claim');
+    } catch (e) {
+      msg.textContent = e.message;
+      chest.disabled = false;
+      later.hidden = false;
+      return;
+    }
+    view = r;
+    paintFlame();
+    chest.classList.add('is-open');
+    if (r.paused) {
+      amt.classList.add('is-paused');
+      amt.textContent = 'Empty. Picky is tapped out.';
+    } else if (r.already) {
+      amt.textContent = r.amount ? `+${fmt(r.amount)}` : '';
+    } else {
+      burst(chest);
+      countUp(amt, Number(r.paid || 0));
+    }
+    msg.textContent = r.message || '';
+    api.setBalance(r.balance);
+    if (!r.paused && !r.already) api.say(`Day ${r.streak} streak. Picky is paying you to come back. He'll get it back.`);
+    ok.hidden = false;
+    ok.focus();
+  });
+  chest.focus();
+}
+
+async function refresh() {
+  try {
+    view = await api.rpc('casino_daily');
+  } catch (e) { return; }   // decoration: the casino works without it
+  paintFlame();
+  maybeOffer();
+}
+
+// Offer the chest once the screen is free (the welcome gift and other notices go first).
+let waitTimer = null;
+function maybeOffer() {
+  clearTimeout(waitTimer);
+  if (!view || view.claimed || modal || dismissedDay === view.day) return;
+  if (screenBusy() || document.hidden) { waitTimer = setTimeout(maybeOffer, 2000); return; }
+  openCard();
+}
+
+export function startDaily(casinoApi) {
+  api = casinoApi;
+  addCss();
+  refresh();
+  // A new Chicago day while the page sits open (or back to the tab): ask again.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60 * 1000);
+}

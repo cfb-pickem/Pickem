@@ -18,6 +18,9 @@ create or replace function pg_temp.issue(u uuid, k text, p jsonb, hrs int defaul
   select public.casino_promo_issue(u, k, p, 'test-seg', 'test why', null, hrs) $$;
 grant execute on function pg_temp.bal(uuid) to authenticated;
 
+-- The house-wide giveaway budget (20261213071500) has its own test (daily.test.sql); lift it here.
+update public.casino_giveaway_cfg set value = 1000000000 where key in ('day_cap', 'week_cap', 'player_day_cap');
+
 -- L = Loser (team 1), A = Seeded (team 2), C = the commissioner (team 5)
 set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111'); select public.casino_enter();

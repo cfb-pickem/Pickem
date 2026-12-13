@@ -296,8 +296,8 @@ def test_tool_path():
     # an invented number fails the code check, then one repair; still bad -> None (classic answers)
     out, _ = _tool_answer("how do I get more picky bucks",
                           {"content": "", "tool_calls": [_call("casino_lore", question="more bucks")]},
-                          {"content": "Hit 0 and the refill is 7,500 Picky Bucks."},
-                          {"content": "Still 7,500 Picky Bucks."})
+                          {"content": "Hit 0 and the refill is 8,800 Picky Bucks."},
+                          {"content": "Still 8,800 Picky Bucks."})
     assert out is None, out
     out, _ = _tool_answer("how many picky bucks does Brian have",
                           {"content": "", "tool_calls": [_call("casino_balances", member="Brian", view="balance")]},
@@ -420,6 +420,18 @@ def test_lord_routing():
         assert C.wants(q) and C.wants_lore(q), q
     for q in ("lord help us, that ref", "the lord of the rings is on"):
         assert not C.wants(q), q
+
+
+def test_daily_chest_and_bowl_night_lore():
+    pre = C.lore_facts(ctx("Brian"), "how does the daily chest work", rng=random.Random(1))
+    for must in ("Daily chest", "day 1 500", "7,500 (7.5k)", "Miss a day", "tapped out", "Bowl Night", "Mayo Dunk",
+                 "the main floor follows", "No bowl game is live right now"):
+        assert must.lower() in pre.lower(), (must, pre)
+    for q in ("how does the daily chest work", "what's the login bonus streak at the casino", "what is bowl night"):
+        assert C.wants_lore(q), q
+    live = C.bowl_facts({"bowls": [{"bowl": "Duke's Mayo Bowl", "away": "A", "home": "B", "away_pts": 14, "home_pts": 10,
+                                     "featured": True, "bonus": "Mayo Dunk"}]})
+    assert live[1] == "Live bowl rooms right now: Duke's Mayo Bowl (A 14, B 10, the main floor: Mayo Dunk).", live
 
 
 def test_lord_lore():

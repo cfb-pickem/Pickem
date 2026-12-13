@@ -14,6 +14,8 @@ import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence } from './presence.js';
 import { startOffers } from './offers.js';
+import { startDaily } from './daily.js';
+import { startBowls } from './bowls.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
 
@@ -514,6 +516,8 @@ export async function startCasino() {
   openTab(location.hash.slice(1) || 'leaderboard');
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
+  startDaily(casinoApi);
+  startBowls(casinoApi);
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
   startJackpots(casinoApi);
   refreshFeed();

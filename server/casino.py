@@ -96,7 +96,7 @@ _STRONG = (r"picky[\s'’-]*bucks?|pickybucks?|\blosers?['’]?s?['’]? casino\
            r"|casino\.html|smartest (?:cfb|college football) genius")
 STRONG = re.compile(_STRONG, re.I)
 CTX = re.compile(
-    _STRONG + r"|\bcasino\b|\b(?:how many|my|your|his|our|more|free|extra)\s+bucks\b|\bbucks (?:balance|left)\b"
+    _STRONG + r"|\bdaily (?:chest|bonus|login)\b|\blogin (?:bonus|streak)\b|\bbowl (?:night|rooms?)\b|\bmayo dunk\b|\bcasino\b|\b(?:how many|my|your|his|our|more|free|extra)\s+bucks\b|\bbucks (?:balance|left)\b"
     r"|\b(?:type[ds]?|typing|said|say|saying|use[ds]?|using) (?:the|that) (?:phrase|line)\b|\bthe (?:chuck p|magic|refill) phrase\b"
     r"|\brefills?\b|\b(?:on|at) the (?:casino )?tables\b"
     r"|\b(?:gone|went|go|going) broke\b|\bwho(?:'s|s| is| are)? (?:\w+ )?broke\b|\b(?:anyone|anybody|someone) (?:\w+ )?broke\b"
@@ -121,7 +121,9 @@ _LORE_FIRST = re.compile(
     r"|\bwhat games\b|\bcan i (?:get in|play|join)\b|\bam i (?:allowed|in|eligible)\b"
     r"|\bhouse edge\b|\bedge\b|\bspread\b|\bodds\b|\brigged\b|\brtp\b|\bpayback\b|\breturn to player\b"
     r"|\bhow (?:do|does|can|would) (?:i|you|we|one) (?:top|reload|refill|re-?up)\b"
-    r"|\bdiamond\b|\bhigh[ -]?roller\b|\bmax(?:imum)? bet\b|\bbet (?:cap|limit)\b", re.I)
+    r"|\bdiamond\b|\bhigh[ -]?roller\b|\bmax(?:imum)? bet\b|\bbet (?:cap|limit)\b"
+    r"|\bstreaks?\b|\bdaily (?:chest|bonus|login)\b|\blogin bonus\b|\bbowl (?:night|rooms?|bonus\w*)\b|\bmayo dunk\b"
+    r"|\btapped out\b|\bfree (?:chips|picky ?bucks|bucks)\b", re.I)
 _LINK = re.compile(r"\b(?:link|url|address|web ?site|web ?page|the page|casino\.html)\b|\bwhere(?:'s| is| do i find| can i find)\b"
                    r"|\bhow do (?:i|you|we) (?:get to|find|open|access)\b|\bsend (?:me|us) (?:it|the casino)\b", re.I)
 _WHO_CAN = re.compile(r"\bwho (?:can|can'?t|cant|gets? to|is allowed to|isn'?t allowed to|'?s allowed to|all can)\b"
@@ -447,6 +449,15 @@ async def _get_granted(c, h: dict, rest: str) -> list[dict]:
         return []
 
 
+async def _get_bowls(c, h: dict, rest: str) -> list[dict]:
+    """casino_bowls_public(): the live bowl rooms. A failed read is no rooms, never a broken snapshot."""
+    try:
+        return await _get(c, h, rest, "rpc/casino_bowls_public") or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("casino bowls read failed: %r", e)
+        return []
+
+
 async def _get(c, h: dict, rest: str, path: str) -> list[dict]:
     r = await c.get(f"{rest}/{path}", headers=h, timeout=TIMEOUT)
     r.raise_for_status()
@@ -474,7 +485,8 @@ async def fetch(client=None) -> dict:
             reads += [_get(c, h, chat.REST, "casino_wallets?select=user_id,balance,broke_grants"),
                       _get(c, h, chat.REST, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
                       _get(c, h, chat.REST, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
-                      _get_lord(c, h, chat.REST), _get_house(c, h, chat.REST), _get_granted(c, h, chat.REST)]
+                      _get_lord(c, h, chat.REST), _get_house(c, h, chat.REST), _get_granted(c, h, chat.REST),
+                      _get_bowls(c, h, chat.REST)]
         got = await asyncio.gather(*reads)
         season = (got[0] or [{}])[0].get("cfb_season")
         playoffs = await _get(c, h, chat.REST, f"playoffs?select=team_id,seed&season=eq.{int(season)}") if season else []
@@ -483,9 +495,12 @@ async def fetch(client=None) -> dict:
                 rows = json.load(f)
             wallets, seats, rounds = rows.get("wallets") or [], rows.get("seats") or [], rows.get("rounds") or []
             lord_rows, house, granted = rows.get("lord") or [], rows.get("house"), rows.get("granted") or []
+            bowls = rows.get("bowls") or []
         else:
             wallets, seats, rounds, lord_rows, house, granted = got[2], got[3], got[4], got[5], got[6], got[7]
+            bowls = got[8]
         snap = build(season, got[1], playoffs, wallets, seats, rounds, lord_rows, house, granted)
+        snap["bowls"] = bowls
     except Exception as e:  # noqa: BLE001  a casino read never breaks a reply
         log.warning("casino read failed: %r", e)
         return {"error": f"{type(e).__name__}"}
@@ -886,6 +901,40 @@ VIP_FACTS = (
 )
 
 
+DAILY_FACTS = (
+    "Daily chest (since 2026-12-13): the first casino visit each day (Central time) offers Picky's daily chest. Days "
+    f"in a row pay more: day 1 {_n(500)}, day 2 {_n(1000)}, day 3 {_n(1500)}, day 4 {_n(2500)} (2.5k), day 5 "
+    f"{_n(3500)} (3.5k), day 6 {_n(5000)} (5k), day 7 and every day after {_n(7500)} (7.5k). Miss a day and it starts "
+    "over at day 1. Once a day only (the server enforces it). The flame by the balance shows the streak.",
+    "Picky's giveaway budget: every free Picky Buck (daily chest, Bowl Night bonuses, Picky's offers) comes out of one "
+    f"house budget, about {_n(50000)} (50k) a day for the whole casino, {_n(250000)} (250k) a week and {_n(25000)} (25k) "
+    "a day per player. When it's spent Picky is 'tapped out' until tomorrow; a daily chest still counts for the "
+    "streak then, it just pays 0. Picky is already down money and isn't juicing it.",
+)
+
+BOWL_NIGHT = (
+    "Bowl Night (since 2026-12-13): while a bowl game is live (bowls and the CFP bowls), the casino dresses up as that "
+    "bowl: its colors, Picky in that bowl's costume, the felt and Picky on the reels. Every live bowl is its own room: "
+    "the Bowl Night strip at the top lists them with live scores, tap one to play in it. The main floor follows the "
+    "live bowl with the closest score. Each bowl has a small bonus that hits on some wins in its room only (the page "
+    "shows the odds): Mayo Dunk (Duke's Mayo Bowl: the dealer gets dunked in mayo, +4% of the win), Toaster Pop "
+    "(Pop-Tarts Bowl, +3%), Hot Potato (Potato Bowl, +5%), Peach Pit / Orange Squeeze / Rose Toss for the CFP bowls, Trophy Polish "
+    f"on title night, a plain Bowl Bonus elsewhere. Capped at {_n(500)} a win and {_n(2500)} (2.5k) per player per bowl "
+    "game, never more than about +1% on the odds, and it comes out of the giveaway budget. Hold'em doesn't count.")
+
+
+def bowl_facts(snap: dict | None) -> list[str]:
+    """Bowl Night rules, plus which rooms are live right now (casino_bowls_public)."""
+    live = (snap or {}).get("bowls") or []
+    if not live:
+        return [BOWL_NIGHT, "No bowl game is live right now, so the casino is in its normal clothes."]
+    rooms = "; ".join(
+        f"{b.get('bowl')} ({b.get('away')} {_n(int(b.get('away_pts') or 0))}, {b.get('home')} "
+        f"{_n(int(b.get('home_pts') or 0))}{', the main floor' if b.get('featured') else ''}: {b.get('bonus')})"
+        for b in live[:6])
+    return [BOWL_NIGHT, f"Live bowl rooms right now: {rooms}."]
+
+
 GAME_FACTS = (
     "Blackjack is played like a real casino: a 6-deck shoe with a cut card (reshuffled when it comes out), dealer "
     "stands on soft 17, double after a split, re-split up to 4 hands (only the same rank, split aces get one card "
@@ -931,8 +980,10 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         f"of up to {MAX_SEATS} players.",
         *GAME_FACTS,
         f"Broke means exactly 0 Picky Bucks. Then you certify the reload statement, \"{phrase(snap)}\", to get "
-        f"{_n(REFILL)} (1k) more. That and the one-time welcome gift are the only ways to get Picky Bucks besides "
-        "winning them at the tables.",
+        f"{_n(REFILL)} (1k) more. Besides that, the one-time welcome gift, the daily chest, Bowl Night bonuses and "
+        "Picky's occasional offers, the only way to get Picky Bucks is winning them at the tables.",
+        *DAILY_FACTS,
+        *bowl_facts(snap),
         tiers_fact(snap),
         "Picky Bucks are worth nothing: no cash, no prizes, no pick'em points. Pure pride.",
         "House edge (the 'spread' at the casino), from the game code: blackjack about 0.5% (6-deck shoe, dealer "
