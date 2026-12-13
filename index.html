@@ -3298,10 +3298,23 @@
       if(!liveTickerWanted || liveTimer || document.hidden) return;
       liveTimer = setInterval(refreshBadgesFromAllGames, liveIntervalMs);
     }
+    // A hidden tab also drops its realtime channel: each subscriber keeps the
+    // Realtime server polling the database's change feed, which costs the small
+    // free-tier instance memory and disk IO for a tab nobody is looking at. The
+    // board refreshes in full the moment the tab comes back, then resubscribes.
+    function stopRealtime(){
+      if (!realtimeChannel) return;
+      const ch = realtimeChannel;
+      realtimeChannel = null;
+      clearTimeout(realtimeTimer);
+      try { supabase.removeChannel(ch); } catch (_) { /* already gone */ }
+    }
     document.addEventListener('visibilitychange', () => {
       if(document.hidden){
         if(liveTimer){ clearInterval(liveTimer); liveTimer = null; }
+        stopRealtime();
       } else if(liveTickerWanted){
+        startRealtime();
         refreshBadgesFromAllGames();
         resumeLiveTicker();
       }

@@ -1440,8 +1440,10 @@
       if (ms > 0 && ms < 2 ** 31 - 1) kickoffTimer = setTimeout(() => scheduleFull(0), ms);
     }
 
-    function startLive(){
-      supabase
+    let liveChannel = null;
+    function subscribeLive(){
+      if (liveChannel) return;
+      liveChannel = supabase
         .channel('stats-live')
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'all_games' }, payload => {
           const row = payload && payload.new;
@@ -1453,14 +1455,31 @@
           if (row.winner != null) scheduleFull(4000);
         })
         .subscribe(state => { realtimeUp = state === 'SUBSCRIBED'; });
+    }
+    // A hidden tab drops its channel (each subscriber keeps Realtime polling the
+    // database's change feed on the small free-tier instance) and resubscribes
+    // on return, right after the full reload it already does then.
+    function unsubscribeLive(){
+      if (!liveChannel) return;
+      const ch = liveChannel;
+      liveChannel = null;
+      realtimeUp = false;
+      try { supabase.removeChannel(ch); } catch (_) { /* already gone */ }
+    }
+
+    function startLive(){
+      if (!document.hidden) subscribeLive();
 
       // Backstop for a dropped socket: odds every 30s while games are open,
       // a full reload every 5 minutes.
-      setInterval(() => { if (!realtimeUp) refreshLiveOdds(); }, 30000);
-      setInterval(() => { if (!realtimeUp && liveState && liveState.openStarted.size) scheduleFull(0); }, 300000);
+      // Not while hidden: the channel is dropped then, and the tab reloads on return.
+      setInterval(() => { if (!realtimeUp && !document.hidden) refreshLiveOdds(); }, 30000);
+      setInterval(() => { if (!realtimeUp && !document.hidden && liveState && liveState.openStarted.size) scheduleFull(0); }, 300000);
 
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && liveState) scheduleFull(0);
+        if (document.hidden) return unsubscribeLive();
+        if (liveState) scheduleFull(0);
+        subscribeLive();
       });
     }
 
