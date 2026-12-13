@@ -20,6 +20,7 @@ import os
 import re
 
 import bowl_trivia
+import hangover
 import line_rail
 import rawcall
 
@@ -149,16 +150,19 @@ def reply(text, where: str = "", q: str = ""):
     """humanize() for a member reply (group / DM / web / beef send points): markup that scrubs to nothing gets the
     safe fallback line instead of no reply; then every pool-line claim is checked against the real lines
     (line_rail, 12-08; `q` = the member's text, whose own lines may be quoted back); then any bowl-history sentence
-    that isn't on the bowl trivia card is dropped (bowl_trivia.rail, 12-09)."""
+    that isn't on the bowl trivia card is dropped (bowl_trivia.rail, 12-09); last, on New Year's Day only, Picky's
+    hangover (hangover.flavor: an opener/closer from a fixed bank, the checked reply itself untouched)."""
     out = humanize(text, where)
     if out == "" and rawcall.has_raw(text):
         log.warning("raw tool-call markup only [%s] -> safe fallback line", where or "-")
         return RAW_FALLBACK
-    return bowl_trivia.rail(line_rail.fix(out, where=where, q=q), q=q, where=where)
+    out = bowl_trivia.rail(line_rail.fix(out, where=where, q=q), q=q, where=where)
+    return hangover.flavor(out, where)  # New Year's Day only: a groggy opener/closer around the checked reply
 
 
 def texts(items, where: str = ""):
     """humanize() over a list of texts (an outbox post); anything else passes through."""
     if not isinstance(items, list):
         return items
-    return [y for y in (humanize(x, where) for x in items) if y != ""]
+    out = [y for y in (humanize(x, where) for x in items) if y != ""]
+    return hangover.texts(out, where)  # New Year's Day only (skips the hungover morning post itself)

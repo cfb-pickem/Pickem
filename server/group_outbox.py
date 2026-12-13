@@ -91,7 +91,11 @@ PRIORITY_KINDS = ("recap", "remind", "saturday")   # may use the last slot under
 # text + the pre-written congrats/roast bank: no coach rewrite), as one text up to max_chars_long, and outside the
 # daily cap (one question + one reveal per bowl game is the schedule Charlie asked for; they don't use up its slots).
 QUIZ_KINDS = ("trivia_q", "trivia_reveal")
-VERBATIM_KINDS = QUIZ_KINDS
+# Holiday videos (holiday_posts.py, 2026-12-13: the NYE Aruba party at 10 PM CT, the New Year's Day hangover): a
+# pre-rendered video with a hand-written line at a set time. Written + checked ahead, so no coach rewrite, and
+# outside the daily cap (one post per holiday; a busy bowl day must not eat it).
+HOLIDAY_KINDS = ("holiday",)
+VERBATIM_KINDS = QUIZ_KINDS + HOLIDAY_KINDS
 
 
 # -----------------------------------------------------------------------------
@@ -377,10 +381,12 @@ def clip(texts: list[str], max_chars: int, max_texts: int = 1) -> list[str]:
 
 
 def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet: bool = False,
-         dry_run: bool | None = None, now: dt.datetime | None = None, echo=print, manual: bool = False) -> str:
+         dry_run: bool | None = None, now: dt.datetime | None = None, echo=print, manual: bool = False,
+         clip: dict | None = None) -> str:
     """Queue one proactive post (one short text; LONG_KINDS up to 2) for the group, cut to its
     length limit if it's over. Returns what happened: paused | no-group | dup | quiet | capped | dry-run |
-    queued."""
+    queued. `clip`: a pre-rendered {"audio", "video" (base64), "voice_engine", "video_engine", "video_why"}
+    used as is instead of voice.maybe_clip (holiday videos)."""
     now = now or dt.datetime.now(CT)
     cfg = config()
     texts = [t.strip() for t in texts if t and t.strip()]
@@ -419,7 +425,7 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
         mark(key, "capped")  # same as the daily cap: no backlog
         return "capped"
     room = int(cfg["daily_cap"]) - (0 if kind in PRIORITY_KINDS else 1)
-    if kind not in QUIZ_KINDS and _posts_last_day() >= room:
+    if kind not in QUIZ_KINDS + HOLIDAY_KINDS and _posts_last_day() >= room:
         log_event("skipped", why="daily-cap", **base)
         mark(key, "capped")  # skipped for good: no backlog posting it hours late
         return "capped"
@@ -427,7 +433,8 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     base["texts"] = texts
     item = {"id": uuid.uuid4().hex[:12], "kind": kind, "key": key, "texts": texts,
             "created": now.timestamp(), "expires": now.timestamp() + expires_s}
-    vclip = voice.maybe_clip(kind, texts, deadline=item["expires"])  # None unless PICKY_VOICE=1 (rationed, voice.py)
+    vclip = dict(clip) if clip else voice.maybe_clip(kind, texts, deadline=item["expires"])  # None unless
+    # PICKY_VOICE=1 (rationed, voice.py); a pre-rendered clip (holiday video) skips it
     if vclip:
         engine, why = vclip.pop("video_engine", None), vclip.pop("video_why", "")
         tts, tts_why = vclip.pop("voice_engine", None), vclip.pop("voice_why", "")

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Picky's holiday videos (holiday_posts.py): New Year's Eve 2026-12-31 22:00 CT (Aruba midnight) and New Year's Day
+  2027-01-01 09:00 CT (hungover). Fires at the minute before each post (the Mac's clock is Central) and every 5 minutes
+  as a backstop; the script posts only inside each post's window and boots this agent out once every post is done or
+  past. Videos: /Users/Agent/cfb-pickem-private/holiday/. Logs: server/logs/holiday_posts.log.
+  Install: cp to ~/Library/LaunchAgents; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.pickem.holiday-posts.plist
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pickem.holiday-posts</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/Agent/cfb-pickem/server/.venv/bin/python3</string>
+        <string>-I</string>
+        <string>/Users/Agent/picky-live/server/holiday_posts.py</string>
+        <string>tick</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/Agent/picky-live/server</string>
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict><key>Month</key><integer>12</integer><key>Day</key><integer>31</integer><key>Hour</key><integer>21</integer><key>Minute</key><integer>59</integer></dict>
+        <dict><key>Month</key><integer>1</integer><key>Day</key><integer>1</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>59</integer></dict>
+    </array>
+    <key>StartInterval</key>
+    <integer>300</integer>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/holiday_posts.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/holiday_posts.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>HOME</key>
+        <string>/Users/Agent</string>
+        <key>TZ</key>
+        <string>America/Chicago</string>
+    </dict>
+</dict>
+</plist>
