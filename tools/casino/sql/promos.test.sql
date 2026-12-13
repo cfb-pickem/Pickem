@@ -31,12 +31,14 @@ select pg_temp.check(pg_temp.err($$public.casino_promo_issue('11111111-1111-1111
 select pg_temp.check(pg_temp.err($$public.casino_promo_issue('33333333-3333-3333-3333-333333333333', 'free_chips', '{"amount": 500}', 's', 'w')$$) like '%no wallet%', 'no wallet, no offer');
 select pg_temp.check(pg_temp.err($$public.casino_promo_issue('11111111-1111-1111-1111-111111111111', 'free_chips', '{"amount": 500}', 's', 'w', null, 0)$$) like '%expiry%', 'zero-hour expiry refused');
 
--- ---------- CHIPS (free_chips, comeback, streak): redeem = exact credit, once ----------
+select pg_temp.check(pg_temp.err($$public.casino_promo_issue('11111111-1111-1111-1111-111111111111', 'bounce_back', '{"amount": 30000, "loss": 200000, "pct": 15}', 's', 'w')$$) like '%out of bounds%', 'bounce-back over the chips cap refused');
+
+-- ---------- CHIPS (free_chips, comeback, streak, bounce_back): redeem = exact credit, once ----------
 do $$
 declare L uuid := '11111111-1111-1111-1111-111111111111'; k text; i bigint; b0 bigint; r jsonb;
 begin
-  foreach k in array array['free_chips', 'comeback', 'streak'] loop
-    i := pg_temp.issue(L, k, '{"amount": 2500}');
+  foreach k in array array['free_chips', 'comeback', 'streak', 'bounce_back'] loop
+    i := pg_temp.issue(L, k, case k when 'bounce_back' then '{"amount": 2500, "loss": 77000, "pct": 15}' else '{"amount": 2500}' end::jsonb);
     perform pg_temp.check((pg_temp.offer(i)).team_id = 1, k || ': offer carries the team');
     b0 := pg_temp.bal(L);
     perform casino_test.as_user(L);
@@ -281,7 +283,7 @@ declare r jsonb; u0 bigint := (select count(*) from auth.users); w0 bigint := (s
 begin
   r := public.casino_promo_canary();
   perform pg_temp.check((r->>'ok')::boolean, 'canary passes: ' || r::text);
-  perform pg_temp.check((select count(*) from jsonb_object_keys(r->'kinds')) = 8, 'canary covers all 8 kinds');
+  perform pg_temp.check((select count(*) from jsonb_object_keys(r->'kinds')) = 9, 'canary covers all 9 kinds');
   perform pg_temp.check((select count(*) from auth.users) = u0 and (select count(*) from public.casino_wallets) = w0
     and (select count(*) from public.casino_promo_offers) = o0 and (select count(*) from public.casino_ledger) = l0,
     'canary left no player, wallet, offer or ledger row');
@@ -317,7 +319,7 @@ end $$;
 -- ---------- commissioner dashboard + kill switch ----------
 set role authenticated;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
-select pg_temp.check(jsonb_array_length(public.casino_promo_dash()->'kinds') = 8, 'dashboard lists 8 kinds');
+select pg_temp.check(jsonb_array_length(public.casino_promo_dash()->'kinds') = 9, 'dashboard lists 9 kinds');
 select pg_temp.check((public.casino_promo_dash()->'by_kind'->0->>'sent')::int = 1, 'dashboard counts the sent offer');
 select pg_temp.check((public.casino_promo_dash()->'canary'->>'ok') is not null, 'dashboard shows the last canary');
 select pg_temp.check((public.casino_promo_admin('kill')->>'killed')::boolean, 'commissioner kills promos');

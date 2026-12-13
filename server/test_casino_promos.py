@@ -142,7 +142,8 @@ def test_templates():
         "free_chips": {"test": {"amount": 2500}}, "comeback": {"test": {"amount": 5000}}, "streak": {"test": {"amount": 3000}},
         "reload_match": {"test": {"mult": 2, "cap": 1000}}, "tier_push": {"test": {"mult": 3, "cap": 2000}},
         "insurance": {"test": {"cap": 5000}}, "free_spins": {"test": {"spins": 5, "bet": 500}},
-        "vegas_teaser": {"test": {"pct": 25, "cap": 10000}}}.items()}
+        "vegas_teaser": {"test": {"pct": 25, "cap": 10000}},
+        "bounce_back": {"test": {"amount": 11600, "loss": 77000, "pct": 15}}}.items()}
     assert set(params) == set(P.TEMPLATES)
     for kind, pool in P.TEMPLATES.items():
         for oid in range(40):
@@ -393,6 +394,224 @@ def test_canary_pauses_and_alerts_once():
         assert db.paused == ["streak"]
     finally:
         P.rpc = real
+
+
+# ------------------------------------------------------------------------------------------- big loss -> bounce-back
+def ledger(balances, end, uid="u1", start_id=1000, step_min=2, game="blackjack"):
+    """casino_ledger rows walking a wallet through `balances` (the first is the starting balance), the last row at `end`."""
+    rows, prev = [], balances[0]
+    n = len(balances) - 1
+    for k, bal in enumerate(balances[1:]):
+        at = end - dt.timedelta(minutes=step_min * (n - 1 - k))
+        rows.append({"id": start_id + k, "user_id": uid, "game": game, "delta": bal - prev, "balance_after": bal,
+                     "note": {"table": 1, "hand": k, "kind": "bet" if bal < prev else "payout"},
+                     "created_at": at.astimezone(dt.timezone.utc).isoformat()})
+        prev = bal
+    return rows
+
+
+def test_bigloss_thresholds():
+    end = NOON
+    fires = P.crash(ledger([80_000, 40_000, 3000], end))
+    assert fires and fires["peak"] == 80_000 and fires["after"] == 3000 and fires["loss"] == 77_000, fires
+    assert P.crash(ledger([300, 0], end)) is None, "a small stack never triggers"
+    assert P.crash(ledger([60_000, 30_000, 1000], end)) is None, "60k -> 1k: peak under 75k"
+    assert P.crash(ledger([75_000, 6000], end)) is None, "75k -> 6k: still 5,000 or more"
+    assert P.crash(ledger([75_000, 4999], end)), "75k exactly -> under 5k fires"
+    assert P.crash(ledger([74_999, 0], end)) is None
+    # the peak can come from any point in the window, not just the start
+    assert P.crash(ledger([10_000, 90_000, 50_000, 2000], end))["peak"] == 90_000
+    # balance + riding: chips on a hold'em table aren't a loss
+    assert P.crash(ledger([80_000, 2000], end), total=70_000) is None
+    assert P.crash(ledger([80_000, 2000], end), total=4000)
+    # a stack built on promo chips doesn't count: 50k + a 30k promo, then lost
+    rs = ledger([50_000, 50_000], end - dt.timedelta(minutes=10))
+    rs.append({"id": 2000, "user_id": "u1", "game": "promo", "delta": 30_000, "balance_after": 80_000,
+               "note": {"offer": 9, "kind": "apology"}, "created_at": (end - dt.timedelta(minutes=8)).isoformat()})
+    rs += ledger([80_000, 1000], end, start_id=2001)
+    assert P.crash(rs) is None, "losing a promo back never triggers"
+    # once fired it can't fire again until they've been back at 75,000
+    rs = ledger([80_000, 3000], end - dt.timedelta(hours=2))
+    hit = P.crash(rs)
+    more = rs + ledger([3000, 40_000, 1000], end, start_id=1100)
+    assert P.crash(more, after_id=hit["ledger_id"]) is None
+    again = rs + ledger([3000, 90_000, 1000], end, start_id=1100)
+    assert P.crash(again, after_id=hit["ledger_id"])["peak"] == 90_000
+    # the offer: 15% of the loss to the nearest 100, up to 20,000; inside the chips bounds
+    assert P.bounce_params(77_000) == {"amount": 11_600, "loss": 77_000, "pct": 15}
+    assert P.bounce_params(70_001)["amount"] == 10_500 and P.bounce_params(500_000)["amount"] == 20_000
+    assert all(100 <= P.bounce_params(x)["amount"] <= 25_000 for x in (70_001, 75_000, 10**7))
+
+
+class BigLossDB(FakeDB):
+    def __init__(self, stats, ledger_rows, recent=(), **kw):
+        super().__init__(stats, **kw)
+        self.ledger, self.recent = ledger_rows, list(recent)
+
+    def get(self, path, timeout=20.0):
+        self.calls.append(("GET", path))
+        if path.startswith("casino_ledger?"):
+            return list(self.ledger)
+        if path.startswith("casino_promo_offers?"):
+            return [{"user_id": u} for u in self.recent]
+        raise AssertionError(path)
+
+
+def bl_run(db, now, dry=False):
+    real, real_get = P.rpc, P.rest_get
+    P.rpc, P.rest_get = db, db.get
+    try:
+        return P.bigloss(dry=dry, now=now, echo=lambda *a: None)
+    finally:
+        P.rpc, P.rest_get = real, real_get
+
+
+def crashed(total=3000, last_play=None, **kw):
+    """Team 1's stats after crashing 80k -> 3k; their last bet 20 min before NOON."""
+    lp = last_play or (NOON - dt.timedelta(minutes=20))
+    return row(1, balance=total, total=total, last_play=lp.isoformat(), **kw)
+
+
+def test_bigloss_waits_for_the_table_then_sends_once():
+    setup_private()
+    end = NOON - dt.timedelta(minutes=3)  # still at the table
+    db = BigLossDB([crashed(last_play=end)], ledger([80_000, 40_000, 3000], end))
+    out = bl_run(db, NOON)
+    assert out["found"] == [] and out["sent"] == [] and not any(c[0] == "casino_promo_issue" for c in db.calls), out
+    # 12 minutes later they're gone: found and sent
+    later = NOON + dt.timedelta(minutes=9)
+    out = bl_run(db, later)
+    assert [f["loss"] for f in out["found"]] == [77_000], out
+    assert out["sent"] == [{"team": "Team 1", "params": {"amount": 11_600, "loss": 77_000, "pct": 15}, "rule": "crash",
+                            "result": "queued"}], out
+    offer = next(o for o in db.offers.values() if o.get("p_kind") == "bounce_back")
+    assert offer["p_segment"] == "big_loss" and "80,000" in offer["p_why"] and offer["p_pick"]["peak"] == 80_000
+    msgs = outbox()
+    assert len(msgs) == 1 and "Name1" in msgs[0]["texts"][0] and "77,000" in msgs[0]["texts"][0] \
+        and "11,600" in msgs[0]["texts"][0] and "casino.html?offer=" in msgs[0]["texts"][0], msgs
+    assert msgs[0]["texts"][0].endswith("stop promos' and I'll quit."), "first promo carries the opt-out"
+    # the next scans: nothing new, nothing sent again
+    n = len(db.offers)
+    bl_run(db, later + dt.timedelta(minutes=5))
+    db.ledger = db.ledger + ledger([3000, 2000], later + dt.timedelta(minutes=20), start_id=1500)
+    out = bl_run(db, later + dt.timedelta(minutes=40))
+    assert out["found"] == [] and len(db.offers) == n and len(outbox()) == 1, out
+
+
+def test_bigloss_small_stacks_never_scan_the_stats():
+    setup_private()
+    end = NOON - dt.timedelta(minutes=30)
+    db = BigLossDB([crashed()], ledger([300, 0], end) + ledger([60_000, 1000], end, uid="u2", start_id=5000)
+                   + ledger([75_000, 6000], end, uid="u3", start_id=6000))
+    out = bl_run(db, NOON)
+    assert out["found"] == [] and [c[0] for c in db.calls] == ["GET"], db.calls
+
+
+def test_bigloss_riding_chips_are_not_a_loss():
+    setup_private()
+    end = NOON - dt.timedelta(minutes=30)
+    db = BigLossDB([crashed(total=78_000)], ledger([80_000, 2000], end))  # bought into hold'em with 78k
+    out = bl_run(db, NOON)
+    assert out["found"] == [] and not db.offers
+
+
+def test_bigloss_timing_windows():
+    setup_private()
+    P.send_window = SEND_WINDOW
+    try:
+        # Monday 15:30 is work hours: found and queued, not sent
+        db = BigLossDB([crashed()], ledger([80_000, 3000], NOON - dt.timedelta(minutes=20)))
+        out = bl_run(db, NOON)
+        assert out["found"] and out["stopped"] == "work hours" and not db.offers, out
+        assert "u1" in P.state()["bigloss"]["queue"]
+        # 17:45 the same evening: it goes out
+        db.stats = [crashed(last_play=NOON - dt.timedelta(minutes=20))]
+        out = bl_run(db, NOON.replace(hour=17, minute=45))
+        assert out["sent"] and out["sent"][0]["result"] == "queued" and P.state()["bigloss"]["queue"] == {}, out
+        # quiet hours hold it; past 24 h it's dropped
+        setup_private()
+        late = NOON.replace(hour=23, minute=10)
+        db = BigLossDB([crashed(last_play=late - dt.timedelta(minutes=20))], ledger([80_000, 3000], late - dt.timedelta(minutes=20)))
+        out = bl_run(db, late + dt.timedelta(minutes=30))
+        assert out["found"] and out["stopped"] == "quiet hours" and not db.offers, out
+        out = bl_run(db, late + dt.timedelta(hours=25))
+        assert out["dropped"] and out["dropped"][0]["why"] == "not sent within 24 h" and not db.offers, out
+        # a weekend afternoon is fine
+        setup_private()
+        sat = dt.datetime(2026, 12, 19, 14, 0, tzinfo=CT)
+        db = BigLossDB([crashed(last_play=sat - dt.timedelta(minutes=15))], ledger([80_000, 3000], sat - dt.timedelta(minutes=15)))
+        assert bl_run(db, sat)["sent"][0]["result"] == "queued"
+    finally:
+        P.send_window = lambda now: True
+
+
+def test_bigloss_caps_and_skips():
+    end = NOON - dt.timedelta(minutes=20)
+
+    def go(stats_kw=None, recent=(), paused=(), opted=(), killed=False, kill_file=False, last_play=None, now=NOON):
+        setup_private()
+        for t in opted:
+            P.set_optout(t, True, via="test")
+        if kill_file:
+            P.KILL_FILE.write_text("x")
+        db = BigLossDB([crashed(last_play=last_play, **(stats_kw or {}))], ledger([80_000, 3000], end), recent=recent,
+                       paused=paused, killed=killed)
+        out = bl_run(db, now)
+        return out, db, P.state()["bigloss"]["queue"]
+
+    out, db, q = go({"promos_7d": 2})
+    assert out["waiting"] == {"Team 1": "2 promos this week"} and "u1" in q and not db.offers, "the weekly cap counts"
+    out, db, q = go(recent=["u1"])
+    assert out["dropped"][0]["why"].startswith("a bounce-back in the last 7 days") and not q and not db.offers
+    out, db, q = go(opted=["Team 1"])
+    assert out["dropped"][0]["why"] == "opted out" and not db.offers
+    out, db, q = go({"optout": True})
+    assert out["dropped"][0]["why"] == "opted out"
+    out, db, q = go({"open_offer": True})
+    assert out["waiting"] == {"Team 1": "an offer is still open"} and "u1" in q
+    out, db, q = go(paused=["bounce_back"])
+    assert out["waiting"] == {"Team 1": "kind paused"} and not db.offers
+    out, db, q = go(killed=True)
+    assert out["stopped"] == "killed" and "u1" in q and not db.offers
+    out, db, q = go(kill_file=True)
+    assert out["stopped"] == "killed" and not db.offers
+    out, db, q = go({"allowed": False})
+    assert out["dropped"][0]["why"] == "not a league member"
+    # back at a table by the time we'd send (the stats see a bet 2 min ago): wait
+    out, db, q = go(last_play=NOON - dt.timedelta(minutes=2))
+    assert out["waiting"] == {"Team 1": "still playing"} and "u1" in q
+    # NOT applied to a bounce-back: the 48 h gap, the 3 h recent-play skip, the time-of-day match
+    out, db, q = go({"last_promo": (NOON - dt.timedelta(hours=30)).isoformat(), "promos_7d": 1, "hours": {"21": 9}})
+    assert out["sent"] and out["sent"][0]["result"] == "queued", out
+    # offseason: a promo in the last 14 days holds it
+    real_active = offseason.active
+    offseason.active = lambda now=None: True
+    try:
+        out, db, q = go({"last_promo": (NOON - dt.timedelta(days=5)).isoformat(), "promos_7d": 1})
+        assert out["waiting"] == {"Team 1": "offseason: a promo in the last 14 days"} and not db.offers, out
+    finally:
+        offseason.active = real_active
+
+
+def test_bigloss_failed_validation_and_dry_run():
+    setup_private()
+    db = BigLossDB([crashed()], ledger([80_000, 3000], NOON - dt.timedelta(minutes=20)), valid=False)
+    out = bl_run(db, NOON)
+    assert out["sent"][0]["result"] == "invalid" and not outbox()
+    assert any(o.get("send") == "void" for o in db.offers.values())
+    setup_private()
+    db = BigLossDB([crashed()], ledger([80_000, 3000], NOON - dt.timedelta(minutes=20)))
+    out = bl_run(db, NOON, dry=True)
+    assert out["sent"][0]["result"] == "dry-run" and not db.offers and not outbox()
+    assert any(c[0] == "casino_promo_preview" and c[1]["p_kind"] == "bounce_back" for c in db.calls)
+
+
+def test_bigloss_lock():
+    setup_private()
+    with P._lock(wait=True) as a:
+        assert a
+        with P._lock(wait=False) as b:
+            assert b is False, "the scan skips while the runner holds the lock"
 
 
 # ------------------------------------------------------------------------------------------------ opt-out

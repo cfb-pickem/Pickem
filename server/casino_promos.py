@@ -38,7 +38,18 @@ same switch in the Offers box.
 Private files (/Users/Agent/cfb-pickem-private): casino_promos_config.json, CASINO_PROMOS_PAUSE,
 casino_promos_state.json, casino_promos_optout.json, casino_promos.jsonl (one row per decision).
 
+Bounce-back after a big loss (Charlie, 2026-12-12: "One of the promos should go out after someone has a big loss to
+keep them playing"; trigger set by his 20:51 note): `casino_promos.py bigloss` (LaunchAgent com.pickem.casino-bigloss,
+every 5 min, plain code) reads the last 24 h of casino_ledger. A crash = a player whose peak balance in that window
+was >= 75,000 (minus promo chips that built it) is now under 5,000 (balance + riding, so hold'em chips on the table
+don't count), judged once they've stopped betting for 10 minutes. It can't fire again until they've been back at
+75,000. They get ONE bounce_back offer: Picky covers 15% of what they lost in chips, up to 20,000. Same send path and
+rules as the runner (kill switches, quiet hours, nights and weekends, opt-out, 2 a week, offseason 14 days, an open
+offer waits, a paused kind waits), minus the 48 h gap, the 3 h recent-play skip and the time-of-day match; at most one
+bounce-back per player per 7 days; a crash that can't go out within 24 h is dropped.
+
   casino_promos.py run [--dry]      one pass (the LaunchAgent)
+  casino_promos.py bigloss [--dry]  one big-loss scan + send (com.pickem.casino-bigloss)
   casino_promos.py plan             who would get what right now (reads only, no canary, no sends)
   casino_promos.py canary           run the canary now
   casino_promos.py live | dry       flip the runner's dry_run
@@ -48,7 +59,9 @@ casino_promos_state.json, casino_promos_optout.json, casino_promos.jsonl (one ro
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import fcntl
 import hashlib
 import json
 import math
@@ -71,6 +84,7 @@ KILL_FILE = PRIVATE / "CASINO_PROMOS_PAUSE"
 STATE_FILE = PRIVATE / "casino_promos_state.json"
 OPTOUT_FILE = PRIVATE / "casino_promos_optout.json"
 LOG_FILE = PRIVATE / "casino_promos.jsonl"
+LOCK_FILE = PRIVATE / "casino_promos.lock"
 REST = os.environ.get("PICKY_PROMO_REST", "https://vopdioszofwdkwnujtiq.supabase.co/rest/v1")
 CASINO_URL = os.environ.get("PICKY_PROMO_URL", "https://cfb-pickem.github.io/Pickem/casino.html")
 UPTIME = Path(os.environ.get("PICKY_PROMO_UPTIME", "/Users/Agent/uptime/uptime.py"))
@@ -168,6 +182,32 @@ def rpc(fn: str, args: dict | None = None, timeout: float = 20.0):
     if r.status_code >= 400:
         raise RuntimeError(f"{fn} -> {r.status_code} {r.text[:300]}")
     return r.json() if r.text else None
+
+
+def rest_get(path: str, timeout: float = 20.0) -> list:
+    """GET a table through PostgREST with the service key (reads only)."""
+    import httpx
+    k = _service_key()
+    r = httpx.get(f"{REST}/{path}", timeout=timeout, headers={"apikey": k, "Authorization": f"Bearer {k}"})
+    if r.status_code >= 400:
+        raise RuntimeError(f"GET {path.split('?')[0]} -> {r.status_code} {r.text[:300]}")
+    return r.json()
+
+
+@contextlib.contextmanager
+def _lock(wait: bool):
+    """The runner and the big-loss scan share the state file: one at a time. wait=False -> yields False if busy."""
+    PRIVATE.mkdir(parents=True, exist_ok=True)
+    fd = os.open(LOCK_FILE, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)
 
 
 # ------------------------------------------------------------------------------------------------------- features
@@ -421,6 +461,11 @@ TEMPLATES = {
         "{name}, you're {to_go} Picky Bucks from the Vegas invite. Your next win pays +{pct}%. Vegas is calling: {link}",
         "Picky's Casino Las Vegas is {to_go} Picky Bucks away, {name}. Next win pays +{pct}%, up to {cap}. Go get it: {link}",
     ],
+    "bounce_back": [
+        "Rough one, {name}. Picky's covering {pct}% of that {loss} beating: {amount} Picky Bucks. Go get it back: {link}",
+        "{name}, I watched {loss} Picky Bucks leave your wallet and even I felt bad. Almost. {amount} on me to win it back: {link}",
+        "That {loss} hit was ugly, {name}. Picky's eating {pct}% of it. {amount} Picky Bucks are in your Offers box: {link}",
+    ],
     "streak": [
         "{name}, {streak} days straight at my tables. That's a problem, and I'm rewarding it: {amount} Picky Bucks. {link}",
         "{streak} days in a row, {name}. Somebody get this loser a plaque. Or {amount} Picky Bucks. Here: {link}",
@@ -449,7 +494,7 @@ def compose(kind: str, params: dict, f: dict, name: str, offer_id, first: bool, 
     if kind == "vegas_teaser":
         to_go = _n(f.get("to_vegas") or 0)
     vals = {"name": name, "link": link(offer_id), "days": int(f.get("lapsed_d") or 0), "streak": f.get("streak") or 0,
-            "tier": tier, "to_go": to_go, **{k: (_n(v) if k in ("amount", "cap", "bet") else v) for k, v in params.items()}}
+            "tier": tier, "to_go": to_go, **{k: (_n(v) if k in ("amount", "cap", "bet", "loss") else v) for k, v in params.items()}}
     text = pool[idx].format(**vals)
     if first and len(text) + len(FIRST_TAIL) <= ob.config()["max_chars"]:
         text += FIRST_TAIL
@@ -591,6 +636,178 @@ def canary(st: dict, now: dt.datetime | None = None) -> dict:
     return res or {}
 
 
+# ------------------------------------------------------------------------------------------ big loss -> bounce-back
+# Charlie, 2026-12-12 20:51: fire ONLY when a player who had >= 75,000 (balance + riding) drops under 5,000: a crash
+# from a real stack. Small stacks never trigger. Once fired it can't fire again until they've been back at 75,000.
+CRASH_PEAK = 75_000         # their peak in the last 24 h (wallet, from casino_ledger) was at least this
+CRASH_UNDER = 5000          # ... and now, with the round settled, balance + riding is under this
+CRASH_LOOKBACK_H = 24       # the window the peak is measured in
+BIG_IDLE_MIN = 10           # judge and send only once the player has stopped betting this long
+BIG_QUEUE_H = 24            # a crash the timing rules hold back is dropped after this
+BIG_EVERY_D = 7             # one bounce-back per player per 7 days
+BOUNCE_PCT, BOUNCE_CAP = 15, 20_000  # Picky covers 15% of what they lost, up to 20,000 (75k -> 0 = 11,300)
+
+
+def _is_promo(r: dict) -> bool:
+    return r.get("game") == "promo" or (r.get("note") or {}).get("offer") is not None
+
+
+def crash(rows: list[dict], total: int | None = None, after_id: int = 0) -> dict | None:
+    """One player's ledger rows (oldest first, the last 24 h). Their peak wallet balance among rows after ledger id
+    after_id (the last crash found for them: the 75,000 has to be earned again), minus any promo chips they got up to that
+    peak (a stack built on a promo never counts), against where they are now: `total` (balance + riding, so chips on a
+    hold'em table aren't a loss) or else the last row's balance. A crash if peak >= 75,000 and now < 5,000."""
+    rs = [r for r in rows if int(r["id"]) > after_id]
+    if not rs:
+        return None
+    peak, peak_id = -1, None
+    for r in rs:
+        for bal in (int(r["balance_after"]) - int(r["delta"]), int(r["balance_after"])):
+            if bal > peak:
+                peak, peak_id = bal, int(r["id"])
+    peak -= sum(int(r["delta"]) for r in rs if _is_promo(r) and int(r["delta"]) > 0 and int(r["id"]) <= peak_id)
+    now_bal = int(rs[-1]["balance_after"]) if total is None else int(total)
+    if peak < CRASH_PEAK or now_bal >= CRASH_UNDER:
+        return None
+    last = rs[-1]
+    return {"rule": "crash", "peak": peak, "after": now_bal, "loss": peak - now_bal, "game": last.get("game"),
+            "peak_id": peak_id, "ledger_id": int(last["id"]), "at": _ts(last["created_at"]).isoformat()}
+
+
+def bounce_params(loss: int) -> dict:
+    amount = max(100, int(loss * BOUNCE_PCT / 100 / 100 + 0.5) * 100)  # to the nearest 100, halves up
+    return {"amount": min(BOUNCE_CAP, amount), "loss": int(loss), "pct": BOUNCE_PCT}
+
+
+def _ledger_since(since: dt.datetime) -> list[dict]:
+    """casino_ledger rows since `since`, oldest first, paged (PostgREST returns at most 1,000 a request)."""
+    out, last = [], 0
+    iso = since.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    while True:
+        page = rest_get(f"casino_ledger?select=id,user_id,game,delta,balance_after,note,created_at"
+                        f"&created_at=gte.{iso}&id=gt.{last}&order=id.asc&limit=1000")
+        out += page
+        if len(page) < 1000:
+            return out
+        last = page[-1]["id"]
+
+
+def _recent_bounce_backs(now: dt.datetime) -> set[str]:
+    """user_ids with a bounce-back (not voided) in the last 7 days."""
+    iso = (now - dt.timedelta(days=BIG_EVERY_D)).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = rest_get(f"casino_promo_offers?select=user_id&kind=eq.bounce_back&source=eq.promo"
+                    f"&status=neq.void&created_at=gte.{iso}")
+    return {r["user_id"] for r in rows}
+
+
+def bigloss_hold(f: dict, now: dt.datetime, opted: set[str], handles: dict[str, str], recent: set[str],
+                 paused: set[str], off: bool) -> tuple[str, str] | None:
+    """Why a queued bounce-back can't go out right now: ("drop", why) = never, ("wait", why) = maybe later."""
+    if not f["team"] or not f["allowed"]:
+        return "drop", "not a league member"
+    if f["optout"] or f["team"] in opted:
+        return "drop", "opted out"
+    if f["team"] not in handles:
+        return "drop", "no mapped phone"
+    if f["user_id"] in recent:
+        return "drop", f"a bounce-back in the last {BIG_EVERY_D} days"
+    if f["since_h"] is not None and f["since_h"] * 60 < BIG_IDLE_MIN:
+        return "wait", "still playing"
+    if "bounce_back" in paused:
+        return "wait", "kind paused"
+    if f["promos_7d"] >= WEEK_CAP:
+        return "wait", f"{f['promos_7d']} promos this week"
+    if off and f["last_promo"] and (now - f["last_promo"]).total_seconds() < offseason.OFFSEASON_PROMO_GAP_D * 86400:
+        return "wait", f"offseason: a promo in the last {offseason.OFFSEASON_PROMO_GAP_D} days"
+    if f["open_offer"]:
+        return "wait", "an offer is still open"
+    return None
+
+
+def bigloss(dry: bool | None = None, now: dt.datetime | None = None, echo=print) -> dict:
+    """One scan: find new big losses (players idle >= 10 min), queue them, send what the rules allow."""
+    now = now or dt.datetime.now(CT)
+    dry = config()["dry_run"] if dry is None else dry
+    st = state()
+    bl = st.setdefault("bigloss", {})
+    seen, queue, fired = bl.setdefault("seen", {}), bl.setdefault("queue", {}), bl.setdefault("fired", {})
+    out = {"dry": dry, "found": [], "sent": [], "dropped": [], "waiting": {}}
+    try:
+        rows = _ledger_since(now - dt.timedelta(hours=CRASH_LOOKBACK_H))
+        by_user: dict[str, list] = {}
+        for r in rows:
+            by_user.setdefault(r["user_id"], []).append(r)
+        cands = {}
+        for uid, rs in by_user.items():
+            if (now - _ts(rs[-1]["created_at"])).total_seconds() < BIG_IDLE_MIN * 60:
+                continue  # still at the table: judge once they stop
+            if int(rs[-1]["id"]) <= int(seen.get(uid) or 0):
+                continue  # nothing new since the last look
+            if crash(rs, None, int(fired.get(uid) or 0)):  # the wallet says crash: check balance + riding
+                cands[uid] = rs
+            seen[uid] = int(rs[-1]["id"])
+        stats = None
+        if cands:
+            stats = {x.get("user_id"): x for x in rpc("casino_promo_stats") or []}
+            for uid, rs in cands.items():
+                row = stats.get(uid) or {}
+                tot = row.get("total") if row.get("total") is not None else row.get("balance")
+                hit = crash(rs, tot, int(fired.get(uid) or 0))
+                if hit:
+                    fired[uid] = hit["ledger_id"]
+                    queue[uid] = hit
+                    log("bigloss-found", user_id=uid, team=row.get("team"), **hit)
+                    out["found"].append({"user_id": uid, "team": row.get("team")} | hit)
+        for uid, ev in list(queue.items()):  # too old to send -> drop
+            if (now - _ts(ev["at"])).total_seconds() > BIG_QUEUE_H * 3600:
+                queue.pop(uid)
+                log("bigloss-dropped", user_id=uid, why="not sent within 24 h", **ev)
+                out["dropped"].append({"user_id": uid, "why": "not sent within 24 h"})
+        if not queue:
+            return out
+        if KILL_FILE.exists() or ob.in_quiet_hours(now) or not send_window(now):
+            out["stopped"] = "killed" if KILL_FILE.exists() else "quiet hours" if ob.in_quiet_hours(now) else "work hours"
+            return out
+        sweep = rpc("casino_promo_sweep") or {}
+        if sweep.get("killed"):
+            out["stopped"] = "killed"
+            return out
+        if stats is None:
+            stats = {x.get("user_id"): x for x in rpc("casino_promo_stats") or []}
+        opted, handles, recent = optouts(), _team_handles(), _recent_bounce_backs(now)
+        paused, off = set(sweep.get("paused") or []), offseason.active(now)
+        for uid, ev in list(queue.items()):
+            row = stats.get(uid)
+            if not row:
+                queue.pop(uid)
+                out["dropped"].append({"user_id": uid, "why": "no casino stats"})
+                continue
+            f = features(row, now)
+            hold = bigloss_hold(f, now, opted, handles, recent, paused, off)
+            if hold and hold[0] == "wait":
+                out["waiting"][f["team"]] = hold[1]
+                continue
+            queue.pop(uid)
+            if hold:
+                log("bigloss-dropped", team=f["team"], why=hold[1], **ev)
+                out["dropped"].append({"team": f["team"], "why": hold[1]})
+                continue
+            params = bounce_params(ev["loss"])
+            why = f"big_loss: crashed from {ev['peak']:,} to {ev['after']:,} (last game {ev['game']})"
+            p = {"team": f["team"], "user_id": uid, "kind": "bounce_back", "params": params, "segment": "big_loss",
+                 "why": why, "pick": {k: ev[k] for k in ("rule", "peak", "after", "loss", "game", "peak_id", "ledger_id")}
+                 | {"loss_at": ev["at"]}, "f": f}
+            try:
+                r = send_one(p, dry, st, now, echo)
+            except Exception as e:  # noqa: BLE001  one player's failure never stops the others
+                r = f"error {type(e).__name__}"
+                log("error", team=f["team"], kind="bounce_back", error=f"{type(e).__name__}: {e}"[:300])
+            out["sent"].append({"team": f["team"], "params": params, "rule": ev["rule"], "result": r})
+        return out
+    finally:
+        save_state(st)
+
+
 # ------------------------------------------------------------------------------------------------------------ run
 def run(dry: bool | None = None, now: dt.datetime | None = None, echo=print) -> dict:
     now = now or dt.datetime.now(CT)
@@ -666,7 +883,16 @@ def dm_test(oid: int, now: dt.datetime | None = None) -> dict:
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "run"
     if cmd == "run":
-        print(json.dumps(run(dry=True if "--dry" in argv else None), indent=1, default=str))
+        with _lock(wait=True):
+            print(json.dumps(run(dry=True if "--dry" in argv else None), indent=1, default=str))
+    elif cmd == "bigloss":
+        with _lock(wait=False) as got:
+            if not got:
+                print("busy: the runner has the lock")
+                return 0
+            res = bigloss(dry=True if "--dry" in argv else None)
+        if res["found"] or res["sent"] or res["dropped"]:
+            print(json.dumps(res, indent=1, default=str))
     elif cmd == "plan":
         now = dt.datetime.now(CT)
         sweep = rpc("casino_promo_sweep") or {}
