@@ -233,7 +233,8 @@ try {
     await pa.page.waitForFunction(() => !document.querySelector('[data-testid="bj-hit"]').disabled, null, { timeout: 20000 });
     log('  dealt without C after', Date.now() - t0, 'ms');
     must(/Sitting out/.test(await seatText(pa.page, C.name)), 'C sits out: ' + await seatText(pa.page, C.name));
-    must(/Sitting this one out/.test(await msgText(pc.page)), 'C told: ' + await msgText(pc.page));
+    await pc.page.waitForFunction(() => /Sitting this one out/.test(document.querySelector('.cbj-msg').textContent), null, { timeout: 4000 })
+      .catch(async () => { throw new Error('C told: ' + await msgText(pc.page)); });
     await tap(pa.page, 'stand'); await tap(pb.page, 'stand');
     await pa.page.waitForFunction(() => document.querySelector('[data-testid="bj-result"]').textContent.trim().length > 0, null, { timeout: 10000 });
   });
