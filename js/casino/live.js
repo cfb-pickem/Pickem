@@ -6,29 +6,37 @@
 //   on the other phones right away. A poke carries no game data: the server is
 //   still the only thing that says what happened, and a fake poke only costs a
 //   refresh. The 1.2 s polls keep running underneath (they also run the clocks),
-//   so a blocked socket just means the old feel.
+//   so a blocked socket just means the old feel. The same link opens the table
+//   chat (chat.js): a 'chat' poke means "pull the chat", and any game poke pulls
+//   it too (Picky's big-win line lands with the payout).
 // chips(amount): a stack of casino chips for a betting circle.
 // anim(seen, key, cls, ms): an animation that survives re-renders (a poll that
 //   redraws the seat while the chips are still flying carries on, not restarts).
 import { supabase } from '../supabaseClient.js';
+import { openChat } from './chat.js';
 
 export function tableLink(game, tableId, onPoke) {
-  let ch = null, timer = null, last = 0;
+  let ch = null, timer = null, last = 0, chat = null;
   try {
     ch = supabase.channel(`casino-${game}-${tableId}`, { config: { broadcast: { self: false, ack: false } } });
     ch.on('broadcast', { event: 'poke' }, () => {
       if (timer) return;                          // a burst of pokes = one refresh
       const wait = Math.max(0, 150 - (Date.now() - last));
-      timer = setTimeout(() => { timer = null; last = Date.now(); onPoke(); }, wait);
+      timer = setTimeout(() => { timer = null; last = Date.now(); onPoke(); if (chat) chat.pull(); }, wait);
     });
+    ch.on('broadcast', { event: 'chat' }, () => { if (chat) chat.pull(); });
     ch.subscribe();
   } catch (_) { ch = null; }
+  try {
+    chat = openChat(tableId, () => { try { if (ch) ch.send({ type: 'broadcast', event: 'chat', payload: {} }); } catch (_) { /* polls catch up */ } }, game);
+  } catch (_) { chat = null; }
   return {
     poke() { try { if (ch) ch.send({ type: 'broadcast', event: 'poke', payload: {} }); } catch (_) { /* polls catch up */ } },
     close() {
       clearTimeout(timer); timer = null;
       try { if (ch) supabase.removeChannel(ch); } catch (_) { /* already gone */ }
       ch = null;
+      if (chat) { chat.close(); chat = null; }
     },
   };
 }
