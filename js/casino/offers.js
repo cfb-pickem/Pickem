@@ -62,10 +62,12 @@ function injectOnce() {
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Under an hour it ticks every second (a bounce-back is use it or lose it in 10 minutes); the server
+// enforces the expiry, the clock only shows it.
 function left(at) {
   const s = (new Date(at).getTime() - Date.now()) / 1000;
   if (s <= 0) return 'expired';
-  if (s < 3600) return `${Math.max(1, Math.floor(s / 60))}m left`;
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')} left`;
   if (s < 86400) return `${Math.floor(s / 3600)}h left`;
   return `${Math.floor(s / 86400)}d left`;
 }
@@ -103,9 +105,10 @@ export function startOffers(casino, el) {
     const meta = o.status === 'offered' ? left(o.expires_at)
       : o.status === 'armed' ? (WAITING[o.mech] || 'Spin them here.') + ' ' + left(o.arm_until)
       : 'Paid out';
+    const ends = o.status === 'offered' ? ` data-ends="${esc(o.expires_at)}"` : '';
     return `<div class="czo-card${o.id === st.hot ? ' is-hot' : ''}" data-offer-id="${o.id}" data-testid="offer-card" data-status="${esc(o.status)}">
       <div class="czo-txt"><div class="czo-title">${esc(o.title)}</div><div class="czo-line">${esc(o.line)}</div>
-      <div class="czo-meta" data-testid="offer-meta">${esc(meta)}</div></div>${act}</div>`;
+      <div class="czo-meta" data-testid="offer-meta"${ends}>${esc(meta)}</div></div>${act}</div>`;
   }
 
   function dashHtml(d) {
@@ -193,8 +196,23 @@ export function startOffers(casino, el) {
     }
   }
 
+  function tick() {  // the live countdown on open offers; at zero the Claim button goes and the box reloads
+    let gone = false;
+    el.querySelectorAll('.czo-meta[data-ends]').forEach(m => {
+      const t = left(m.dataset.ends);
+      if (m.textContent !== t) m.textContent = t;
+      if (t === 'expired') {
+        m.closest('.czo-card')?.querySelector('[data-act="claim"]')?.remove();
+        m.removeAttribute('data-ends');
+        gone = true;
+      }
+    });
+    if (gone && !st.busy) load();
+  }
+
   el.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) act(b); });
   load();
+  setInterval(tick, 1000);
   setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 }

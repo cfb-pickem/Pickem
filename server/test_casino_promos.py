@@ -143,7 +143,7 @@ def test_templates():
         "reload_match": {"test": {"mult": 2, "cap": 1000}}, "tier_push": {"test": {"mult": 3, "cap": 2000}},
         "insurance": {"test": {"cap": 5000}}, "free_spins": {"test": {"spins": 5, "bet": 500}},
         "vegas_teaser": {"test": {"pct": 25, "cap": 10000}},
-        "bounce_back": {"test": {"amount": 11600, "loss": 77000, "pct": 15}}}.items()}
+        "bounce_back": {"test": {"amount": 20000, "loss": 77000, "minutes": 10}}}.items()}
     assert set(params) == set(P.TEMPLATES)
     for kind, pool in P.TEMPLATES.items():
         for oid in range(40):
@@ -437,16 +437,23 @@ def test_bigloss_thresholds():
     assert P.crash(more, after_id=hit["ledger_id"]) is None
     again = rs + ledger([3000, 90_000, 1000], end, start_id=1100)
     assert P.crash(again, after_id=hit["ledger_id"])["peak"] == 90_000
-    # the offer: 15% of the loss to the nearest 100, up to 20,000; inside the chips bounds
-    assert P.bounce_params(77_000) == {"amount": 11_600, "loss": 77_000, "pct": 15}
-    assert P.bounce_params(70_001)["amount"] == 10_500 and P.bounce_params(500_000)["amount"] == 20_000
-    assert all(100 <= P.bounce_params(x)["amount"] <= 25_000 for x in (70_001, 75_000, 10**7))
+    # the offer: a flat 20,000, use it or lose it in 10 minutes (Charlie 2026-12-12 21:21); inside the chips bounds
+    assert P.bounce_params(77_000) == {"amount": 20_000, "loss": 77_000, "minutes": 10}
+    assert {P.bounce_params(x)["amount"] for x in (70_001, 500_000, 10**7)} == {20_000}
 
 
 class BigLossDB(FakeDB):
     def __init__(self, stats, ledger_rows, recent=(), **kw):
         super().__init__(stats, **kw)
         self.ledger, self.recent = ledger_rows, list(recent)
+
+    def patch(self, path, body, timeout=20.0):
+        self.calls.append(("PATCH", path, body))
+        oid = int(path.split("id=eq.")[1].split("&")[0])
+        if self.offers.get(oid, {}).get("status") != "offered":
+            return []
+        self.offers[oid]["expires_at"] = body["expires_at"]
+        return [{"id": oid}]
 
     def get(self, path, timeout=20.0):
         self.calls.append(("GET", path))
@@ -458,12 +465,12 @@ class BigLossDB(FakeDB):
 
 
 def bl_run(db, now, dry=False):
-    real, real_get = P.rpc, P.rest_get
-    P.rpc, P.rest_get = db, db.get
+    real, real_get, real_patch, real_wait = P.rpc, P.rest_get, P.rest_patch, P.BOUNCE_CLOCK_WAIT_S
+    P.rpc, P.rest_get, P.rest_patch, P.BOUNCE_CLOCK_WAIT_S = db, db.get, db.patch, 0
     try:
         return P.bigloss(dry=dry, now=now, echo=lambda *a: None)
     finally:
-        P.rpc, P.rest_get = real, real_get
+        P.rpc, P.rest_get, P.rest_patch, P.BOUNCE_CLOCK_WAIT_S = real, real_get, real_patch, real_wait
 
 
 def crashed(total=3000, last_play=None, **kw):
@@ -482,17 +489,28 @@ def test_bigloss_waits_for_the_table_then_sends_once():
     later = NOON + dt.timedelta(minutes=9)
     out = bl_run(db, later)
     assert [f["loss"] for f in out["found"]] == [77_000], out
-    assert out["sent"] == [{"team": "Team 1", "params": {"amount": 11_600, "loss": 77_000, "pct": 15}, "rule": "crash",
+    assert out["sent"] == [{"team": "Team 1", "params": {"amount": 20_000, "loss": 77_000, "minutes": 10}, "rule": "crash",
                             "result": "queued"}], out
     offer = next(o for o in db.offers.values() if o.get("p_kind") == "bounce_back")
     assert offer["p_segment"] == "big_loss" and "80,000" in offer["p_why"] and offer["p_pick"]["peak"] == 80_000
     msgs = outbox()
-    assert len(msgs) == 1 and "Name1" in msgs[0]["texts"][0] and "77,000" in msgs[0]["texts"][0] \
-        and "11,600" in msgs[0]["texts"][0] and "casino.html?offer=" in msgs[0]["texts"][0], msgs
+    assert len(msgs) == 1 and "Name1" in msgs[0]["texts"][0] and "10 minutes" in msgs[0]["texts"][0] \
+        and "20,000" in msgs[0]["texts"][0] and "casino.html?offer=" in msgs[0]["texts"][0], msgs
     assert msgs[0]["texts"][0].endswith("stop promos' and I'll quit."), "first promo carries the opt-out"
+    # use it or lose it: before the DM lands the page already shows a short clock (10 min + 5 for delivery) ...
+    oid = next(k for k, o in db.offers.items() if o.get("p_kind") == "bounce_back")
+    t0 = dt.datetime.fromisoformat(offer["expires_at"]) - dt.datetime.now(dt.timezone.utc)
+    assert dt.timedelta(minutes=14) < t0 <= dt.timedelta(minutes=15), t0
+    assert str(oid) in P.state()["clocks"]
+    # ... and once the watcher delivers it, the next scan sets expires_at = delivery + 10 minutes
+    delivered = dt.datetime.now(CT).replace(microsecond=0) - dt.timedelta(minutes=1)
+    with open(ob.SEND_LOG, "a") as fh:
+        fh.write(json.dumps({"ts": delivered.isoformat(), "event": "dm-delivered", "key": f"casino-promo:{oid}"}) + "\n")
     # the next scans: nothing new, nothing sent again
     n = len(db.offers)
     bl_run(db, later + dt.timedelta(minutes=5))
+    assert dt.datetime.fromisoformat(offer["expires_at"]) == delivered + dt.timedelta(minutes=10), offer
+    assert P.state()["clocks"] == {}
     db.ledger = db.ledger + ledger([3000, 2000], later + dt.timedelta(minutes=20), start_id=1500)
     out = bl_run(db, later + dt.timedelta(minutes=40))
     assert out["found"] == [] and len(db.offers) == n and len(outbox()) == 1, out

@@ -43,7 +43,9 @@ keep them playing"; trigger set by his 20:51 note): `casino_promos.py bigloss` (
 every 5 min, plain code) reads the last 24 h of casino_ledger. A crash = a player whose peak balance in that window
 was >= 75,000 (minus promo chips that built it) is now under 5,000 (balance + riding, so hold'em chips on the table
 don't count), judged once they've stopped betting for 10 minutes. It can't fire again until they've been back at
-75,000. They get ONE bounce_back offer: Picky covers 15% of what they lost in chips, up to 20,000. Same send path and
+75,000. They get ONE bounce_back offer: a flat 20,000 chips, use it or lose it (Charlie 2026-12-12 21:21): the offer
+expires 10 minutes after the watcher delivers the DM (casino_promo_offers.expires_at, which the redeem enforces; the
+page counts it down). Same send path and
 rules as the runner (kill switches, quiet hours, nights and weekends, opt-out, 2 a week, offseason 14 days, an open
 offer waits, a paused kind waits), minus the 48 h gap, the 3 h recent-play skip and the time-of-day match; at most one
 bounce-back per player per 7 days; a crash that can't go out within 24 h is dropped.
@@ -182,6 +184,18 @@ def rpc(fn: str, args: dict | None = None, timeout: float = 20.0):
     if r.status_code >= 400:
         raise RuntimeError(f"{fn} -> {r.status_code} {r.text[:300]}")
     return r.json() if r.text else None
+
+
+def rest_patch(path: str, body: dict, timeout: float = 20.0) -> list:
+    """PATCH rows through PostgREST with the service key; returns the rows it changed."""
+    import httpx
+    k = _service_key()
+    r = httpx.patch(f"{REST}/{path}", json=body, timeout=timeout,
+                    headers={"apikey": k, "Authorization": f"Bearer {k}", "Content-Type": "application/json",
+                             "Prefer": "return=representation"})
+    if r.status_code >= 400:
+        raise RuntimeError(f"PATCH {path.split('?')[0]} -> {r.status_code} {r.text[:300]}")
+    return r.json()
 
 
 def rest_get(path: str, timeout: float = 20.0) -> list:
@@ -462,9 +476,9 @@ TEMPLATES = {
         "Picky's Casino Las Vegas is {to_go} Picky Bucks away, {name}. Next win pays +{pct}%, up to {cap}. Go get it: {link}",
     ],
     "bounce_back": [
-        "Rough one, {name}. Picky's covering {pct}% of that {loss} beating: {amount} Picky Bucks. Go get it back: {link}",
-        "{name}, I watched {loss} Picky Bucks leave your wallet and even I felt bad. Almost. {amount} on me to win it back: {link}",
-        "That {loss} hit was ugly, {name}. Picky's eating {pct}% of it. {amount} Picky Bucks are in your Offers box: {link}",
+        "{name}, rough night. {amount} Picky Bucks on me, but the clock's ticking: you've got {minutes} minutes to claim it. {link}",
+        "{name}, I watched {loss} Picky Bucks leave your wallet. {amount} on me to win it back, but it's gone in {minutes} minutes: {link}",
+        "That {loss} hit was ugly, {name}. {amount} Picky Bucks are yours if you claim them in the next {minutes} minutes. Clock's running: {link}",
     ],
     "streak": [
         "{name}, {streak} days straight at my tables. That's a problem, and I'm rewarding it: {amount} Picky Bucks. {link}",
@@ -541,6 +555,15 @@ def send_one(p: dict, dry: bool, st: dict, now: dt.datetime, echo=print) -> str:
         rpc("casino_promo_mark_sent", {"p_id": oid, "p_status": "void"})
         log("invalid", offer=oid, team=team, kind=p["kind"], why=(v or {}).get("why"))
         return "invalid"
+    mins = (p["params"] or {}).get("minutes")
+    if mins:  # use it or lose it: the page shows the short clock from the start, delivery + mins once it lands
+        try:
+            if not _set_clock(oid, dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=mins + 5)):
+                raise RuntimeError("offer not open")
+        except Exception as e:  # noqa: BLE001  no clock = no DM promising one
+            rpc("casino_promo_mark_sent", {"p_id": oid, "p_status": "void"})
+            log("invalid", offer=oid, team=team, kind=p["kind"], why=f"clock: {e}"[:300])
+            return "invalid"
     text, idx = compose(p["kind"], p["params"], f, name, oid, first=not hist.get("sent"), last_tpl=hist.get("tpl"))
     r = ob.post_dm(team, handle, [text], key=f"casino-promo:{oid}", expires_s=DM_EXPIRES_S, dry_run=False, now=now,
                    echo=echo)
@@ -548,6 +571,8 @@ def send_one(p: dict, dry: bool, st: dict, now: dt.datetime, echo=print) -> str:
         rpc("casino_promo_mark_sent", {"p_id": oid, "p_status": "queued"})
         hist.update(sent=int(hist.get("sent") or 0) + 1, tpl=idx, last=now.isoformat())
         st.setdefault("queued", {})[str(oid)] = now.timestamp()
+        if mins:
+            st.setdefault("clocks", {})[str(oid)] = {"min": mins, "queued": time.time()}
     else:
         rpc("casino_promo_mark_sent", {"p_id": oid, "p_status": "void"})
     log("sent" if r == "queued" else "not-sent", offer=oid, team=team, kind=p["kind"], segment=p["segment"],
@@ -645,7 +670,9 @@ CRASH_LOOKBACK_H = 24       # the window the peak is measured in
 BIG_IDLE_MIN = 10           # judge and send only once the player has stopped betting this long
 BIG_QUEUE_H = 24            # a crash the timing rules hold back is dropped after this
 BIG_EVERY_D = 7             # one bounce-back per player per 7 days
-BOUNCE_PCT, BOUNCE_CAP = 15, 20_000  # Picky covers 15% of what they lost, up to 20,000 (75k -> 0 = 11,300)
+BOUNCE_AMOUNT = 20_000      # a flat 20,000 on Picky (Charlie 2026-12-12 21:21, was 15% of the loss)
+BOUNCE_CLOCK_MIN = 10       # use it or lose it: the offer expires 10 min after the DM is delivered
+BOUNCE_CLOCK_WAIT_S = 150   # a send waits this long for the watcher's delivery; later scans finish the job
 
 
 def _is_promo(r: dict) -> bool:
@@ -675,8 +702,49 @@ def crash(rows: list[dict], total: int | None = None, after_id: int = 0) -> dict
 
 
 def bounce_params(loss: int) -> dict:
-    amount = max(100, int(loss * BOUNCE_PCT / 100 / 100 + 0.5) * 100)  # to the nearest 100, halves up
-    return {"amount": min(BOUNCE_CAP, amount), "loss": int(loss), "pct": BOUNCE_PCT}
+    return {"amount": BOUNCE_AMOUNT, "loss": int(loss), "minutes": BOUNCE_CLOCK_MIN}
+
+
+def _set_clock(oid, until: dt.datetime) -> bool:
+    """expires_at = until on a still-open offer (the redeem refuses it after that)."""
+    iso = until.astimezone(dt.timezone.utc).isoformat()
+    return bool(rest_patch(f"casino_promo_offers?id=eq.{int(oid)}&status=eq.offered", {"expires_at": iso}))
+
+
+def _delivered_at(oid) -> dt.datetime | None:
+    try:
+        lines = ob.SEND_LOG.read_text().splitlines()[-3000:]
+    except OSError:
+        return None
+    for ln in reversed(lines):
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if r.get("key") == f"casino-promo:{oid}" and r.get("event") == "dm-delivered":
+            return _ts(r.get("ts"))
+    return None
+
+
+def clocks(st: dict, wait_s: float = 0) -> int:
+    """Use-it-or-lose-it offers (params.minutes): once the watcher has delivered the DM, expires_at = delivery +
+    minutes. Waits up to wait_s for deliveries; whatever is still undelivered is picked up by the next scan."""
+    cl = st.setdefault("clocks", {})
+    deadline, n = time.time() + wait_s, 0
+    while cl:
+        for oid, c in list(cl.items()):
+            at = _delivered_at(oid)
+            if at:
+                ok = _set_clock(oid, at + dt.timedelta(minutes=c["min"]))
+                log("clock", offer=int(oid), delivered=at.isoformat(), minutes=c["min"], set=ok)
+                cl.pop(oid)
+                n += 1
+            elif time.time() - c["queued"] > 2 * DM_EXPIRES_S:
+                cl.pop(oid)
+        if not cl or time.time() >= deadline:
+            break
+        time.sleep(5)
+    return n
 
 
 def _ledger_since(since: dt.datetime) -> list[dict]:
@@ -733,6 +801,8 @@ def bigloss(dry: bool | None = None, now: dt.datetime | None = None, echo=print)
     seen, queue, fired = bl.setdefault("seen", {}), bl.setdefault("queue", {}), bl.setdefault("fired", {})
     out = {"dry": dry, "found": [], "sent": [], "dropped": [], "waiting": {}}
     try:
+        if st.get("clocks"):
+            clocks(st)
         rows = _ledger_since(now - dt.timedelta(hours=CRASH_LOOKBACK_H))
         by_user: dict[str, list] = {}
         for r in rows:
@@ -803,6 +873,8 @@ def bigloss(dry: bool | None = None, now: dt.datetime | None = None, echo=print)
                 r = f"error {type(e).__name__}"
                 log("error", team=f["team"], kind="bounce_back", error=f"{type(e).__name__}: {e}"[:300])
             out["sent"].append({"team": f["team"], "params": params, "rule": ev["rule"], "result": r})
+        if st.get("clocks"):
+            clocks(st, BOUNCE_CLOCK_WAIT_S)
         return out
     finally:
         save_state(st)
