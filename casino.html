@@ -316,7 +316,7 @@
        the casino down with it). -->
   <script>
     (function () {
-      var CASINO_MODULES = ['js/cfpBracket.js', 'js/nav.js', 'js/newyear.js', 'js/newyearLogic.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
+      var CASINO_MODULES = ['js/cfpBracket.js', 'js/holidayVideo.js', 'js/nav.js', 'js/newyear.js', 'js/newyearLogic.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
         'js/supabaseClient.js', 'js/utils.js', 'js/vendor/supabase.js', 'js/bowlmania/art.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js',
         'js/bowlmania/themes.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js', 'js/casino/bowls.js',
         'js/casino/chat.js', 'js/casino/cineArt.js', 'js/casino/coronation.js', 'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/daily.js',
@@ -344,6 +344,9 @@
         }
         ["import initNav from './js/nav.js'; initNav();",
          "import { startCasino } from './js/casino/shell.js'; startCasino();",
+         // Santa Picky's Christmas card (js/holidayVideo.js): Dec 23-25, 2026 Chicago only; ?holiday previews it
+         "import { initHolidayVideo } from './js/holidayVideo.js'; initHolidayVideo({ force: new URLSearchParams(location.search).has('holiday') });",
+         // Picky's New Year's (js/newyear.js): 12-31 / 1-1 Chicago only; ?ny=nye|nye-midnight|hangover previews it
          "import './js/newyear.js';"].forEach(function (code) {
           var s = document.createElement('script');
           s.type = 'module';

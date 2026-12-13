@@ -484,8 +484,9 @@ Charlie, 2026-12-13: Picky rings in 2027 on a beach in Aruba (UTC-4), where midn
   `[data-picky]` and the leaderboard launcher as CSS pseudo-elements; string lights on the casino hero. Inline,
   dismissible per phase for the session, pointer-events none, reduced motion = no confetti or fireworks motion.
   Nothing imports it; casino.html loads it as its own module script (in CASINO_MODULES).
-- Previews: `?holiday=nye | nye-midnight | hangover | off`, or `?ny_now=2026-12-31T21:59:50-06:00` (the clock
-  ticks from there). Without a parameter the real clock decides.
+- Previews: `?ny=nye | nye-midnight | hangover | off`, or `?ny_now=2026-12-31T21:59:50-06:00` (the clock ticks
+  from there). Without a parameter the real clock decides. (Not `?holiday=`: the Christmas card forces itself on
+  for any `?holiday`.)
 - The bonus: `casino_nye()` (window + claimed) and `casino_nye_claim()` (authenticated, `casino_require_loser()`).
   Once per player per year (`casino_nye_claims`), only 22:00-22:30 CT on Dec 31 of cfg `nye_year` (2026), pays
   cfg `nye_bonus` (2,027) as ledger game `promo`, note `{kind: 'nye'}`: never exempt, so the giveaway budget

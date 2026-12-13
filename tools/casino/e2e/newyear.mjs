@@ -32,9 +32,9 @@ const VIEWS = {
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' },
 };
 const STATES = {
-  countdown: '?holiday=nye',                                   // 12-31 14:36:15 CT: "7:23:45"
+  countdown: '?ny=nye',                                   // 12-31 14:36:15 CT: "7:23:45"
   celebration: '?ny_now=2026-12-31T22:01:00-06:00',            // 12-31 22:01 CT: bonus open
-  hangover: '?holiday=hangover',                               // 1-1 10:30 CT
+  hangover: '?ny=hangover',                               // 1-1 10:30 CT
   normal: '',                                                  // the real clock (not 12-31 / 1-1)
 };
 

@@ -8,7 +8,7 @@
 //   2027-01-01 05:00 CT  Picky is... recovering (hangover card) until 1-2 00:00
 //
 // Dates live in js/newyearLogic.js (America/Chicago, never the viewer's zone).
-// Previews: ?holiday=nye | nye-midnight | hangover | off, or ?ny_now=<ISO time>.
+// Previews: ?ny=nye | nye-midnight | hangover | off, or ?ny_now=<ISO time>.
 //
 // Safety: nothing imports this file. Everything here runs inside try/catch, the strip sits
 // inline at the top of the content (never fixed over buttons), every decoration is

@@ -73,10 +73,11 @@ export function nextChangeIn(t) {
   return null;
 }
 
-// Previews. ?holiday=nye | nye-midnight | hangover | off starts a clock at a
+// Previews. ?ny=nye | nye-midnight | hangover | off starts a clock at a
 // fixed moment of that phase; ?ny_now=<ISO time> starts it anywhere. The clock
 // then ticks with real time. Without either parameter this returns null and the
-// page uses the real clock, so a normal visitor is never affected.
+// page uses the real clock, so a normal visitor is never affected. (Not ?holiday=:
+// js/holidayVideo.js shows the Christmas card for any ?holiday.)
 export const PREVIEW_AT = {
   nye: chicagoTime(2026, 12, 31, 14, 36, 15),
   'nye-midnight': chicagoTime(2026, 12, 31, 22, 1, 0),
@@ -92,8 +93,8 @@ export function previewClock(search, realNow = Date.now) {
   if (q.has('ny_now')) {
     const t = Date.parse(q.get('ny_now'));
     if (Number.isFinite(t)) base = t;
-  } else if (q.has('holiday') && Object.prototype.hasOwnProperty.call(PREVIEW_AT, q.get('holiday'))) {
-    base = PREVIEW_AT[q.get('holiday')];
+  } else if (q.has('ny') && Object.prototype.hasOwnProperty.call(PREVIEW_AT, q.get('ny'))) {
+    base = PREVIEW_AT[q.get('ny')];
   }
   if (base === null) return null;
   const started = realNow();
