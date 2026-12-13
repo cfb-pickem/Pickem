@@ -137,6 +137,12 @@ begin
   perform public.casino_promo_redeem_core(C, i);
   perform pg_temp.check(pg_temp.bal(C) = b0 + 51000, 'apology tops up past a spent budget');
   perform pg_temp.check(public.casino_giveaway_left(C) = 0, 'apology did not count against the budget');
+  -- an offer Charlie marks params.budget_exempt pays past a spent budget and doesn't count
+  i := public.casino_promo_issue(C, 'free_chips', '{"amount": 2000, "budget_exempt": "true"}', 'seg', 'why');
+  b0 := pg_temp.bal(C);
+  perform public.casino_promo_redeem_core(C, i);
+  perform pg_temp.check(pg_temp.bal(C) = b0 + 2000, 'budget_exempt offer pays past a spent budget');
+  perform pg_temp.check(public.casino_giveaway_left(C) = 0, 'budget_exempt offer did not count against the budget');
   -- week cap binds too
   update public.casino_giveaway_cfg set value = 50000 where key = 'day_cap';
   update public.casino_giveaway_cfg set value = 0 where key = 'week_cap';

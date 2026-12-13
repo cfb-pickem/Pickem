@@ -68,7 +68,8 @@ returns boolean language sql stable security definer set search_path = public as
   select p_game = 'promo' and (
            coalesce(p_note->>'kind', '') = 'apology'
         or exists (select 1 from public.casino_promo_offers o
-                    where p_note ? 'offer' and o.id = (p_note->>'offer')::bigint and o.source = 'test'))
+                    where p_note ? 'offer' and o.id = (p_note->>'offer')::bigint
+                      and (o.source = 'test' or coalesce(o.params->>'budget_exempt', '') = 'true')))
 $$;
 
 -- Free chips still available to give p_uid right now. Takes the budget lock, so the answer
