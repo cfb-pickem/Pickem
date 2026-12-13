@@ -16,6 +16,7 @@ import { startPresence } from './presence.js';
 import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
+import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
 
@@ -131,15 +132,8 @@ async function rpc(fn, args) {
   return data;
 }
 
-let toastTimer = null;
-function toast(text) {
-  let t = document.querySelector('.cz-toast');
-  if (!t) { t = document.createElement('div'); t.className = 'cz-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.textContent = text;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
-}
+// Every message is the one thin banner at the bottom (js/casino/notice.js).
+function toast(text) { return notify(text); }
 
 function say(text) {
   const el = $('cz-says');
@@ -359,7 +353,7 @@ function tierUpdate(d, opts) {
 
 const casinoApi = {
   fresh: true,   // the games check this: no flag = an old cached shell (fresh.js)
-  rpc, setBalance, say, toast,
+  rpc, setBalance, say, toast, notify,
   roundOver: () => roundOver(true),
   held: () => vipHolding(),   // a Vegas throw-out is waiting on the hand: tables keep the last view up
   balance: () => state.balance,

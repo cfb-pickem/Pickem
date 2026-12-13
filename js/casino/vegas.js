@@ -46,6 +46,9 @@ export const GREETING = name => `Welcome to my casino, Mr. ${name}. We're very t
 export const clubToast = club => (club === 'evil'
   ? "Evil Picky's Players Club: $1,000 'loaned' to you. He'll be collecting."
   : 'Players Club courtesy: $1,000 added. Welcome back.');
+// the same reload as one thin banner line, the full line behind a tap
+export const clubNotice = (club, amount) => ({ icon: club === 'evil' ? '🔥' : '♠', amount: Number(amount) || 1000, key: 'club-reload',
+  text: club === 'evil' ? "Evil Picky's Club" : 'Players Club', detail: clubToast(club) });
 export const bailText = club => (club === 'evil'
   ? "Evil Picky's Players Club posted your bail: $1,000 'loaned' to you. He'll be collecting."
   : 'Players Club posted your bail: $1,000 added');
@@ -870,7 +873,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
   if (v.last_auto && String(v.last_auto.id) !== String(lastAuto ?? store.get('cz-club-auto'))) {
     lastAuto = v.last_auto.id;
     store.set('cz-club-auto', String(v.last_auto.id));
-    casino.toast(clubToast(v.last_auto.club));
+    casino.notify(clubNotice(v.last_auto.club, v.last_auto.amount));
   }
   if (active || kickBusy || !settled) return;
   if (v.status === 'out' && v.kick.unseen) { showKick(v, casino, v.kick.from === 'evil'); return; }

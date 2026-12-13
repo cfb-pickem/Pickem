@@ -496,3 +496,30 @@ Charlie, 2026-12-13: Picky rings in 2027 on a beach in Aruba (UTC-4), where midn
 - Tests: `node --test tools/newyear.test.mjs` (window edges, DST, preview clock), `tools/casino/run.sh nye`
   (window, once, members only, budget, double tap, feed, grants), `node tools/casino/e2e/newyear.mjs` (prod-safe:
   casino API mocked, other pages read public data as anon; screenshots to /tmp/ny-site-shots).
+
+## Notices: one thin banner (`js/casino/notice.js`, 2026-12-13)
+
+Charlie, 2026-12-13: the Players Club +1,000 and Diamond bonus pop-ups ate the
+iPhone screen. Every casino message now goes through ONE banner: a thin line (44 px)
+pinned to the bottom on a phone, a compact centered pill on a wide screen.
+**New bonus / promo / streak notices must use it** (`casino.notify({...})`, or
+`import { notify } from './notice.js'`), not a new pop-up.
+
+- `casino.toast(text)` is `notify(text)`: plain messages show at once.
+- Rewards: `notify({ icon: '💎', text: 'Diamond bonus', amount: 1245, detail: '...' })`
+  shows "💎 Diamond bonus +$1,245"; tap for `detail` (the timer waits), x or swipe to
+  dismiss, gone after ~4.5 s.
+- Needs an answer: `action: { label: 'Accept', testid, run: async handle => ... }`.
+  `run` can `handle.update({...})` to turn the line into its result; return `false` to
+  keep it up. Used by the phone versions of the offer pop (`pop: true` offers) and the
+  daily chest.
+- Several at once queue as "+N more" (never a stack); `key` replaces an older one.
+- It never sits on a control: if the game's buttons or the table chat are under it,
+  it rides up above them (or under the sticky header when the bottom half is all
+  controls). The bounce-back wagering clock folds into it as a chip while it's up.
+- Phones (<= 600 px) get the banner instead of the daily-chest card, the offer pop
+  and the Bowl Night bonus pop/rain; desktop keeps those. Celebration = the icon pop
+  and one shine across the line, both off under prefers-reduced-motion.
+- Test: `node tools/casino/e2e/notice.mjs --base <local site> --shots DIR` (LOCAL
+  ONLY; every game at 390x844 and 375x667, shared tables with chat, Vegas, Evil,
+  the real chest + Players Club reload, reduced motion, desktop).

@@ -145,16 +145,21 @@ try {
   {
     S = scenario();
     const { ctx, page } = await open(browser, site.base);
-    await page.waitForSelector('[data-testid="casino-daily"]', { timeout: 8000 });
-    ok(await inView(page, '.czs-card'), 'chest card fits the iPhone screen');
-    ok((await page.locator('[data-testid="casino-daily-rung"].is-today').innerText()).includes('1,000'), 'day 2 rung lit: 1,000');
+    // a phone: the chest is the one thin banner at the bottom (js/casino/notice.js), not a card
+    await page.waitForSelector('.czn[data-testid="casino-daily"]', { timeout: 8000 });
+    await page.waitForFunction(() => !document.querySelector('.czn').getAnimations().length);   // the slide-in is done
+    ok(await inView(page, '.czn-row') && (await page.locator('.czn-row').boundingBox()).height <= 52, 'chest is one thin line on the iPhone screen');
+    ok(await page.locator('.cz-modal[data-testid="casino-daily"]').count() === 0, 'no chest card on a phone');
+    ok(/day 2: 1,000/.test(await page.textContent('.czn-text')), 'day 2 pays 1,000');
+    ok((await page.textContent('.czn-detail')).includes('Day 2: 1,000'), 'the ladder is behind a tap');
     await page.click('[data-testid="casino-daily-open"]');
-    await page.waitForFunction(() => /\+1,000/.test(document.querySelector('[data-testid="casino-daily-amount"]')?.textContent || ''));
-    ok(true, 'chest opened: +1,000');
+    await page.waitForFunction(() => /\+\$1,000/.test(document.querySelector('.czn-amt')?.textContent || ''));
+    ok(true, 'chest opened: +$1,000');
     ok((await page.textContent('[data-testid="casino-balance"]')).trim() === '11,000', 'header balance 11,000');
     ok((await page.textContent('[data-testid="casino-streak"]')).includes('🔥 2'), 'flame shows a 2-day streak');
     ok(S.calls.filter(c => c.fn === 'casino_daily_claim').length === 1, 'one claim call');
-    await page.click('[data-testid="casino-daily-ok"]');
+    await page.click('.czn-x');
+    await page.waitForTimeout(400);
     ok(await page.locator('[data-testid="casino-daily"]').count() === 0, 'chest closed');
     ok(await page.locator('[data-testid="casino-bowl-night"]').isHidden(), '0 live: no Bowl Night strip');
     ok(!(await page.locator('#cz-casino').getAttribute('class') || '').includes('cz-bowl'), '0 live: casino not reskinned');
@@ -197,11 +202,12 @@ try {
     // a bonus lands with the next settle
     S.recent = [{ id: 501, amount: 36, bonus: 'mayo', name: 'Mayo Dunk', game_id: 101, at: new Date().toISOString() }];
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('casino:balance', { detail: 10036 })));
+    // a phone: one thin banner line, no pop-up or rain over the game (Charlie, 2026-12-13)
     await page.waitForSelector('[data-testid="casino-bowl-pop"]', { timeout: 5000 });
-    const pop = await page.textContent('[data-testid="casino-bowl-pop"]');
-    ok(/Mayo Dunk!/.test(pop) && pop.includes('+36'), 'bonus pop: Mayo Dunk +36');
-    ok(await page.locator('.czb-pop.is-dunk').count() === 1, 'the dunk gag plays');
-    ok(await page.locator('.czb-rain i').count() > 0, 'mayo rains (motion allowed)');
+    const pop = await page.textContent('.czn-row');
+    ok(/Mayo Dunk/.test(pop) && pop.includes('+$36'), 'bonus banner: Mayo Dunk +$36');
+    ok((await page.locator('.czn-row').boundingBox()).height <= 52, 'one thin line');
+    ok(await page.locator('.czb-pop').count() === 0 && await page.locator('.czb-rain').count() === 0, 'no pop-up or rain on a phone');
     await ctx.close();
   }
   // ---------- 3 live bowls: rooms ----------

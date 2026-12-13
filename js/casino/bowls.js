@@ -203,6 +203,13 @@ function reels(th) {
 function bonusPop(r, g) {
   const th = g ? themeOf(g) : themeFor(null);
   const kind = th.gag?.kind || 'rain';
+  const hit0 = g?.bonus?.hit || '';
+  // a phone: one thin banner line, no pop-up or rain over the game (Charlie, 2026-12-13)
+  if (matchMedia('(max-width: 600px)').matches && api.notify) {
+    api.notify({ icon: '🏈', text: r.name || 'Bowl bonus', amount: r.amount, detail: hit0, testid: 'casino-bowl-pop' });
+    api.say(`${r.name}! ${hit0} Enjoy it. The house wants it back.`);
+    return;
+  }
   document.querySelector('.czb-pop')?.remove();
   const pop = document.createElement('div');
   pop.className = `czb-pop${kind === 'dunk' ? ' is-dunk' : ''}`;

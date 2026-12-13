@@ -200,6 +200,13 @@ export function startOffers(casino, el) {
     const o = (st.data?.offers || []).find(x => x.pop && x.status === 'offered' && !st.popped.has(x.id));
     if (!o || document.querySelector('.czo-pop')) return;
     st.popped.add(o.id);
+    // a phone: the offer is one thin banner line with an Accept button (Charlie, 2026-12-13)
+    if (matchMedia('(max-width: 600px)').matches && casino.notify) {
+      casino.notify({ icon: '🎁', text: o.title, detail: o.line, kind: 'offer', ttl: 15000, testid: 'offer-pop', key: `offer-${o.id}`,
+        action: { label: 'Accept', testid: 'offer-pop-accept',
+          run: () => { const b = document.createElement('button'); b.dataset.act = 'claim'; b.dataset.id = String(o.id); return act(b); } } });
+      return;
+    }
     const m = document.createElement('div');
     m.className = 'czo-pop';
     m.setAttribute('data-testid', 'offer-pop');

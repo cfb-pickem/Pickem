@@ -146,9 +146,36 @@ function countUp(el, to) {
   requestAnimationFrame(step);
 }
 
+// A phone: the chest is one thin banner line with an Open button (Charlie, 2026-12-13: the
+// pop-ups ate the screen). Open claims it; the line turns into what it paid.
+let banner = null;
+function openBanner() {
+  if (!view || view.claimed || banner?.open) return;
+  const v = view;
+  const ladder = (v.ladder || []).map((amt, i) => `Day ${i + 1}${i === 6 ? '+' : ''}: ${fmt(amt)}`).join(' · ');
+  banner = api.notify({ icon: '🎁', kind: 'offer', ttl: 12000, testid: 'casino-daily', key: 'daily-chest',
+    text: v.next_streak > 1 ? `Daily chest, day ${v.next_streak}: ${fmt(v.next_amount)}` : `Daily chest: ${fmt(v.next_amount)}`,
+    detail: `${v.next_streak > 1 ? `Day ${v.next_streak} in a row. Keep it going.` : 'Come back every day and the chest gets bigger. Miss a day, back to day 1.'}\n${ladder}`,
+    onClose: why => { if (why !== 'action' && view && !view.claimed) dismissedDay = v.day; },
+    action: { label: 'Open', testid: 'casino-daily-open', run: async h => {
+      let r;
+      try { r = await api.rpc('casino_daily_claim'); } catch (e) { h.update({ detail: e.message, expanded: true }); return false; }
+      view = r;
+      paintFlame();
+      api.setBalance(r.balance);
+      if (r.paused) h.update({ icon: '🎁', text: 'Empty. Picky is tapped out.', action: null, kind: 'info', detail: r.message || '', ttl: 5000 });
+      else {
+        h.update({ icon: '🔥', text: `Day ${r.streak} streak`, amount: r.already ? r.amount : r.paid, action: null, kind: 'reward',
+          detail: r.message || '', ttl: 4500, testid: 'casino-daily-amount' });
+        if (!r.already) api.say(`Day ${r.streak} streak. Picky is paying you to come back. He'll get it back.`);
+      }
+    } } });
+}
+
 function openCard(byTap = false) {
   if (!view || view.claimed || modal) return;
   if (!byTap && screenBusy()) return;
+  if (matchMedia('(max-width: 600px)').matches && api.notify) { openBanner(); return; }
   const v = view;
   modal = document.createElement('div');
   modal.className = 'cz-modal';
@@ -221,7 +248,7 @@ async function refresh() {
 let waitTimer = null;
 function maybeOffer() {
   clearTimeout(waitTimer);
-  if (!view || view.claimed || modal || dismissedDay === view.day) return;
+  if (!view || view.claimed || modal || banner?.open || dismissedDay === view.day) return;
   if (screenBusy() || document.hidden) { waitTimer = setTimeout(maybeOffer, 2000); return; }
   openCard();
 }

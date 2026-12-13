@@ -121,7 +121,7 @@ try {
     psql(`select casino_slots_resolve('${A.id}', 100, array[11,3,13])`);   // Picky jackpot 250x
     must(bal(A) === b0 - 100 + 25000 + 1245, `paid ${bal(A) - b0}`);
     await a.page.evaluate(() => dispatchEvent(new Event('online')));
-    await a.page.locator('.cz-toast', { hasText: 'Diamond bonus: +1,245' }).waitFor({ state: 'visible', timeout: 5000 });
+    await a.page.locator('.cz-toast', { hasText: /Diamond bonus\s*\+\$1,245/ }).waitFor({ state: 'visible', timeout: 5000 });
   });
 
   await step('Leaderboard: Diamond badge, Diamond Club, play counts', async () => {

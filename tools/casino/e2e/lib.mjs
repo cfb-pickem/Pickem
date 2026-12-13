@@ -120,8 +120,9 @@ export async function newContext(browser, vp = 'iphone') {
   // game test taps Later whenever it is in the way. bowls-daily.mjs tests the chest
   // and makes its own pages.
   // Another notice on top of it (the Vegas invitation) goes first: the test handles that one.
+  // On a phone the chest is the thin banner (js/casino/notice.js): its x closes it.
   await page.addLocatorHandler(page.getByTestId('casino-daily'),
-    async m => { await m.getByTestId('casino-daily-later').click({ timeout: 2000 }).catch(() => {}); }, { noWaitAfter: true });
+    async m => { await m.locator('[data-testid="casino-daily-later"], .czn-x').first().click({ timeout: 2000 }).catch(() => {}); }, { noWaitAfter: true });
   page._errors = [];
   // Only the casino page's errors count: the local mirror has none of the
   // leaderboard's tables, so the sign-in landing page logs noise there.
