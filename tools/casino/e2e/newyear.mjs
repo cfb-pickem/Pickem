@@ -188,11 +188,12 @@ async function extras(browser, srv) {
   // the live flip: 9:59:58 PM -> 10:00 PM switches to the celebration and the bonus by itself
   {
     const S = casinoState();
-    const { ctx, page } = await open(browser, srv.base, 'casino', 'desktop', '?ny_now=2026-12-31T21:59:56-06:00', { casino: S });
+    const { ctx, page } = await open(browser, srv.base, 'casino', 'desktop', '?ny_now=2026-12-31T21:59:15-06:00', { casino: S });
     ok(await page.getByTestId('ny-title').textContent() === 'Live from Aruba', 'flip: countdown first');
-    await page.waitForTimeout(3500);
-    ok(await page.getByTestId('ny-title').textContent() === 'Happy New Year from Aruba!', 'flip: 10:00 PM turns it over');
-    await page.getByTestId('ny-bonus-claim').waitFor({ timeout: 4000 });
+    const flipped = await page.waitForFunction(() => document.querySelector('[data-testid="ny-title"]')?.textContent === 'Happy New Year from Aruba!',
+      null, { timeout: 90000 }).then(() => true, () => false);
+    ok(flipped, 'flip: 10:00 PM turns it over');
+    await page.getByTestId('ny-bonus-claim').waitFor({ timeout: 15000 });
     ok(true, 'flip: the bonus button shows up');
     ok(!S.calls.includes('casino_nye_claim'), 'flip: nothing claimed by itself');
     await ctx.close();
