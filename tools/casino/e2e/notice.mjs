@@ -1,8 +1,10 @@
-// tools/casino/e2e/notice.mjs: the one thin notification banner (js/casino/notice.js,
-// Charlie 2026-12-13: Players Club +1,000 and the Diamond bonus pop-ups ate the iPhone
-// screen). At 390x844 and 375x667, on every game (solo and shared tables, the table chat
-// open), in Vegas and in Evil Picky's: three notices at once are ONE line at the bottom
-// ("+2 more"), at most 52 px tall, and never over a control. Plus the real flows on a
+// tools/casino/e2e/notice.mjs: the one notification line (js/casino/notice.js,
+// Charlie 2026-12-13: the pop-ups ate the iPhone screen, then the banner floated over the
+// reels and the bet row). At 390x844, 430x932 and 375x667, on every game (solo and shared
+// tables, the table chat open), in Vegas and in Evil Picky's: three notices at once are ONE
+// line ("+2 more"), at most 36 px tall, inside the sticky room bar (so over no reel, card,
+// bet control or chat), and never over a control. The Diamond bonus is routine: no line,
+// at most one balance tick per 2 minutes, and a session total in the stats line. Plus the real flows on a
 // phone: the daily chest is a banner with Open, a Players Club auto-reload is
 // "♠ Players Club +$1,000". And the behaviour: auto-dismiss, tap for details (timer
 // waits), x, swipe away, the queue, reduced motion, the desktop pill. LOCAL ONLY.
@@ -42,7 +44,7 @@ async function burst(page) {
   await page.evaluate(async () => {
     const { notify } = await import('./js/casino/notice.js');
     const { clubNotice } = await import('./js/casino/vegas.js');
-    notify({ icon: '💎', text: 'Diamond bonus', amount: 5000, detail: 'Your Diamond odds paid 5,000 extra on that win.' });
+    notify({ icon: '🏈', text: 'Rose Bowl bonus', amount: 2500, detail: 'A touchdown in the Rose Bowl.' });
     notify(clubNotice('players', 1000));
     notify({ icon: '🎁', text: 'Bounce-back: 20,000 on Picky', kind: 'offer', detail: 'Wager it in 10 minutes.', action: { label: 'Accept', run: () => {} } });
   });
@@ -68,11 +70,15 @@ function measure(page) {
     if (!n || n.hidden) return { shown: false, all: all.length };
     const r = n.querySelector('.czn-row').getBoundingClientRect();
     const sel = '.cz-panel:not([hidden]):not([data-panel="leaderboard"]) :is(button,a[href],input,select,textarea,[role="button"]), .czc-btn, .czc-panel';
-    const hits = [...document.querySelectorAll(sel)].filter(e => !n.contains(e) && vis(e)).filter(e => {
+    // the table chat opens over the room bar (it's drawn on top, and the notice waits under it)
+    const onTop = e => n.classList.contains('in-head') && e.closest('.czc-panel');
+    const hits = [...document.querySelectorAll(sel)].filter(e => !n.contains(e) && vis(e) && !onTop(e)).filter(e => {
       const c = e.getBoundingClientRect();
       return c.bottom > r.top + 1 && c.top < r.bottom - 1 && c.right > r.left + 1 && c.left < r.right - 1;
     }).map(e => e.dataset.testid || e.className || e.tagName);
-    return { shown: true, all: all.length, h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight,
+    const hero = document.querySelector('#cz-casino .cz-hero').getBoundingClientRect();
+    const inHead = n.classList.contains('in-head') && r.top >= hero.top - 1 && r.bottom <= hero.bottom + 1;
+    return { shown: true, all: all.length, h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, inHead,
       atTop: n.classList.contains('is-top'), more: n.querySelector('.czn-more').hidden ? '' : n.querySelector('.czn-more').textContent,
       text: n.querySelector('.czn-row').innerText.replace(/\s+/g, ' ').trim(), hits };
   });
@@ -83,9 +89,15 @@ async function checkHere(page, tag) {
   const m = await measure(page);
   await shot(page, `notice-${tag}`);
   rec(m.shown && m.all === 1, `[${tag}] three notices = one banner`, `shown=${m.shown} elements=${m.all}`);
-  rec(m.h <= 52, `[${tag}] one thin line`, `${m.h}px tall`);
+  rec(m.h <= 36, `[${tag}] one thin line`, `${m.h}px tall`);
+  rec(m.inHead, `[${tag}] sits in the room bar, over none of the game`, `${m.top}-${m.bottom}`);
   rec(m.more === '+2 more', `[${tag}] the rest wait as "+2 more"`, m.more || 'no chip');
   rec(!m.hits?.length, `[${tag}] covers no control`, m.hits?.length ? `over ${m.hits.join(', ')}` : `${m.top}-${m.bottom} of ${m.vh}${m.atTop ? ' (top)' : ''}`);
+  if (await page.evaluate(() => !!document.querySelector('.czc-panel:not([hidden])'))) {
+    await sleep(3500);
+    const w = await measure(page);
+    rec(w.shown && w.more === '+2 more', `[${tag}] under the open chat it waits`, w.more || 'gone');
+  }
   await clear(page);
 }
 
@@ -121,7 +133,7 @@ try {
   const SB = await session(cfg, B);
   await rpcAs(cfg, SB, 'casino_enter');
 
-  for (const [vw, vh] of [[390, 844], [375, 667]]) {
+  for (const [vw, vh] of [[390, 844], [430, 932], [375, 667]]) {
     const tag0 = `${vw}x${vh}`;
     const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
@@ -157,7 +169,7 @@ try {
         .then(() => true, () => false);
       await shot(page, `notice-${tag0}-club-reload`);
       const cm = await measure(page);
-      rec(club && cm.h <= 52, `[${tag0}] Players Club reload = "♠ Players Club +$1,000", one line`, `${cm.text} ${cm.h}px`);
+      rec(club && cm.h <= 36 && cm.inHead, `[${tag0}] Players Club reload = "♠ Players Club +$1,000", one line`, `${cm.text} ${cm.h}px`);
       await clear(page);
       psql(`update casino_vip set club_at = null where user_id = '${A.id}'`);
       psql(`update casino_wallets set balance = 20000 where user_id = '${A.id}'`);
@@ -179,6 +191,28 @@ try {
       await page.locator('[data-testid="chat-close"]:visible').first().click({ timeout: 2000 }).catch(() => {});
       await sleep(300);
     }
+
+    // the Diamond bonus on every win: no line, one balance tick, the rest silent, a session total
+    await page.getByTestId('casino-tab-slots').click();
+    await page.locator('[data-panel="slots"] [data-sub="classic"]').click();
+    await sleep(700);
+    await page.evaluate(() => sessionStorage.removeItem('czn-routine'));
+    const dia = await page.evaluate(async () => {
+      const { notify } = await import('./js/casino/notice.js');
+      const out = { ticks: 0, lines: 0 };
+      for (let i = 0; i < 6; i++) {
+        const h = notify({ icon: '💎', text: 'Diamond bonus', label: 'Diamond', amount: 50, key: 'diamond-bonus', routine: true });
+        if (h.ticked) out.ticks++;
+        const n = document.querySelector('.czn');
+        if (n && !n.hidden) out.lines++;
+        out.tick = out.tick || document.querySelector('[data-testid="casino-balance-tick"]')?.textContent;
+      }
+      out.stats = document.querySelector('[data-testid="slots-history-stats"]')?.innerText.replace(/\s+/g, ' ');
+      return out;
+    });
+    await shot(page, `notice-${tag0}-diamond-tick`);
+    rec(dia.lines === 0 && dia.ticks === 1 && /\+\$50/.test(dia.tick || ''), `[${tag0}] Diamond bonus x6: no line, one balance tick`, JSON.stringify(dia));
+    rec(/Diamond \+300/i.test(dia.stats || ''), `[${tag0}] session stats add it up`, dia.stats);
 
     // the behaviour, once per size on the blackjack tab
     await page.getByTestId('casino-tab-blackjack').click();
@@ -273,7 +307,15 @@ try {
     const m = await measure(page);
     const w = await page.evaluate(() => Math.round(document.querySelector('.czn').getBoundingClientRect().width));
     await shot(page, 'notice-desktop-blackjack');
-    rec(m.shown && m.h <= 52 && w <= 482 && !m.hits.length, '[desktop] a compact pill, one line, off the controls', `${w}x${m.h}`);
+    rec(m.shown && m.h <= 36 && (m.inHead || w <= 482) && !m.hits.length, '[desktop] one line, in the room bar or a compact pill, off the controls', `${w}x${m.h} inHead=${m.inHead}`);
+    // scrolled down (no room bar on screen): docked at the very bottom or top, still off the controls
+    await clear(page);
+    await page.evaluate(() => scrollTo(0, 600));
+    await sleep(300);
+    await burst(page);
+    const m2 = await measure(page);
+    await shot(page, 'notice-desktop-scrolled');
+    rec(m2.shown && m2.h <= 36 && !m2.inHead && !m2.hits.length, '[desktop scrolled] docked strip, off the controls', `${m2.top}-${m2.bottom} of ${m2.vh}${m2.atTop ? ' (top)' : ''}`);
     await ctx.close();
   }
 } finally {

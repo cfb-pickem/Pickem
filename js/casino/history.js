@@ -6,6 +6,7 @@
 // counting past 20 as long as the page refreshes the panel after each round.
 
 import { fmt } from './ui.js';
+import { routineTotals } from './notice.js';
 
 const CSS = `
 .chi{margin-top:.8rem;border:1px solid rgba(255,255,255,.12);border-radius:.7rem;background:rgba(10,11,13,.6);padding:.5rem .6rem}
@@ -86,7 +87,9 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
     const net = t.paid - t.wagered;
     stats.innerHTML = `<span>Session <b>${fmt(t.rounds)}</b> rounds</span><span>Wagered <b>${fmt(t.wagered)}</b></span>`
       + `<span>Net <b class="${net > 0 ? 'up' : net < 0 ? 'down' : ''}">${net > 0 ? '+' : ''}${fmt(net)}</b></span>`
-      + `<span>Best <b>${t.best > 0 ? '+' + fmt(t.best) : '0'}</b></span>`;
+      + `<span>Best <b>${t.best > 0 ? '+' + fmt(t.best) : '0'}</b></span>`
+      // the quiet per-win bonuses (Diamond), added up instead of announced every spin
+      + routineTotals().map(x => `<span data-testid="${testid}-routine">${x.icon} ${x.label} <b class="up">+${fmt(x.total)}</b></span>`).join('');
     strip.innerHTML = rows.map(r => {
       const n = Number(r.payout) - Number(r.bet);
       return `<span class="chi-pill ${n > 0 ? 'w' : n < 0 ? 'l' : ''}" title="${describe(game, r)}">${n > 0 ? '+' : ''}${fmt(n)}</span>`;
@@ -99,6 +102,9 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
     }).join('') || '<tr><td colspan="4">Nothing yet. Go lose something.</td></tr>';
   }
 
+  let last = null;
+  document.addEventListener('casino:routine', () => { if (last) paint(...last); });
+
   async function refresh() {
     let rows;
     try { rows = await casino.rpc('casino_history', { p_game: game }); } catch { return; }
@@ -108,6 +114,7 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
     if (!t) t = { rounds: 0, wagered: 0, paid: 0, best: 0, lastId: rows.length ? Number(rows[0].id) : 0 };
     else t = foldSession(t, rows);
     writeTally(game, t);
+    last = [rows, t];
     paint(rows, t);
     if (onRows) onRows(rows);
   }

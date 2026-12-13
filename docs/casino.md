@@ -497,29 +497,41 @@ Charlie, 2026-12-13: Picky rings in 2027 on a beach in Aruba (UTC-4), where midn
   (window, once, members only, budget, double tap, feed, grants), `node tools/casino/e2e/newyear.mjs` (prod-safe:
   casino API mocked, other pages read public data as anon; screenshots to /tmp/ny-site-shots).
 
-## Notices: one thin banner (`js/casino/notice.js`, 2026-12-13)
+## Notices: one line in the room bar (`js/casino/notice.js`, 2026-12-13)
 
 Charlie, 2026-12-13: the Players Club +1,000 and Diamond bonus pop-ups ate the
-iPhone screen. Every casino message now goes through ONE banner: a thin line (44 px)
-pinned to the bottom on a phone, a compact centered pill on a wide screen.
+iPhone screen; then the thin bottom banner floated over the reels and the bet row
+("the notification needs to be out of the way", "Diamond bonus shouldn't show every
+spin"). Every casino message goes through ONE line that never covers the game.
 **New bonus / promo / streak notices must use it** (`casino.notify({...})`, or
 `import { notify } from './notice.js'`), not a new pop-up.
 
-- `casino.toast(text)` is `notify(text)`: plain messages show at once.
-- Rewards: `notify({ icon: '💎', text: 'Diamond bonus', amount: 1245, detail: '...' })`
-  shows "💎 Diamond bonus +$1,245"; tap for `detail` (the timer waits), x or swipe to
-  dismiss, gone after ~4.5 s.
-- Needs an answer: `action: { label: 'Accept', testid, run: async handle => ... }`.
-  `run` can `handle.update({...})` to turn the line into its result; return `false` to
-  keep it up. Used by the phone versions of the offer pop (`pop: true` offers) and the
-  daily chest.
+- Where: on the room bar, over Picky's quip row (~30 px), whenever the bar is on
+  screen. On a phone the bar is sticky, so that's always: it covers nothing but
+  Picky's line, which comes back when it goes. With no bar on screen (a wide screen
+  scrolled down) it docks at the very bottom (Safari toolbar + home bar aware, the
+  page padded to match), or the top if a control is right there. Under the open
+  table chat (which covers the bar) it waits.
+- Small routine rewards: `notify({ routine: true, key, icon, text, label, amount })`
+  shows NO line. The balance pulses with a tiny "+$50" under it, at most once every
+  2 minutes per `key`; the rest fold in silently and add up per tab session in
+  `routineTotals()`, which the game's session stats line shows ("💎 Diamond +300").
+  The Diamond bonus on a win is routine. Use it for any per-spin / per-hand bonus.
+- `casino.toast(text)` is `notify(text)`: plain messages show at once (2.6-5 s).
+- Rewards: `notify({ icon: '♠', text: 'Players Club', amount: 1000, detail: '...' })`
+  shows "♠ Players Club +$1,000" for ~2.6 s; tap for `detail` (the timer waits), x or
+  swipe to dismiss.
+- Needs an answer: `action: { label: 'Accept', testid, run: async handle => ... }`
+  (stays up 10 s+). `run` can `handle.update({...})` to turn the line into its result;
+  return `false` to keep it up. Used by the phone versions of the offer pop
+  (`pop: true` offers) and the daily chest.
 - Several at once queue as "+N more" (never a stack); `key` replaces an older one.
-- It never sits on a control: if the game's buttons or the table chat are under it,
-  it rides up above them (or under the sticky header when the bottom half is all
-  controls). The bounce-back wagering clock folds into it as a chip while it's up.
-- Phones (<= 600 px) get the banner instead of the daily-chest card, the offer pop
+- The bounce-back wagering clock docks on the same row (`dockInHead`), one line with a
+  2 px progress bar, and folds into the notice as a chip while one is up.
+- Phones (<= 600 px) get the line instead of the daily-chest card, the offer pop
   and the Bowl Night bonus pop/rain; desktop keeps those. Celebration = the icon pop
   and one shine across the line, both off under prefers-reduced-motion.
 - Test: `node tools/casino/e2e/notice.mjs --base <local site> --shots DIR` (LOCAL
-  ONLY; every game at 390x844 and 375x667, shared tables with chat, Vegas, Evil,
-  the real chest + Players Club reload, reduced motion, desktop).
+  ONLY; every game at 390x844, 430x932 and 375x667, shared tables with chat, Vegas,
+  Evil, the real chest + Players Club reload, Diamond x6 = one tick + session total,
+  reduced motion, desktop at the top and scrolled).

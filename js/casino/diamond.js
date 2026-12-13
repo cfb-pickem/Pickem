@@ -472,10 +472,12 @@ function bonusToast(d, casino) {
   if (!b || !b.id || b.id <= lastBonusId) return;
   lastBonusId = b.id;
   const tier = d.tier === 'black' ? 'Black Diamond' : 'Diamond';
-  casino.notify({ icon: d.tier === 'black' ? '🖤' : '💎', text: `${tier} bonus`, amount: b.amount, key: 'diamond-bonus',
-    detail: `Your ${tier} odds paid ${fmt(b.amount)} extra on that win. Tap your member chip for all your benefits.` });
+  // Routine (Charlie, 2026-12-13: "Diamond bonus shouldn't show every spin"): no line, a
+  // "+$X" tick on the balance at most every 2 minutes, the rest adds up in the session stats.
+  const n = casino.notify({ icon: d.tier === 'black' ? '🖤' : '💎', text: `${tier} bonus`, label: tier, amount: b.amount,
+    key: 'diamond-bonus', routine: true });
   const bal = document.getElementById('cz-balance');
-  if (bal && !reduced()) {
+  if (n?.ticked && bal && !reduced()) {
     const r = bal.getBoundingClientRect();
     shardBurst(r.left + r.width / 2, r.top + r.height / 2, 18, d.tier === 'black' ? BLACK_COLORS : SHARD_COLORS);
   }

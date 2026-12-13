@@ -12,6 +12,7 @@
 // The commissioner also gets the Promo desk (casino_promo_dash / casino_promo_admin):
 // sent / redeemed / return rate by kind and segment, paused kinds, the kill switch.
 import { fmt } from './ui.js';
+import { dockInHead } from './notice.js';
 
 const POLL_MS = 30000;
 const WAITING = {
@@ -63,6 +64,12 @@ const CSS = `
 .czo-bar{height:.55rem;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:.35rem}
 .czo-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--cfp-gold,#DAA520),var(--cfp-gold-2,#F0C75E));transition:width .4s ease}
 .czo-clock.is-done .czo-bar i{background:#22c55e}
+.czo-clock.in-head{position:absolute;left:var(--czn-l,.4rem);width:var(--czn-w,calc(100% - .8rem));top:var(--czn-t,auto);height:var(--czn-h,30px);bottom:auto;
+  transform:none;z-index:5;box-sizing:border-box;display:flex;align-items:center;gap:.5rem;padding:0 .55rem 2px;border-radius:.5rem;box-shadow:none;overflow:hidden;background:#0b0c0f}
+.czo-clock.in-head .czo-clock-top{flex:none;font-size:.7rem;gap:.35rem;align-items:center}
+.czo-clock.in-head .czo-clock-t{margin:0;font-size:.95rem}
+.czo-clock.in-head .czo-clock-sub{flex:1 1 auto;min-width:0;margin:0;font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.czo-clock.in-head .czo-bar{position:absolute;left:0;right:0;bottom:0;height:2px;margin:0;border-radius:0}
 .czo-pop{position:fixed;inset:0;z-index:290;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.72)}
 .czo-pop-card{width:min(24rem,100%);padding:1.1rem 1rem 1rem;border-radius:1rem;border:2px solid var(--cfp-gold-2,#F0C75E);background:#0b0c0f;text-align:center;color:#f5f0e0}
 .czo-pop-card h3{margin:0 0 .35rem;font:700 1.35rem 'Oswald',sans-serif;color:var(--cfp-gold-2,#F0C75E)}
@@ -161,6 +168,9 @@ export function startOffers(casino, el) {
         <div class="czo-bar"><i></i></div><div class="czo-clock-sub" data-testid="wager-clock-progress"></div>`;
       document.body.appendChild(bar);
     }
+    // On the room bar's quip row when it's on screen (a phone: always), so it never sits on
+    // the game's buttons for its 10 minutes (Charlie, 2026-12-13). Else the old bottom box.
+    dockInHead(bar);
     const need = Number(c.need) || 1, got = Math.min(Number(c.wagered) || 0, need);
     const s = Math.max(0, (new Date(c.until).getTime() - Date.now()) / 1000);
     bar.classList.toggle('is-done', got >= need);
