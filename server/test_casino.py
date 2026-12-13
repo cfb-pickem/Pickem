@@ -371,7 +371,7 @@ def lord_ctx(you="Brian"):
 
 
 def test_lord_snapshot_and_threshold():
-    assert C.LORD_AT == 1_000_000 and C.LORD_RULE == "First to 1,000,000 Picky Bucks becomes the new Lord."
+    assert C.LORD_AT == 1_000_000 and C.LORD_RULE == "The Lord is whoever holds the most Picky Bucks. Take the crown."
     assert snap()["lord"] is None and C.lord(snap()) is None
     assert "active=is.true" in C.LORD_SELECT and "reign" in C.LORD_SELECT
     s = C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, [LORD_ROW])
@@ -385,10 +385,10 @@ def test_lord_snapshot_and_threshold():
     assert rs["lord"]["team"] == "Kev" and C.phrase(rs) == LORD_PHRASE
     assert C.lord({"error": "x", "lord": s["lord"]}) is None
     f = C.lord_fact(snap())
-    assert "the FIRST player whose casino wallet crosses 1,000,000 (1M, a million) Picky Bucks is crowned" in f, f
-    assert "the crown follows whoever holds the MOST Picky Bucks right now, live" in f, f
-    assert "Nobody has done it yet: the closest is Brian with 14,200." in f, f
-    assert C.lord_fact(C.build(2026, TEAMS, PLAYOFFS, [], [], [])).endswith("Nobody has done it yet.")
+    assert "the Lord is whoever holds the MOST Picky Bucks right now, live" in f and "FIRST player" not in f, f
+    assert "changes hands the moment somebody passes the Lord" in f, f
+    assert "Nobody wears the crown yet (the first coronation needs a player at 1,000,000 (1M)): the closest is Brian with 14,200." in f, f
+    assert C.lord_fact(C.build(2026, TEAMS, PLAYOFFS, [], [], [])).endswith("Nobody wears the crown yet (the first coronation needs a player at 1,000,000 (1M)).")
     f = C.lord_fact(s)
     assert "Kevin Culligan wears the crown now (1,003,500 when it took it)" in f and LORD_PHRASE in f and "fallen" in f, f
 
@@ -424,7 +424,7 @@ def test_lord_routing():
 
 def test_lord_lore():
     pre = C.lore_facts(ctx("Brian"), "who is the new lord", rng=random.Random(2))
-    assert C.GIFT_LINE in pre and "Never roast Chuck P" in pre and "Nobody has done it yet" in pre, pre
+    assert C.GIFT_LINE in pre and "Never roast Chuck P" in pre and "Nobody wears the crown yet" in pre, pre
     assert "1,000,000" in pre and "the MOST Picky Bucks" in pre
     for must in ("Picky's Casino Las Vegas", "50,000 (50k)", "100,000 (100k)", "Picky's Players Club", "odds are a house secret",
                  "150,000 (150k)", "Evil Picky's Casino", "The house always wins. Here it wins a little more.",

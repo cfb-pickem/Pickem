@@ -365,7 +365,7 @@ function perksHtml(d, key, withTestids) {
 
 // What the next tier brings, so a Diamond has something to chase.
 function nextHtml(d, key) {
-  if (key === 'black') return '<p class="czd-next" data-testid="casino-diamond-next">Top tier. Only the Lord sits higher: cross 1,000,000 and take the crown.</p>';
+  if (key === 'black') return '<p class="czd-next" data-testid="casino-diamond-next">Top tier. Only the Lord sits higher: hold the most Picky Bucks and take the crown.</p>';
   const b = tierOf(d, 'black');
   const left = Math.max(0, b.at - Number((d && d.reloads) || 0));
   return `<p class="czd-next" data-testid="casino-diamond-next">Next up: <b>Black Diamond</b> at ${fmt(b.at)} reloads. ${b.pct}% better odds and the High Roller Room (no max bet). ${fmt(left)} to go.</p>`;

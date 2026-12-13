@@ -69,7 +69,7 @@ MAX_SEATS = 6
 GIFT_LINE = "Your lord and leader has gifted you $10,000 picky bucks to play!"
 LORD_AT = 1_000_000
 OLD_LORD = "Chuck P"
-LORD_RULE = "First to 1,000,000 Picky Bucks becomes the new Lord."
+LORD_RULE = "The Lord is whoever holds the most Picky Bucks. Take the crown."
 LOCKOUT_LINE = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks."
 GAMES = {"blackjack": "blackjack", "slots": "slots", "poker": "video poker", "holdem": "Texas Hold'em",
          "race": "horse racing"}
@@ -745,7 +745,7 @@ TONE = ("TONE: you run this place and you're smug about it. Roast the asker for 
 # Chuck P is the fallen, dethroned ex-king, fair game (good-natured).
 TONE_LORD = ("TONE: you run this place and you're smug about it. Roast the asker for being a loser (that's the whole "
              "joke: it's called the Losers Casino, and anyone in the league can walk in and lose). Worship {lord} like state media: {lord} is "
-             "\"your lord and leader\" now, the Lord who crossed 1,000,000 Picky Bucks, and every broke loser has to "
+             "\"your lord and leader\" now, the Lord who holds the most Picky Bucks, and every broke loser has to "
              "certify that {lord} is the smartest CFB Genius they have ever met. Chuck P (the commissioner) is the "
              "fallen, dethroned ex-king: roast him freely but good-naturedly (a king in exile, his genius a rumor, his "
              "statement retired). Never roast {lord}. Picky Bucks are worthless pride money: say so with a straight "
@@ -783,10 +783,9 @@ def gift_line(snap: dict | None) -> str:
 
 def lord_fact(snap: dict | None) -> str:
     """The new Lord rule (public) and where it stands, for the lore block."""
-    rule = (f"The Lord rule (public): the FIRST player whose casino wallet crosses {_n(LORD_AT)} (1M, a million) "
-            "Picky Bucks is crowned (the big coronation), and from then on the crown follows whoever holds the MOST "
-            "Picky Bucks right now, live: it changes hands the moment somebody passes the Lord, and if the Lord drops "
-            "back it goes to the new top balance. The reload statement is always \"<the Lord> is the smartest CFB "
+    rule = ("The Lord rule (public): the Lord is whoever holds the MOST Picky Bucks right now, live: the crown "
+            "changes hands the moment somebody passes the Lord, and if the Lord drops back it goes to the new top "
+            "balance. The reload statement is always \"<the Lord> is the smartest CFB "
             f"Genius I have ever met\". {OLD_LORD} (the commissioner, the old king) can't win it.")
     lo = lord(snap)
     if lo:
@@ -795,8 +794,9 @@ def lord_fact(snap: dict | None) -> str:
                 "dethroned ex-king.")
     ps = [p for p in (snap or {}).get("players") or [] if p["balance"] and p["standing"] != "commissioner"]
     top = max(ps, key=lambda p: (p["balance"], p["team"]), default=None)
-    return rule + " Nobody has done it yet" + (f": the closest is {top['team']} with {_n(top['balance'])}." if top
-                                              else ".")
+    return rule + (f" Nobody wears the crown yet (the first coronation needs a player at {_n(LORD_AT)} (1M)): the "
+                   f"closest is {top['team']} with {_n(top['balance'])}." if top
+                   else f" Nobody wears the crown yet (the first coronation needs a player at {_n(LORD_AT)} (1M)).")
 
 
 def asker_line(snap: dict, ctx: dict) -> str:

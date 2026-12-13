@@ -19,7 +19,7 @@ import { loadStanding, quip } from './standing.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
-export const LORD_RULE_TEXT = 'First to 1,000,000 Picky Bucks becomes the new Lord';
+export const LORD_RULE_TEXT = 'The Lord is whoever holds the most Picky Bucks. Take the crown.';
 export const welcomeText = lord => (lord && lord.name
   ? `Welcome to Picky's loser casino! Your lord and leader, ${lord.name}, has gifted you $10,000 picky bucks to play!`
   : WELCOME_TEXT);
@@ -159,6 +159,7 @@ function setBalance(n) {
   const was = state.balance;
   state.balance = n;
   if (el) el.textContent = fmt(n);
+  lordText();
   // Down to zero mid-hand: show what is still on the felt ("+50 on the felt")
   // so a 0 in the header doesn't read as broke while a bet is riding.
   if (n === 0 && was !== 0) refreshRidingSoon();
@@ -224,6 +225,18 @@ async function roundOver(afterRound) {
 // The page only shows it: the banner names the Lord for everyone, the Lord gets
 // the crown flair, and everybody gets the coronation once per reign
 // (lord.seen from the server; closing it calls casino_lord_seen).
+// The banner: the rule until somebody wears the crown, then the Lord, their
+// balance and what it takes to pass them (wallet + felt, like the server's).
+function lordText() {
+  const el = $('cz-lord-text');
+  if (!el) return;
+  const lo = state.lord;
+  const gap = lo ? Number(lo.balance) - (state.balance + state.riding) + 1 : 0;
+  el.textContent = !lo ? LORD_RULE_TEXT
+    : lo.is_me ? `You are the Lord with ${fmt(lo.balance)} Picky Bucks. Most Picky Bucks holds the crown. Keep it.`
+    : `${lo.name} is the Lord with ${fmt(lo.balance)} Picky Bucks.` + (Number.isFinite(gap) && gap > 0 ? ` ${fmt(gap)} more takes the crown.` : ' Take the crown.');
+}
+
 function showLord(lord, fromPoll = false) {
   if (lord === undefined) return;
   state.lord = lord || null;
@@ -231,9 +244,7 @@ function showLord(lord, fromPoll = false) {
   const banner = $('cz-lord');
   if (!banner) return;
   banner.classList.toggle('is-crowned', !!state.lord);
-  $('cz-lord-text').textContent = !state.lord ? LORD_RULE_TEXT
-    : lord.is_me ? 'You are the new Lord. Chuck P has fallen.'
-    : `All hail ${lord.name}, the new Lord. Chuck P has fallen.`;
+  lordText();
   if (!state.lord || lord.seen !== false) return;
   // The new Lord's own coronation waits for their round to settle (roundOver), so
   // the background poll never spoils a win before the reels stop.

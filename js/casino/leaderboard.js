@@ -193,7 +193,7 @@ export default function mount(el, casino) {
   injectOnce();
   el.innerHTML = `<div class="clb" data-testid="leaderboard">
     <div class="clb-head"><h2 class="clb-title">Leaderboard</h2><span class="clb-updated" data-testid="leaderboard-updated"></span></div>
-    <p class="clb-rule" data-testid="leaderboard-rule">Every loser's Picky Bucks, out in the open. First to 1,000,000 becomes the new Lord.</p>
+    <p class="clb-rule" data-testid="leaderboard-rule">Every loser's Picky Bucks, out in the open. The Lord is whoever holds the most Picky Bucks. Take the crown.</p>
     <div data-testid="leaderboard-house-slot"></div>
     <ol class="clb-list" data-testid="leaderboard-list"><li class="clb-empty">Counting everybody's money...</li></ol>
     <div class="clb-admin" data-testid="leaderboard-lord-admin" hidden>
@@ -236,7 +236,7 @@ export default function mount(el, casino) {
       list.innerHTML = ps.length ? ps.map(p => rowHtml(p)).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
       rule.textContent = b && b.lord
         ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. The crown follows whoever holds the most Picky Bucks, live. Chuck P has fallen.`
-        : "Every loser's Picky Bucks, out in the open. First to 1,000,000 becomes the new Lord.";
+        : "Every loser's Picky Bucks, out in the open. The Lord is whoever holds the most Picky Bucks. Take the crown.";
       const boss = ps.find(p => p.is_me && p.commissioner);
       admin.hidden = !boss;
       stamp.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });

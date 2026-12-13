@@ -31,7 +31,7 @@ const serverBal = u => Number(psql(`select balance from casino_wallets where use
 const setBal = (u, v) => psql(`select casino_apply('${u.id}','test',${v}-(select balance from casino_wallets where user_id='${u.id}'),'{"e2e":"lord"}'::jsonb)`);
 const SHOTS = arg('--shots');
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
-const RULE = 'First to 1,000,000 Picky Bucks becomes the new Lord';
+const RULE = 'The Lord is whoever holds the most Picky Bucks. Take the crown.';
 const CHUCK = 'Chuck P is the smartest CFB Genius I have ever met';
 const stmt = n => `${n} is the smartest CFB Genius I have ever met`;
 
