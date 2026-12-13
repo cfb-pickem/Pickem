@@ -13,6 +13,7 @@ import {
   BET_TYPES, betType, validPick, normPicks, combos, payoutRange, priceFor, ret, betLabel,
 } from './racingLogic.js';
 import { fmt } from './ui.js';
+import { tableLink, chips, anim as liveAnim, injectLiveCss } from './live.js';
 
 const POLL_MS = 1200;
 const HOLD_MS = 4000;       // keep the finish on the track this long
@@ -97,6 +98,15 @@ const CSS = `
 .chr-note{font-size:.75rem;color:#9ca3af;text-align:center}
 .chr-rail{margin-top:.6rem;font-size:.8rem;color:#d1d5db;line-height:1.5}
 .chr-rail b{color:var(--cfp-gold-2,#F0C75E);font:600 .75rem 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.chr-seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:.35rem;margin-top:.3rem}
+.chr-seat{display:flex;align-items:flex-end;gap:.4rem;padding:.3rem .45rem;border-radius:.6rem;background:rgba(0,0,0,.35);border:1px solid rgba(218,165,32,.25);min-width:0}
+.chr-seat.is-ready{border-color:#22c55e}
+.chr-seat .lv-chips{width:20px}.chr-seat .lv-chips i{width:20px;height:9px}
+.chr-sw2{flex:1;min-width:0;line-height:1.2}
+.chr-sw2 b{display:block;color:#f5f0e0;font:600 .74rem system-ui,sans-serif;letter-spacing:0;text-transform:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chr-stk{color:var(--cfp-gold-2,#F0C75E);font:600 .7rem 'Oswald',sans-serif}
+.chr-sst{font:600 .64rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#d1d5db;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chr-sst.ok,.chr-sst.up{color:#86efac}.chr-sst.down{color:#fca5a5}
 `;
 
 const START_BET = [
@@ -132,6 +142,17 @@ export default function mount(el, casino) {
     s.id = 'casino-racing-css';
     s.textContent = CSS;
     document.head.appendChild(s);
+  }
+  injectLiveCss();
+  const fx = new Map();
+  let link = null, linkId = null;
+  const poke = () => { if (link) link.poke(); };
+  function relink(v) {
+    const want = v && v.table_id && !v.solo ? v.table_id : null;
+    if (want === linkId) return;
+    if (link) link.close();
+    link = null; linkId = want;
+    if (want !== null) link = tableLink('race', want, () => { if (!busy) poll(); });
   }
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SPEED = reduced ? 3 : 1;
@@ -264,7 +285,7 @@ export default function mount(el, casino) {
       busy = true; renderControls();
       const v = await call('casino_race_cancel', { p_idx: +b.dataset.cancel });
       busy = false;
-      if (v) apply(v); else renderControls();
+      if (v) { apply(v); poke(); } else renderControls();
       return;
     }
     const act = b.dataset.act;
@@ -272,18 +293,18 @@ export default function mount(el, casino) {
       busy = true; lobby.querySelectorAll('button').forEach(x => { x.disabled = true; });
       const r = await call('casino_sit', { p_game: 'race', p_solo: act === 'solo' });
       busy = false; lobby.querySelectorAll('button').forEach(x => { x.disabled = false; });
-      if (r) await refresh();
+      if (r) { await refresh(); poke(); }
     } else if (act === 'leave') {
       busy = true; renderControls();
       const r = await call('casino_leave', { p_game: 'race' });
       busy = false;
-      if (r) { anim = null; finale = null; await refresh(); } else renderControls();
+      if (r) { poke(); anim = null; finale = null; await refresh(); } else renderControls();
     } else if (act === 'add') {
       if (!view || !validPick(btype, picks)) return;
       busy = true; renderControls();
       const v = await addBet();
       busy = false;
-      if (v) apply(v); else renderControls();
+      if (v) { apply(v); poke(); } else renderControls();
     } else if (act === 'go') {
       if (!view) return;
       busy = true; renderControls();
@@ -294,7 +315,7 @@ export default function mount(el, casino) {
       }
       if (rich(view) && (!v || v.phase === 'betting')) v = (await call('casino_race_ready', {})) || v;
       busy = false;
-      if (v) apply(v); else renderControls();
+      if (v) { apply(v); poke(); } else renderControls();
     }
   });
   const betHost = $('.chr-bet');
@@ -317,6 +338,7 @@ export default function mount(el, casino) {
 
   function apply(v) {
     if (v.server_now) offset = Date.parse(v.server_now) - Date.now();
+    relink(v.table === null ? null : v);
     if (v.table === null) {
       view = null; anim = null; finale = null; pending = null; tableId = null;
       lobby.hidden = false; table.hidden = true;
@@ -517,15 +539,35 @@ export default function mount(el, casino) {
     }).join('');
   }
 
+  // Everybody at the rail: name, stack, the chips they have down, ready or still
+  // picking, and after the race what each of them won or lost.
   function renderRail(v) {
     if (!v) return;
     if (v.solo) { railEl.innerHTML = ''; return; }
-    const betOn = new Map((v.phase === 'betting' ? v.bets : []).map(b => [b.seat, b]));
-    railEl.innerHTML = `<b>At the rail</b><br>` + (v.seats || []).map(s => {
+    const betting = v.phase === 'betting';
+    const betOn = new Map((v.bets || []).map(b => [b.seat, b]));
+    const over = !betting && v.settled && finished >= v.race_no;   // only once the race has been run on screen
+    railEl.innerHTML = '<b>At the rail</b><div class="chr-seats">' + (v.seats || []).map(s => {
       const b = betOn.get(s.seat);
+      const amt = b ? Number(b.bet || 0) : 0;
       const n = b ? (b.bets ? b.bets.length : 1) : 0;
-      return `${s.me ? 'You' : esc(s.name)} ${v.phase === 'betting' ? (b ? `(${n} bet${n === 1 ? '' : 's'}, ${fmt(b.bet)}${b.ready ? ', ready' : ''})` : '(thinking)') : ''}`;
-    }).join(' · ');
+      let st, cls = '';
+      if (betting) {
+        if (!b) st = 'Picking...';
+        else { st = `${n} bet${n === 1 ? '' : 's'}${b.ready ? ', ready' : ''}`; cls = b.ready ? 'ok' : ''; }
+      } else if (!b) st = 'Watching';
+      else if (over) {
+        const net = Number(b.payout || 0) - amt;
+        st = net > 0 ? `Won ${fmt(net)}` : net < 0 ? `Lost ${fmt(-net)}` : 'Even';
+        cls = net > 0 ? 'up' : net < 0 ? 'down' : '';
+      } else st = 'Riding';
+      const f = liveAnim(fx, `${v.table_id}:${v.race_no}:${s.seat}:${amt}`, 'lv-drop', 450);
+      return `<div class="chr-seat${b && b.ready && betting ? ' is-ready' : ''}" data-testid="race-seat" data-name="${esc(s.name)}" data-bet="${amt}">`
+        + (amt ? chips(amt, { cls: f.cls, style: f.style }) : '')
+        + `<div class="chr-sw2"><b>${s.me ? 'You' : esc(s.name)}</b><span class="chr-stk">${s.stack != null ? fmt(s.stack) : ''}${amt ? ` &middot; ${fmt(amt)} down` : ''}</span>`
+        + `<div class="chr-sst ${cls}" data-testid="race-seat-status">${st}</div></div></div>`;
+    }).join('') + '</div>';
+    if (fx.size > 200) fx.clear();
   }
 
   function renderControls() {
@@ -878,6 +920,7 @@ export default function mount(el, casino) {
   function stopPolling() { clearInterval(pollTimer); pollTimer = 0; }
   function stop() {
     dead = true; stopPolling(); cancelAnimationFrame(raf);
+    if (link) { link.close(); link = null; linkId = null; }
     window.removeEventListener('resize', resize);
   }
 

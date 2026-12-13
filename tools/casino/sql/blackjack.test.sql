@@ -141,7 +141,7 @@ create temp table vec as select $vectors$
      "actions": [[1, "split"], [1, "hit"], [1, "hit"]], "results": [["bust", "bust"]], "payouts": [[0, 0]],
      "payout": [0], "cost": [100], "dealer": [9, 5]},
     {"name": "two players: double win and stand win", "solo": false, "bets": [100, 200], "deck": [9, 5, 9, 8, 4, 6, 9, 4],
-     "actions": [[2, "double"], [1, "stand"]], "results": [["win"], ["win"]], "payouts": [[200], [800]],
+     "actions": [[1, "stand"], [2, "double"]], "results": [["win"], ["win"]], "payouts": [[200], [800]],
      "payout": [200, 800], "cost": [100, 400], "dealer": [9, 6]},
     {"name": "two players: blackjack and bust, dealer never draws", "solo": false, "bets": [100, 100], "deck": [0, 9, 9, 12, 5, 5, 9, 4],
      "actions": [[2, "hit"]], "results": [["blackjack"], ["bust"]], "payouts": [[250], [0]],
@@ -149,9 +149,9 @@ create temp table vec as select $vectors$
     {"name": "two players: dealer peek blackjack", "solo": false, "bets": [100, 100], "deck": [0, 9, 26, 12, 10, 22],
      "actions": [[2, "no_insurance"], [1, "even_money"]], "results": [["even_money"], ["lose"]], "payouts": [[200], [0]],
      "payout": [200, 0], "cost": [100, 100], "dealer": [26, 22]},
-    {"name": "six players at once", "solo": false, "bets": [10, 20, 30, 40, 50, 60],
-     "deck": [9, 7, 4, 0, 9, 9, 9, 8, 20, 5, 12, 5, 25, 5, 9, 2, 1, 8, 9, 6, 3, 4],
-     "actions": [[3, "double"], [2, "split"], [5, "hit"], [1, "stand"], [2, "double"], [6, "stand"], [2, "hit"], [2, "stand"]],
+    {"name": "six players, in seat order", "solo": false, "bets": [10, 20, 30, 40, 50, 60],
+     "deck": [9, 7, 4, 0, 9, 9, 9, 8, 20, 5, 12, 5, 25, 5, 2, 1, 9, 6, 9, 8, 3, 4],
+     "actions": [[1, "stand"], [2, "split"], [2, "double"], [2, "hit"], [2, "stand"], [3, "double"], [5, "hit"], [6, "stand"]],
      "results": [["lose"], ["win", "lose"], ["win"], ["blackjack"], ["bust"], ["push"]],
      "payouts": [[0], [80, 0], [120], [100], [0], [60]],
      "payout": [0, 80, 120, 100, 0, 60], "cost": [10, 60, 60, 40, 50, 60], "dealer": [9, 5, 3]}
@@ -446,6 +446,59 @@ begin
   perform pg_temp.check(pg_temp.seat_of(v, 2)->'hands'->0->>'result' = 'win', 'last results still visible while betting');
   -- L2 idle too but L2 had money riding until the settle: L2 is stood up only after 90 s of nothing riding.
   perform pg_temp.leave(L); perform pg_temp.leave(L2);
+end $$;
+
+-- ---------- live tables: seat order, one clock per turn, last moves, stacks, net ----------
+do $$
+declare L uuid := pg_temp.u(1); L2 uuid := pg_temp.u(2); M uuid := pg_temp.u(3); tid bigint; v jsonb; d int[];
+begin
+  tid := pg_temp.new_table();
+  perform pg_temp.sit(L, false, tid); perform pg_temp.sit(L2, false, tid); perform pg_temp.sit(M, false, tid);
+  -- L: T,9 = 19   L2: T,8 = 18   M: 5,6 = 11 (doubles into a T)   dealer T,7 = 17
+  d := array[9, 9, 4, 9, 8, 7, 5, 6, 9, 1, 2, 3];
+  v := public.casino_bj_place(L, 100, d);
+  perform pg_temp.check((pg_temp.seat_of(v, 1)->>'locked')::boolean and not (pg_temp.seat_of(v, 2)->>'locked')::boolean,
+    'L locked in, L2 still betting: ' || (v->'seats')::text);
+  perform pg_temp.check((pg_temp.seat_of(v, 2)->>'stack')::bigint = pg_temp.bal(L2) and (pg_temp.seat_of(v, 1)->>'stack')::bigint = pg_temp.bal(L),
+    'every seat shows its chip stack');
+  perform pg_temp.check((v->>'bet_secs')::int = 12 and v->>'server_now' is not null, 'bet clock + server time');
+  v := public.casino_bj_place(L2, 100, d);
+  v := public.casino_bj_place(M, 100, d);
+  v := public.casino_bj_view(tid, L2);
+  perform pg_temp.check(v->>'phase' = 'playing' and (v->>'turn_seat')::int = 1 and (pg_temp.seat_of(v, 1)->>'turn')::boolean,
+    'seat 1 acts first: ' || v::text);
+  perform pg_temp.check(not (v->'can'->>'hit')::boolean and not (v->'can'->>'stand')::boolean, 'L2 waits: no buttons');
+  perform pg_temp.check((v->>'turn_ends_at')::timestamptz > now() + interval '15 seconds' and (v->>'turn_secs')::int = 20, 'turn clock');
+  begin perform public.casino_bj_move(L2, 'hit'); raise exception 'FAIL: L2 jumped the queue';
+  exception when raise_exception then if sqlerrm <> 'casino: wait for your turn' then raise; end if; end;
+  perform pg_temp.check((select (state->'hands'->0->'cards') from public.casino_seats where user_id = L2 and left_at is null) = '[9, 7]',
+    'refused move drew nothing');
+  v := public.casino_bj_move(L, 'stand');
+  perform pg_temp.check((v->>'turn_seat')::int = 2 and pg_temp.seat_of(v, 1)->'last_act'->>'a' = 'stand'
+    and (pg_temp.seat_of(v, 1)->'last_act'->>'n')::int = 1, 'L stood, L2 up: ' || v::text);
+  -- L2 walks away: after 20 s the clock stands L2 and M gets a fresh 20 s
+  perform pg_temp.age(tid, 21);
+  perform public.casino_bj_tick(tid);
+  v := public.casino_bj_view(tid, M);
+  perform pg_temp.check(v->>'phase' = 'playing' and (v->>'turn_seat')::int = 3, 'M up after L2 timed out: ' || v::text);
+  perform pg_temp.check(pg_temp.seat_of(v, 2)->'last_act'->>'a' = 'timeout', 'L2 timeout shows');
+  perform pg_temp.check((v->>'turn_ends_at')::timestamptz >= now() + interval '19 seconds', 'M gets a full clock');
+  perform pg_temp.check((v->'can'->>'double')::boolean, 'M can double');
+  v := public.casino_bj_move(M, 'double');
+  perform pg_temp.check(v->>'phase' = 'done', 'settled after the last seat');
+  perform pg_temp.check(pg_temp.seat_of(v, 3)->'last_act'->>'a' = 'double' and (pg_temp.seat_of(v, 3)->'last_act'->>'amt')::int = 100, 'double 100 shows');
+  perform pg_temp.check((pg_temp.seat_of(v, 1)->>'net')::int = 100 and (pg_temp.seat_of(v, 2)->>'net')::int = 100
+    and (pg_temp.seat_of(v, 3)->>'net')::int = 200, 'net per seat: ' || (v->'seats')::text);
+  perform pg_temp.check(v->'turn_seat' = 'null'::jsonb, 'nobody acting once settled');
+  perform pg_temp.age(tid, 5);
+  perform public.casino_bj_tick(tid);
+  v := public.casino_bj_place(L, 100, d);
+  perform pg_temp.check(pg_temp.seat_of(v, 1)->'last_act' = 'null'::jsonb and pg_temp.seat_of(v, 1)->'net' = 'null'::jsonb,
+    'a new bet clears the last move');
+  perform pg_temp.age(tid, 13);
+  perform public.casino_bj_tick(tid);
+  v := public.casino_bj_move(L, 'stand');
+  perform pg_temp.leave(L); perform pg_temp.leave(L2); perform pg_temp.leave(M);
 end $$;
 
 -- ---------- public RPCs at a shared table: join, bet, act as two users ----------

@@ -1,10 +1,10 @@
 // Shared blackjack rounds: random tables (solo and up to 4 seats), random bets
-// and side bets, stacked shoes, random legal (and some illegal) actions in a
-// random seat order. The JS table engine (js/casino/blackjackLogic.js) plays
-// them out; the SQL replays every step through casino_bj_place2 / casino_bj_move
+// and side bets, stacked shoes, random legal (and some illegal) actions, seats
+// acting in turn (now and then one jumps the queue and is refused). The JS table
+// engine (js/casino/blackjackLogic.js) plays them out; the SQL replays every step through casino_bj_place2 / casino_bj_move
 // and must offer the same choices, raise the same errors, deal the same cards
 // and pay the same chips.
-import { dealTable, actSeat, allowedFor, seatActive } from '../../../js/casino/blackjackLogic.js';
+import { dealTable, actSeat, allowedFor, seatActive, turnSeat } from '../../../js/casino/blackjackLogic.js';
 import { shuffledShoe } from '../../../js/casino/bjRules.js';
 import { rng } from '../rtp/modifier.mjs';
 
@@ -73,7 +73,10 @@ function oneRound(R, n) {
     try {
       let guard = 0;
       while (t.phase !== 'done' && guard++ < 60) {
-        const live = t.seats.filter(s => (t.phase === 'insurance' ? s.ins === null : seatActive(s) !== null));
+        // insurance: anyone still to answer; playing: the seat whose turn it is,
+        // and now and then someone else trying to jump the queue (refused)
+        const live = t.seats.filter(s => (t.phase === 'insurance' ? s.ins === null
+          : seatActive(s) !== null && (s.seat === turnSeat(t) || R() < 0.08)));
         const s = live[Math.floor(R() * live.length)];
         const can = allowedFor(t, s.seat, 1e12);
         let a;

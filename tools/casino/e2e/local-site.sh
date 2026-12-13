@@ -19,6 +19,8 @@ s = re.sub(r"'eyJ[^']+'", repr(anon), s)
 open(p, 'w').write(s)
 for h in glob.glob('*.html'):
     t = open(h).read().replace('https://vopdioszofwdkwnujtiq.supabase.co', api + ' https://vopdioszofwdkwnujtiq.supabase.co')
+    # the Realtime socket (live tables) too
+    t = t.replace('wss://vopdioszofwdkwnujtiq.supabase.co', api.replace('http', 'ws', 1) + ' wss://vopdioszofwdkwnujtiq.supabase.co')
     open(h, 'w').write(t)
 PY
 echo "site at $dest -> $api"

@@ -218,6 +218,12 @@ export function dealTable(deck, bets, rules = RULES) {
 }
 
 export function seatOf(t, seatNo) { return t.seats.find(s => s.seat === seatNo) || null; }
+// Seats act in turn, lowest seat first (20261213020000_casino_live_tables.sql).
+export function turnSeat(t) {
+  if (t.phase !== 'playing') return null;
+  const s = t.seats.filter(x => seatActive(x) !== null).sort((a, b) => a.seat - b.seat)[0];
+  return s ? s.seat : null;
+}
 
 const NONE = Object.freeze({ hit: false, stand: false, double: false, split: false, surrender: false,
   insurance: false, no_insurance: false, even_money: false });
@@ -232,7 +238,7 @@ export function allowedFor(t, seatNo, balance) {
     return { ...NONE, no_insurance: true, insurance: !nat && ins >= 1 && balance >= ins, even_money: nat };
   }
   const i = seatActive(s);
-  if (i === null) return { ...NONE };
+  if (i === null || turnSeat(t) !== seatNo) return { ...NONE };
   const h = s.hands[i];
   const first = h.cards.length === 2;
   return {
@@ -276,6 +282,7 @@ export function actSeat(t, seatNo, action, balance) {
   }
   const i = seatActive(s);
   if (i === null) throw new Error('casino: no hand in play');
+  if (turnSeat(t) !== seatNo) throw new Error('casino: wait for your turn');
   const h = s.hands[i];
   const first = h.cards.length === 2;
   if (action === 'hit') {

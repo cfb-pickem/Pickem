@@ -20,7 +20,8 @@ export const isWelcome = t => t === WELCOME
 
 export function config(target, base) {
   if (target === 'local') {
-    const st = JSON.parse(execFileSync('supabase', ['status', '-o', 'json', '--workdir', '/tmp/casino-local'],
+    // CASINO_LOCAL_WORKDIR: a second local stack (two jobs testing at once)
+    const st = JSON.parse(execFileSync('supabase', ['status', '-o', 'json', '--workdir', process.env.CASINO_LOCAL_WORKDIR || '/tmp/casino-local'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
     return { target, api: st.API_URL, anon: st.ANON_KEY, service: st.SERVICE_ROLE_KEY,
       base: base || 'http://127.0.0.1:8790/', teamBase: 100, storageKey: 'sb-127-auth-token' };

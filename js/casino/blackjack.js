@@ -5,9 +5,13 @@
 // and the money all live in Postgres (20261210150100_casino_blackjack.sql). This
 // file sits you down (casino_sit), polls casino_bj_state about every 1.2 s while
 // you're seated and the tab is visible, sends bets and moves, and draws whatever
-// the server says happened.
+// the server says happened. At a shared table every seat shows its stack, its
+// chips in the betting circle, its last move and its result, seats act in turn
+// (20261213020000_casino_live_tables.sql), and a Realtime poke after each of my
+// moves makes the other phones fetch right away (live.js).
 import { cardRank, cardSuit, isRed, RANKS, SUITS } from './blackjackLogic.js';
 import { freshShell } from './fresh.js';
+import { tableLink, chips, anim, RING, ringTick, injectLiveCss } from './live.js';
 
 const CSS = `
 .cbj{--felt:#0b5d3b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -97,6 +101,39 @@ const CSS = `
 .cbj-sres .cbj-bad{color:#fca5a5}
 .cbj-ins{background:#a16207}.cbj-sur{background:#475569}
 .cbj-split .cbj-rk{font-size:18px}.cbj-split .cbj-st{top:21px;font-size:13px}.cbj-split .cbj-big{font-size:25px}
+/* live table: seats, stacks, betting circles, turns */
+.cbj-seat{position:relative}
+.cbj-seat.cbj-on{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(240,199,94,.12);animation:cbj-glow 1.4s ease-in-out infinite}
+@keyframes cbj-glow{0%,100%{box-shadow:0 0 0 0 rgba(240,199,94,0)}50%{box-shadow:0 0 14px 2px rgba(240,199,94,.55)}}
+.cbj-shead{display:flex;align-items:center;gap:.4rem;min-width:0}
+.cbj-av{position:relative;flex:none;width:28px;height:28px;border-radius:50%;background:#1f2937;border:2px solid rgba(255,255,255,.28);
+  display:flex;align-items:center;justify-content:center;font:600 .66rem 'Oswald',sans-serif;color:#f5f0e0}
+.cbj-on .cbj-av,.cbj-myturn .cbj-av{border-color:var(--cfp-gold-2,#F0C75E)}
+.cbj-who{flex:1;min-width:0;line-height:1.15;text-align:left}
+.cbj-who b{display:block;font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbj-stk{font:600 .72rem 'Oswald',sans-serif;color:var(--cfp-gold-2,#F0C75E);font-variant-numeric:tabular-nums}
+.cbj-spot{display:flex;align-items:center;gap:.4rem;margin-top:.3rem;min-height:44px}
+.cbj-circle{position:relative;flex:none;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.3);
+  display:flex;align-items:flex-end;justify-content:center;gap:1px;padding-bottom:6px}
+.cbj-circle.cbj-hot{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(240,199,94,.1)}
+.cbj-circle .lv-chips{width:18px}.cbj-circle .lv-chips i{width:18px;height:8px}
+.cbj-sbet{min-width:0;text-align:left;font:600 .76rem/1.2 'Oswald',sans-serif;font-variant-numeric:tabular-nums}
+.cbj-xtra{display:flex;flex-wrap:wrap;gap:.1rem .35rem;font:600 .58rem/1.2 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#d1fae5}
+.cbj-sst{font:600 .68rem/1.2 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;min-height:1.2em;margin-top:.2rem;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbj-ok{color:#86efac}.cbj-dim{opacity:.75}.cbj-up{color:#86efac}.cbj-down{color:#fca5a5}
+.cbj-seat.cbj-old .cbj-shand{opacity:.45}
+.cbj-mini.cbj-fly{animation:cbj-fly .35s cubic-bezier(.2,.8,.3,1) both}
+@keyframes cbj-fly{from{opacity:0;transform:translateY(-60px) scale(.6)}to{opacity:1;transform:none}}
+.cbj-myplate{position:relative;display:flex;align-items:center;gap:.5rem;width:100%;max-width:24rem;padding:.25rem .45rem;
+  border-radius:.7rem;border:2px solid transparent;background:rgba(0,0,0,.2)}
+.cbj-myplate.cbj-myturn{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(240,199,94,.1);animation:cbj-glow 1.4s ease-in-out infinite}
+.cbj-myplate .cbj-spot{margin-top:0;margin-left:auto}
+.cbj-msg b{color:var(--cfp-gold-2,#F0C75E)}
+.cbj-ctrl.cbj-notyet .cbj-row:first-child{opacity:.6}
+.cbj [hidden]{display:none!important}
+.cbj-ctrl>.cbj-row:first-child{flex-wrap:wrap}.cbj-ctrl>.cbj-row:first-child>.cbj-btn{flex:1 0 auto;padding:0 .6rem}
+@media (prefers-reduced-motion:reduce){.cbj-seat.cbj-on,.cbj-myplate.cbj-myturn{animation:none}}
 @media (min-width:640px){
   .cbj{padding:1rem 1.2rem 1.2rem}
   .cbj-card{width:66px;height:94px}.cbj-rk{font-size:24px}.cbj-st{top:28px;font-size:17px}.cbj-big{font-size:36px}
@@ -145,6 +182,10 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrender', even_money: 'Even money' };
 const SIDE_KEY = { mixed: 'Mixed pair', colored: 'Colored pair', perfect: 'Perfect pair', flush: 'Flush', straight: 'Straight', trips: 'Three of a kind', straight_flush: 'Straight flush', suited_trips: 'Suited trips' };
 const fmt = n => Number(n || 0).toLocaleString('en-US');
+const ACT = { hit: 'Hit', stand: 'Stand', double: 'Double', split: 'Split', surrender: 'Surrender', insurance: 'Insurance',
+  no_insurance: 'No insurance', even_money: 'Even money', timeout: 'Out of time' };
+const actText = a => (a ? (ACT[a.a] || a.a) + (a.amt ? ` ${fmt(a.amt)}` : '') : '');
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + fmt(Math.abs(n));
 
@@ -159,6 +200,7 @@ function injectCss() {
 export default function mount(el, casino) {
   if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
+  injectLiveCss();
   let view = null;           // last table view, or null when not seated
   let busy = false;          // a user action is in flight
   let seq = 0, applied = 0;  // drop poll answers older than the newest one shown
@@ -173,6 +215,9 @@ export default function mount(el, casino) {
   // carries on from where it was instead of snapping into place.
   const seen = new Map();
   let seenHand = null;
+  const fx = new Map();      // live.js anim() start times: chips, bubbles, payouts
+  let clockOffset = 0;       // local clock minus the server's
+  let link = null, linkId = null, again = false;
 
   el.innerHTML = `
     <div class="cbj" data-testid="bj-root">
@@ -193,7 +238,7 @@ export default function mount(el, casino) {
       <div class="cbj-felt" hidden>
         <div class="cbj-area"><div class="cbj-label">Dealer</div><div class="cbj-cards cbj-dcards"></div><div class="cbj-total cbj-dtotal"></div></div>
         <div class="cbj-others"></div>
-        <div class="cbj-area cbj-mine"><div class="cbj-label cbj-mylabel">You</div><div class="cbj-hands"></div></div>
+        <div class="cbj-area cbj-mine"><div class="cbj-myplate cbj-mylabel" data-testid="bj-me">You</div><div class="cbj-hands"></div></div>
         <div class="cbj-result" data-testid="bj-result"></div>
         <div class="cbj-msg"></div>
         <div class="cbj-ctrl">
@@ -251,10 +296,27 @@ export default function mount(el, casino) {
   function apply(data, my) {
     if (my < applied) return;
     applied = my;
-    if (!data || data.table === null || data.table_id == null) { view = null; render(); return; }
+    if (!data || data.table === null || data.table_id == null) { view = null; relink(); render(); return; }
     view = data;
+    if (data.server_now) clockOffset = Date.now() - Date.parse(data.server_now);
+    relink();
     render();
   }
+  // one Realtime channel per shared table I sit at (none solo)
+  function relink() {
+    const want = view && !view.solo ? view.table_id : null;
+    if (want === linkId) return;
+    if (link) link.close();
+    link = null; linkId = want;
+    if (want !== null) link = tableLink('bj', want, pokeRefresh);
+  }
+  function pokeRefresh() {
+    if (busy || !view) return;
+    if (polling) { again = true; return; }
+    polling = true; lastPoll = Date.now();
+    refresh().finally(() => { polling = false; if (again) { again = false; pokeRefresh(); } });
+  }
+  const poke = () => { if (link) link.poke(); };
   async function refresh() {
     const r = await call('casino_bj_state', {}, { quiet: true });
     if (r.data) apply(r.data, r.my);
@@ -266,14 +328,14 @@ export default function mount(el, casino) {
     const r = await call(fn, args);
     busy = false;
     lastPoll = Date.now();
-    if (r.data) apply(r.data, r.my);
+    if (r.data) { apply(r.data, r.my); poke(); }
     else if (r.err && /sit down|no hand/.test(r.err.message)) await refresh();
     else render();
   }
 
   // ---------- polling + clock (one timer) ----------
   const timer = setInterval(() => {
-    if (!el.isConnected) { clearInterval(timer); return; }
+    if (!el.isConnected) { clearInterval(timer); if (link) { link.close(); link = null; } return; }
     if (!view || document.hidden) return;
     // Over on another game's tab with nothing riding at a shared table: stop
     // polling so the seat goes idle and the 90 s sweep frees it, instead of a
@@ -308,7 +370,7 @@ export default function mount(el, casino) {
   }
   // only touch the DOM when the markup changed (polls mostly return the same table)
   const setHTML = (node, html) => { if (node.__html !== html) { node.innerHTML = html; node.__html = html; } };
-  const mini = c => `<span class="cbj-mini${isRed(c) ? ' cbj-red' : ''}">${RANKS[cardRank(c)]}${SUITS[cardSuit(c)]}</span>`;
+  const mini = (c, cls = '', style = '') => `<span class="cbj-mini${isRed(c) ? ' cbj-red' : ''}${cls ? ' ' + cls : ''}"${style ? ` style="${style}"` : ''}>${RANKS[cardRank(c)]}${SUITS[cardSuit(c)]}</span>`;
   const totalText = h => (h.soft && h.total < 21 ? `${h.total - 10}/${h.total}` : String(h.total));
 
   function resultLine(s) {
@@ -352,7 +414,12 @@ export default function mount(el, casino) {
     // card animation order: dealer first, then seats in seat order
     let n = 0;
     const delay = () => (n++) * 0.12;
-    if (seenHand !== hk) { seenHand = hk; for (const k of seen.keys()) if (!k.startsWith(hk + ':')) seen.delete(k); }
+    if (seenHand !== hk) {
+      seenHand = hk;
+      for (const k of seen.keys()) if (!k.startsWith(hk + ':')) seen.delete(k);
+      const next = `${view.table_id}:${view.hand_no + 1}:`;
+      for (const k of fx.keys()) if (!k.startsWith(hk + ':') && !k.startsWith(next)) fx.delete(k);
+    }
 
     // dealer. Between hands the felt keeps the last hand up, but only while
     // someone who played it is still seated: a newcomer to an emptied table
@@ -370,21 +437,30 @@ export default function mount(el, casino) {
     }).join(''));
     dTotal.textContent = dc.length ? String(view.dealer.total) : '';
 
-    // other seats
+    // other seats: plate (name, stack, clock ring), betting circle, cards, status
     setHTML(others, view.seats.filter(s => !s.me).map(s => {
-      const on = view.phase === 'playing' && s.active !== null;
-      let body;
+      const on = view.phase === 'playing' && s.turn;
+      let body = '';
       if (s.hands.length) {
-        body = s.hands.map(h => `<div class="cbj-shand">${h.cards.map(mini).join('')}<span class="cbj-mtot">${totalText(h)}</span></div>` +
+        body = s.hands.map((h, i) => `<div class="cbj-shand">${h.cards.map((c, j) => {
+          const a = anim(fx, `${hk}:o${s.seat}:${i}:${j}:${c}`, 'cbj-fly', 350);
+          return mini(c, a.cls, a.style);
+        }).join('')}<span class="cbj-mtot">${totalText(h)}</span></div>` +
           (h.result ? `<div class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}${h.doubled ? ' (2x)' : ''}</div>` : '')).join('');
-      } else {
-        body = `<div class="cbj-swait">${s.bet ? 'Bet in' : view.phase === 'playing' ? 'Sitting out' : 'Thinking...'}</div>`;
       }
-      return `<div class="cbj-seat${on ? ' cbj-on' : ''}"><div class="cbj-sname"><b>${esc(s.name)}</b><i>${s.bet ? fmt(s.bet) : ''}</i></div>${body}</div>`;
+      const old = view.phase === 'betting' && s.hands.length > 0;
+      return `<div class="cbj-seat${on ? ' cbj-on' : ''}${old ? ' cbj-old' : ''}" data-testid="bj-seat" data-seat="${s.seat}" data-name="${esc(s.name)}"`
+        + ` data-locked="${s.locked ? 1 : 0}" data-turn="${s.turn ? 1 : 0}">`
+        + `<div class="cbj-shead">${avatar(s)}<div class="cbj-who"><b>${esc(s.name)}</b>`
+        + `<span class="cbj-stk" data-testid="bj-seat-stack">${fmt(s.stack)}</span></div></div>`
+        + spot(s, hk) + body + `<div class="cbj-sst ${status(s).cls}" data-testid="bj-seat-status">${status(s).html}</div>${bubble(s, hk)}</div>`;
     }).join(''));
 
     // my hands
-    myLabel.textContent = me ? `${me.name} (you)` : 'You';
+    const myTurn = !!(me && view.phase === 'playing' && me.turn && !view.solo);
+    setHTML(myLabel, me ? `${avatar(me)}<div class="cbj-who"><b>${esc(me.name)} (you)</b>`
+      + `<span class="cbj-stk" data-testid="bj-my-stack">${fmt(me.stack)}</span></div>${spot(me, hk)}${bubble(me, hk)}` : 'You');
+    myLabel.classList.toggle('cbj-myturn', myTurn);
     const split = me && me.hands.length > 1;
     handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '') + (me && me.hands.length > 2 ? ' cbj-split4' : '');
     if (me && me.hands.length) {
@@ -425,25 +501,34 @@ export default function mount(el, casino) {
     }
     firstView = false;
 
-    // message line
+    // message line: whose turn it is, who the table is waiting on
+    const others_ = view.seats.filter(x => !x.me);
+    const names = list => list.map(x => `<b>${esc(x.name)}</b>`).join(', ');
+    const turnSeat = view.seats.find(x => x.turn);
     let m = '';
     if (view.phase === 'betting') {
-      if (view.can.bet) m = view.solo ? 'Place your bet. The dealer is already bored.' : 'Place your bet for the next hand.';
-      else if (me && me.bet && !me.hands.length) m = 'Bet in. Waiting on the other losers.';
+      const inNow = view.seats.filter(x => x.locked).length;
+      const still = others_.filter(x => !x.locked);
+      if (view.can.bet) m = view.solo ? 'Place your bet. The dealer is already bored.'
+        : `Place your bets. ${inNow} of ${view.seats.length} locked in.`;
+      else if (me && me.locked) m = still.length ? `Bet in. Waiting for ${names(still)}<span class="lv-dots"></span>` : 'Bet in. Dealing.';
       else if (view.balance < 1) m = 'Out of Picky Bucks. Beg Picky for a refill.';
     } else if (view.phase === 'playing') {
       if (view.can.hit) m = split ? `Hand ${me.active + 1} of ${me.hands.length}. Your move.` : 'Your move.';
-      else if (me && me.hands.length && !done) m = 'Done. Waiting on the table.';
       else if (!me || !me.hands.length) m = 'Sitting this one out. Next hand soon.';
+      else if (turnSeat && !turnSeat.me) m = `Waiting for ${names([turnSeat])}<span class="lv-dots"></span>`;
+      else if (!done) m = 'Done. Waiting on the table.';
     } else if (view.phase === 'insurance') {
+      const deciding = others_.filter(x => x.hands.length && x.insurance === null);
       if (view.can.even_money) m = 'Dealer shows an ace and you have blackjack. Take even money?';
       else if (view.can.insurance || view.can.no_insurance) m = `Dealer shows an ace. Insurance costs ${fmt(Math.floor(((me && me.hands[0] && me.hands[0].bet) || 0) / 2))} and pays 2:1.`;
-      else m = 'Waiting on the table to answer insurance.';
+      else m = deciding.length ? `Insurance? Waiting for ${names(deciding)}<span class="lv-dots"></span>` : 'Waiting on the table to answer insurance.';
     } else if (view.phase === 'done') {
       m = 'Next hand in a moment.';
     }
     if (view.shoe && view.shoe.new_shoe && view.phase !== 'betting') m = (m ? m + ' ' : '') + 'Fresh shoe, shuffled and cut.';
-    msg.textContent = m;
+    setHTML(msg, m);
+    $('.cbj-ctrl').classList.toggle('cbj-notyet', view.phase === 'playing' && !view.can.hit && !!(me && me.hands.length && !done));
 
     // controls
     for (const b of actBtns) b.disabled = busy || !view.can[b.dataset.act];
@@ -472,17 +557,100 @@ export default function mount(el, casino) {
     bet.disable(busy || !view.can.bet);
   }
 
+  // server time -> local ms
+  const local = iso => (iso ? Date.parse(iso) + clockOffset : 0);
+
   function drawClock() {
-    if (!view || !view.phase_ends_at) { clock.textContent = ''; return; }
-    const left = Math.max(0, Math.ceil((new Date(view.phase_ends_at).getTime() - Date.now()) / 1000));
+    if (!view || !view.phase_ends_at) { clock.textContent = view && view.phase === 'betting' && !view.solo ? 'Place your bets' : ''; ringTick(root, Date.now()); return; }
+    const left = Math.max(0, Math.ceil((local(view.phase_ends_at) - Date.now()) / 1000));
     const me = mySeat();
+    const ts = view.seats.some(x => x.turn);
     let label;
-    if (view.phase === 'betting') label = `Deal in ${left}s`;
-    else if (view.phase === 'playing') label = view.can.hit ? `Your move: ${left}s` : `Table: ${left}s`;
+    if (view.phase === 'betting') label = `Bets close ${left}s`;
+    else if (view.phase === 'playing') label = view.can.hit ? `Your move: ${left}s` : ts ? `Waiting ${left}s` : `Table: ${left}s`;
     else if (view.phase === 'insurance') label = `Insurance: ${left}s`;
     else label = `Next hand ${left}s`;
     clock.textContent = label;
     clock.classList.toggle('cbj-hurry', left <= 5 && view.phase === 'playing' && !!(me && view.can.hit));
+    ringTick(root, Date.now());
+  }
+
+  // ---------- live seat pieces ----------
+  // The avatar with a countdown ring while this seat is the one the table waits on.
+  function avatar(s) {
+    let ends = null, total = 0;
+    if (!view.solo) {
+      if (view.phase === 'playing' && s.turn) { ends = view.turn_ends_at; total = view.turn_secs || 20; }
+      else if (view.phase === 'insurance' && s.hands.length && s.insurance === null) { ends = view.phase_ends_at; total = view.insurance_secs || 10; }
+      else if (view.phase === 'betting' && !s.locked && view.phase_ends_at) { ends = view.phase_ends_at; total = view.bet_secs || 12; }
+    }
+    const clockAttr = ends ? ` data-ends="${local(ends)}" data-total="${total}"` : '';
+    return `<span class="cbj-av"${clockAttr}>${esc(initials(s.name))}${ends ? RING : ''}</span>`;
+  }
+
+  // The betting circle: main bet (a stack per hand after a split, doubles
+  // included), side bets and insurance next to it, payouts sliding in from
+  // the dealer and lost chips sliding off to the dealer.
+  function spot(s, hk) {
+    const tid = view.table_id;
+    let stacks = [], side = null, ins = 0, total = 0, handKey = hk;
+    if (view.phase === 'betting') {
+      if (s.locked) { stacks = [s.bet]; side = s.side; total = s.bet; handKey = `${tid}:${view.hand_no + 1}`; }
+    } else if (s.hands.length) {
+      stacks = s.hands.map(h => h.bet); side = s.side; ins = Number(s.insurance || 0);
+      total = stacks.reduce((a, b) => a + b, 0);
+    }
+    const settled = view.phase === 'done' && s.net !== null && s.net !== undefined;
+    const lost = settled && s.net < 0, won = settled && s.net > 0;
+    let inner = stacks.map((b, i) => {
+      const a = lost ? anim(fx, `${handKey}:take${s.seat}:${i}`, 'lv-take', 800, 'lv-gone')
+        : anim(fx, `${handKey}:b${s.seat}:${i}:${b}`, 'lv-drop', 450);
+      return chips(b, { cls: a.cls, style: a.style, testid: i ? '' : 'bj-seat-chips' });
+    }).join('');
+    if (won) {
+      const a = anim(fx, `${hk}:pay${s.seat}`, 'lv-pay', 800);
+      inner += chips(s.net, { cls: a.cls, style: a.style });
+    }
+    const xs = [];
+    const pp = Number((side && side.pp) || 0), t3 = Number((side && side.t3) || 0);
+    if (pp) xs.push(`<span>PP ${fmt(pp)}</span>`);
+    if (t3) xs.push(`<span>21+3 ${fmt(t3)}</span>`);
+    if (ins > 0) xs.push(`<span>Ins ${fmt(ins)}</span>`);
+    if (stacks.length > 1) xs.push(`<span>${stacks.length} hands</span>`);
+    let amt = total ? fmt(total) : '';
+    if (settled) amt = s.net > 0 ? `<span class="cbj-up">+${fmt(s.net)}</span>` : s.net < 0 ? `<span class="cbj-down">-${fmt(-s.net)}</span>` : 'Push';
+    return `<div class="cbj-spot"><div class="cbj-circle${total ? ' cbj-hot' : ''}">${inner}</div>`
+      + `<div class="cbj-sbet"><span data-testid="bj-seat-bet" data-bet="${total}">${amt}</span>`
+      + (xs.length ? `<div class="cbj-xtra">${xs.join('')}</div>` : '') + '</div></div>';
+  }
+
+  function status(s) {
+    const ph = view.phase;
+    if (ph === 'betting') return s.locked ? { cls: 'cbj-ok', html: 'Locked in' } : { cls: 'cbj-dim', html: 'Betting<span class="lv-dots"></span>' };
+    if (!s.hands.length) return { cls: 'cbj-dim', html: 'Sitting out' };
+    if (ph === 'insurance') {
+      if (s.insurance === null) return { cls: 'cbj-dim', html: 'Deciding<span class="lv-dots"></span>' };
+      return { cls: '', html: s.insurance > 0 ? 'Insured' : esc(actText(s.last_act)) || 'No insurance' };
+    }
+    if (ph === 'playing') {
+      if (s.turn) return { cls: 'cbj-ok', html: 'Thinking<span class="lv-dots"></span>' };
+      if (s.active === null) return { cls: '', html: esc(actText(s.last_act)) || 'Done' };
+      return { cls: 'cbj-dim', html: 'Waiting' };
+    }
+    if (ph === 'done' && s.net !== null && s.net !== undefined) {
+      return s.net > 0 ? { cls: 'cbj-up', html: `Won ${fmt(s.net)}` } : s.net < 0 ? { cls: 'cbj-down', html: `Lost ${fmt(-s.net)}` } : { cls: '', html: 'Push' };
+    }
+    return { cls: '', html: '' };
+  }
+
+  // The move this seat just made, popping up over it for a couple of seconds.
+  function bubble(s, hk) {
+    const a = s.last_act;
+    if (!a || !a.n || view.solo) return '';
+    const f = anim(fx, `${hk}:say${s.seat}:${a.n}`, 'lv-say', 1800);
+    if (!f.cls) return '';
+    const tone = a.a === 'timeout' || a.a === 'surrender' ? ' lv-bad' : a.a === 'double' || a.a === 'split' ? ' lv-up' : '';
+    return `<span class="${f.cls}${tone}" style="${f.style}" data-testid="bj-seat-act">${esc(actText(a))}</span>`;
   }
 
   function quip(me, net) {
@@ -509,6 +677,7 @@ export default function mount(el, casino) {
     if (r.data) {
       if (!solo) casino.say('Pull up a chair. Everybody at this table is about to lose, so you will fit right in.');
       await refresh();
+      poke();
     } else render();
   }
   $('[data-testid="bj-solo"]').addEventListener('click', () => sit(true));
@@ -518,7 +687,7 @@ export default function mount(el, casino) {
     busy = true; render();
     const r = await call('casino_leave', { p_game: 'blackjack' });
     busy = false;
-    if (r.data) { view = null; applied = r.my; render(); } else render();
+    if (r.data) { poke(); view = null; applied = r.my; relink(); render(); } else render();
   });
   actBtns.forEach(b => b.addEventListener('click', () => act('casino_bj_act', { p_action: b.dataset.act })));
   dealBtn.addEventListener('click', () => {

@@ -6,11 +6,15 @@
 // server deals, times turns, builds side pots and decides every showdown
 // (casino_holdem_* RPCs); this page polls casino_holdem_state about every 1.2 s
 // while seated and draws what comes back. Other players' hole cards never reach
-// the browser until they show them down.
+// the browser until they show them down. At shared tables a Realtime poke after
+// each of my moves makes the other phones fetch at once (live.js); each move
+// pops up over the seat that made it, bets sit as chip stacks in front of the
+// seats and the pot slides to the winner.
 
 import { describeFull, quickSizes, clampRaise, rankText, suitText, isRed, rank7, category, TURN_SECONDS } from './holdemLogic.js';
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
+import { tableLink, chips, anim, injectLiveCss } from './live.js';
 
 const POLL_MS = 1200;
 const BETTING = ['preflop', 'flop', 'turn', 'river'];
@@ -77,8 +81,15 @@ const CSS = `
   border:2px dashed rgba(255,255,255,.18);color:rgba(255,255,255,.3);font:500 .62rem/42px 'Oswald',sans-serif;text-align:center;letter-spacing:.08em}
 .che-chip{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:3px;
   font:600 .78rem 'Oswald',sans-serif;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap}
-.che-chip i{display:inline-block;width:14px;height:14px;border-radius:50%;background:#b91c1c;border:2px dashed #fff}
+.che-chip>i{display:inline-block;width:14px;height:14px;border-radius:50%;background:#b91c1c;border:2px dashed #fff}
 .che-result.dim{opacity:.55;font-size:.85rem}
+.che-seat.turn .che-av{border-color:var(--cfp-gold-2,#F0C75E);box-shadow:0 0 14px rgba(240,199,94,.7)}
+.che-seat.turn .che-plate{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(40,32,8,.9)}
+.che-seat .lv-say{top:-10px}
+.che-chip .lv-chips{width:20px}.che-chip .lv-chips i{width:20px;height:9px}
+.che-won{position:absolute;z-index:3;transform:translate(-50%,-50%);animation:che-won .9s cubic-bezier(.25,.8,.3,1) both}
+@keyframes che-won{from{left:50%;top:46%;opacity:.4}}
+@media (prefers-reduced-motion:reduce){.che-won{animation-duration:.01s}}
 .che-result{min-height:1.5em;text-align:center;font:600 1rem 'Oswald',sans-serif;letter-spacing:.03em;color:var(--cfp-gold-2,#F0C75E);margin:.2rem 0}
 .che-me{display:flex;align-items:center;gap:.75rem;justify-content:center;min-height:96px;margin:.1rem 0 .35rem}
 .che-me .che-hole{display:flex;gap:6px}
@@ -164,6 +175,9 @@ function cardHtml(c, extra = '') {
 }
 
 /** Text for the last hand's result from my point of view. */
+// "Raise to 2000" -> "Raise to 2,000" for the pop-up over the seat
+export const actionText = a => String(a || '').replace(/\d{4,}/g, n => fmt(Number(n)));
+
 export function resultText(view) {
   const lh = view && view.last_hand;
   if (!lh || !lh.winners || !lh.winners.length) return '';
@@ -184,6 +198,7 @@ export function resultText(view) {
 export default function mount(el, casino) {
   if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
+  injectLiveCss();
   let V = null;               // last view from the server
   let busy = false;           // an action is in flight
   let pollTimer = null, ticker = null, stopped = false, everConnected = false;
@@ -195,6 +210,8 @@ export default function mount(el, casino) {
   let reqSeq = 0, appliedSeq = 0;
   const seenCards = new Set();
   const keys = {};
+  const fx = new Map();       // live.js anim() start times
+  let link = null, linkId = null;
 
   el.innerHTML = '<div class="che"><div class="che-msg">Shuffling up...</div></div>';
   const root = el.firstElementChild;
@@ -214,7 +231,17 @@ export default function mount(el, casino) {
     clearTimeout(pollTimer); pollTimer = null;
     clearInterval(ticker); ticker = null;
     document.removeEventListener('visibilitychange', onVis);
+    if (link) { link.close(); link = null; linkId = null; }
   }
+  // one Realtime channel per shared table (bots don't need pokes)
+  function relink() {
+    const want = V && V.table_id && !V.solo ? V.table_id : null;
+    if (want === linkId) return;
+    if (link) link.close();
+    link = null; linkId = want;
+    if (want !== null) link = tableLink('holdem', want, () => { if (!busy && alive()) { clearTimeout(pollTimer); poll(); } });
+  }
+  const poke = () => { if (link) link.poke(); };
   function schedule() {
     clearTimeout(pollTimer); pollTimer = null;
     if (!alive() || !seated() || document.visibilityState === 'hidden') return;
@@ -255,11 +282,13 @@ export default function mount(el, casino) {
     if (!v.table_id) {
       const was = seated();
       V = null; buyOpen = false; lastHandSeen = undefined; lastStack = null;
+      relink();
       render();
       if (was) { casino.toast('You left the table'); casino.roundOver(); }   // a deferred stand-up finished
       return;
     }
     V = v;
+    relink();
     if (v.server_now) clockOffset = Date.now() - Date.parse(v.server_now);
     quips();
     render();
@@ -284,12 +313,12 @@ export default function mount(el, casino) {
   async function act(action, amount) {
     const r = await call('casino_holdem_act', { p_action: action, p_amount: amount ?? null });
     raiseTo = null;
-    if (r) apply(r); else render(true);
+    if (r) { apply(r); poke(); } else render(true);
   }
 
   async function join() {
     const r = await call('casino_sit', { p_game: 'holdem', p_solo: false, p_table: null });
-    if (r) { buyOpen = true; await poll(); } else render(true);
+    if (r) { buyOpen = true; await poll(); poke(); } else render(true);
   }
 
   async function solo() {
@@ -307,6 +336,7 @@ export default function mount(el, casino) {
     const r = await call('casino_holdem_buyin', { p_amount: amt });
     if (r) {
       buyOpen = false;
+      poke();
       casino.say(amt >= 5000 ? `${fmt(amt)} on the felt. Bold, for somebody with your track record.` : 'Chips are down. Try to last longer than your playoff hopes did.');
       apply(r);
     } else render(true);
@@ -315,6 +345,7 @@ export default function mount(el, casino) {
   async function stand() {
     const r = await call('casino_holdem_stand', {});
     if (!r) { render(true); return; }
+    poke();
     if (r.table_id) {   // all in: we leave when this hand ends
       casino.toast('You will leave after this hand');
       apply(r);
@@ -418,6 +449,7 @@ export default function mount(el, casino) {
     const showing = V.phase === 'showdown' || V.phase === 'waiting';
     const key = JSON.stringify([V.phase, V.hand_no, V.board, V.pots, V.pot_total, V.to_act, V.button, V.seats, V.last_hand && V.last_hand.hand_no]);
     if (keys.felt === key) return;
+    if (fx.size > 300) fx.clear();
     let h = '<div class="che-oval"></div><div class="che-logo">Picky\'s Losers</div>';
     const taken = new Set(V.seats.map(s => s.seat));
     for (let seat = 1; seat <= 6; seat++) {
@@ -445,13 +477,26 @@ export default function mount(el, casino) {
       const ring = betting && V.to_act === seat && !s.bot
         ? '<svg class="che-ring" viewBox="0 0 54 54"><circle cx="27" cy="27" r="24" stroke-dasharray="150.8" stroke-dashoffset="0"/></svg>' : '';
       const dealer = V.button === seat && V.hand_no > 0 ? '<span class="che-dealer">D</span>' : '';
-      h += `<div class="${cls}" style="left:${x}%;top:${y}%" data-seat="${seat}">
+      // the move this seat just made, popping up for a moment
+      let say = '';
+      if (s.last_action && betting) {
+        const f = anim(fx, `${V.hand_no}:${V.phase}:${seat}:${s.last_action}`, 'lv-say', 1800);
+        if (f.cls) say = `<span class="${f.cls}${/^(Raise|Bet|All in)/.test(s.last_action) ? ' lv-up' : /^Fold/.test(s.last_action) ? ' lv-bad' : ''}" style="${f.style}" data-testid="holdem-seat-act">${esc(actionText(s.last_action))}</span>`;
+      }
+      h += `<div class="${cls}" style="left:${x}%;top:${y}%" data-seat="${seat}" data-testid="holdem-seat" data-name="${esc(s.name)}">${say}
           <div class="che-av">${esc(initials(s.name))}${ring}${dealer}${s.bot ? '<span class="che-bot">BOT</span>' : ''}${minis}</div>
           <div class="che-plate"><div class="che-nm">${s.me ? 'You' : esc(s.name)}</div><div class="che-stk">${fmt(s.stack)}</div></div>
           <div class="che-act">${act}</div></div>`;
+      const [bx, by] = narrow ? CHIPS_NARROW[k] : [x + (50 - x) * 0.3, y + (50 - y) * 0.3];
       if (betting && s.bet > 0) {
-        const [bx, by] = narrow ? CHIPS_NARROW[k] : [x + (50 - x) * 0.3, y + (50 - y) * 0.3];
-        h += `<div class="che-chip" style="left:${bx}%;top:${by}%"><i></i>${fmt(s.bet)}</div>`;
+        const f = anim(fx, `${V.hand_no}:${V.phase}:bet${seat}:${s.bet}`, 'lv-drop', 450);
+        h += `<div class="che-chip" style="left:${bx}%;top:${by}%" data-testid="holdem-seat-bet" data-seat="${seat}" data-bet="${s.bet}">`
+          + `${chips(s.bet, { cls: f.cls, style: f.style })}${fmt(s.bet)}</div>`;
+      }
+      if (showing && s.won > 0) {
+        // the pot slides over to the winner (once per hand; a redraw carries on)
+        const f = anim(fx, `${V.hand_no}:won${seat}`, 'che-won', 900);
+        h += `<div class="che-chip${f.cls ? ' che-won' : ''}" style="left:${bx}%;top:${by}%;${f.style}" data-testid="holdem-seat-won">${chips(s.won)}+${fmt(s.won)}</div>`;
       }
     }
     const board = V.board || [];
@@ -474,7 +519,7 @@ export default function mount(el, casino) {
     let status = '';
     if (betting) {
       const ta = V.seats.find(z => z.seat === V.to_act);
-      status = ta ? (ta.me ? 'Your turn' : ta.bot ? `${esc(ta.name)} is thinking` : `${esc(ta.name)} to act`) : '';
+      status = ta ? (ta.me ? 'Your turn' : ta.bot ? `${esc(ta.name)} is thinking<span class="lv-dots"></span>` : `Waiting for ${esc(ta.name)}<span class="lv-dots"></span>`) : '';
     } else if (V.seats.filter(s => s.stack > 0 && !s.sitting_out).length < 2) {
       status = 'Waiting for another loser with chips';
     } else {
@@ -569,10 +614,11 @@ export default function mount(el, casino) {
     } else if (betting && me && me.in_hand && !me.folded) {
       const ta = V.seats.find(z => z.seat === V.to_act);
       key = `wait|${V.to_act}|${me.allin}`;
-      msg = `<div class="che-msg">${me.allin ? 'You are all in. Pray.' : `Waiting on <b>${esc(ta ? ta.name : 'the table')}</b>`}</div>`;
+      msg = `<div class="che-msg">${me.allin ? 'You are all in. Pray.' : `Waiting for <b>${esc(ta ? ta.name : 'the table')}</b><span class="lv-dots"></span>`}</div>`;
     } else if (betting) {
-      key = 'sitting';
-      msg = '<div class="che-msg">Sit tight. You are in the next hand.</div>';
+      const ta = V.seats.find(z => z.seat === V.to_act);
+      key = `sitting|${V.to_act}`;
+      msg = `<div class="che-msg">Sit tight. You are in the next hand.${ta && !ta.me ? ` Waiting for <b>${esc(ta.name)}</b><span class="lv-dots"></span>` : ''}</div>`;
     } else {
       key = 'between';
       msg = '<div class="che-msg">Shuffling. Next hand in a moment.</div>';
