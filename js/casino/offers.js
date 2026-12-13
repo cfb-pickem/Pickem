@@ -5,6 +5,10 @@
 // (casino_offer_redeem; the server checks owner, expiry and single use and pays it),
 // free spins get a Spin button (casino_promo_spin, real slots draws on Picky's money),
 // armed offers say what they're waiting for. The page decides nothing about money.
+// A bounce-back with a wagering clock (params.wager): accepting pays it and starts N minutes
+// to wager that much; a bar pinned to the bottom of the screen counts down and shows
+// "wagered X of Y" on every game (casino_offer_clock). The server settles it: the page only
+// asks. An offer marked pop (Charlie's hand-held ones) pops up to accept on every visit.
 // The commissioner also gets the Promo desk (casino_promo_dash / casino_promo_admin):
 // sent / redeemed / return rate by kind and segment, paused kinds, the kill switch.
 import { fmt } from './ui.js';
@@ -50,6 +54,21 @@ const CSS = `
 .czo-kill.is-on{background:#b91c1c;color:#fff}
 .czo-mini{min-height:32px;margin-left:.35rem;padding:0 .45rem;border-radius:.4rem;border:1px solid rgba(255,255,255,.25);background:transparent;color:#e5e7eb;font-size:.72rem;cursor:pointer}
 .czo-recent li{margin:.2rem 0;color:#d1d5db}
+.czo-clock{position:fixed;left:50%;bottom:max(.6rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;width:min(30rem,calc(100vw - 1rem));
+  padding:.5rem .75rem .6rem;border-radius:.8rem;border:1px solid rgba(218,165,32,.7);background:rgba(10,11,13,.96);box-shadow:0 8px 24px rgba(0,0,0,.55);color:#f5f0e0}
+.czo-clock-top{display:flex;align-items:baseline;gap:.5rem;font:600 .82rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.czo-clock-t{margin-left:auto;font:700 1.15rem 'Oswald',sans-serif;color:var(--cfp-gold-2,#F0C75E);font-variant-numeric:tabular-nums}
+.czo-clock.is-low .czo-clock-t{color:#f87171}
+.czo-clock-sub{font-size:.78rem;color:#d1d5db;margin-top:.1rem}
+.czo-bar{height:.55rem;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:.35rem}
+.czo-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--cfp-gold,#DAA520),var(--cfp-gold-2,#F0C75E));transition:width .4s ease}
+.czo-clock.is-done .czo-bar i{background:#22c55e}
+.czo-pop{position:fixed;inset:0;z-index:290;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.72)}
+.czo-pop-card{width:min(24rem,100%);padding:1.1rem 1rem 1rem;border-radius:1rem;border:2px solid var(--cfp-gold-2,#F0C75E);background:#0b0c0f;text-align:center;color:#f5f0e0}
+.czo-pop-card h3{margin:0 0 .35rem;font:700 1.35rem 'Oswald',sans-serif;color:var(--cfp-gold-2,#F0C75E)}
+.czo-pop-card p{margin:0 0 .9rem;font-size:.92rem;color:#d1d5db}
+.czo-pop-card .czo-btn{width:100%;min-height:48px;font-size:1rem}
+.czo-pop-card .czo-link{margin-top:.4rem}
 `;
 
 function injectOnce() {
@@ -73,11 +92,14 @@ function left(at) {
 }
 
 const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '-');
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const CLOCK_POLL_MS = 5000;
 
 export function startOffers(casino, el) {
   if (!el) return;
   injectOnce();
-  const st = { data: null, open: false, dash: null, dashOpen: false, hot: null, busy: false };
+  const st = { data: null, open: false, dash: null, dashOpen: false, hot: null, busy: false,
+    clock: null, clockAt: 0, clockBal: null, clockBusy: false, shown: null, popped: new Set() };
   const wanted = Number(new URLSearchParams(location.search).get('offer')) || null;
 
   async function load() {
@@ -94,6 +116,8 @@ export function startOffers(casino, el) {
     }
     if ((st.data.offers || []).some(o => o.status === 'offered')) st.open = true;
     render();
+    setClock(st.data.clock, st.data.balance);
+    popUp();
     if (st.hot) el.querySelector(`[data-offer-id="${st.hot}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
@@ -109,6 +133,87 @@ export function startOffers(casino, el) {
     return `<div class="czo-card${o.id === st.hot ? ' is-hot' : ''}" data-offer-id="${o.id}" data-testid="offer-card" data-status="${esc(o.status)}">
       <div class="czo-txt"><div class="czo-title">${esc(o.title)}</div><div class="czo-line">${esc(o.line)}</div>
       <div class="czo-meta" data-testid="offer-meta"${ends}>${esc(meta)}</div></div>${act}</div>`;
+  }
+
+  // ---- the wagering clock bar ----
+  function setClock(c, balance) {   // balance: the server's, with the clock (casino_offers / casino_offer_clock)
+    st.clock = c || null;
+    st.clockSrvBal = balance ?? null;
+    st.clockAt = Date.now();
+    st.clockBal = casino.balance?.();
+    drawClock();
+  }
+
+  function drawClock() {
+    const c = st.clock;
+    let bar = document.querySelector('.czo-clock');
+    if (!c || (c.settled && st.shown === c.offer + ':done')) { bar?.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'czo-clock';
+      bar.setAttribute('data-testid', 'wager-clock');
+      bar.setAttribute('role', 'status');
+      bar.innerHTML = `<div class="czo-clock-top"><span class="czo-clock-h"></span><span class="czo-clock-t" data-testid="wager-clock-time"></span></div>
+        <div class="czo-bar"><i></i></div><div class="czo-clock-sub" data-testid="wager-clock-progress"></div>`;
+      document.body.appendChild(bar);
+    }
+    const need = Number(c.need) || 1, got = Math.min(Number(c.wagered) || 0, need);
+    const s = Math.max(0, (new Date(c.until).getTime() - Date.now()) / 1000);
+    bar.classList.toggle('is-done', got >= need);
+    bar.classList.toggle('is-low', !c.settled && s < 60);
+    bar.querySelector('.czo-bar i').style.width = `${(100 * got) / need}%`;
+    bar.querySelector('.czo-clock-h').textContent = c.settled ? 'Bonus clock done' : 'Bonus clock';
+    bar.querySelector('.czo-clock-t').textContent = c.settled ? '' : mmss(s);
+    bar.querySelector('.czo-clock-sub').textContent = c.settled
+      ? (Number(c.clawed) > 0 ? `Wagered ${fmt(got)} of ${fmt(need)}. Picky took back ${fmt(c.clawed)}.` : `Wagered ${fmt(need)} of ${fmt(need)}. It's all yours.`)
+      : `Wagered ${fmt(got)} of ${fmt(need)}`;
+    bar.dataset.settled = c.settled ? '1' : '0';
+    if (c.settled && st.shown !== c.offer + ':done') {   // the result stays up a few seconds, once
+      st.shown = c.offer + ':done';
+      if (Number(c.clawed) > 0 && st.clockSrvBal != null) casino.setBalance(st.clockSrvBal);   // the claw-back moved it
+      casino.toast(Number(c.clawed) > 0 ? `Time's up. You wagered ${fmt(got)} of ${fmt(need)}, so Picky took back ${fmt(c.clawed)}.`
+        : `Bonus cleared: you put all ${fmt(need)} in play. It's yours.`);
+      setTimeout(() => document.querySelector('.czo-clock[data-settled="1"]')?.remove(), 6000);
+    }
+  }
+
+  async function pollClock() {
+    if (st.clockBusy) return;
+    st.clockBusy = true;
+    try {
+      const r = await casino.rpc('casino_offer_clock');
+      setClock(r ? r.clock : null, r ? r.balance : null);
+    } catch (e) { /* extra: the next poll tries again */ } finally { st.clockBusy = false; }
+  }
+
+  function clockTick() {  // every second: the countdown; a fresh read on a bet, every 5 s, and at the buzzer
+    const c = st.clock;
+    if (!c || c.settled) return;
+    drawClock();
+    const ran = new Date(c.until).getTime() <= Date.now();
+    const bet = casino.balance?.() !== st.clockBal;
+    if (ran || bet || Date.now() - st.clockAt > CLOCK_POLL_MS) pollClock();
+  }
+
+  // ---- pop-up offers (pop: true) ----
+  function popUp() {
+    const o = (st.data?.offers || []).find(x => x.pop && x.status === 'offered' && !st.popped.has(x.id));
+    if (!o || document.querySelector('.czo-pop')) return;
+    st.popped.add(o.id);
+    const m = document.createElement('div');
+    m.className = 'czo-pop';
+    m.setAttribute('data-testid', 'offer-pop');
+    m.innerHTML = `<div class="czo-pop-card" role="dialog" aria-modal="true" aria-label="${esc(o.title)}">
+      <h3>${esc(o.title)}</h3><p>${esc(o.line)}</p>
+      <button class="czo-btn" data-act="claim" data-id="${o.id}" data-testid="offer-pop-accept">Accept</button>
+      <button class="czo-link" data-act="later" data-testid="offer-pop-later">Not now</button></div>`;
+    m.addEventListener('click', e => {
+      const b = e.target.closest('button[data-act]');
+      if (!b && e.target !== m) return;
+      m.remove();
+      if (b && b.dataset.act === 'claim') act(b);
+    });
+    document.body.appendChild(m);
   }
 
   function dashHtml(d) {
@@ -175,6 +280,7 @@ export function startOffers(casino, el) {
         casino.say(r.offer.kind === 'diamond_gift' ? 'Welcome to the club. Try not to embarrass me.'
           : r.offer.kind === 'apology' ? 'My bad. It won\'t happen again. It will, but not like that.'
           : r.offer.mech === 'chips' ? 'Enjoy it while it lasts. It won\'t.' : 'Armed. Now go prove you deserve it.');
+        if (r.offer.clock) setClock(r.offer.clock);   // a bounce-back: the 10-minute clock starts now
         casino.roundOver();   // an apology can carry the Vegas invitation, a Diamond gift its unlock: show it now
       } else if (a === 'spin') {
         const r = await casino.rpc('casino_promo_spin', { p_id: Number(btn.dataset.id) });
@@ -213,7 +319,7 @@ export function startOffers(casino, el) {
 
   el.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) act(b); });
   load();
-  setInterval(tick, 1000);
+  setInterval(() => { tick(); clockTick(); }, 1000);
   setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); pollClock(); } });
 }

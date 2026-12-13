@@ -4,7 +4,7 @@
   Picky's casino bounce-back (casino_promos.py bigloss, plain code: no Claude, no coach, no model). Every 5 min:
   one paged read of the last 24 h of casino_ledger. A player whose peak in that window was >= 75,000 and who is now
   under 5,000 (balance + riding), and has stopped betting for 10 minutes, is queued for ONE bounce_back offer
-  (a flat 20,000, expiring 10 min after the DM is delivered). It goes out through the same issue -> validate -> post_dm path as the promo
+  (a flat 20,000; once accepted, wager all of it within 10 minutes or the rest goes back). It goes out through the same issue -> validate -> post_dm path as the promo
   runner, only when the runner's rules allow (kill switches, quiet hours, nights and weekends, opt-out, 2 a week,
   offseason 14 days); one per player per 7 days; dropped if it can't go out within 24 h. casino_promo_stats is only
   called when someone crashed. Shares a lock with the runner (a scan skips while the runner works).
