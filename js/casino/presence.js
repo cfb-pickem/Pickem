@@ -338,7 +338,12 @@ export function startPresence(casino, { openTab }) {
   function nudge(name) {
     try { if (ch && rtOk) ch.send({ type: 'broadcast', event: 'join', payload: { to: name } }); } catch (_) { /* their poll catches up */ }
   }
+  // someone new on the floor: one check-in soon, so their Join (which needs the
+  // server's say-so for a solo table) shows in a second or two, not up to 20 s
+  let soonT = 0;
+  const soon = () => { if (!soonT) soonT = setTimeout(() => { soonT = 0; tick(); }, 1200); };
   function walkIn(p) {
+    if (p && p.table && p.name !== me.name && !(people().find(x => x.name === p.name) || {}).srv) soon();
     if (!synced || !p || !p.name || p.name === me.name || walked.has(p.name)) return;
     walked.add(p.name);
     try { sessionStorage.setItem(walkKey, JSON.stringify([...walked])); } catch (_) { /* private mode */ }

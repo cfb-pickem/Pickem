@@ -51,9 +51,15 @@ try {
   }
   await step('B sees A in the header list: Blackjack solo, with Join', async () => {
     await pb.page.getByTestId('casino-here').waitFor({ state: 'visible', timeout: live ? 10000 : 20000 });
-    await pb.page.getByTestId('casino-here').click();
+    // the walk-in line can shift the bar under the tap: tap again until the list is open
+    for (let i = 0; i < 4 && await pb.page.getByTestId('casino-here-list').isHidden(); i++) {
+      await pb.page.getByTestId('casino-here').click();
+      await pb.page.waitForTimeout(400);
+    }
     const row = pb.page.locator(`[data-testid="casino-here-list"] [data-testid="casino-playing-row"][data-name="${A.name}"]`);
+    const t0 = Date.now();
     await row.getByTestId('casino-join').waitFor({ state: 'visible', timeout: 25000 });
+    log(`  Join showed ${Date.now() - t0} ms after the list opened`);
     must(/Blackjack solo/.test(await row.textContent()), await row.textContent());
     await shot(pb.page, 'presence-list');
   });
