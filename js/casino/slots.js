@@ -17,6 +17,7 @@ import { freshShell } from './fresh.js';
 import { scheduleClick, scheduleStop, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
+import { quip } from './standing.js';
 
 // --- symbols ---------------------------------------------------------------
 
@@ -81,38 +82,47 @@ const symHTML = id => `<div class="csl-sym csl-s-${id}" data-sym="${id}" title="
 
 // --- Picky's mouth -----------------------------------------------------------
 
-const QUIPS = {
-  jackpot: [
-    'PICKY JACKPOT! Three of me. First time all year you picked right.',
-    'Three Pickys! Frame it. This is your national title.',
-  ],
-  big: [
-    'Closest you will ever get to a trophy. Enjoy it.',
-    'A real win! Don\'t worry, I\'ll get it back by halftime.',
-    'Even a loser hits one sometimes. Do not get used to it.',
-  ],
-  mid: [
-    'Look at you, winning at the kids\' table.',
-    'Nice. Now do that with your picks next season.',
-    'A win! Somebody check the reels, that can\'t be right.',
-  ],
+export const QUIPS = {
+  jackpot: {
+    any: ['PICKY JACKPOT! Three of me. Somebody call security.'],
+    out: ['PICKY JACKPOT! Three of me. First time all year you picked right.',
+      'Three Pickys! Frame it. This is your national title.'],
+    in: ['PICKY JACKPOT! Save some of that luck for the playoffs.',
+      'Three Pickys! {rival} is going to hear about this.'],
+  },
+  big: {
+    any: ['A real win! Don\'t worry, I\'ll get it back by halftime.',
+      'Even a loser hits one sometimes. Do not get used to it.'],
+    out: ['Closest you will ever get to a trophy. Enjoy it.'],
+    in: ['Big hit. Save some of that luck for the playoffs.'],
+  },
+  mid: {
+    any: ['Look at you, winning at the kids\' table.',
+      'A win! Somebody check the reels, that can\'t be right.'],
+    out: ['Nice. Now do that with your picks next season.'],
+    in: ['Nice. Now do that with your playoff picks.'],
+  },
   hotdog: [
     'A hot dog. Congrats, you won lunch.',
     'Mustard on the payline. That\'s about your ceiling.',
   ],
-  twoPicky: [
-    'Two of me. One short. Story of your season.',
-  ],
-  loss: [
-    'The house thanks you for your donation.',
-    'Missed the playoffs and the payline. Consistent.',
-    'Spinning reels, same as your picks: all wrong.',
-    'That\'s the most consistent thing you\'ve done all season.',
-    'Keep pulling. I\'ll keep laughing.',
-    'Not even a hot dog. Brutal.',
-  ],
+  twoPicky: {
+    any: ['Two of me. One short. So close.'],
+    out: ['Two of me. One short. Story of your season.'],
+    in: ['Two of me. One short. Do not finish one short of {rival}.'],
+  },
+  loss: {
+    any: ['The house thanks you for your donation.',
+      'Keep pulling. I\'ll keep laughing.',
+      'Not even a hot dog. Brutal.'],
+    out: ['Missed the playoffs and the payline. Consistent.',
+      'Spinning reels, same as your picks: all wrong.',
+      'That\'s the most consistent thing you\'ve done all season.'],
+    in: ['Made the playoffs, missed the payline. Can\'t have everything.',
+      'Burning luck in here while {rival} studies the lines. Bold.'],
+  },
 };
-const pick1 = a => a[Math.floor(Math.random() * a.length)];
+const pick1 = quip;
 
 function quipFor(win, losses) {
   if (!win) return Math.random() < (losses >= 3 ? 0.35 : 0.15) ? pick1(QUIPS.loss) : null;

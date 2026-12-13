@@ -12,6 +12,7 @@
 import { cardRank, cardSuit, isRed, RANKS, SUITS } from './blackjackLogic.js';
 import { freshShell } from './fresh.js';
 import { tableLink, chips, anim, RING, ringTick, injectLiveCss } from './live.js';
+import { quip } from './standing.js';
 
 const CSS = `
 .cbj{--felt:#0b5d3b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -147,25 +148,31 @@ const RULES = 'House rules: 6-deck shoe with a cut card, new shoe when it comes 
   'Double any first two cards, after a split too. Split a true pair (K-K, not K-J), re-split to 4 hands; split aces get one card. ' +
   'Side bets: Perfect Pairs (6, 12, 25 to 1) and 21+3 (5 to 100 to 1).';
 
-const QUIPS = {
-  blackjack: [
-    'Blackjack. A blind squirrel finds a natural. Do not let it go to your head.',
-    'Twenty-one off the deal. First time all year you were dealt anything good.',
-    'Blackjack. Shame the pool does not take Picky Bucks, you could use the points.',
-  ],
-  bust: [
-    'Busted. Most consistent thing you have done all season.',
-    'Over 21. You hit like you picked: with your eyes closed.',
-    'Bust. Somewhere a playoff team is laughing at you.',
-  ],
+export const QUIPS = {
+  blackjack: {
+    any: ['Blackjack. A blind squirrel finds a natural. Do not let it go to your head.',
+      'Twenty-one off the deal. First time all year you were dealt anything good.'],
+    out: ['Blackjack. Shame the pool does not take Picky Bucks, you could use the points.'],
+    in: ['Blackjack. Save some of that luck for the playoffs, you are going to need it.',
+      'Blackjack. {rival} just felt a chill and does not know why.'],
+  },
+  bust: {
+    any: ['Over 21. Greed is a choice, and you made it.', 'Bust. The house thanks you.'],
+    out: ['Busted. Most consistent thing you have done all season.',
+      'Over 21. You hit like you picked: with your eyes closed.',
+      'Bust. Somewhere a playoff team is laughing at you.'],
+    in: ['Bust. Do not hit like that in the playoffs.', 'Busted. {rival} would have stood on that.'],
+  },
   dealerBust: [
     'Dealer busted. You won by doing nothing, which tracks with your whole draft strategy.',
     'Dealer went over. Even I cannot pin that one on you. Enjoy it.',
   ],
-  big: [
-    'Look who finally won something. Frame it, it will not happen again.',
-    'Big win. Still not a playoff team though.',
-  ],
+  big: {
+    any: ['Look who finally won something. Frame it, it will not happen again.'],
+    out: ['Big win. Still not a playoff team though.'],
+    in: ['Big win. Save some of that luck for the playoffs.',
+      'Big win. Too bad {rival} does not take Picky Bucks.'],
+  },
   dealerBj: ['Dealer blackjack. The house sends its regards.'],
   bothBj: ['Your blackjack ran into mine. Push. Even your luck can\'t win.'],
   win: [
@@ -178,7 +185,7 @@ const QUIPS = {
   ],
   push: ['A push. Nobody wins, which is very on brand for you.'],
 };
-const pick = a => a[Math.floor(Math.random() * a.length)];
+const pick = quip;
 const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrender', even_money: 'Even money' };
 const SIDE_KEY = { mixed: 'Mixed pair', colored: 'Colored pair', perfect: 'Perfect pair', flush: 'Flush', straight: 'Straight', trips: 'Three of a kind', straight_flush: 'Straight flush', suited_trips: 'Suited trips' };
 const fmt = n => Number(n || 0).toLocaleString('en-US');

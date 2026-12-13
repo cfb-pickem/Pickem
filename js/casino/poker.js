@@ -12,6 +12,7 @@ import { freshShell } from './fresh.js';
 import { GAMES, GAME_IDS, MAX_COINS } from './vpVariants.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
+import { quip } from './standing.js';
 
 const CSS = `
 .cpk{--cpk-blue:#0b1a5c;--cpk-blue-2:#13277f;--cpk-gold:var(--cfp-gold,#DAA520);--cpk-gold-2:var(--cfp-gold-2,#F0C75E);
@@ -88,16 +89,33 @@ const CSS = `
 `;
 
 const BIG = { royal: 1, four_deuces: 1, wild_royal: 1, five_kind: 1, sf: 1, aces_kick: 1, low_kick: 1, aces: 1, low_quads: 1, quads: 1 };
-const QUIPS = {
-  royal: ['A royal flush? In MY casino? Somebody check that deck. You are still out of the playoffs though.',
-    'Royal flush. Best thing you have done all season, and it does not count for anything.'],
-  sf: ['Straight flush. Shame you never lined anything up like that on a Saturday.', 'Straight flush. Even a blind squirrel, I guess.'],
-  quads: ['Four of a kind. Took you all season to find four of anything.', 'Quads. Write it down, it will not happen again.'],
+export const QUIPS = {
+  royal: {
+    any: ['A royal flush? In MY casino? Somebody check that deck.'],
+    out: ['A royal flush? In MY casino? Somebody check that deck. You are still out of the playoffs though.',
+      'Royal flush. Best thing you have done all season, and it does not count for anything.'],
+    in: ['Royal flush. Save some of that luck for the playoffs.',
+      'Royal flush. {rival} would like a word with whoever is shuffling.'],
+  },
+  sf: {
+    any: ['Straight flush. Even a blind squirrel, I guess.'],
+    out: ['Straight flush. Shame you never lined anything up like that on a Saturday.'],
+    in: ['Straight flush. Line them up like that in the playoffs.'],
+  },
+  quads: {
+    any: ['Quads. Write it down, it will not happen again.'],
+    out: ['Four of a kind. Took you all season to find four of anything.'],
+    in: ['Four of a kind. Four teams in the playoffs, and you are hogging the luck.'],
+  },
   small: ['Your bet back. Breaking even, the loser dream.', 'Barely a win. Very you.'],
-  none: ['Nothing. Very on brand for your pick sheet.', 'You held THAT? Bold for someone already eliminated.',
-    'Another brick. At least you are consistent.', 'That hand looks like your week 9 picks.', 'Zero. Same as your playoff odds.'],
+  none: {
+    any: ['Another brick. At least you are consistent.', 'Nothing. The house says thanks.'],
+    out: ['Nothing. Very on brand for your pick sheet.', 'You held THAT? Bold for someone already eliminated.',
+      'That hand looks like your week 9 picks.', 'Zero. Same as your playoff odds.'],
+    in: ['You held THAT? Hope your playoff picks are better.', 'Nothing. {rival} is not scared of that hand.'],
+  },
 };
-const pick = a => a[Math.floor(Math.random() * a.length)];
+const pick = quip;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const GAME_KEY = 'cz-vp-game';
 const DU_KEY = 'cz-vp-double';

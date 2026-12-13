@@ -15,6 +15,7 @@ import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence } from './presence.js';
 import { startOffers } from './offers.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
+import { loadStanding, quip } from './standing.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -52,13 +53,25 @@ const GAMES = {
   leaderboard: () => import('./leaderboard.js'),
 };
 
-const IDLE_LINES = [
-  'Welcome back. The house always wins, and today the house is me.',
-  'Playoff team or not, in here everybody loses. Feels like home, right?',
-  'Every chip you lose here is one less excuse you can make next season.',
-  'Picky Bucks are worth exactly what your picks were worth: nothing.',
-  'Bet big. You have nothing left to lose. Literally, standings-wise.',
-];
+export const IDLE_LINES = {
+  any: ['Welcome back. The house always wins, and today the house is me.',
+    'Playoff team or not, in here everybody loses. Feels like home, right?'],
+  out: ['Every chip you lose here is one less excuse you can make next season.',
+    'Picky Bucks are worth exactly what your picks were worth: nothing.',
+    'Bet big. You have nothing left to lose. Literally, standings-wise.'],
+  in: ['A playoff team in the Losers Casino. Save some of that luck for the playoffs.',
+    'Shouldn\'t you be studying lines? {rival} is.'],
+};
+export const WELCOME_OK = {
+  any: ['Go on. Pick a game. Try not to embarrass yourself.'],
+  out: ['Go on. Pick a game. Try not to embarrass yourself like you did in the pool.'],
+  in: ['Go on. Pick a game. Made the playoffs, so try not to embarrass yourself in here.'],
+};
+export const RELOAD_TAIL = {
+  any: ['Try to make them last.'],
+  out: ['Try to make them last longer than your playoff hopes.'],
+  in: ['Try to make them last longer than {rival} lasts in the playoffs.'],
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -268,7 +281,7 @@ function brokeAnswer(r, err) {
       tierUpdate(r.diamond);   // the 225th: the Diamond reveal is the confetti
     } else {
       confetti();
-      say(`Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. Try to make them last longer than your playoff hopes.`);
+      say(`Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. ${quip(RELOAD_TAIL)}`);
     }
   } else if (r.reason === 'phrase') {
     $('cz-broke-err').textContent = state.lord
@@ -436,8 +449,10 @@ export async function startCasino() {
   if (!session) { location.replace(SIGNIN); return; }
 
   let entered;
+  const enter = rpc('casino_enter');
+  const standing = loadStanding(supabase, enter.then(r => r && r.standing, () => null));   // Picky's playoff jokes need it
   try {
-    entered = await rpc('casino_enter');
+    entered = await enter;
   } catch (e) {
     if (isAuthError(e)) {
       try { await supabase.auth.signOut({ scope: 'local' }); } catch (_) { /* leaving anyway */ }
@@ -454,6 +469,7 @@ export async function startCasino() {
     return;
   }
 
+  await standing;
   $('cz-loading').hidden = true;
   $('cz-casino').hidden = false;
   setBalance(entered.balance);
@@ -469,14 +485,14 @@ export async function startCasino() {
     confetti();
     $('cz-welcome-ok').addEventListener('click', () => {
       $('cz-welcome').hidden = true;
-      say('Go on. Pick a game. Try not to embarrass yourself like you did in the pool.');
+      say(quip(WELCOME_OK));
     }, { once: true });
   } else if (isBlack()) {
     say('A Black Diamond walks in. The velvet rope lifts itself. Still a loser, just an expensive one.');
   } else if (isDiamond()) {
     say('A Diamond member walks in. Somebody get this loser a velvet rope.');
   } else {
-    say(IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)]);
+    say(quip(IDLE_LINES));
   }
 
   openTab(location.hash.slice(1) || 'leaderboard');

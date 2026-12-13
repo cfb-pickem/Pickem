@@ -15,6 +15,7 @@ import { describeFull, quickSizes, clampRaise, rankText, suitText, isRed, rank7,
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { tableLink, chips, anim, injectLiveCss } from './live.js';
+import { quip } from './standing.js';
 
 const POLL_MS = 1200;
 const BETTING = ['preflop', 'flop', 'turn', 'river'];
@@ -135,27 +136,44 @@ const CSS = `
 .che-seat.bot .che-av{background:#2a1f0a}
 `;
 
-const QUIPS = {
-  win: [
-    'Look at you, winning a pot. Too bad it does not count in the standings.',
-    'Big pot for a guy who could not pick a winner all season.',
-    'Enjoy it. This is the closest you will get to a playoff win.',
-  ],
-  beat: [
-    'Bad beat. Feels familiar, right? Like every Saturday this fall.',
-    '{hand} and you still lost. That is the most you thing that has ever happened.',
-    'You had {hand} and the deck said no. The deck has seen your picks.',
-  ],
+export const QUIPS = {
+  win: {
+    any: ['Look at you, winning a pot. Too bad it does not count in the standings.',
+      'Big pot. Do not spend it all in one place.'],
+    out: ['Big pot for a guy who could not pick a winner all season.',
+      'Enjoy it. This is the closest you will get to a playoff win.'],
+    in: ['Big pot. Save some of that luck for the playoffs.',
+      'Nice pot. {rival} is still ahead of you where it counts.'],
+  },
+  beat: {
+    any: ['{hand} and you still lost. That is the most you thing that has ever happened.',
+      'You had {hand} and the deck said no.'],
+    out: ['Bad beat. Feels familiar, right? Like every Saturday this fall.',
+      'You had {hand} and the deck said no. The deck has seen your picks.'],
+    in: ['Bad beat. Better here than in the playoffs.'],
+  },
   other: [
     '{name} just raked {amt}. The rest of you are funding that like it is your job.',
     '{amt} to {name}. I have seen better reads from a coin flip.',
   ],
-  bust: [
-    'Busted. Buy back in or go sit in the corner with your bracket.',
-    'Felted. You play cards like you picked games.',
-  ],
+  bust: {
+    any: ['Felted. Buy back in or go sit in the corner.'],
+    out: ['Busted. Buy back in or go sit in the corner with your bracket.',
+      'Felted. You play cards like you picked games.'],
+    in: ['Felted. Hope you guard your playoff lead better than that stack.'],
+  },
+  solo: {
+    any: ['Heads up against my bot. It does not blink.'],
+    out: ['Heads up against my bot. It has better reads than you did all season.'],
+    in: ['Heads up against my bot. Consider it a playoff scrimmage.'],
+  },
+  buyin: {
+    any: ['Chips are down. Try to last a few hands.'],
+    out: ['Chips are down. Try to last longer than your playoff hopes did.'],
+    in: ['Chips are down. Try to last longer than {rival} does in the playoffs.'],
+  },
 };
-const pick = (list, vars = {}) => list[Math.floor(Math.random() * list.length)].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+const pick = (list, vars = {}) => quip(list).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 
 function injectCss() {
   if (document.getElementById('casino-holdem-css')) return;
@@ -325,7 +343,7 @@ export default function mount(el, casino) {
     const amt = soloCtl ? soloCtl.value : 2000;
     const r = await call('casino_holdem_solo', { p_bots: nBots, p_buyin: amt });
     if (r) {
-      casino.say(nBots === 1 ? 'Heads up against my bot. It has better reads than you did all season.'
+      casino.say(nBots === 1 ? pick(QUIPS.solo)
         : `${nBots} of my bots. They already know you fold to pressure.`);
       apply(r); schedule();
     } else render(true);
@@ -337,7 +355,7 @@ export default function mount(el, casino) {
     if (r) {
       buyOpen = false;
       poke();
-      casino.say(amt >= 5000 ? `${fmt(amt)} on the felt. Bold, for somebody with your track record.` : 'Chips are down. Try to last longer than your playoff hopes did.');
+      casino.say(amt >= 5000 ? `${fmt(amt)} on the felt. Bold, for somebody with your track record.` : pick(QUIPS.buyin));
       apply(r);
     } else render(true);
   }

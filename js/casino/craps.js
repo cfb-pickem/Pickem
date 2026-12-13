@@ -12,6 +12,13 @@ import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { historyPanel } from './history.js';
 import { scheduleClick, soundEnabled, unlock, fanfare } from '../slotsound.js';
+import { quip } from './standing.js';
+
+export const SEVEN_OUT = {
+  any: ['Seven out. The rail takes everything.'],
+  out: ['Seven out. The rail takes everything, like your picks.'],
+  in: ['Seven out. Better the dice than your playoff run.'],
+};
 
 const CSS = `
 .ccr{max-width:640px;margin:0 auto;color:var(--cfp-ivory,#f5f0e0)}
@@ -286,7 +293,7 @@ export default function mount(el, casino) {
     msg.className = won.length ? 'ccr-msg won' : 'ccr-msg';
     msg.innerHTML = `${head}<small>${res.length ? res.map(resultLine).join(' &middot; ') : 'No decision'}${ret ? ` &middot; paid ${fmt(ret)}` : ''}</small>`;
     if (won.some(r => Number(r.ret) - Number(r.stake) >= 15 * Math.max(1, Number(r.stake))) && soundEnabled()) fanfare();
-    if (hadPoint && sum === 7 && res.some(r => r.result === 'lose') && Math.random() < 0.4) casino.say('Seven out. The rail takes everything, like your picks.');
+    if (hadPoint && sum === 7 && res.some(r => r.result === 'lose') && Math.random() < 0.4) casino.say(quip(SEVEN_OUT));
     busy = false; rollBtn.disabled = false;
     paint();
     hist.refresh();

@@ -14,6 +14,7 @@ import {
 } from './racingLogic.js';
 import { fmt } from './ui.js';
 import { tableLink, chips, anim as liveAnim, injectLiveCss } from './live.js';
+import { quip } from './standing.js';
 
 const POLL_MS = 1200;
 const HOLD_MS = 4000;       // keep the finish on the track this long
@@ -109,25 +110,29 @@ const CSS = `
 .chr-sst.ok,.chr-sst.up{color:#86efac}.chr-sst.down{color:#fca5a5}
 `;
 
-const START_BET = [
-  'And they\'re off. {bet} on {name}? Bold, for somebody who missed the playoffs.',
-  '{name}, really? Even the horse knows you\'re a loser.',
-  'Post time. I\'ve got a hot dog and zero faith in {name}.',
-];
+export const START_BET = {
+  any: ['{name}, really? Even the horse knows you\'re a loser.',
+    'Post time. I\'ve got a hot dog and zero faith in {name}.'],
+  out: ['And they\'re off. {bet} on {name}? Bold, for somebody who missed the playoffs.'],
+  in: ['And they\'re off. {bet} on {name}? Save some of that nerve for the playoffs.'],
+};
 const START_NOBET = ['And they\'re off. You didn\'t even bet. Peak loser behavior.'];
-const END_WIN = [
-  'You actually cashed a ticket. Don\'t let it go to your head, you still missed the playoffs.',
-  'Fine. You hit. Enjoy the fake money, loser.',
-];
-const END_LOSE = [
-  '{winner} wins and you got nothing. Like your season, honestly.',
-  'Torn tickets everywhere. I\'d say I\'m surprised, but I watched your picks all year.',
-];
+export const END_WIN = {
+  any: ['Fine. You hit. Enjoy the fake money, loser.'],
+  out: ['You actually cashed a ticket. Don\'t let it go to your head, you still missed the playoffs.'],
+  in: ['You cashed a ticket. Save some of that luck for the playoffs.'],
+};
+export const END_LOSE = {
+  any: ['{winner} wins and you got nothing. Torn tickets everywhere.'],
+  out: ['{winner} wins and you got nothing. Like your season, honestly.',
+    'Torn tickets everywhere. I\'d say I\'m surprised, but I watched your picks all year.'],
+  in: ['{winner} wins and you got nothing. Hope {rival} has a day like this in the playoffs.'],
+};
 // Real saddle cloth colors by post position.
 const CLOTH = ['#d32f2f', '#f5f5f5', '#1565c0', '#fdd835', '#2e7d32', '#111111'];
 const COATS = ['#6b3e1f', '#8a4b22', '#3b2416', '#a0522d', '#4a2c18', '#7d7d7d'];
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
-const pick = a => a[Math.floor(Math.random() * a.length)];
+const pick = quip;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ink = hex => {
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;

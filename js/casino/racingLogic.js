@@ -383,7 +383,7 @@ export function raceCalls(plan, horses, rng = Math.random) {
   const pick = a => a[Math.floor(rng() * a.length)];
   const LEAD = ['{h} takes the lead!', '{h} grabs the front!', '{h} noses ahead!', '{h} goes to the front, and the cheap seats lose it!', '{h} sticks a head in front!'];
   const MOVE = ['{h} making a move on the outside!', 'Here comes {h}!', '{h} finds a gap along the rail!', '{h} is rolling now!', '{h} wakes up and starts picking them off!'];
-  const FADE = ['{h} is backing up like your playoff hopes.', '{h} has nothing left.', '{h} is cooked.'];
+  const FADE = ['{h} is backing up like a bad pick sheet.', '{h} has nothing left.', '{h} is cooked.'];
   const t0 = plan.T[plan.order[0] - 1];
   const lens = (a, b, t) => lengthsText(Math.max(0, pos(plan, a - 1, t) - pos(plan, b - 1, t)));
   const ev = [{ t: 0.2, text: "And they're off!" }];
