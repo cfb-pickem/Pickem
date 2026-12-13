@@ -380,6 +380,9 @@ def clip(texts: list[str], max_chars: int, max_texts: int = 1) -> list[str]:
     return [re.sub(r"[;,:]$", ".", out)]
 
 
+_clip_texts = clip  # post() takes a `clip` keyword (holiday videos) that shadows clip() inside it
+
+
 def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet: bool = False,
          dry_run: bool | None = None, now: dt.datetime | None = None, echo=print, manual: bool = False,
          clip: dict | None = None) -> str:
@@ -396,7 +399,7 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     lim, n_texts = limits(kind, cfg)
     full = texts
     if not fits(texts, lim, n_texts):  # the last line of defense: never the long one
-        short = clip(texts, lim, n_texts)
+        short = _clip_texts(texts, lim, n_texts)
         log_event("clipped", kind=kind, key=key, before=sum(len(t) for t in texts), texts_before=len(texts),
                   after=sum(len(t) for t in short))
         texts = short
