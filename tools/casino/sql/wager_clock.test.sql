@@ -103,6 +103,17 @@ select pg_temp.buzzer(:c);
 select pg_temp.check(public.casino_promo_wager_settle(null) = 1, 'cron settle');
 select pg_temp.check((select wagered = 0 and clawed = 20000 and paid = 0 from public.casino_promo_offers where id = :c), 'none: 20,000 back');
 select pg_temp.check(pg_temp.bal('11111111-1111-1111-1111-111111111111') = 1000, 'back to 1,000');
+-- the page's own read settles too, and its balance is the one after the claw-back
+select pg_temp.fresh(1000) as c2 \gset
+set role authenticated;
+select casino_test.as_user('11111111-1111-1111-1111-111111111111');
+select public.casino_offer_redeem(:c2);
+reset role;
+select pg_temp.buzzer(:c2);
+set role authenticated;
+select casino_test.as_user('11111111-1111-1111-1111-111111111111');
+select pg_temp.check(public.casino_offer_clock() @> '{"balance": 1000, "clock": {"settled": true, "clawed": 20000}}', 'casino_offer_clock: settled, balance after the claw-back');
+reset role;
 
 -- ---------- 5. never below 0: claw = least(unwagered, balance) ----------
 select pg_temp.fresh(0) as d \gset
