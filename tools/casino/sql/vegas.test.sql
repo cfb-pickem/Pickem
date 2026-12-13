@@ -12,10 +12,10 @@ create or replace function pg_temp.bal(u uuid) returns bigint language sql as $$
   select balance from public.casino_wallets where user_id = u $$;
 create or replace function pg_temp.vip(u uuid) returns public.casino_vip language sql as $$
   select * from public.casino_vip where user_id = u $$;
--- one jackpot spin (pays 25,000 on 100: net 24,900); returns what the wallet moved
+-- one spin of three Foam Fingers at the 5,000 table minimum (5x: pays 25,000, net 20,000); returns what the wallet moved
 create or replace function pg_temp.jackpot(u uuid) returns bigint language plpgsql as $$
 declare b0 bigint := pg_temp.bal(u);
-begin perform public.casino_slots_resolve(u, 100, array[11, 3, 13]); return pg_temp.bal(u) - b0; end $$;
+begin perform public.casino_slots_resolve(u, 5000, array[6, 2, 2]); return pg_temp.bal(u) - b0; end $$;
 
 -- A = Seeded (team 2): a playoff team, so this also proves the league-wide door.
 -- B = Loser 2 (team 4). L = Loser (team 1): never goes to Vegas.
@@ -56,21 +56,21 @@ select pg_temp.check(pg_temp.bal('22222222-2222-2222-2222-222222222222') = 15000
 select pg_temp.check((select count(*) from public.casino_ledger where note ? 'vegas_gift') = 1, 'one gift row');
 
 -- THE BOOST: +2% only in Vegas, stacking with Diamond (5 -> 7).
-select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -100 + 25000 + 498, 'Vegas +2% (no tier)');
+select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000 + 400, 'Vegas +2% (no tier)');
 set role authenticated;
 select casino_test.as_user('22222222-2222-2222-2222-222222222222');
 select public.casino_room('main');
 reset role;
-select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -100 + 25000, 'main floor: no boost');
+select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000, 'main floor: no boost');
 update public.casino_wallets set broke_grants = 225 where user_id = '22222222-2222-2222-2222-222222222222';
-select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -100 + 25000 + 1245, 'Diamond on the main floor: 5%');
+select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000 + 1000, 'Diamond on the main floor: 5%');
 set role authenticated;
 select casino_test.as_user('22222222-2222-2222-2222-222222222222');
 select public.casino_room('vegas');
 reset role;
-select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -100 + 25000 + 1743, 'Diamond in Vegas: 7%');
+select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000 + 1400, 'Diamond in Vegas: 7%');
 update public.casino_wallets set broke_grants = 500 where user_id = '22222222-2222-2222-2222-222222222222';
-select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -100 + 25000 + 2988, 'Black Diamond in Vegas: 12%');
+select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000 + 2400, 'Black Diamond in Vegas: 12%');
 update public.casino_wallets set broke_grants = 0 where user_id = '22222222-2222-2222-2222-222222222222';
 -- The 50,000 cap still holds in Vegas.
 select pg_temp.check(pg_temp.err('public.casino_take_bet(''22222222-2222-2222-2222-222222222222'', ''slots'', 50001)') like '%1 to 50,000%', 'Vegas keeps the cap');
@@ -92,7 +92,7 @@ select pg_temp.check(public.casino_status()->'diamond'->'vip'->'kick' @> '{"no":
 select pg_temp.check(pg_temp.err('public.casino_room(''vegas'')') like '%invitation only%', 'Vegas door shut');
 select pg_temp.check(public.casino_vip_seen(1)->'diamond'->'vip'->'kick' @> '{"unseen": false, "curb": true}', 'throw-out shown once, curb next');
 reset role;
-select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -100 + 25000, 'no boost after the kick');
+select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000, 'no boost after the kick');
 
 -- RE-ENTRY: climbing back over 100,000 is a new invite and a new 50,000.
 update public.casino_wallets set balance = 120000 where user_id = '22222222-2222-2222-2222-222222222222';
@@ -152,11 +152,11 @@ select pg_temp.check(public.casino_status()->'diamond' @> '{"room": "evil", "roo
 select pg_temp.check(pg_temp.err('public.casino_vip_accept()') like '%no invitation%', 'nothing to accept for Evil');
 reset role;
 -- Evil odds: -2 with no tier, Diamond 3, Black 8.
-select pg_temp.check(pg_temp.jackpot('44444444-4444-4444-4444-444444444444') = -100 + 25000 - 498, 'Evil -2%');
+select pg_temp.check(pg_temp.jackpot('44444444-4444-4444-4444-444444444444') = -5000 + 25000 - 400, 'Evil -2%');
 update public.casino_wallets set broke_grants = 225 where user_id = '44444444-4444-4444-4444-444444444444';
-select pg_temp.check(pg_temp.jackpot('44444444-4444-4444-4444-444444444444') = -100 + 25000 + 747, 'Diamond in Evil: 3%');
+select pg_temp.check(pg_temp.jackpot('44444444-4444-4444-4444-444444444444') = -5000 + 25000 + 600, 'Diamond in Evil: 3%');
 update public.casino_wallets set broke_grants = 500 where user_id = '44444444-4444-4444-4444-444444444444';
-select pg_temp.check(pg_temp.jackpot('44444444-4444-4444-4444-444444444444') = -100 + 25000 + 1992, 'Black in Evil: 8%');
+select pg_temp.check(pg_temp.jackpot('44444444-4444-4444-4444-444444444444') = -5000 + 25000 + 1600, 'Black in Evil: 8%');
 update public.casino_wallets set broke_grants = 0 where user_id = '44444444-4444-4444-4444-444444444444';
 -- The clamp: however evil the config, a win pays back at least the stake.
 create or replace function public.casino_vip_cfg() returns jsonb language sql stable as $$

@@ -53,6 +53,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
   const club = casino.room && casino.room() === 'tenm';
   if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
+  initial = Math.max(initial, casino.minBet ? casino.minBet() : 1);   // Vegas / Evil: the table minimum
   injectOnce();
   el.innerHTML = `
     <div class="cbet">
@@ -72,10 +73,12 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     </div>`;
   const input = el.querySelector('input');
   const maxBet = () => Math.min(noCap ? Infinity : capNow(), Math.floor(casino.balance() || 0));
+  // the room's table minimum can change while the box is up (walking into Vegas)
+  const minNow = () => Math.max(min, casino.minBet ? casino.minBet() : 1);
   const clamp = n => {
     n = Math.floor(Number(n) || 0);
     const top = maxBet();
-    return Math.max(Math.min(n, top), Math.min(min, top));
+    return Math.max(Math.min(n, top), Math.min(minNow(), top));
   };
   // A typed bet over the max is cut down where the player can see it, and the
   // tap that blurred the box (usually Spin / Deal) is swallowed once, so a typo
@@ -92,7 +95,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   el.querySelectorAll('.cbet-chip').forEach(b => b.addEventListener('click', () => {
     input.value = clamp(Number(input.value || 0) + Number(b.dataset.v));
   }));
-  el.querySelector('[data-act="clear"]').addEventListener('click', () => { input.value = Math.min(min, casino.balance()); });
+  el.querySelector('[data-act="clear"]').addEventListener('click', () => { input.value = Math.min(minNow(), casino.balance()); });
   el.querySelector('[data-act="max"]').addEventListener('click', () => { input.value = maxBet(); });
   input.addEventListener('change', () => {
     const raw = Math.floor(Number(input.value) || 0);

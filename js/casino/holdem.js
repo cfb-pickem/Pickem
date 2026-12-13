@@ -9,6 +9,7 @@
 // the browser until they show them down.
 
 import { describeFull, quickSizes, clampRaise, rankText, suitText, isRed, rank7, category, TURN_SECONDS } from './holdemLogic.js';
+import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 
 const POLL_MS = 1200;
@@ -181,6 +182,7 @@ export function resultText(view) {
 }
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
   let V = null;               // last view from the server
   let busy = false;           // an action is in flight
@@ -345,6 +347,9 @@ export default function mount(el, casino) {
         casino.say(pick(QUIPS.other, { name: lh.winners[0].name, amt: fmt(lh.winners[0].amount) }));
       }
       if (stack === 0 && lastStack > 0) casino.say(pick(QUIPS.bust));
+      // a hand is settled: the shell's after-round check (the Vegas invite and
+      // throw-out play here, not only when you stand up)
+      casino.roundOver();
     }
     lastStack = stack;
   }

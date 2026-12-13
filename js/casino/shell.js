@@ -315,6 +315,7 @@ function wireBroke() {
 function tierUpdate(d, opts) {
   if (!d) return;
   state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
+  state.minBet = Number(d.min_bet || 1);   // 5,000 in Vegas / Evil, a diamond in the $10M Club
   state.room = d.room || 'main';
   diamondUpdate(d, casinoApi);
   roomUpdate(d, casinoApi);
@@ -323,10 +324,12 @@ function tierUpdate(d, opts) {
 }
 
 const casinoApi = {
+  fresh: true,   // the games check this: no flag = an old cached shell (fresh.js)
   rpc, setBalance, roundOver, say, toast,
   balance: () => state.balance,
   room: () => state.room,
   maxBet: () => state.maxBet ?? 50000,
+  minBet: () => state.minBet ?? 1,
   betInput: (el, opts) => betInput(el, casinoApi, opts),
 };
 

@@ -7,6 +7,7 @@
 // you're seated and the tab is visible, sends bets and moves, and draws whatever
 // the server says happened.
 import { cardRank, cardSuit, isRed, RANKS, SUITS } from './blackjackLogic.js';
+import { freshShell } from './fresh.js';
 
 const CSS = `
 .cbj{--felt:#0b5d3b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -156,6 +157,7 @@ function injectCss() {
 }
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
   let view = null;           // last table view, or null when not seated
   let busy = false;          // a user action is in flight

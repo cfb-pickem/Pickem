@@ -13,6 +13,7 @@
 // by default, toggled here.
 
 import { STRIPS, SYMBOLS, PAYTABLE, gridFor, resultText, rtp } from './slotsLogic.js';
+import { freshShell } from './fresh.js';
 import { scheduleClick, scheduleStop, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
@@ -265,6 +266,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // --- mount ---------------------------------------------------------------------
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
   const odds = rtp();
   const fmt = n => Number(n || 0).toLocaleString('en-US');

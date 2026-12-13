@@ -263,15 +263,55 @@
     </div>
   </div>
 
-  <!-- Two scripts on purpose: if a casino module ever fails to load, the nav
-       still draws, so nobody is stranded on a dead page with no way out. -->
-  <script type="module">
-    import initNav from './js/nav.js';
-    initNav();
-  </script>
-  <script type="module">
-    import { startCasino } from './js/casino/shell.js';
-    startCasino();
+  <!-- Fresh code after every deploy. Safari can hand back a days-old module
+       from its cache (2026-12-12: a phone ran the 12-10 shell, which has no
+       Vegas invite, for a whole evening). GitHub Pages stamps every file with
+       the deploy time (Last-Modified), so ask for it once, uncached, and put it
+       on every module URL through an import map: a new deploy is a new URL.
+       CASINO_MODULES is every module this page loads (tools/casino/boot.test.mjs
+       keeps it complete). Two module scripts on purpose: if a casino module ever
+       fails to load, the nav still draws, so nobody is stranded on a dead page. -->
+  <script>
+    (function () {
+      var CASINO_MODULES = ['js/nav.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
+        'js/supabaseClient.js', 'js/vendor/supabase.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js',
+        'js/casino/cineArt.js', 'js/casino/coronation.js', 'js/casino/craps.js', 'js/casino/crapsLogic.js',
+        'js/casino/diamond.js', 'js/casino/fresh.js', 'js/casino/highroller.js', 'js/casino/history.js',
+        'js/casino/holdem.js', 'js/casino/holdemLogic.js', 'js/casino/jackpot.js', 'js/casino/leaderboard.js',
+        'js/casino/machines.js', 'js/casino/offers.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js',
+        'js/casino/presence.js', 'js/casino/racing.js', 'js/casino/racingLogic.js', 'js/casino/roulette.js',
+        'js/casino/rouletteLogic.js', 'js/casino/shell.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js',
+        'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/ui.js', 'js/casino/vegas.js',
+        'js/casino/videoslots.js', 'js/casino/vpVariants.js'];
+      // a stale-shell heal lands here with ?r=...; keep the address clean
+      if (/[?&]r=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+      var started = false;
+      function start(stamp) {
+        if (started) return;
+        started = true;
+        window.__czBuild = stamp;
+        if (window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')) {
+          var map = { imports: {} };
+          CASINO_MODULES.forEach(function (m) { map.imports['./' + m] = './' + m + '?v=' + stamp; });
+          var im = document.createElement('script');
+          im.type = 'importmap';
+          im.textContent = JSON.stringify(map);
+          document.head.appendChild(im);
+        }
+        ["import initNav from './js/nav.js'; initNav();",
+         "import { startCasino } from './js/casino/shell.js'; startCasino();"].forEach(function (code) {
+          var s = document.createElement('script');
+          s.type = 'module';
+          s.textContent = code;
+          document.body.appendChild(s);
+        });
+      }
+      // no answer in 2.5 s (bad signal): an hourly stamp still beats a stale cache
+      setTimeout(function () { start('h' + Math.floor(Date.now() / 36e5)); }, 2500);
+      fetch('js/casino/shell.js', { method: 'HEAD', cache: 'no-store' })
+        .then(function (r) { var t = Date.parse(r.headers.get('last-modified') || ''); start(t ? 'd' + (t / 1000).toString(36) : 'h' + Math.floor(Date.now() / 36e5)); })
+        .catch(function () { start('h' + Math.floor(Date.now() / 36e5)); });
+    })();
   </script>
 </body>
 </html>

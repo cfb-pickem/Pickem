@@ -169,7 +169,9 @@ export function startOffers(casino, el) {
         const r = await casino.rpc('casino_offer_redeem', { p_id: Number(btn.dataset.id) });
         casino.setBalance(r.balance);
         casino.toast(r.message);
-        casino.say(r.offer.mech === 'chips' ? 'Enjoy it while it lasts. It won\'t.' : 'Armed. Now go prove you deserve it.');
+        casino.say(r.offer.kind === 'apology' ? 'My bad. It won\'t happen again. It will, but not like that.'
+          : r.offer.mech === 'chips' ? 'Enjoy it while it lasts. It won\'t.' : 'Armed. Now go prove you deserve it.');
+        casino.roundOver();   // an apology can carry the Vegas invitation: show it now
       } else if (a === 'spin') {
         const r = await casino.rpc('casino_promo_spin', { p_id: Number(btn.dataset.id) });
         casino.setBalance(r.balance);

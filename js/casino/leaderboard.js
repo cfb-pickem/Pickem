@@ -16,6 +16,7 @@
 // from the ledger, not wallets; can be negative).
 
 import { fmt } from './ui.js';
+import { freshShell } from './fresh.js';
 import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
 import { badgeTags } from './vegas.js';
@@ -188,6 +189,7 @@ export function rowHtml(p) {
 }
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectOnce();
   el.innerHTML = `<div class="clb" data-testid="leaderboard">
     <div class="clb-head"><h2 class="clb-title">Leaderboard</h2><span class="clb-updated" data-testid="leaderboard-updated"></span></div>

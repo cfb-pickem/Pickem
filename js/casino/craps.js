@@ -8,6 +8,7 @@
 // bets, hardways and odds can come down between rolls (casino_craps_take_down).
 
 import { POINTS, ODDS_MAX, LAY_MAX, TRUE_ODDS, LAY_ODDS, PLACE, HARD, PROPS, NAMES, addBet, multipleFor } from './crapsLogic.js';
+import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { historyPanel } from './history.js';
 import { scheduleClick, soundEnabled, unlock, fanfare } from '../slotsound.js';
@@ -99,6 +100,7 @@ export function resultLine(r) {
 }
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
   let table = { point: null, bets: [] };    // what the server says is on the felt
   let pending = [];                          // new wagers waiting for the next roll

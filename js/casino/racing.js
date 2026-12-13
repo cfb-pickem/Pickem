@@ -7,6 +7,7 @@
 // exacta, trifecta, boxes, quinella), and animates the minute-long race from
 // the stored (order, seed), so every player and every reload sees the same race.
 // All art is drawn here on one canvas: track, rails, poles, gate, horses.
+import { freshShell } from './fresh.js';
 import {
   oddsText, racePlan, raceTime, pos, standings, raceCalls, mulberry32, ordinal, TRACK_M,
   BET_TYPES, betType, validPick, normPicks, combos, payoutRange, priceFor, ret, betLabel,
@@ -125,6 +126,7 @@ const ink = hex => {
 const sw = h => `<span class="chr-sw" style="background:${h.color};color:${ink(h.color)}">${h.n}</span>`;
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   if (!document.getElementById('casino-racing-css')) {
     const s = document.createElement('style');
     s.id = 'casino-racing-css';

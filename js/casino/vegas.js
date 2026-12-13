@@ -33,6 +33,10 @@ export const VEGAS_ROOMS = ['vegas', 'evil'];
 export const INVITE_TEXT = (gift, pct) => `You have been invited on an all-inclusive trip to Picky's Casino in Las Vegas. `
   + `As a token of our gratitude for your loyalty, we would like to offer you ${fmt(gift)} Picky Bucks `
   + `and a ${pct}% boost on every casino game while you are our guest. Would you like to accept?`;
+// The gift already paid for this invitation (Picky's apology tops the wallet up
+// instead): the same card without the money it won't pay.
+export const INVITE_TEXT_PAID = pct => `You have been invited on an all-inclusive trip to Picky's Casino in Las Vegas. `
+  + `As our guest you get a ${pct}% boost on every casino game. Would you like to accept?`;
 export const KICK_TEXT = "Security has informed us that you are no longer welcome at Picky's Casino Las Vegas.";
 export const EVIL_KICK_TEXT = "Evil Picky's demons have informed us that you are no longer welcome at Evil Picky's Casino.";
 export const EVIL_GREETING = name => `Welcome to my casino, Mr. ${name}. I knew you'd be back. Everyone comes back.`;
@@ -475,8 +479,8 @@ function showInvite(v, casino) {
     <div class="cv-card-crest" aria-hidden="true">P</div>
     <p class="cv-card-kicker">By private invitation</p>
     <h2 id="cv-inv-h" class="cv-card-h">Picky's Casino Las Vegas</h2>
-    <p class="cv-card-body" data-testid="casino-vip-invite-text">${esc(INVITE_TEXT(v.gift, v.vegas_pct))}</p>
-    <ul class="cv-perks"><li>${fmt(v.gift)} Picky Bucks on arrival</li><li>+${v.vegas_pct}% on every win while you stay at or above ${fmt(v.at)}</li>
+    <p class="cv-card-body" data-testid="casino-vip-invite-text">${esc(v.paid ? INVITE_TEXT_PAID(v.vegas_pct) : INVITE_TEXT(v.gift, v.vegas_pct))}</p>
+    <ul class="cv-perks">${v.paid ? '' : `<li>${fmt(v.gift)} Picky Bucks on arrival</li>`}<li>+${v.vegas_pct}% on every win while you stay at or above ${fmt(v.at)}</li>
       <li>Lifetime ${esc(v.club_name)} membership: never type the reload again</li></ul>
     <div class="cv-card-actions"><button type="button" class="cv-gold-btn" data-act="yes" data-testid="casino-vip-accept">Accept</button>
       <button type="button" class="cv-plain-btn" data-act="no" data-testid="casino-vip-later">Not now</button></div>
@@ -611,10 +615,18 @@ export function vipUpdate(d, casino, { settled = false } = {}) {
       }
     }
   }
+  // the rooms' table minimum (casino_take_bet): on every bet box and in every box's caption
+  const min = Number(d.min_bet || 1);
   document.querySelectorAll('.cbet-cap').forEach(x => {
-    if (room === 'vegas') x.textContent = `Vegas: +${v.vegas_pct}% on wins. Max bet ${fmt(d.max_bet || 50000)}`;
-    if (room === 'evil') x.textContent = `Evil odds: ${v.evil_pct}% on wins. Max bet ${fmt(d.max_bet || 50000)}`;
+    if (room === 'vegas') x.textContent = `Vegas: +${v.vegas_pct}% on wins. Table minimum ${fmt(min)}, max ${fmt(d.max_bet || 50000)}`;
+    if (room === 'evil') x.textContent = `Evil odds: ${v.evil_pct}% on wins. Table minimum ${fmt(min)}, max ${fmt(d.max_bet || 50000)}`;
   });
+  if (room) {
+    document.querySelectorAll('.cbet-input').forEach(i => {
+      i.min = String(min);
+      if (Number(i.value) < min) i.value = String(min);
+    });
+  }
   // The clubs' automatic 1,000.
   if (v.last_auto && String(v.last_auto.id) !== String(lastAuto ?? store.get('cz-club-auto'))) {
     lastAuto = v.last_auto.id;

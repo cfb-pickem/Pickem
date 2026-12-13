@@ -9,6 +9,7 @@
 // outcome, and there is no near-miss logic anywhere.
 
 import { MACHINES, MACHINE_IDS, payText } from './machines.js';
+import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
@@ -101,6 +102,7 @@ export function paytableRows(m) {
 }
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
   let id = MACHINE_IDS.includes(localStorage.getItem(PICK_KEY)) ? localStorage.getItem(PICK_KEY) : MACHINE_IDS[0];
   let m = MACHINES[id];

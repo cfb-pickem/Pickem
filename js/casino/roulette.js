@@ -7,6 +7,7 @@
 // in one transaction. The wheel animation only shows the pocket it was given.
 
 import { WHEELS, DZ, color, label, layoutRows, coverage, PAYS, KIND_NAMES, MAX_BETS } from './rouletteLogic.js';
+import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { historyPanel } from './history.js';
 import { scheduleClick, fanfare, soundEnabled, unlock } from '../slotsound.js';
@@ -104,6 +105,7 @@ export function betName(b) {
 }
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
   let wheel = WHEELS[localStorage.getItem(KEY)] ? localStorage.getItem(KEY) : 'european';
   let mode = 'straight';

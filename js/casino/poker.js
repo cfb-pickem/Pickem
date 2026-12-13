@@ -8,6 +8,7 @@
 // Flush on 5 coins of 1,000 or more also wins the Grand Progressive.
 
 import { rankText, suitText, isRed } from './pokerLogic.js';
+import { freshShell } from './fresh.js';
 import { GAMES, GAME_IDS, MAX_COINS } from './vpVariants.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
@@ -131,6 +132,7 @@ export function splitBet(total, coins) {
 }
 
 export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
   let game = GAME_IDS.includes(localStorage.getItem(GAME_KEY)) ? localStorage.getItem(GAME_KEY) : 'job';
   let coins = MAX_COINS;
