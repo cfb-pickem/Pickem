@@ -7,7 +7,7 @@ pre-written Picky-voice templates with variables, and the DM goes through group_
 Opus coach (only group_outbox.post() does, step 8 of its gate). Nothing here imports the Claude switch, the coach, Picky's
 brain or the local model; test_casino_promos.py checks that.
 
-One run (LaunchAgent com.pickem.casino-promos, 10:30 / 15:30 / 19:30 CT):
+One run (LaunchAgent com.pickem.casino-promos: weekdays 18:30 CT, Sat/Sun 10:30 / 15:30 / 19:30 CT):
   1. kill switches: the file CASINO_PROMOS_PAUSE in cfb-pickem-private, or the dashboard's kill switch in the DB
      (casino_promo_cfg). Either one = no offers go out (the sweep and the canary still run).
   2. sweep: expire old offers, settle armed blackjack insurance (casino_promo_sweep).
@@ -17,11 +17,14 @@ One run (LaunchAgent com.pickem.casino-promos, 10:30 / 15:30 / 19:30 CT):
      passes again is un-paused (only pauses the canary made).
   4. reconcile: DMs the watcher delivered / let expire (the group_outbox send log) -> the offer's send_status. An
      offer whose DM never arrived is voided (it never counts as sent).
-  5. quiet hours (group_outbox's 23:30-08:00) = stop here.
+  5. quiet hours (group_outbox's 23:30-08:00) = stop here. Work hours too (Charlie 2026-12-12: "Send them at nights
+     and weekends not during work days"): Mon-Fri before EVENING_FROM (17:30 CT) = stop here, all year.
   6. pick: casino_promo_stats() -> features -> segment -> the kinds the rules allow -> Thompson sampling on each
      (segment, kind)'s 72-hour return-to-play rate (casino_promo_outcomes) -> one offer per player at most.
      Never: opted out, played in the last 3 h, 2 promos in the last 7 days, a promo in the last 48 h, an offer
      still open, not their usual time of day, no mapped phone, a paused kind. At most MAX_PER_RUN DMs per run.
+     Offseason (offseason.py: after the CFP title game until 2 weeks before next season): a promo in the last
+     14 days = skip, and at most 2 DMs per run.
   7. send: casino_promo_issue -> casino_promo_validate (redeems it and fires its game event inside a rolled-back
      subtransaction, checks the money moved exactly) -> only then the DM (post_dm, key casino-promo:<id>) ->
      casino_promo_mark_sent. A failed validation voids the offer and sends nothing.
@@ -59,6 +62,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the CLI under python3 -I
 import group_outbox as ob  # noqa: E402
+import offseason  # noqa: E402
 
 CT = zoneinfo.ZoneInfo("America/Chicago")
 PRIVATE = Path(os.environ.get("PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private"))
@@ -75,6 +79,7 @@ DEFAULTS = {"dry_run": True}
 MAX_PER_RUN = 5
 WEEK_CAP = 2                # promos per player per rolling 7 days (Charlie: max 2 a week)
 MIN_GAP_H = 48              # hours between two promos to the same player
+EVENING_FROM = dt.time(17, 30)  # Mon-Fri promos only from here (CT) to quiet hours; Sat/Sun any time outside them
 RECENT_PLAY_H = 3           # skip anyone who played in the last few hours
 LAPSED_D = 4                # days without a bet = lapsed
 RETURN_H = 72               # the bandit's reward: played again within 72 h of the DM
@@ -287,7 +292,14 @@ def candidates(f: dict, seg: str) -> list[dict]:
     return out
 
 
-def skip_reason(f: dict, now: dt.datetime, opted: set[str], handles: dict[str, str]) -> str | None:
+def send_window(now: dt.datetime) -> bool:
+    """Nights and weekends: Sat/Sun any time, Mon-Fri from EVENING_FROM (quiet hours are checked separately)."""
+    t = now.astimezone(CT)
+    return t.weekday() >= 5 or t.time() >= EVENING_FROM
+
+
+def skip_reason(f: dict, now: dt.datetime, opted: set[str], handles: dict[str, str],
+                gap_h: float = MIN_GAP_H) -> str | None:
     if not f["team"] or not f["allowed"]:
         return "not a league member"
     if f["optout"] or f["team"] in opted:
@@ -298,8 +310,8 @@ def skip_reason(f: dict, now: dt.datetime, opted: set[str], handles: dict[str, s
         return f"played {f['since_h']:.1f} h ago"
     if f["promos_7d"] >= WEEK_CAP:
         return f"{f['promos_7d']} promos this week"
-    if f["last_promo"] and (now - f["last_promo"]).total_seconds() < MIN_GAP_H * 3600:
-        return "a promo in the last 48 h"
+    if f["last_promo"] and (now - f["last_promo"]).total_seconds() < gap_h * 3600:
+        return f"a promo in the last {gap_h / 24:g} days" if gap_h != MIN_GAP_H else "a promo in the last 48 h"
     if f["open_offer"]:
         return "an offer is still open"
     if f["pref"] and f["lapsed_d"] < LAPSED_D and f["pref"] != daypart(now.astimezone(CT).hour):
@@ -344,7 +356,7 @@ def choose(cands: list[dict], seg: str, t: dict, rng: random.Random) -> tuple[di
 
 
 def plan(stats: list[dict], outcomes: list[dict], now: dt.datetime, paused: set[str] | None = None,
-         opted: set[str] | None = None, handles: dict[str, str] | None = None) -> list[dict]:
+         opted: set[str] | None = None, handles: dict[str, str] | None = None, gap_h: float = MIN_GAP_H) -> list[dict]:
     """Every player -> {"team", "action": "offer" | "skip", ...}. Deterministic for a given day: the bandit's random
     draws are seeded by date + player."""
     paused = paused or set()
@@ -355,7 +367,7 @@ def plan(stats: list[dict], outcomes: list[dict], now: dt.datetime, paused: set[
     for row in stats or []:
         f = features(row, now)
         base = {"team": f["team"], "user_id": f["user_id"]}
-        why = skip_reason(f, now, opted, handles)
+        why = skip_reason(f, now, opted, handles, gap_h)
         if why:
             out.append(base | {"action": "skip", "why": why})
             continue
@@ -600,15 +612,22 @@ def run(dry: bool | None = None, now: dt.datetime | None = None, echo=print) -> 
         if ob.in_quiet_hours(now):
             out["stopped"] = "quiet hours"
             return out
-        picks = plan(rpc("casino_promo_stats"), rpc("casino_promo_outcomes"), now, set(sweep.get("paused") or []))
+        if not send_window(now):
+            out["stopped"] = "work hours"
+            return out
+        off = offseason.active(now)
+        cap = offseason.OFFSEASON_PROMOS_PER_RUN if off else MAX_PER_RUN
+        out["offseason"] = off
+        picks = plan(rpc("casino_promo_stats"), rpc("casino_promo_outcomes"), now, set(sweep.get("paused") or []),
+                     gap_h=offseason.OFFSEASON_PROMO_GAP_D * 24 if off else MIN_GAP_H)
         offers = [p for p in picks if p["action"] == "offer"]
         for p in picks:
             if p["action"] == "skip":
                 log("skip", team=p["team"], why=p["why"], dry=dry)
                 out["skipped"] += 1
-        for p in offers[MAX_PER_RUN:]:
+        for p in offers[cap:]:
             log("skip", team=p["team"], why="run cap", dry=dry)
-        for p in offers[:MAX_PER_RUN]:
+        for p in offers[:cap]:
             try:
                 r = send_one(p, dry, st, now, echo)
             except Exception as e:  # noqa: BLE001  one player's failure never stops the others

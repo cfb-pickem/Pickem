@@ -269,6 +269,12 @@ def refresh(client=None, path: Path | None = None, now: float | None = None, for
     except Exception as e:  # noqa: BLE001
         d["errors"].append(f"leaders failed: {type(e).__name__}: {str(e)[:120]}")
     _write(d, path)
+    if path == PATH:  # the live cache: record the title game's end / next season's kickoff (offseason.py)
+        try:
+            import offseason
+            offseason.observe(d["games"], dt.datetime.fromtimestamp(now, dt.timezone.utc))
+        except Exception as e:  # noqa: BLE001  never blocks the feed
+            log.warning("offseason observe failed: %r", e)
     return d
 
 

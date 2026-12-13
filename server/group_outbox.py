@@ -21,6 +21,9 @@ Every proactive post has to get past, in order:
      Saturday post (PRIORITY_KINDS) may use every slot; everything else stops one
      short so there's always room for them. Over the cap = skipped, logged and
      marked done (no late backlog).
+  6b. the offseason (offseason.py, Charlie 2026-12-12: "over the offseason don't spam too much"): from the CFP
+     title game until 2 weeks before next season, at most one proactive post (any kind) per rolling 7 days.
+     A post Charlie asked for by hand goes out anyway: post(..., manual=True).
   7. a hard length cap (Charlie, 2026-11-19: "make sure the posts aren't too
      long, I imagine no one is reading them"): one text of at most max_chars
      (280); the recap and the picks-up breakdown (LONG_KINDS) at most
@@ -53,6 +56,7 @@ import uuid
 import zoneinfo
 from pathlib import Path
 
+import offseason
 import voice
 
 CT = zoneinfo.ZoneInfo("America/Chicago")
@@ -314,6 +318,23 @@ def _posts_last_day() -> int:
     return n
 
 
+def _posts_last_week() -> int:
+    """Proactive posts queued in the rolling 7 days (any kind): the offseason cap."""
+    n, cutoff = 0, time.time() - 7 * 86400
+    try:
+        lines = SEND_LOG.read_text().splitlines()[-5000:]
+    except OSError:
+        return 0
+    for ln in lines:
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if r.get("event") == "queued" and dt.datetime.fromisoformat(r["ts"]).timestamp() > cutoff:
+            n += 1
+    return n
+
+
 def limits(kind: str, cfg: dict | None = None) -> tuple[int, int]:
     """(max characters over the whole post, max texts) for a post kind."""
     cfg = cfg or config()
@@ -356,7 +377,7 @@ def clip(texts: list[str], max_chars: int, max_texts: int = 1) -> list[str]:
 
 
 def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet: bool = False,
-         dry_run: bool | None = None, now: dt.datetime | None = None, echo=print) -> str:
+         dry_run: bool | None = None, now: dt.datetime | None = None, echo=print, manual: bool = False) -> str:
     """Queue one proactive post (one short text; LONG_KINDS up to 2) for the group, cut to its
     length limit if it's over. Returns what happened: paused | no-group | dup | quiet | capped | dry-run |
     queued."""
@@ -393,6 +414,10 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
     if not cfg.get("group_guid"):
         log_event("skipped", why="no-group", **base)
         return "no-group"
+    if not manual and offseason.active(now) and _posts_last_week() >= offseason.OFFSEASON_GROUP_PER_WEEK:
+        log_event("skipped", why="offseason-weekly-cap", **base)
+        mark(key, "capped")  # same as the daily cap: no backlog
+        return "capped"
     room = int(cfg["daily_cap"]) - (0 if kind in PRIORITY_KINDS else 1)
     if kind not in QUIZ_KINDS and _posts_last_day() >= room:
         log_event("skipped", why="daily-cap", **base)

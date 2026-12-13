@@ -24,6 +24,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import casino_promos as P  # noqa: E402
 import group_outbox as ob  # noqa: E402
+import offseason  # noqa: E402
+
+SEND_WINDOW = P.send_window
+P.send_window = lambda now: True  # the other run tests use a Monday 15:30; test_nights_and_weekends_only checks it
 
 CT = P.CT
 NOON = dt.datetime(2026, 12, 14, 15, 30, tzinfo=CT)   # a Monday, the 15:30 (afternoon) run
@@ -289,6 +293,70 @@ def test_run_cap():
     finally:
         P.rpc = real
     assert len(out["sent"]) == P.MAX_PER_RUN == len(outbox())
+
+
+def test_nights_and_weekends_only():
+    """All year (Charlie 2026-12-12): Mon-Fri from 17:30 CT, Sat/Sun any time; a work-hours run sends nothing."""
+    mon = dt.datetime(2026, 12, 14, tzinfo=CT)
+    assert not SEND_WINDOW(mon.replace(hour=10, minute=30)) and not SEND_WINDOW(mon.replace(hour=17, minute=29))
+    assert SEND_WINDOW(mon.replace(hour=17, minute=30)) and SEND_WINDOW(mon.replace(hour=18, minute=30))
+    assert not SEND_WINDOW(mon.replace(day=18, hour=15, minute=30)), "Friday afternoon"
+    assert SEND_WINDOW(mon.replace(day=19, hour=10, minute=30)) and SEND_WINDOW(mon.replace(day=20, hour=15, minute=30))
+    assert not SEND_WINDOW(dt.datetime(2026, 12, 14, 16, 0, tzinfo=dt.timezone.utc)), "10:00 CT given in UTC"
+    setup_private()
+    P.send_window = SEND_WINDOW
+    try:
+        for now, sends in ((NOON, False), (NOON.replace(hour=18, minute=30), True), (NOON.replace(day=19), True)):
+            setup_private()
+            db = FakeDB([row(1, balance=0, total=0, hours={"20": 3})])
+            real = with_db(db)
+            try:
+                out = P.run(dry=False, now=now, echo=lambda *a: None)
+            finally:
+                P.rpc = real
+            if sends:
+                assert [s["result"] for s in out["sent"]] == ["queued"] and len(outbox()) == 1, (now, out)
+            else:
+                assert out.get("stopped") == "work hours" and out["sent"] == [] and outbox() == [], out
+                assert "casino_promo_issue" not in [c[0] for c in db.calls]
+    finally:
+        P.send_window = lambda now: True
+
+
+def test_offseason_caps():
+    """Offseason (offseason.py): one promo per player per 14 days, at most 2 DMs a run. In season: unchanged."""
+    setup_private()
+    offseason.FLAG_FILE.write_text("on")
+    try:
+        assert one(row(1, balance=0, total=0, last_promo=(NOON - dt.timedelta(days=5)).isoformat()),
+                   )["action"] == "offer", "plan() alone keeps the in-season 48 h gap"
+        db = FakeDB([row(i, balance=0, total=0) for i in range(9)]
+                    + [row(9, balance=0, total=0, last_promo=(NOON - dt.timedelta(days=13)).isoformat())])
+        real = with_db(db)
+        try:
+            out = P.run(dry=False, now=NOON, echo=lambda *a: None)
+        finally:
+            P.rpc = real
+        assert out["offseason"] and len(out["sent"]) == offseason.OFFSEASON_PROMOS_PER_RUN == 2 == len(outbox()), out
+        log = [json.loads(x) for x in (Path(TMP) / "casino_promos.jsonl").read_text().splitlines()]
+        assert any(r["event"] == "skip" and r["team"] == "Team 9" and r["why"] == "a promo in the last 14 days"
+                   for r in log), [r for r in log if r.get("team") == "Team 9"]
+        assert sum(r["event"] == "skip" and r["why"] == "run cap" for r in log) == 7
+        # 15 days later: Team 9 is due again
+        p = P.plan([row(9, balance=0, total=0, last_promo=(NOON - dt.timedelta(days=15)).isoformat())], [], NOON,
+                   set(), set(), {"Team 9": "+15550000009"}, gap_h=14 * 24)
+        assert p[0]["action"] == "offer", p
+        offseason.FLAG_FILE.write_text("off")
+        setup_private()
+        db = FakeDB([row(i, balance=0, total=0) for i in range(9)])
+        real = with_db(db)
+        try:
+            out = P.run(dry=False, now=NOON, echo=lambda *a: None)
+        finally:
+            P.rpc = real
+        assert not out["offseason"] and len(out["sent"]) == P.MAX_PER_RUN, out
+    finally:
+        offseason.FLAG_FILE.unlink(missing_ok=True)
 
 
 def test_canary_pauses_and_alerts_once():

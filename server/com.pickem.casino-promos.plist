@@ -2,12 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   Picky's casino promo desk (casino_promos.py, plain code: no Claude, no Opus coach, no Ollama).
-  10:30, 15:30 and 19:30 CT: sweep old offers, the daily canary on the first run of the day (every
+  Nights and weekends (Charlie 2026-12-12): Mon-Fri 18:30 CT, Sat/Sun 10:30, 15:30 and 19:30 CT (the code also
+  refuses Mon-Fri before 17:30, so a manual run in work hours sends nothing): sweep old offers, the daily canary on the first run of the day (every
   offer kind end to end on a throwaway player, rolled back; a failing kind is paused and Charlie gets
   one text), then pick at most one offer per player (rules + a Thompson-sampling bandit), check each
   offer redeems before anything goes out, and DM it through group_outbox.post_dm.
   At most 2 promos per player per week, 48 h apart, never during quiet hours, never to someone who
-  played in the last 3 h, never to anyone who texted "stop promos".
+  played in the last 3 h, never to anyone who texted "stop promos". Offseason (offseason.py): 14 days apart,
+  at most 2 DMs a run.
   Off: touch /Users/Agent/cfb-pickem-private/CASINO_PROMOS_PAUSE, the kill switch on the casino's
   Promo desk, or launchctl bootout gui/$UID/com.pickem.casino-promos.
   Dry run: casino_promos.py dry (live: casino_promos.py live).
@@ -28,9 +30,17 @@
     <string>/Users/Agent/picky-live/server</string>
     <key>StartCalendarInterval</key>
     <array>
-        <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
-        <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>30</integer></dict>
-        <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>15</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>15</integer><key>Minute</key><integer>30</integer></dict>
+        <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>19</integer><key>Minute</key><integer>30</integer></dict>
     </array>
     <key>RunAtLoad</key>
     <false/>
