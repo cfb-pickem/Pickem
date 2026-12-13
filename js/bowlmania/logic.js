@@ -1,0 +1,113 @@
+// js/bowlmania/logic.js: pure helpers for the Bowl Mania page (no DOM, no network).
+// Tested by tools/bowlmania/logic.test.mjs.
+
+export const BUY_IN_TEXT = '$30 buy-in, pay Charlie before joining, winner take all.';
+export const NUDGE_TEXT = 'You\'re out of the playoffs. Get back in it: Bowl Mania';
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "2026-12-29T16:30:00" (Central, no zone) -> parts, read as wall-clock Central time. */
+export function ctParts(ts) {
+  const m = String(ts || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number);
+  const dow = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  return { y, mo, d, h, mi, dow };
+}
+
+export function fmtKick(ts) {
+  const p = ctParts(ts);
+  if (!p) return 'Time TBA';
+  const h12 = p.h % 12 || 12;
+  return `${DAYS[p.dow]} ${p.mo}/${p.d} · ${h12}:${String(p.mi).padStart(2, '0')} ${p.h < 12 ? 'AM' : 'PM'} CT`;
+}
+
+export function dayKey(ts) {
+  const p = ctParts(ts);
+  return p ? `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}` : 'tba';
+}
+
+export function dayLabel(ts) {
+  const p = ctParts(ts);
+  if (!p) return 'Date TBA';
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][p.dow]}, ${M[p.mo - 1]} ${p.d}`;
+}
+
+/** Games grouped by Central calendar day, in kickoff order. */
+export function byDay(games) {
+  const out = [];
+  for (const g of games) {
+    const k = dayKey(g.kickoff);
+    let grp = out.find(x => x.key === k);
+    if (!grp) out.push(grp = { key: k, label: dayLabel(g.kickoff), games: [] });
+    grp.games.push(g);
+  }
+  return out;
+}
+
+/**
+ * What a card shows for one game and one viewer's pick.
+ *   state: 'void' | 'final' | 'live' | 'locked' | 'tbd' | 'open'
+ *   result: 'won' | 'lost' | 'nopick' | null (final only)
+ */
+export function cardState(g, myPick) {
+  if (g.void) return { state: 'void', result: null };
+  if (g.final) {
+    if (!myPick) return { state: 'final', result: 'nopick' };
+    return { state: 'final', result: myPick === g.winner ? 'won' : 'lost' };
+  }
+  if (g.locked) {
+    const live = g.status && g.status !== 'final' && g.status !== 'pre';
+    return { state: live || g.away_pts != null ? 'live' : 'locked', result: null };
+  }
+  if (!g.pickable) return { state: 'tbd', result: null };
+  return { state: 'open', result: null };
+}
+
+/** My progress: how many open games still need a pick. */
+export function progress(games, picks = {}) {
+  const live = games.filter(g => !g.void);
+  const open = live.filter(g => g.pickable);
+  const needed = open.filter(g => !picks[g.game_id]);
+  const picked = live.filter(g => picks[g.game_id]).length;
+  return { total: live.length, picked, openCount: open.length, needed: needed.length, nextNeeded: needed[0] || null };
+}
+
+export const money = n => (n == null ? '-' : Number(n).toLocaleString('en-US'));
+
+/** Tiebreak explainer for the standings footer. */
+export function tiebreakNote(board) {
+  if (board?.final?.seed) {
+    return `Final. Casino balances were frozen when the last bowl ended. Coin flip seed: "${board.final.seed}". `
+      + 'Each entrant\'s flip is sha256(seed + ":" + team id); the lowest hash wins a tie.';
+  }
+  return 'Tiebreak 1: Picky\'s Casino balance (live now, frozen when the last bowl ends). '
+    + 'Tiebreak 2: a coin flip seeded by the last bowl\'s final score, done once at the end.';
+}
+
+/** Rows that share a rank with someone (shown with a "T" before the rank). */
+export function tiedRanks(entries) {
+  const n = {};
+  for (const e of entries) n[e.rank] = (n[e.rank] || 0) + 1;
+  return new Set(Object.keys(n).filter(r => n[r] > 1).map(Number));
+}
+
+/** Whether to show the "you're out, play Bowl Mania" nudge. */
+export function showNudge(status) {
+  return !!status && status.standing === 'eliminated' && !status.entered && status.open !== false;
+}
+
+/** Turn a Postgres error from the RPCs into the line to show. */
+export function errorText(err) {
+  const m = String(err?.message || err || '');
+  const k = m.match(/bowlmania: (.*)$/);
+  if (k) return k[1].charAt(0).toUpperCase() + k[1].slice(1) + '.';
+  if (/JWT|not authenticated|permission denied/i.test(m)) return 'Sign in first.';
+  return 'Something went wrong. Try again.';
+}
+
+/** Per-browser memory of which finals already played their gag. */
+export function unseenFinals(games, seen) {
+  return games.filter(g => g.final && !seen.has(String(g.game_id)));
+}

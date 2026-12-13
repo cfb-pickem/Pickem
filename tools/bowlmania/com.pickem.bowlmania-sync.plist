@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Bowl Mania game list (tools/bowlmania/sync.py): ESPN's postseason scoreboard ->
+  bowlmania_games (+ any missing bowl into all_games, insert only). Every 15 min.
+  Scores and finals come from the site's own live-scores feed, not from here.
+  Disable: launchctl bootout gui/$UID/com.pickem.bowlmania-sync
+  Install: cp to ~/Library/LaunchAgents, then launchctl bootstrap gui/$UID it.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pickem.bowlmania-sync</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>-I</string>
+        <string>/Users/Agent/picky-live/tools/bowlmania/sync.py</string>
+    </array>
+    <key>StartInterval</key>
+    <integer>900</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/bowlmania_sync.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/bowlmania_sync.log</string>
+</dict>
+</plist>

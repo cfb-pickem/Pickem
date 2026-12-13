@@ -27,6 +27,7 @@ import time
 
 import httpx
 
+import bowlmania
 import casino
 import chat
 import ollama_gate
@@ -232,6 +233,8 @@ def shortlist(q: str, recent: str = "", route=None, playoff_mode: bool = False) 
     if lane in ("banter", "ignore", "jailbreak"):
         return []
     text = q or ""
+    if bowlmania.wants(text):  # Picky's Bowl Mania (opt-in bowl pick'em): its own tool, even when the ask says casino
+        return ["bowl_mania"]
     if casino.wants(text):  # Picky's Losers Casino: its own two tools (league_info's "casino" topic is the Pit)
         return [t for t in picky_tools.ORDER if t in ("casino_balances", "casino_lore")]
     cheat = casino.cheat_verb(text)  # 'cheat'/'hack' with no casino word: the model may pick casino_lore (fallback)
@@ -644,7 +647,7 @@ TOOL_KIND = {"get_standings": "standings", "get_member": "record", "get_week_gam
              "get_tiebreakers": "tb_slots", "get_playoff_race": "playoff", "playoff_scenarios": "scenario",
              "get_payouts": "payout", "get_army_navy": "sched", "get_postseason": "sched",
              "get_cfp_bracket": "cfp_bracket", "check_cover": "cover", "casino_balances": "casino",
-             "casino_lore": "casino_lore", "search_facts": "search"}
+             "casino_lore": "casino_lore", "bowl_mania": "bowlmania", "search_facts": "search"}
 
 
 async def answer(D: dict, *, q: str, sender: str, recent: str, history: list[dict], route, dm: bool,

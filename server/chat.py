@@ -44,6 +44,7 @@ import edge
 import espn
 import fact_guard
 import board_voice
+import bowlmania  # Picky's Bowl Mania (opt-in bowl pick'em): the board for Bowl Mania asks
 import casino  # Picky's Losers Casino (Picky Bucks): the books for casino asks, lore facts block
 import freshness
 import game_cards
@@ -5742,6 +5743,7 @@ def _user_turn(ctx: dict, question: str) -> str:
         parts.append(lore_note(ctx, question))
         parts.append(casino_note(ctx, question))
         parts.append(casino.note(ctx, question))  # Losers Casino lore asks: facts + tone, the model's own words
+        parts.append(bowlmania.note(ctx, question))  # Bowl Mania asks: code-written facts, the model's own words
         parts.append(card or analysis_note(ctx, question))  # offline game card (code factors + Opus case), else live
         parts.append(intel)
         parts.append("" if card else take_note(ctx, question))
@@ -7656,6 +7658,8 @@ async def league_ctx(client: httpx.AsyncClient, jwt: str, user_id: str, mode: st
             await asyncio.to_thread(live_games.apply_to_ctx, ctx, q, live_refresh, prev_q)
         if q and casino.wants(q):  # a Losers Casino ask: the Picky Bucks books (service key, read-only, cached)
             ctx["casino"] = await casino.fetch(client)
+        if q and bowlmania.wants(q):  # a Bowl Mania ask: bowlmania_board() (service key, read-only, 60 s cache)
+            ctx["bowlmania"] = await bowlmania.fetch(client)
         ctx["espn"] = await espn.game_notes([g["id"] for g in ctx["games_this_week"]])
     # (re)load the CFBD cache off the event loop; ~3 s only after a refresh
     await asyncio.to_thread(_cfbd_index)

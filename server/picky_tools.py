@@ -22,6 +22,7 @@ import json
 import re
 import time
 
+import bowlmania
 import casino
 import close_cover
 
@@ -1488,17 +1489,34 @@ def search_facts(D, query: str) -> dict:
     return {"answer": "Matching facts: " + " | ".join(corpus[i][:400] for i in top)}
 
 
+# ---------------------------------------------------------------- Picky's Bowl Mania (2026-12-12)
+# The opt-in bowl pick'em (bowlmania.html). ctx["bowlmania"] is bowlmania_board() as the service role (chat.league_ctx
+# loads it for a Bowl Mania ask): only picks on games that have kicked off are in it, so nothing secret can leak.
+def bowl_mania(D, view: str = "standings", member: str = "none") -> dict:
+    c = _ctx(D)
+    if not c.get("bowlmania"):
+        return {"error": "the Bowl Mania board isn't loaded for this question; restate it with 'Bowl Mania' in it"}
+    if view not in bowlmania.VIEWS:
+        return {"error": f"unknown view {view!r}; valid: {', '.join(bowlmania.VIEWS)}"}
+    m = None
+    if not _blank(member):
+        m = _member(D, member) or str(member)
+    if view == "member" and not m:
+        view = "standings"
+    return {"facts": bowlmania.facts(c, view, m), "link": bowlmania.URL}
+
+
 # ---------------------------------------------------------------- schemas (canonical order, every field required)
 ORDER = ["get_standings", "get_member", "get_week_games", "get_tiebreakers", "get_playoff_race", "playoff_scenarios",
          "get_payouts", "get_army_navy", "get_postseason", "get_cfp_bracket",
-         "check_cover", "league_info", "team_info", "casino_balances", "casino_lore", "search_facts"]
+         "check_cover", "league_info", "team_info", "casino_balances", "casino_lore", "bowl_mania", "search_facts"]
 
 IMPL = {"get_standings": get_standings, "get_member": get_member, "get_week_games": get_week_games,
         "get_tiebreakers": get_tiebreakers, "get_playoff_race": get_playoff_race,
         "playoff_scenarios": playoff_scenarios, "get_payouts": get_payouts, "get_army_navy": get_army_navy,
         "get_postseason": get_postseason, "get_cfp_bracket": get_cfp_bracket, "check_cover": check_cover,
         "league_info": league_info, "team_info": team_info, "casino_balances": casino_balances,
-        "casino_lore": casino_lore, "search_facts": search_facts}
+        "casino_lore": casino_lore, "bowl_mania": bowl_mania, "search_facts": search_facts}
 
 
 def _s(desc, enum=None):
@@ -1572,6 +1590,11 @@ def schemas(D) -> dict[str, dict]:
         "casino_lore": ("Picky's Losers Casino facts and tone for questions like what the casino is, what a Picky Buck "
                         "is worth, how to get more, why someone can't get in, which games, or how to cheat at the "
                         "casino: answer in your own words from these facts.", {"question": _s("the member's question restated plainly")}),
+        "bowl_mania": ("Picky's Bowl Mania, the separate opt-in bowl pick'em ($30 to Charlie, winner take all, "
+                       "straight-up picks on every non-CFP bowl): who's in, standings, a member's record and their "
+                       "picks on games that have kicked off, latest results, what's next, the rules and tiebreaks, "
+                       "the link. Answer in your own words from the facts.",
+                       {"view": _s("what to look up", bowlmania.VIEWS), "member": mem(False)}),
         "search_facts": ("Keyword search over Picky's fact pack (season results, league lore and history, The Pit, "
                          "head-to-head, rules). Use when no other tool fits.", {"query": _s("a few keywords")}),
     }

@@ -12,6 +12,8 @@ const LINKS = [
   // Picky's Losers Casino: open to every league member with a team (and the
   // commissioner). Postgres decides who that is (casino_status); see docs/casino.md.
   { href: './casino.html',       key: 'casino',       label: "Picky's Casino", authOnly: true, id: 'nav-casino', casinoOnly: true },
+  // Picky's Bowl Mania: opt-in bowl pick'em, readable by anyone (docs/bowlmania.md).
+  { href: './bowlmania.html',    key: 'bowlmania',    label: 'Bowl Mania', id: 'nav-bowlmania' },
   { href: './commissioner.html', key: 'commissioner', label: 'Commissioner', authOnly: true, id: 'nav-commissioner', commissionerOnly: true },
   // The sandbox is index.html with an overlay switched on, not a second copy of
   // the leaderboard — see js/sandbox.js.
@@ -57,7 +59,7 @@ export default async function initNav(){
   const PAGE_LABELS = {
     leaderboard: 'Leaderboard', picks: 'Make Picks', genius: 'League Info',
     stats: 'Stats', commissioner: 'Commissioner', tiebreakers: 'Tiebreakers',
-    sandbox: 'Sandbox', casino: "Picky's Casino"
+    sandbox: 'Sandbox', casino: "Picky's Casino", bowlmania: 'Bowl Mania'
   };
   const currentLabel = PAGE_LABELS[current] || 'CFB Pick&rsquo;em';
 
@@ -223,6 +225,12 @@ export default async function initNav(){
 
   // Links exist now, so hover/tap prefetching can be wired up.
   initPrefetch();
+
+  // Eliminated from the pool playoffs and not in Bowl Mania yet: a banner on the
+  // leaderboard and the casino. Loaded only there, and only when signed in.
+  if (signedIn && (current === 'leaderboard' || current === 'casino')) {
+    import('./bowlmania/nudge.js').then(m => m.initBowlManiaNudge(mount)).catch(() => {});
+  }
 
   if (!didSubscribe) {
     didSubscribe = true;

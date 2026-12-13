@@ -136,6 +136,8 @@ def test_privacy_only_revealed():
             args = {"query": "Army picks"}
         if name == "casino_balances":
             args = {"member": "Echo", "view": "balance"}
+        if name == "bowl_mania":
+            args = {"view": "standings"}
         a, err = T.validate(name, args, T.schemas(D))
         assert not err, (name, err)
         ok, out = T.run(D, name, a)
@@ -418,7 +420,8 @@ def test_postseason_privacy_sweep():
                     "league_info": {"topic": "payout", "question": "x"}, "get_postseason": {"game": "Army"},
                     "team_info": {"topic": "sched", "team": "Army", "question": "x"}, "get_cfp_bracket": {"team": "Oregon"},
                     "search_facts": {"query": "Army picks"}, "casino_balances": {"member": "Alpha", "view": "balance"},
-                    "casino_lore": {"question": "Army picks"}}.get(name, {"member": "Alpha"} if "member" in
+                    "casino_lore": {"question": "Army picks"},
+                    "bowl_mania": {"view": "member", "member": "Alpha"}}.get(name, {"member": "Alpha"} if "member" in
                                                                     T.schemas(D)[name]["function"]["parameters"]["properties"] else {})
             a, err = T.validate(name, args, T.schemas(D))
             assert not err, (name, err)
