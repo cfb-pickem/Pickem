@@ -473,3 +473,25 @@ While a bowl game is live the casino dresses as that bowl, with a small bonus pe
 - Tests: `tools/casino/run.sh bowls` (0 / 1 / 2+ live bowls on a mocked feed, caps, trigger hit rate, the RTP
   CHECK, grants); `node tools/casino/e2e/bowls-daily.mjs` (iPhone, whole API mocked, no stack: chest, one notice at
   a time, 0 / 1 / 3 live bowls, room picking, reduced motion).
+
+## New Year's: Midnight in Aruba (migration 20261213160000, js/newyear.js)
+
+Charlie, 2026-12-13: Picky rings in 2027 on a beach in Aruba (UTC-4), where midnight is 10:00 PM Central.
+
+- Site-wide strip (index, picks, Bowl Mania, casino; `js/newyear.js` + pure dates in `js/newyearLogic.js`, all
+  America/Chicago): 12-31 00:00 a countdown to midnight in Aruba (22:00 CT), 22:00-05:00 "Happy New Year from
+  Aruba!", 1-1 05:00 to 1-2 00:00 hungover Picky. Party hat + lei (hangover: crooked hat + shades) on every
+  `[data-picky]` and the leaderboard launcher as CSS pseudo-elements; string lights on the casino hero. Inline,
+  dismissible per phase for the session, pointer-events none, reduced motion = no confetti or fireworks motion.
+  Nothing imports it; casino.html loads it as its own module script (in CASINO_MODULES).
+- Previews: `?holiday=nye | nye-midnight | hangover | off`, or `?ny_now=2026-12-31T21:59:50-06:00` (the clock
+  ticks from there). Without a parameter the real clock decides.
+- The bonus: `casino_nye()` (window + claimed) and `casino_nye_claim()` (authenticated, `casino_require_loser()`).
+  Once per player per year (`casino_nye_claims`), only 22:00-22:30 CT on Dec 31 of cfg `nye_year` (2026), pays
+  cfg `nye_bonus` (2,027) as ledger game `promo`, note `{kind: 'nye'}`: never exempt, so the giveaway budget
+  (day / week / player caps and the ledger guard) covers it; over budget = "Picky's tapped out" and nothing is used
+  up. `casino_feed()` rows carry `kind` ('nye' on these, null otherwise) for the floor line. The page tells the
+  shell to re-read the balance with a `casino:resync` event.
+- Tests: `node --test tools/newyear.test.mjs` (window edges, DST, preview clock), `tools/casino/run.sh nye`
+  (window, once, members only, budget, double tap, feed, grants), `node tools/casino/e2e/newyear.mjs` (prod-safe:
+  casino API mocked, other pages read public data as anon; screenshots to /tmp/ny-site-shots).

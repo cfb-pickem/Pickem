@@ -310,11 +310,13 @@
        the deploy time (Last-Modified), so ask for it once, uncached, and put it
        on every module URL through an import map: a new deploy is a new URL.
        CASINO_MODULES is every module this page loads (tools/casino/boot.test.mjs
-       keeps it complete). Two module scripts on purpose: if a casino module ever
-       fails to load, the nav still draws, so nobody is stranded on a dead page. -->
+       keeps it complete). Separate module scripts on purpose: if a casino module ever
+       fails to load, the nav still draws, so nobody is stranded on a dead page
+       (and js/newyear.js, the date-gated New Year's decoration, can never take
+       the casino down with it). -->
   <script>
     (function () {
-      var CASINO_MODULES = ['js/cfpBracket.js', 'js/nav.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
+      var CASINO_MODULES = ['js/cfpBracket.js', 'js/nav.js', 'js/newyear.js', 'js/newyearLogic.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
         'js/supabaseClient.js', 'js/utils.js', 'js/vendor/supabase.js', 'js/bowlmania/art.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js',
         'js/bowlmania/themes.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js', 'js/casino/bowls.js',
         'js/casino/chat.js', 'js/casino/cineArt.js', 'js/casino/coronation.js', 'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/daily.js',
@@ -341,7 +343,8 @@
           document.head.appendChild(im);
         }
         ["import initNav from './js/nav.js'; initNav();",
-         "import { startCasino } from './js/casino/shell.js'; startCasino();"].forEach(function (code) {
+         "import { startCasino } from './js/casino/shell.js'; startCasino();",
+         "import './js/newyear.js';"].forEach(function (code) {
           var s = document.createElement('script');
           s.type = 'module';
           s.textContent = code;

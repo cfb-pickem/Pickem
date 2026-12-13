@@ -456,6 +456,7 @@ function feedLine(r) {
   if (r.game === 'welcome') return `${who} walked in and took Picky's 10,000. Welcome, loser.`;
   if (r.game === 'jackpot') return `${who} hit a progressive jackpot for ${fmt(r.delta)}!`;
   if (r.game === 'broke') return `${who} went broke and certified the statement. ${escapeHtml(lordName())} thanks you.`;
+  if (r.kind === 'nye') return `${who} popped the bubbly at midnight in Aruba: ${fmt(r.delta)}. Happy New Year, loser.`;
   if (r.game === 'promo') return `${who} cashed one of Picky's offers: ${fmt(r.delta)}. Picky wants it back.`;
   if (r.game === 'daily') return `${who} opened Picky's daily chest: ${fmt(r.delta)}. Same time tomorrow.`;
   if (r.game === 'bowl') return `${who} cashed a Bowl Night bonus: ${fmt(r.delta)}.`;
@@ -568,5 +569,6 @@ export async function startCasino() {
   // Back online, or back to this tab (maybe after playing in another one): the
   // header re-reads the balance from the server.
   addEventListener('online', roundOver);
+  document.addEventListener('casino:resync', () => roundOver());   // js/newyear.js after its bonus
   document.addEventListener('visibilitychange', () => { if (!document.hidden) roundOver(); });
 }

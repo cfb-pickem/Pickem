@@ -32,7 +32,7 @@ const html = read('casino.html');
 const listed = JSON.parse(html.match(/var CASINO_MODULES = (\[[\s\S]*?\]);/)[1].replace(/'/g, '"'));
 
 test('casino.html stamps every module the page loads', () => {
-  const want = [...graph(['js/casino/shell.js', 'js/nav.js'])].sort();
+  const want = [...graph(['js/casino/shell.js', 'js/nav.js', 'js/newyear.js'])].sort();
   assert.deepEqual([...listed].sort(), want);
 });
 
