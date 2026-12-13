@@ -426,7 +426,7 @@ function insideBar(v, room) {
   const evil = room === 'evil';
   return `<div class="cv-inside ${evil ? 'is-evil' : ''}" data-testid="casino-vip-inside" data-room="${room}">
     <div><h2 class="cv-sign">${evil ? "Evil Picky's Casino" : "Picky's Casino Las Vegas"}</h2>
-      <small>${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Vegas VIP: wins pay +${v.vegas_pct}%. Max bet 50,000.`}</small></div>
+      <small>${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Vegas VIP: wins pay +${v.vegas_pct}%. No max bet.`}</small></div>
     <button type="button" class="chh-out" data-testid="casino-vip-leave">Main floor</button></div>`;
 }
 
@@ -617,8 +617,8 @@ export function vipUpdate(d, casino, { settled = false } = {}) {
   // the rooms' table minimum (casino_take_bet): on every bet box and in every box's caption
   const min = Number(d.min_bet || 1);
   document.querySelectorAll('.cbet-cap').forEach(x => {
-    if (room === 'vegas') x.textContent = `Vegas: +${v.vegas_pct}% on wins. Table minimum ${fmt(min)}, max ${fmt(d.max_bet || 50000)}`;
-    if (room === 'evil') x.textContent = `Evil odds: ${v.evil_pct}% on wins. Table minimum ${fmt(min)}, max ${fmt(d.max_bet || 50000)}`;
+    if (room === 'vegas') x.textContent = `Vegas: +${v.vegas_pct}% on wins. Table minimum ${fmt(min)}, no max`;
+    if (room === 'evil') x.textContent = `Evil odds: ${v.evil_pct}% on wins. Table minimum ${fmt(min)}, no max`;
   });
   if (room) {
     document.querySelectorAll('.cbet-input').forEach(i => {

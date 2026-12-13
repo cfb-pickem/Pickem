@@ -100,9 +100,21 @@ try {
     await shot(page, 'vegas-10-room');
   });
 
-  await step('the room is server-side: room vegas, +2, cap 50,000', async () => {
+  await step('the room is server-side: room vegas, +2, no max bet', async () => {
     const st = await rpcAs(cfg, S, 'casino_status');
-    must(st.diamond.room === 'vegas' && st.diamond.room_pct === 2 && st.diamond.max_bet === 50000, JSON.stringify(st.diamond).slice(0, 200));
+    must(st.diamond.room === 'vegas' && st.diamond.room_pct === 2 && st.diamond.max_bet === null, JSON.stringify(st.diamond).slice(0, 200));
+  });
+
+  await step('no limits in Vegas: a 200,000 slot bet plays, the bet box Max is the whole wallet', async () => {
+    bal(400000);
+    const r = await rpcAs(cfg, S, 'casino_slot_spin', { p_machine: 'classic', p_bet: 200000 });
+    must(r && r.balance != null, JSON.stringify(r).slice(0, 200));
+    const led = psql(`select delta from casino_ledger where user_id = '${A.id}' and game = 'slots' order by id desc limit 1`);
+    must(Number(led) === -200000 || Number(led) > 0, `200,000 taken (${led})`);
+    bal(400000);
+    await settle();
+    const cap = await page.locator('.cbet-cap').first().textContent().catch(() => '');
+    must(!/max 50,000/i.test(cap || ''), `no 50,000 max in the caption (${cap})`);
   });
 
   await step('under 100,000: security throws them out once, then the curb', async () => {
@@ -116,6 +128,8 @@ try {
     await shot(page, 'vegas-12-thrown-out');
     await holdNext(''); await scene('curb', 1200);
     await page.getByTestId('casino-curb-rob').waitFor();
+    const curb = await page.getByTestId('casino-curb').textContent();
+    must(/house secret/i.test(curb) && !/\b\d+ in \d+\b|\d+ ?%|one in five/i.test(curb), `curb never shows the odds (${curb})`);
     await shot(page, 'vegas-13-curb');
     must(vip().kick_seen_no === 1, 'kick marked seen');
   });

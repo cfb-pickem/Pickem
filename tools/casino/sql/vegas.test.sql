@@ -49,7 +49,7 @@ select pg_temp.check(pg_temp.err('public.casino_room(''vegas'')') like '%invitat
 -- ACCEPT: +50,000 once, the room opens, Players Club for life.
 select pg_temp.check((public.casino_vip_accept()->>'balance')::bigint = 150000, 'accept pays 50,000');
 select pg_temp.check(pg_temp.err('public.casino_vip_accept()') like '%no invitation%', 'the same invite can''t be accepted twice');
-select pg_temp.check(public.casino_status()->'diamond' @> '{"room": "vegas", "room_pct": 2, "max_bet": 50000}', 'in the Vegas room, +2, regular cap');
+select pg_temp.check(public.casino_status()->'diamond' @> '{"room": "vegas", "room_pct": 2, "max_bet": null}', 'in the Vegas room, +2, no max bet');
 select pg_temp.check(public.casino_status()->'diamond'->'vip' @> '{"status": "vegas", "club": true, "trips": 1}', 'Players Club member');
 reset role;
 select pg_temp.check(pg_temp.bal('22222222-2222-2222-2222-222222222222') = 150000, 'paid exactly once');
@@ -72,8 +72,8 @@ select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -
 update public.casino_wallets set broke_grants = 500 where user_id = '22222222-2222-2222-2222-222222222222';
 select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000 + 2400, 'Black Diamond in Vegas: 12%');
 update public.casino_wallets set broke_grants = 0 where user_id = '22222222-2222-2222-2222-222222222222';
--- The 50,000 cap still holds in Vegas.
-select pg_temp.check(pg_temp.err('public.casino_take_bet(''22222222-2222-2222-2222-222222222222'', ''slots'', 50001)') like '%1 to 50,000%', 'Vegas keeps the cap');
+-- No max bet in Vegas (Charlie 2026-12-12; 20261213035000_casino_vegas_no_max.sql).
+select pg_temp.check(pg_temp.err('public.casino_take_bet(''22222222-2222-2222-2222-222222222222'', ''slots'', 50001)') is null, 'Vegas: no 50,000 cap');
 
 -- Money on the felt still counts: a bet never kicks anyone out, losing it does.
 update public.casino_wallets set balance = 100000 where user_id = '22222222-2222-2222-2222-222222222222';

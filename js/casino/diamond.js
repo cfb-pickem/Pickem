@@ -355,7 +355,7 @@ function perksHtml(d, key, withTestids) {
     `<div class="czd-phrase"><div class="czd-tap-preview" aria-hidden="true"><small>💎 Tap to certify</small><span${tid('casino-diamond-phrase')} data-diamond-phrase>${esc(phrase)}</span></div></div>`);
   if (key === 'black') {
     return odds
-      + perk('🎩', 'High Roller Room access', 'Past the velvet rope: red velvet, a chandelier, and no max bet. Everyone else is capped at 50,000 a bet. You can bet your whole wallet.', 'casino-diamond-perk-room')
+      + perk('🎩', 'High Roller Room access', 'Past the velvet rope: red velvet, a chandelier, and no max bet. The main floor is capped at 50,000 a bet. You can bet your whole wallet.', 'casino-diamond-perk-room')
       + reload
       + perk('✨', 'Black Diamond Member', 'A black diamond on the Leaderboard, the darkest frame in the casino, and every table you sit at gets told a Black Diamond member has arrived.', 'casino-diamond-perk-badge');
   }

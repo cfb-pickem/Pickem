@@ -296,8 +296,8 @@ def test_tool_path():
     # an invented number fails the code check, then one repair; still bad -> None (classic answers)
     out, _ = _tool_answer("how do I get more picky bucks",
                           {"content": "", "tool_calls": [_call("casino_lore", question="more bucks")]},
-                          {"content": "Hit 0 and the refill is 5,000 Picky Bucks."},
-                          {"content": "Still 5,000 Picky Bucks."})
+                          {"content": "Hit 0 and the refill is 7,500 Picky Bucks."},
+                          {"content": "Still 7,500 Picky Bucks."})
     assert out is None, out
     out, _ = _tool_answer("how many picky bucks does Brian have",
                           {"content": "", "tool_calls": [_call("casino_balances", member="Brian", view="balance")]},
@@ -465,7 +465,7 @@ def test_diamond_tiers_lore():
                  "not 15%: it doesn't stack", "High Roller Room", "capped at 50,000", "no max bet",
                  "Kevin Culligan (Diamond)", "Ackbar (Black Diamond)", "2 reloads so far; 223 more to Diamond"):
         assert must in f, (must, f)
-    assert "only Black Diamonds (and the commissioner) can enter. Being the Lord doesn't get you in." in f, f
+    assert "Only Black Diamonds (and the commissioner) can enter the High Roller Room. Being the Lord doesn't get you in." in f, f
     assert "the current Lord and the commissioner" not in f
     assert "—" not in f
     assert C.answer(c, "how many picky bucks does Kevin Culligan have").endswith("(Diamond member).")

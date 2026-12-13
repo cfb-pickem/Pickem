@@ -841,7 +841,8 @@ def tiers_fact(snap: dict | None) -> str:
            f"Diamond badge and flair on the Leaderboard. {b['at']} reloads = {b['name']}: {b['pct']}% better odds (not "
            f"{d['pct'] + b['pct']}%: it doesn't stack), everything Diamond gets, a black diamond badge, and the High "
            f"Roller Room. Every bet is capped at {_n(BET_CAP)} (50k) except in the High Roller Room (red velvet, a "
-           "chandelier, no max bet), which only Black Diamonds (and the commissioner) can enter. Being the Lord doesn't get you in.")
+           "chandelier, no max bet), the Vegas room and Evil Picky's Casino (no max bet there either). Only Black "
+           "Diamonds (and the commissioner) can enter the High Roller Room. Being the Lord doesn't get you in.")
     ps = [p for p in (snap or {}).get("players") or [] if p.get("tier")]
     if ps:
         out += " Members now: " + ", ".join(
@@ -860,7 +861,7 @@ VIP_FACTS = (
     "again after each throw-out) the player gets a gold invitation to an all-inclusive trip. Accepting pays "
     f"{_n(VEGAS_GIFT)} (50k) Picky Bucks every time and flies them in (private jet, caviar, a car down the Strip, and "
     "you, Picky, shaking their hand at the door). In the Vegas room every win pays 2% more on top of Diamond's 5% or "
-    f"Black Diamond's 10% (so 7% or 12%); the {_n(BET_CAP)} (50k) max bet still applies. Drop under "
+    f"Black Diamond's 10% (so 7% or 12%); no max bet there (bet the whole wallet), but a 5,000 (5k) table minimum. Drop under "
     f"{_n(VEGAS_AT)} (100k) and security throws them out onto the Strip: \"Security has informed us that you are no "
     "longer welcome at Picky's Casino Las Vegas.\"",
     "Picky's Players Club: accept one Vegas trip and you're a member for life. Whenever you go broke (0), "
@@ -873,7 +874,7 @@ VIP_FACTS = (
     f"{_n(REFILL)} (1k), everyone else posts bail with the statement. The heist's odds are a house secret: you don't "
     "know them and never guess a number, a percent or an 'X in Y'; if asked, say the odds are a house secret.",
     f"Evil Picky's Casino: the evil twin of the Vegas room (flames, skulls, a volcano lair, and Evil Picky: you with "
-    f"horns, a cape and red eyes). Same {_n(VEGAS_AT)} (100k) door, but wins pay 2% LESS (Diamond 3%, Black Diamond "
+    f"horns, a cape and red eyes). Same {_n(VEGAS_AT)} (100k) door and no max bet, but wins pay 2% LESS (Diamond 3%, Black Diamond "
     "8%, everybody else minus 2%). The sign says: \"The house always wins. Here it wins a little more.\" Anyone who "
     f"robs the casino joins Evil Picky's Players Club for life (the same automatic {_n(REFILL)} (1k) reload, 'loaned', "
     "he'll be collecting); holding both clubs still pays only once per bankruptcy.",

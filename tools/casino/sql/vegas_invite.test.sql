@@ -63,7 +63,7 @@ set role authenticated;
 select casino_test.as_user('22222222-2222-2222-2222-222222222222');
 select pg_temp.check(public.casino_status()->'diamond'->>'min_bet' = '1', 'main floor: no minimum');
 select public.casino_vip_accept();
-select pg_temp.check(public.casino_status()->'diamond' @> '{"room": "vegas", "min_bet": 5000, "max_bet": 50000}', 'the page sees the Vegas minimum');
+select pg_temp.check(public.casino_status()->'diamond' @> '{"room": "vegas", "min_bet": 5000, "max_bet": null}', 'the page sees the Vegas minimum and no max');
 reset role;
 select pg_temp.check(pg_temp.err('public.casino_slots_resolve(''22222222-2222-2222-2222-222222222222'', 4999, array[6, 2, 2])')
                      like '%Table minimum in Vegas is 5,000%', 'slots under 5,000 refused in Vegas');
