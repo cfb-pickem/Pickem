@@ -159,7 +159,7 @@
        Picky's latest line; the tabs stick under it. The Lord banner, jackpots, who's
        playing, the room doors and the offers live in the Lobby tab. */
     @media (max-width: 480px) {
-      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-offers, #cz-room, #cz-vip-door, #cz-tenm-door, .czd-banner) { display: none !important; }
+      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-offers, #cz-room, #cz-vip-door, #cz-tenm-door, .czd-banner, .czb-night) { display: none !important; }
       body[data-cz-tab] .cz-hero { position: sticky; top: 0; z-index: 31; height: 66px; margin: 0 -.25rem .3rem;
         padding: .3rem .6rem; row-gap: .1rem; border-radius: 0 0 .7rem .7rem; grid-template-rows: 28px 1fr;
         grid-template-areas: "picky title bal" "says says says" !important; }   /* Diamond / Lord chips hide here */
@@ -168,6 +168,11 @@
       body[data-cz-tab] .cz-bal-label { display: none; }
       body[data-cz-tab] .cz-bal-num { font-size: 1.15rem; }
       body[data-cz-tab] .cz-bal-riding { font-size: .62rem; }
+      /* the balance, what's riding and the daily-chest flame share one line */
+      body[data-cz-tab] .cz-bal { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 0; }
+      body[data-cz-tab] .cz-bal .czs-flame { order: -1; margin: 0; padding: 0 .35rem; font-size: .66rem; }
+      /* Bowl Night dresses the bar; it still sticks */
+      body[data-cz-tab] #cz-casino .cz-hero { position: sticky; }
       body[data-cz-tab] :is(.czd-title-chip, .czl-chip) { display: none !important; }
       body[data-cz-tab] .cz-says { font-size: .72rem; line-height: 1.18; height: calc(1.18em * 2); -webkit-line-clamp: 2; }
       body[data-cz-tab] .cz-tabs { top: 66px; padding: .15rem; margin-bottom: .4rem; gap: .2rem; }
@@ -182,7 +187,7 @@
          tabs with the leaderboard instead of stacking above them. */
       #cz-casino:not([hidden]) { display: flex; flex-direction: column; }
       #cz-casino > .cz-hero { order: 0; } #cz-casino > .cz-tabs { order: 1; } #cz-casino > #cz-room { order: 2; }
-      #cz-casino > #cz-offers { order: 3; } #cz-casino > #cz-lord { order: 4; } #cz-casino > #cz-jackpots { order: 5; }
+      #cz-casino > :is(#cz-offers, .czb-night) { order: 3; } #cz-casino > #cz-lord { order: 4; } #cz-casino > #cz-jackpots { order: 5; }
       #cz-casino > #cz-playing { order: 6; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, .czd-banner) { order: 7; }
       #cz-casino > .cz-panel { order: 8; } #cz-casino > * { order: 9; }   /* the floor feed and the rest stay below the game */
       /* the room's name is in the bar on top already */

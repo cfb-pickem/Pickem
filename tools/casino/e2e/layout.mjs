@@ -59,7 +59,7 @@ try {
     // the lobby: the room bar and the tabs on top; the banners wait below the tabs
     const lobby = await page.evaluate(() => {
       const tabs = document.querySelector('.cz-tabs').getBoundingClientRect().bottom;
-      const above = ['#cz-lord', '#cz-jackpots', '#cz-room', '#cz-playing', '#cz-offers', '.czd-banner', '.cv-door', '.cv-inside']
+      const above = ['#cz-lord', '#cz-jackpots', '#cz-room', '#cz-playing', '#cz-offers', '.czd-banner', '.cv-door', '.cv-inside', '.czb-night']
         .flatMap(s => [...document.querySelectorAll(s)]).filter(el => el.offsetParent !== null && el.getBoundingClientRect().height > 4
           && el.getBoundingClientRect().bottom <= tabs).length;
       return { tabs: Math.round(tabs + scrollY), above };
@@ -90,7 +90,7 @@ try {
       const bad = m.out.filter(x => x.missing || x.bottom > m.vh || x.top < m.tabsBottom - 2);
       // one compact header: the room bar, the balance and the tabs take the top 140 px at most
       const head = await page.evaluate(() => ({ tabs: Math.round(document.querySelector('.cz-tabs').getBoundingClientRect().bottom),
-        notices: ['#cz-lord', '#cz-jackpots', '#cz-room', '#cz-playing', '#cz-offers', '.cv-door'].flatMap(s => [...document.querySelectorAll(s)])
+        notices: ['#cz-lord', '#cz-jackpots', '#cz-room', '#cz-playing', '#cz-offers', '.cv-door', '.czb-night'].flatMap(s => [...document.querySelectorAll(s)])
           .filter(el => !el.hidden && el.offsetParent !== null && el.getBoundingClientRect().height > 4).length }));
       rec(head.tabs <= 140 && head.notices <= 1, `[${tag}] ${g.name}: one compact header`, `tabs end at ${head.tabs}px, ${head.notices} notices`);
       rec(!bad.length, `[${tag}] ${g.name}: everything to play is on screen`,

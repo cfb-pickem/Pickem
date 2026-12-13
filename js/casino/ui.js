@@ -76,7 +76,8 @@ const CAP = 50000;                 // casino_take_bet's max outside the High Rol
 export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true } = {}) {
   const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
   const club = casino.room && casino.room() === 'tenm';
-  // the line under the chips names the room you're in (Vegas used to read "High Roller Room")
+  // the line under the chips names the room you're in (Vegas used to read "High Roller Room");
+  // vegas.js repaints it with the room's odds on its next update
   const capText = () => {
     const room = casino.room ? casino.room() : 'main', lo = casino.minBet ? casino.minBet() : 1;
     if (room === 'vegas' || room === 'evil') return `${room === 'vegas' ? 'Vegas' : "Evil Picky's"}: ${fmt(lo)} minimum, no max bet`;
@@ -135,8 +136,6 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   function fit() {
     if (!input.isConnected || casino.balance() == null || document.activeElement === input) return;   // never under their thumb; change clamps it
     input.value = fitBet({ wanted, balance: casino.balance(), cap: noCap ? Infinity : capNow(), min: minNow(), step: stepNow() });
-    const capEl = el.querySelector('.cbet-cap');
-    if (capEl && !club) capEl.textContent = capText();   // walked into Vegas / Evil with the box up
   }
   document.addEventListener('casino:balance', fit);
   fit();
