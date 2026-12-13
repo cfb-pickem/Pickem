@@ -476,6 +476,10 @@ TEMPLATES = {
     ],
 }
 FIRST_TAIL = " Text me 'stop promos' and I'll quit."
+# Chip bonuses: claim any time, then 10 minutes to bet it all (Charlie 2026-12-13; the server runs the clock, see
+# 20261213180000_casino_offer_claim_anytime.sql). bounce_back's own copy already says it.
+CHIPS_TAIL = " Claim anytime; 10 min to bet once you claim."
+CHIPS_TAIL_KINDS = ("free_chips", "comeback", "streak")
 
 
 def link(offer_id) -> str:
@@ -500,6 +504,8 @@ def compose(kind: str, params: dict, f: dict, name: str, offer_id, first: bool, 
     vals = {"name": name, "link": link(offer_id), "days": int(f.get("lapsed_d") or 0), "streak": f.get("streak") or 0,
             "tier": tier, "to_go": to_go, **{k: (_n(v) if k in ("amount", "cap", "bet", "loss") else v) for k, v in params.items()}}
     text = pool[idx].format(**vals)
+    if kind in CHIPS_TAIL_KINDS:
+        text += CHIPS_TAIL
     if first and len(text) + len(FIRST_TAIL) <= ob.config()["max_chars"]:
         text += FIRST_TAIL
     return text, idx

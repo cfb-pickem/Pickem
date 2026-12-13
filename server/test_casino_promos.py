@@ -153,6 +153,9 @@ def test_templates():
             assert f"casino.html?offer={1000 + oid}" in text and "Brian" in text, text
             assert (oid % 2 == 0) == text.endswith("stop promos' and I'll quit."), text
             assert P.compose(kind, params[kind], f, "Brian", 1000 + oid, False, last_tpl=idx)[1] != idx or len(pool) == 1
+            # chip bonuses say the clock starts at claim (Charlie 2026-12-13); nothing says "expires" in minutes
+            assert (P.CHIPS_TAIL in text) == (kind in P.CHIPS_TAIL_KINDS), text
+            assert "minutes to claim" not in text and "gone in" not in text, text
     t, _ = P.compose("tier_push", {"mult": 3, "cap": 2000}, f, "Brian", 7, False)
     assert "3 reloads from Diamond" in t or "3 more reloads" in t, t
     t, _ = P.compose("vegas_teaser", {"pct": 25, "cap": 10000}, f, "Brian", 7, False)

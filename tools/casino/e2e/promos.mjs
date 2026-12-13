@@ -162,6 +162,11 @@ async function main() {
     await card.waitFor({ timeout: 15000 });
     ok(await card.evaluate(el => el.classList.contains('is-hot')), 'deep link highlights the offer');
     ok(!/offer=/.test(page.url()), 'the offer id leaves the address bar');
+    // claim-anytime (Charlie 2026-12-13): no countdown on an open offer; the bet clock starts at claim
+    const meta = (await card.getByTestId('offer-meta').textContent()).trim();
+    ok(meta === 'Claim anytime; 10 min to bet once you claim', `open chips offer says when the clock starts: "${meta}"`);
+    const spMeta = (await page.locator(`[data-testid="offer-card"][data-offer-id="${sp}"] [data-testid="offer-meta"]`).textContent()).trim();
+    ok(spMeta === 'Claim anytime', `open free spins say claim anytime: "${spMeta}"`);
     await card.getByTestId('offer-claim').click();
     await page.waitForFunction(() => document.getElementById('cz-balance').textContent.replace(/\D/g, '') === '6000', null, { timeout: 10000 });
     ok(true, 'Claim pays 5,000 on screen (1,000 -> 6,000)');

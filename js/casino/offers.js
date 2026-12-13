@@ -81,8 +81,12 @@ function injectOnce() {
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Under an hour it ticks every second (a bounce-back is use it or lose it in 10 minutes); the server
-// enforces the expiry, the clock only shows it.
+// Armed offers show their time left; open offers never show a countdown: they're claim-anytime and the
+// 10-minute clock only starts at claim (Charlie, 2026-12-13). The server enforces every expiry.
+function claimLine(o) {
+  return o.terms ? `Claim anytime; ${o.terms.mins} min to bet once you claim` : 'Claim anytime';
+}
+
 function left(at) {
   const s = (new Date(at).getTime() - Date.now()) / 1000;
   if (s <= 0) return 'expired';
@@ -126,7 +130,7 @@ export function startOffers(casino, el) {
     if (o.status === 'offered') act = `<button class="czo-btn" data-act="claim" data-id="${o.id}" data-testid="offer-claim">Claim</button>`;
     else if (o.status === 'armed' && o.mech === 'free_spins') act = `<button class="czo-btn" data-act="spin" data-id="${o.id}" data-testid="offer-spin">Spin (${o.spins_left})</button>`;
     else if (o.status === 'used') act = `<span class="czo-done" data-testid="offer-status">${o.paid > 0 ? '+' + fmt(o.paid) : 'Done'}</span>`;
-    const meta = o.status === 'offered' ? left(o.expires_at)
+    const meta = o.status === 'offered' ? claimLine(o)
       : o.status === 'armed' ? (WAITING[o.mech] || 'Spin them here.') + ' ' + left(o.arm_until)
       : 'Paid out';
     const ends = o.status === 'offered' ? ` data-ends="${esc(o.expires_at)}"` : '';
@@ -310,12 +314,11 @@ export function startOffers(casino, el) {
     }
   }
 
-  function tick() {  // the live countdown on open offers; at zero the Claim button goes and the box reloads
+  function tick() {  // an open offer past its (days-long) expiry: the Claim button goes and the box reloads
     let gone = false;
     el.querySelectorAll('.czo-meta[data-ends]').forEach(m => {
-      const t = left(m.dataset.ends);
-      if (m.textContent !== t) m.textContent = t;
-      if (t === 'expired') {
+      if (left(m.dataset.ends) === 'expired') {
+        m.textContent = 'expired';
         m.closest('.czo-card')?.querySelector('[data-act="claim"]')?.remove();
         m.removeAttribute('data-ends');
         gone = true;
