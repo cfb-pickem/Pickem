@@ -301,6 +301,9 @@ export default function mount(el, casino) {
     }
   }
   function apply(data, my) {
+    // Vegas security is walking over: the busted hand stays on the felt (the
+    // server already took the seat) until the throw-out starts
+    if (casino.held?.()) return;
     if (my < applied) return;
     applied = my;
     if (!data || data.table === null || data.table_id == null) { view = null; relink(); render(); return; }

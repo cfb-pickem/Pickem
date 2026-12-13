@@ -3,8 +3,9 @@
 //   node tools/casino/e2e/vegas.mjs local [--team-base 3500] [--shots DIR]
 //
 // A (iPhone) crosses 100,000, gets the gold invitation, accepts (+50,000), rides
-// the trip (frames frozen for screenshots), lands in the Vegas room, gets thrown
-// out under 100,000, sits on the curb, robs the casino and fails (jail, the
+// the trip (frames frozen for screenshots), lands in the Vegas room, busts a
+// blackjack hand under 100,000 (the hand plays out, security walks over, then the
+// throw-out), sits on the curb, robs the casino and fails (jail, the
 // Players Club bail), climbs back, gets thrown out again, robs it and wins
 // (helicopter, Evil Picky's welcome, the Evil room). Leaderboard badges and the
 // reduced-motion still frames last. LOCAL ONLY: balances and the heist roll are
@@ -117,11 +118,49 @@ try {
     must(!/max 50,000/i.test(cap || ''), `no 50,000 max in the caption (${cap})`);
   });
 
-  await step('under 100,000: security throws them out once, then the curb', async () => {
-    bal(40000);
-    must(vip().status === 'out', 'server kick');
+  await step('a blackjack bust under 100,000: the hand plays out on screen, security walks over, then the throw-out', async () => {
+    bal(110000);
+    await page.getByTestId('casino-tab-blackjack').click();
+    if (await page.getByTestId('bj-solo').isVisible()) await page.getByTestId('bj-solo').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 15000 });
+    const prev = await page.evaluate(() => document.querySelector('.cbj').dataset.hand);
+    psql(`select casino_bj_place('${A.id}', 20000, array[9, 22, 5, 6, 12])`);   // you 10+6, dealer 10+7, the hit is a king
+    await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 8000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="bj-hit"]').disabled, null, { timeout: 8000 });
     await page.evaluate(() => { window.__czCineHold = 'escort'; });
-    await settle();
+    await page.getByTestId('bj-hit').click();
+    const t0 = Date.now();
+    await page.getByTestId('casino-vip-security').waitFor({ timeout: 15000 });
+    must(vip().status === 'out', 'server kick right away');
+    const table = () => page.evaluate(() => ({
+      kick: !!document.querySelector('[data-cine="cz-cine-kick"]'),
+      mine: document.querySelectorAll('.cbj-hands .cbj-card').length,
+      dealer: document.querySelectorAll('.cbj-dcards .cbj-card:not(.cbj-back)').length,
+      result: document.querySelector('[data-testid="bj-result"]').textContent,
+      lobby: !document.querySelector('.cbj-lobby').hidden,
+      locked: document.querySelector('.cz-wrap').inert,
+      go: document.querySelector('[data-testid="casino-vip-security-go"]')?.disabled,
+    }));
+    let t = await table();
+    must(!t.kick, 'no throw-out over the hand');
+    must(t.mine === 3 && t.dealer === 2, `every card on the felt (you ${t.mine}, dealer face up ${t.dealer})`);
+    must(/Bust/.test(t.result), `bust result showing (${t.result})`);
+    must(!t.lobby, 'the felt stays up (no lobby over the hand)');
+    must(t.locked, 'table locked: no more bets');
+    must(t.go === true, 'Continue waits out the minimum');
+    await page.locator('.cbj-felt').scrollIntoViewIfNeeded();
+    await shot(page, 'vegas-11a-bust-hold');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="casino-vip-security-go"]').disabled, null, { timeout: 8000 });
+    must(Date.now() - t0 >= 4500, `held at least ~5 s (${Date.now() - t0} ms)`);
+    t = await table();
+    must(!t.kick && !t.lobby && t.mine === 3 && /Bust/.test(t.result), 'still the hand, still no throw-out');
+    await page.getByTestId('casino-vip-security-go').click();
+    await page.locator('[data-testid="casino-cine"][data-cine="cz-cine-kick"]').waitFor({ timeout: 5000 });
+    must(!(await table()).locked, 'table unlocked under the cinematic');
+  });
+
+  await step('under 100,000: security throws them out once, then the curb', async () => {
+    must(vip().status === 'out', 'server kick');
     await scene('escort', 1500); await shot(page, 'vegas-11-security');
     await holdNext('toss'); await scene('toss', 1700);
     must((await page.getByTestId('casino-cine-caption').textContent()) === "Security has informed us that you are no longer welcome at Picky's Casino Las Vegas.", 'kick text');

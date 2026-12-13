@@ -295,6 +295,7 @@ export default function mount(el, casino) {
   }
 
   function apply(v) {
+    if (casino.held?.()) return;   // Vegas security is walking over: the last hand stays up
     if (!v) return;
     if (v.balance !== undefined && v.balance !== null) casino.setBalance(v.balance);
     if (!v.table_id) {

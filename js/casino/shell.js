@@ -9,7 +9,7 @@ import { supabase } from '../supabaseClient.js';
 import { betInput, fmt } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
-import { vipUpdate } from './vegas.js';
+import { vipUpdate, vipHolding } from './vegas.js';
 import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence } from './presence.js';
@@ -199,7 +199,9 @@ function confetti() {
 
 // THE BROKE CHECK. Only at exactly zero with nothing riding on a table or an
 // open hand; the server re-checks both before it pays.
-async function roundOver() {
+// afterRound: a game just finished a round on screen (casinoApi.roundOver), so a
+// Vegas throw-out or invite waits for the hand to play out (vegas.js).
+async function roundOver(afterRound) {
   if (state.brokeChecking || state.brokeOpen) return;
   state.brokeChecking = true;
   try {
@@ -208,7 +210,7 @@ async function roundOver() {
     showRiding(st.riding);
     showLord(st.lord);
     applyPhrase(st.phrase);
-    tierUpdate(st.diamond, { settled: true });
+    tierUpdate(st.diamond, { settled: true, afterRound: afterRound === true });
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
@@ -325,6 +327,7 @@ function wireBroke() {
 // Every diamond view from the server: the tier show, the room, and the bet cap.
 // settled: after a round (or on entry), so Vegas's invite and throw-out never
 // play over a hand that's still animating; the background poll passes nothing.
+// afterRound: a game's round, not the entry/resync check (vegas.js holds for it).
 function tierUpdate(d, opts) {
   if (!d) return;
   state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
@@ -338,7 +341,9 @@ function tierUpdate(d, opts) {
 
 const casinoApi = {
   fresh: true,   // the games check this: no flag = an old cached shell (fresh.js)
-  rpc, setBalance, roundOver, say, toast,
+  rpc, setBalance, say, toast,
+  roundOver: () => roundOver(true),
+  held: () => vipHolding(),   // a Vegas throw-out is waiting on the hand: tables keep the last view up
   balance: () => state.balance,
   room: () => state.room,
   maxBet: () => state.maxBet ?? 50000,

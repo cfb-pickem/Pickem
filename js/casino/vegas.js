@@ -583,13 +583,88 @@ function heist(r, v, casino) {
   });
 }
 
+// ---------- after the hand ----------
+// The server flips the status the moment the money moves (casino_vip_sync), but
+// the player sees the round first: every card flipped, the result up, the chips
+// swept. Then, for a throw-out, security walks over: the table stays on screen,
+// locked (no more bets), at least HOLD_MIN, until Continue (or HOLD_MAX passes).
+// An invite just waits for the table to come to rest plus a beat.
+const HOLD_MIN = 5000, HOLD_MAX = 15000, INVITE_BEAT = 2500;
+let holding = false;
+let heldView = null;      // the newest diamond view that came in during the hold
+export const vipHolding = () => holding;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Every finite animation on the casino floor (card flips and deals, chip sweeps,
+// result banners) has finished, or capMs passed. Re-checks after each wave
+// because a re-render can start new ones.
+async function tableAtRest(capMs = 8000) {
+  const end = Date.now() + capMs;
+  while (Date.now() < end) {
+    const busy = (document.getAnimations?.() || []).filter(a => {
+      const t = a.effect?.target;
+      return a.playState !== 'finished' && a.playState !== 'idle' && t?.closest?.('.cz-wrap')
+        && Number.isFinite(a.effect.getComputedTiming().endTime);
+    });
+    if (!busy.length) return;
+    await Promise.race([Promise.allSettled(busy.map(a => a.finished)), sleep(end - Date.now())]);
+    await sleep(50);
+  }
+}
+
+function securityHold() {
+  return new Promise(resolve => {
+    const m = document.createElement('div');
+    m.className = 'cv-hold';
+    m.dataset.testid = 'casino-vip-security';
+    m.setAttribute('role', 'status');
+    m.innerHTML = `<div><b>Security is walking over...</b><small>Take a last look at the table. You're done betting in here.</small></div>
+      <button type="button" class="cv-gold-btn" data-testid="casino-vip-security-go" disabled>Continue</button>`;
+    document.body.appendChild(m);
+    const go = m.querySelector('button');
+    let timer = 0;
+    const done = () => { clearTimeout(timer); m.remove(); resolve(); };
+    setTimeout(() => { go.disabled = false; }, HOLD_MIN);
+    timer = setTimeout(done, HOLD_MAX);
+    go.addEventListener('click', done);
+  });
+}
+
+async function afterTheHand(d, casino, kick) {
+  holding = true;
+  heldView = d;
+  const table = document.querySelector('.cz-wrap');
+  if (kick && table) table.inert = true;   // no more bets while the hand plays out
+  try {
+    await tableAtRest();
+    if (kick) await securityHold();
+    else await sleep(INVITE_BEAT);
+  } finally {
+    if (table) table.inert = false;
+    holding = false;
+  }
+  const latest = heldView;
+  heldView = null;
+  vipUpdate(latest, casino);   // the room look and bar catch up now
+  const v = latest.vip;
+  if (kick) showKick(v, casino, v.kick.from === 'evil');
+  else if (v.status === 'invited' && !document.querySelector('.cv-modal')) showInvite(v, casino);
+}
+
 // Every diamond view (casino_enter / casino_status / casino_broke / roundOver).
 // settled: the call came after a round finished (or on entry), so a throw-out
-// can play without spoiling a hand that's still animating.
-export function vipUpdate(d, casino, { settled = false } = {}) {
+// can play without spoiling a hand that's still animating. afterRound: a game's
+// round just ended on screen, so the throw-out or invite waits for it (above).
+export function vipUpdate(d, casino, { settled = false, afterRound = false } = {}) {
   const v = d && d.vip;
   if (!v) return;
   injectOnce();
+  if (holding) { heldView = d; return; }
+  if (settled && afterRound && !active && !kickBusy) {
+    const kick = v.status === 'out' && v.kick.unseen;
+    const invite = v.status === 'invited' && inviteShown !== v.invite_no && !document.querySelector('.cv-modal');
+    if (kick || invite) { afterTheHand(d, casino, kick); return; }
+  }
   const room = VEGAS_ROOMS.includes(d.room) ? d.room : '';
   decorate(room);
   const b = bar();
@@ -788,6 +863,14 @@ const CSS = `
 .cv-red-btn{color:#fff;border:1px solid #fca5a5;background:linear-gradient(180deg,#ef4444,#991b1b);box-shadow:0 2px 0 #450a0a}
 .cv-plain-btn{color:#f5f0e0;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.35)}
 .cv-gold-btn:disabled,.cv-red-btn:disabled{opacity:.6;cursor:wait}
+/* security walking over (after the hand, before the throw-out): the table stays visible above it */
+.cv-hold{position:fixed;left:50%;bottom:max(1rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:385;width:min(calc(100% - 1.5rem),27rem);
+  display:flex;align-items:center;gap:.8rem;padding:.8rem .9rem;border-radius:.8rem;color:#f5f0e0;background:rgba(12,9,4,.94);border:1px solid #b8892b;
+  box-shadow:0 12px 40px rgba(0,0,0,.6);animation:cvPop .4s both}
+.cv-hold div{flex:1;display:grid;gap:.2rem;text-align:left}
+.cv-hold b{font:700 1rem Georgia,serif;color:#F0C75E}
+.cv-hold small{font-size:.8rem;opacity:.85}
+.cv-hold .cv-gold-btn:disabled{cursor:default;opacity:.45}
 /* the invitation */
 .cv-modal{position:fixed;inset:0;z-index:390;display:grid;place-items:center;padding:1rem;background:rgba(5,4,2,.78);backdrop-filter:blur(3px)}
 .cv-card{position:relative;width:min(100%,27rem);max-height:calc(100vh - 2rem);overflow:auto;padding:1.6rem 1.3rem 1.2rem;border-radius:.9rem;text-align:center;
@@ -914,7 +997,7 @@ body.cz-vegas .cz-wrap,body.cz-evil .cz-wrap{position:relative;z-index:1}
 @keyframes cvGlow{0%,100%{opacity:.7}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){
   .cv-deco-flames,.cv-neon,.cv-star,.cv-lava,.cv-flame{animation:none}
-  .cv-card{animation:none}
+  .cv-card,.cv-hold{animation:none}
 }
 `;
 
