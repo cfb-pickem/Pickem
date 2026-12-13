@@ -201,23 +201,24 @@ export function startPresence(casino, { openTab }) {
       + `<span><b>${esc(p.name)}</b> <span class="czj-where">${esc(whatLine(p))}</span></span>${btn}</span>`;
   }
 
+  // rewrite a list only when it changed: a Join button is never swapped out under a tap
+  const put = (el, html) => { if (el._czHtml !== html) { el._czHtml = html; el.innerHTML = html; } };
   let draw = function () {
     const ps = people();
     const v = last || {};
     const out = v.outgoing && (v.outgoing.status === 'pending' || v.outgoing.status === 'accepted') ? v.outgoing : null;
     if (strip) {
-      strip.innerHTML = `<span class="czj-label"><span class="czj-dot" aria-hidden="true"></span>Here now</span>` + (ps.length
+      put(strip, `<span class="czj-label"><span class="czj-dot" aria-hidden="true"></span>Here now</span>` + (ps.length
         ? ps.map(p => row(p, out)).join('')
-        : '<span class="czj-none">Nobody else in the casino right now.</span>');
+        : '<span class="czj-none">Nobody else in the casino right now.</span>'));
     }
     if (hero) hero.classList.toggle('has-here', ps.length > 0);
     here.dataset.live = rtOk ? '1' : '0';   // Realtime presence up (tests, debugging)
-    here.innerHTML = ps.length
+    put(here, ps.length
       ? `<span class="czh-dot" aria-hidden="true"></span><span class="czh-avs">${ps.slice(0, 4).map(p => face(p.name)).join('')}</span>`
         + `<span data-testid="casino-here-count">${ps.length} here</span>`
-      : '';
-    pop.innerHTML = `<h4>Here now</h4>${ps.length ? ps.map(p => row(p, out)).join('') : '<span class="czj-none">Just you.</span>'}`;
-    if (!ps.length) pop.hidden = true;
+      : '');
+    put(pop, `<h4>Here now</h4>${ps.length ? ps.map(p => row(p, out)).join('') : '<span class="czj-none">Just you.</span>'}`);
     // a count on each game tab: friends at that game right now
     const n = {};
     for (const p of ps) { const t = TAB_OF[p.game]; if (t) n[t] = (n[t] || 0) + 1; }
