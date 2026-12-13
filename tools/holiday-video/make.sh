@@ -22,7 +22,7 @@ ssh pc "cd /d C:\\nyvid && node render_pc.mjs proj_$S\\scene.html frames_$S 30 $
 rm -rf $WORK/frames_$S $WORK/frames_$S.tar
 scp -q pc:C:/nyvid/frames_$S.tar $WORK/ && tar -xf $WORK/frames_$S.tar -C $WORK
 $FF -v error -y -framerate 30 -i $WORK/frames_$S/f%05d.jpg -i $PROJ/mix.wav -map 0:v -map 1:a \
-  -c:v libx264 -preset slow -crf 19 -pix_fmt yuv420p -profile:v high -movflags +faststart \
+  -c:v libx264 -preset slow -crf 22 -maxrate 1300k -bufsize 2600k -pix_fmt yuv420p -profile:v high -movflags +faststart \
   -af loudnorm=I=-16:TP=-1.5:LRA=11 -c:a aac -b:a 160k -ar 44100 -shortest $OUT
 $FF -v error -y -i $OUT -vn -c:a aac -b:a 128k ${OUT:r}.m4a
 ls -la $OUT ${OUT:r}.m4a

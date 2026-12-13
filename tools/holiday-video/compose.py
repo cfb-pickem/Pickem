@@ -41,7 +41,7 @@ CAPS = {
     "d2": ["Happy New Year, everybody.", "Please whisper."],
     "d3": ["Ahh!", "Not the whistle!"],
     "d4": ["Bowl games all day today.", "I'll be watching.", "With my eyes closed."],
-    "d5": ["Text me if you need me.", "Lowercase only."],
+    "d5": ["Text me if you need me.", "No capital letters."],
 }
 
 
@@ -527,7 +527,7 @@ def main(argv):
         place(sfx, ref_whistle(.8, 1.0), ev["whistle"] - .05)
         place(sfx, whoosh(.5, .8), ev["whistle"])
         place(music, groove(0, ev["climb"] - ev["whistle"] - .2, full=False, vel=.5, lead=False), ev["whistle"] + .9)
-        place(sfx, scramble(.95, .9), ev["climb"] + .1)
+        place(sfx, scramble(.95, .4), ev["climb"] + .1)  # under "Fine. From 3."
         place(amb, riser(ev["drop"] - at["n7"] + .5, 1.1), at["n7"] - .4)
         place(amb, drumroll(ev["drop"] - at["n7"] + .3, .7), at["n7"] - .3)
         place(sfx, slide_down(.55, 1700, 220, 1.1), ev["drop"])
