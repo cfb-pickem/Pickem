@@ -380,6 +380,8 @@ export function revealHtml(d) {
   const n = fmt(d && d.reloads);
   // Picky's cheat easter egg: a Diamond for asking him how to cheat (no reloads behind it).
   const gift = !black && d && d.granted && Number(d.reloads || 0) < Number(d.at || 225);
+  // Picky's Diamond gift promo (a claimed 'diamond_gift' offer), not the cheat egg.
+  const promo = gift && d.granted_why === 'promo diamond gift';
   return `<div class="czd-takeover${black ? ' czb' : ''}" role="dialog" aria-modal="true" aria-labelledby="czd-title" data-testid="casino-diamond-reveal" data-tier="${key}">
     <div class="czd-rays" aria-hidden="true"></div>${black ? '<div class="czd-rays czb-rays2" aria-hidden="true"></div>' : ''}
     <div class="czd-stage">
@@ -388,6 +390,7 @@ export function revealHtml(d) {
       <h2 class="czd-title" id="czd-title" data-testid="casino-diamond-title">${black ? BLACK_TITLE : REVEAL_TITLE}</h2>
       <p class="czd-sub">${black
         ? `${n} times you begged and meant it. Nobody in this league has ever groveled this hard. Picky is speechless. Welcome to the very top.`
+        : promo ? 'Picky was feeling generous. Free Diamond Club membership, no reloads required. Do not make him regret it.'
         : gift ? 'You asked Picky how to cheat. Cheaters never prosper, except in here. Picky made you a Diamond anyway. Do not tell anyone.'
         : `You begged Chuck P ${n} times and meant it every time. Picky has never been more disgusted or more impressed. Welcome to the club.`}</p>
       ${perksHtml(d, key, true)}
