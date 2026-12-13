@@ -154,7 +154,11 @@ export async function noHorizontalScroll(page, where) {
   if (sw > iw + 1) throw new Error(`${where}: horizontal overflow ${sw} > ${iw}`);
 }
 
+// PW_WS=ws://127.0.0.1:3999/ runs the browser on another machine (`npx playwright
+// run-server` there, ssh -L for it and -R for the local stack + site ports), so a
+// busy Mac only runs the test logic.
 export function launch() {
+  if (process.env.PW_WS) return chromium.connect(process.env.PW_WS);
   return chromium.launch({ headless: true });
 }
 

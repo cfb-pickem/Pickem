@@ -55,7 +55,7 @@ let fail = false;
 const rows = [];
 const runs = Number(arg('--runs', 3));
 for (const p of plays) for (let run = 1; run <= runs; run++) {
-  await page.evaluate(() => { window.__perf.frames = []; window.__perf.long = []; window.__perf.changes = []; window.__perf.cur = ''; window.__perf.ids = []; window.__perf.t0 = performance.now(); window.__czPerf = {}; document.querySelectorAll('.cv-cine,.czl-takeover,.czd-takeover').forEach(e => e.remove()); });
+  await page.evaluate(() => { window.__perf.frames = []; window.__perf.long = []; window.__perf.changes = []; window.__perf.cur = ''; window.__perf.ids = []; window.__perf.t0 = performance.now(); window.__czPerf = {}; document.querySelectorAll('.cv-cine,.czl,.czd-takeover').forEach(e => e.remove()); });
   let snap = 0, stop = false;
   const shooter = shots ? (async () => { while (!stop) { await page.screenshot({ path: `${shots}/${p.name}-${String(snap++).padStart(3, '0')}.png` }).catch(() => {}); await page.waitForTimeout(200); } })() : null;
   await page.evaluate(code => eval(code), p.run);

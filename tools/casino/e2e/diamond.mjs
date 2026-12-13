@@ -263,6 +263,9 @@ try {
     must(await tid(a.page, 'casino-room-chandelier').isVisible(), 'chandelier');
     must(psql(`select room from casino_wallets where user_id='${A.id}'`) === 'high', 'server room');
     await a.page.evaluate(() => scrollTo(0, 0));
+    // 300,000 is over the Vegas line, so the invitation can come up: not now
+    const later = tid(a.page, 'casino-vip-later');
+    if (await later.isVisible().catch(() => false)) await later.click();
     await shot(a.page, 'room-inside-iphone');
     await tid(a.page, 'casino-tab-blackjack').click();
     await a.page.waitForTimeout(1200);

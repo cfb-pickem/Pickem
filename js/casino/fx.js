@@ -176,7 +176,7 @@ const GOLDS = ['#fff7d6', '#F0C75E', '#fde68a', '#facc15', '#ffffff'];
 
 export class FX {
   // host: the element to cover (position: relative/absolute/fixed). z: its z-index.
-  // size: {w, h} when the caller knows it (no forced layout); else it's measured.
+  // size: {width, height} when the caller knows it (no forced layout); else it's measured.
   constructor(host, { z = 5, max = 700, size = null } = {}) {
     this.host = host;
     this.max = max;
@@ -190,7 +190,7 @@ export class FX {
     this.c.style.cssText = `position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:${z}`;
     host.appendChild(this.c);
     this.g = this.c.getContext('2d');
-    this.resize(size);
+    this.resize(size || undefined);   // null means measure it (a default parameter only covers undefined)
     // the observer reports sizes after layout (never forces one)
     this._ro = globalThis.ResizeObserver ? new ResizeObserver(es => {
       const r = es[es.length - 1].contentRect;
