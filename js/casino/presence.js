@@ -54,7 +54,7 @@ const CSS = `
 .cz-here .lv-face+.lv-face{margin-left:-6px}
 .cz-here .czh-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px #22c55e;animation:czh-pulse 2s ease-in-out infinite}
 @keyframes czh-pulse{50%{opacity:.45}}
-.czh-pop{position:fixed;z-index:45;left:.5rem;right:.5rem;top:70px;max-width:26rem;margin:0 auto;padding:.5rem;border-radius:.8rem;
+.czh-pop{position:fixed;z-index:400;left:.5rem;right:.5rem;top:70px;max-width:26rem;margin:0 auto;padding:.5rem;border-radius:.8rem;
   background:rgba(10,11,13,.97);border:1px solid rgba(218,165,32,.5);box-shadow:0 14px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:.35rem}
 .czh-pop[hidden]{display:none}
 .czh-pop h4{margin:0 0 .1rem;font:600 .66rem 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#b4b9c2}
@@ -153,7 +153,16 @@ export function startPresence(casino, { openTab }) {
   pop.hidden = true;
   pop.dataset.testid = 'casino-here-list';
   document.body.appendChild(pop);
-  here.addEventListener('click', e => { e.stopPropagation(); pop.hidden = !pop.hidden; });
+  // the list opens right under the button, above everything (banners, the notice line)
+  here.addEventListener('click', e => {
+    e.stopPropagation();
+    if (pop.hidden) {
+      const r = here.getBoundingClientRect();
+      pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - 160))}px`;
+    }
+    pop.hidden = !pop.hidden;
+  });
+  addEventListener('scroll', () => { if (!pop.hidden) pop.hidden = true; }, { passive: true });
   document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== here) pop.hidden = true; });
 
   // Everyone else on the floor: Realtime first (live, knows the table), the
