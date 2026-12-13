@@ -1,4 +1,4 @@
-"""Voice over the score: the music ducks under every word (~-9 dB), then one stereo premix.
+"""Voice over the score: the music ducks under every word (~-13 dB), then one stereo premix.
 
   python3 -I mix.py voice.wav music.wav premix.wav
 Loudness is set after this by ffmpeg loudnorm (-16 LUFS, -1 dBTP), the same target as Picky's live clips.
@@ -49,7 +49,7 @@ def main(vp, mp, op):
         eb[i] = e
     env = np.repeat(eb, blk)[:n]
     on = np.clip(env / (vr_ * .6), 0, 1)
-    duck = 1 - 0.65 * on                     # ~ -9 dB under speech
+    duck = 1 - 0.78 * on                     # ~ -13 dB under speech
     music = m * duck[:, None] * (vr_ / (2.2 * mr_))
     y = music + v[:, None]
     y = y / max(1.0, np.abs(y).max() / .95)

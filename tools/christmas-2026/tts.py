@@ -18,7 +18,7 @@ import voice_higgs  # noqa: E402
 import voice_mix as vm  # noqa: E402
 
 LINES = [  # (id, who, text): Picky unless who says otherwise
-    ("L1", "picky", "Ho ho ho! Santa Picky, cleared for takeoff!"),
+    ("L1", "picky", "Ho, ho, ho! Santa Picky, cleared for takeoff!"),
     ("L2", "picky", "Paris, check!"),
     ("L3", "picky", "London, check!"),
     ("L4", "picky", "Cairo. Sand in my beard."),
@@ -40,9 +40,12 @@ def main(out: Path) -> int:
     ref = voice.DEFAULT_VOICE["higgs"]
     rate = eng.rate
     log = lambda m: print(m, flush=True)  # noqa: E731
-    picky = [(i, t) for i, w, t in LINES if w == "picky"]
-    pieces = voice_higgs.speak(eng, [(ref, t) for _, t in picky], "", log=log, budget_s=voice_higgs.BUDGET_S * len(picky))
-    bray = voice_higgs.speak(eng, [("male", t) for i, w, t in LINES if w == "donkey"], "", log=log, budget_s=60, takes=4)
+    only = set(sys.argv[sys.argv.index("--only") + 1].split(",")) if "--only" in sys.argv else None  # retakes
+    keep = [x for x in LINES if only is None or x[0] in only]
+    picky = [(i, t) for i, w, t in keep if w == "picky"]
+    pieces = voice_higgs.speak(eng, [(ref, t) for _, t in picky], "", log=log, budget_s=voice_higgs.BUDGET_S * len(picky),
+                               takes=4 if only else None)
+    bray = voice_higgs.speak(eng, [("male", t) for i, w, t in keep if w == "donkey"], "", log=log, budget_s=60, takes=4)
     log(f"tts done in {time.time() - t0:.0f}s, {len(pieces)} + {len(bray)} pieces")
     import numpy as np
     rows = []
@@ -55,7 +58,8 @@ def main(out: Path) -> int:
             got.append(p)
             n += len(p["sents"])
         rows.append((lid, "picky", text, got))
-    rows.append(("BRAY", "donkey", "Hee-haw!", bray))
+    if bray:
+        rows.append(("BRAY", "donkey", "Hee-haw!", bray))
     meta = []
     for lid, who, text, ps in rows:
         audio, sents, t = [], [], 0.0

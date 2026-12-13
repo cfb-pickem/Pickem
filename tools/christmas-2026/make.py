@@ -20,9 +20,10 @@ import voice_video_hf as vhf  # noqa: E402
 FPS = 30
 DUR = 49.0
 # id: (planned start, must end by)
-PLAN = {"L1": (.45, 4.9), "L2": (5.45, 7.9), "L3": (8.45, 10.9), "L4": (11.35, 13.9), "L5": (16.15, 19.9),
-        "L6": (20.4, 23.3), "L7": (24.85, 27.9), "L8": (29.95, 33.4), "L10": (34.45, 39.95), "L10b": (40.15, 41.9),
+PLAN = {"L1": (.15, 5.2), "L2": (5.45, 7.9), "L3": (8.45, 10.9), "L4": (11.25, 13.9), "L5": (15.15, 19.95),
+        "L6": (20.4, 23.3), "L7": (24.85, 27.9), "L8": (30.05, 33.4), "L10": (34.45, 39.95), "L10b": (40.15, 41.9),
         "L11": (42.85, 48.0)}
+TAIL_S = .3   # a line's audio ends this long after its last sentence (a stray tail after the words is cut)
 BRAYS = (33.45, 46.55)
 
 
@@ -63,6 +64,11 @@ def main(tts: Path, out: Path) -> int:
         m = lines[lid]
         x, r = read(tts / m["file"])
         assert r == rate
+        cut = int((m["sents"][-1][1] + TAIL_S) * rate)
+        if cut < len(x):
+            f = min(int(.08 * rate), cut)
+            x = x[:cut].copy()
+            x[-f:] *= np.linspace(1, 0, f)
         t0 = max(start, t_prev + .15)
         i = int(t0 * rate)
         picky[i:i + len(x)] += x[:n - i]
@@ -74,12 +80,14 @@ def main(tts: Path, out: Path) -> int:
         words += vhf.word_times(times, m["text"])
         placed.append({"id": lid, "start": round(t0, 3), "end": round(t1, 3), "who": "picky", "text": m["text"]})
     bray, brays = None, []
-    if "BRAY" in lines:
+    if "BRAY" in lines and max(lines["BRAY"]["wer"]) < .5:   # a voiced hee-haw only if one came out as words
         bray, r = read(tts / lines["BRAY"]["file"])
         for t in BRAYS:
             i = int(t * rate)
             donkey[i:i + len(bray)] += bray[:n - i]
             brays.append([t, round(t + len(bray) / rate, 3)])
+    else:  # the bubble + the score's two-note hee-haw (music.py) carry it
+        brays = [[t, round(t + .7, 3)] for t in BRAYS]
     frames = int(DUR * FPS)
     mo = mouth(picky, rate, frames)
     keys, prev = [], None

@@ -200,7 +200,9 @@ def rig() -> str:
             f'<g id="t-lead" transform="translate(410 110)">{deer(3)}</g></g>')
     return (f'<svg id="rig-svg" viewBox="0 0 600 300" width="600" height="300" overflow="visible">'
             f'{SLEIGH_BACK}{PICKY}{SLEIGH_FRONT}{harness}{team}'
-            f'<g id="dk-wrap" transform="translate(262 15) scale(1.25)" opacity="0">{DONKEY}</g></svg>')
+            f'<g id="dk-wrap" transform="translate(262 15) scale(1.25)" opacity="0">{DONKEY}</g>'
+            '<g id="dust" opacity="0">' + ''.join(f'<circle class="puff" cx="{x}" cy="{y}" r="{r}" fill="#d8cfc0"/>'
+            for x, y, r in ((300, 236, 22), (350, 228, 28), (410, 238, 24), (470, 230, 30), (530, 238, 22), (250, 240, 18))) + '</g></svg>')
 
 
 # --- backdrops ---------------------------------------------------------------------------------------------------

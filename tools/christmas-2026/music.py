@@ -248,7 +248,7 @@ def score(bray: np.ndarray | None = None) -> np.ndarray:
     chords_a = [[48, 60, 64, 67], [41, 57, 60, 65], [43, 55, 59, 62], [48, 60, 64, 67], [45, 57, 60, 64], [41, 57, 60, 65],
                 [48, 60, 64, 67]]
     for bt, d, m in mel_a:
-        T["mel"].add(bt * B, glock(m, d * B + .5), .55)
+        T["mel"].add(bt * B, glock(m, d * B + .5), .55 if bt * B < 5 else .38)
         T["mel"].add(bt * B, reeds(m - 12, d * B * .95, 6, .03), .12)
     for bar, ch in enumerate(chords_a):
         t0 = bar * 2
@@ -262,14 +262,16 @@ def score(bray: np.ndarray | None = None) -> np.ndarray:
                 for m in ch[1:]:
                     T["harm"].add(t0 + k * B, pluck(m, .3, .45), .22)
     for i in range(int(14 / (B / 2))):
-        T["bells"].add(i * B / 2, jingle(1.0 if i % 2 == 0 else .6))
+        t = i * B / 2
+        thin = .4 if t >= 5 else 1.0  # flyby lines from 5 s on: bells back off so the words land
+        T["bells"].add(t, jingle(1.0 if i % 2 == 0 else .6), thin)
     for i in range(14):
         T["perc"].add(i * 1.0 + .5, snare(.35))
     for t in (4.78, 7.78, 10.78, 13.78):
         T["sfx"].add(t, whoosh(.45), .9)
     T["sfx"].add(3.5, whoosh(1.3, up=True), .5)  # takeoff
-    T["sfx"].add(10.0, bell(40, 3.5), .5)         # midnight in London
-    T["sfx"].add(10.0, bell(52, 3.0), .25)
+    T["sfx"].add(9.3, bell(40, 1.6), .4)          # midnight in London (short: Cairo's line follows)
+    T["sfx"].add(9.3, bell(52, 1.4), .2)
 
     # B: 14-20 Italy, tarantella in A minor (12/8, an eighth = 1/6 s)
     E = 2 / 12
@@ -372,6 +374,12 @@ def score(bray: np.ndarray | None = None) -> np.ndarray:
     for i in range(6):
         T["bells"].add(48.0 + i * .12, jingle(.6 - .08 * i))
 
+    # Dominick's hee-haw (the speech bubble): a high reed note sliding down to a low one, twice
+    for t0 in (33.45, 46.55):
+        for k, (hi, lo) in enumerate(((79, 67), (77, 65))):
+            t = t0 + k * .36
+            T["sfx"].add(t, reeds(hi, .14, 10, .12), .9)
+            T["sfx"].add(t + .15, reeds(lo, .2, 10, .12), .9)
     if bray is not None:  # Dominick (only if a synthesized bray was asked for)
         T["sfx"].add(33.3, bray, 1.0)
 

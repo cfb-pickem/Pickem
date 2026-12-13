@@ -220,6 +220,10 @@ tl.to("#t-wheel", { rotation: -40, transformOrigin: "50% 80%", duration: .3, eas
 tl.to("#t-wheelB", { rotation: 30, transformOrigin: "50% 80%", duration: .3, ease: "power2.in" }, 24.05);
 tl.to("#pk", { rotation: 14, transformOrigin: "50% 80%", duration: .12, yoyo: true, repeat: 1 }, 23.95);
 tl.to(".dizzy", { opacity: 1, duration: .15 }, 24.25);
+tl.to("#s6 svg", { x: 9, y: -6, duration: .045, yoyo: true, repeat: 7, ease: "none" }, 23.95);
+tl.set("#dust", { opacity: 1 }, 23.95);
+tl.fromTo(".puff", { scale: .2, opacity: .95, transformOrigin: "50% 50%" }, { scale: 1.8, opacity: 0, duration: .9, ease: "power2.out", immediateRender: false }, 23.95);
+tl.set("#dust", { opacity: 0 }, 25.0);
 tl.to(".dz", { rotation: 360, transformOrigin: "50% 50%", duration: .9, repeat: 3, ease: "none" }, 24.25);
 tl.set(".dizzy", { opacity: 0 }, 28.0);
 // s7 the bench and the new starter
