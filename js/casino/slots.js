@@ -19,6 +19,7 @@ import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { quip } from './standing.js';
 import { balanceAfterResult } from './pace.js';
+import { FX, celebrate as fxCelebrate } from './fx.js';
 
 // --- symbols ---------------------------------------------------------------
 
@@ -161,6 +162,10 @@ const CSS = `
    sits on its own wrapper because Safari won't animate a transform and a filter
    on one element together. */
 .csl-blur{position:absolute;inset:0}
+/* Motion smear: a washed-out band over the spinning column (opacity only, cheap on iPhone; a live blur filter repaints every frame). */
+.csl-smear{position:absolute;inset:0;pointer-events:none;opacity:0;will-change:opacity;
+  background:repeating-linear-gradient(180deg,rgba(255,253,246,.15) 0,rgba(255,253,246,.92) calc(var(--csl-h) * .5),rgba(255,253,246,.15) var(--csl-h)),
+  repeating-linear-gradient(90deg,rgba(0,0,0,0) 0 9%,rgba(120,100,60,.12) 9% 10%)}
 .csl-col{position:absolute;left:0;right:0;top:0;will-change:transform}
 .csl-sym{height:var(--csl-h);display:flex;align-items:center;justify-content:center;padding:10%}
 .csl-sym svg{width:100%;height:100%;max-width:78px;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25))}
@@ -224,16 +229,9 @@ const CSS = `
 .csl-pay-name{color:#e5e7eb;font-size:.85rem}
 .csl-pay p{margin:0;padding:.55rem .9rem .8rem;color:#9ca3af;font:400 .8rem/1.4 system-ui,sans-serif}
 .csl-coins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.csl-coin{position:absolute;width:26px;height:26px;border-radius:50%;left:50%;top:38%;
-  background:radial-gradient(circle at 35% 35%,#fff3b0,#F0C75E 40%,#b8860b 80%);border:2px solid #8a6410;
-  font:700 13px/22px 'Oswald',sans-serif;color:#7a5508;text-align:center;
-  animation:csl-coin var(--t,1.3s) cubic-bezier(.2,.6,.4,1) var(--d,0s) forwards;opacity:0}
-@keyframes csl-coin{0%{opacity:1;transform:translate(0,0) rotate(0) scale(.6)}
-  30%{opacity:1;transform:translate(calc(var(--dx)*.55),var(--up)) rotate(200deg) scale(1)}
-  100%{opacity:0;transform:translate(var(--dx),340px) rotate(540deg) scale(.9)}}
 @media (min-width:700px){.csl{--csl-h:96px}}
 @media (prefers-reduced-motion:reduce){.csl-hit,.csl-win .csl-payline,.csl-jackpot .csl-cab{animation:none}
-  .csl-coin{animation-duration:.01s}.csl-lv-rod,.csl-lv-knob{transition:none}}
+  .csl-lv-rod,.csl-lv-knob{transition:none}}
 /* iPhone portrait: reels, result, bet and Spin in one screen (Charlie, 2026-12-12) */
 @media (max-width:480px){
   .csl{--csl-h:min(19vw,52px);padding-bottom:.4rem}
@@ -303,7 +301,7 @@ export default function mount(el, casino) {
           <div class="csl-bulbs" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
         </div>
         <div class="csl-window" role="img" aria-label="Slot reels">
-          ${[0, 1, 2].map(r => `<div class="csl-reel" data-testid="slots-reel-${r}" data-reel="${r}"><div class="csl-blur"><div class="csl-col"></div></div></div>`).join('')}
+          ${[0, 1, 2].map(r => `<div class="csl-reel" data-testid="slots-reel-${r}" data-reel="${r}"><div class="csl-blur"><div class="csl-col"></div></div><div class="csl-smear"></div></div>`).join('')}
           <div class="csl-payline" aria-hidden="true"></div>
         </div>
         <div class="csl-result" data-testid="slots-result" aria-live="polite">Pull it, loser</div>
@@ -329,7 +327,7 @@ export default function mount(el, casino) {
   const root = el.querySelector('.csl');
   const reels = [...root.querySelectorAll('.csl-reel')];
   const cols = reels.map(r => r.querySelector('.csl-col'));
-  const blurs = reels.map(r => r.querySelector('.csl-blur'));
+  const smears = reels.map(r => r.querySelector('.csl-smear'));
   const resultEl = root.querySelector('.csl-result');
   const spinBtn = root.querySelector('.csl-spin');
   const muteBtn = root.querySelector('.csl-mute');
@@ -383,41 +381,43 @@ export default function mount(el, casino) {
     cols[r].innerHTML = items.map(symHTML).join('');
     const start = -turns * h;
     if (!cols[r].animate) return Promise.resolve();
-    const blur = reducedMotion() ? 0 : 3;
-    if (blur) {
-      blurs[r].animate([
-        { filter: 'blur(0px)', offset: 0 },
-        { filter: `blur(${blur}px)`, offset: 0.25 },
-        { filter: `blur(${blur * 0.6}px)`, offset: 0.6 },
-        { filter: 'blur(0px)', offset: 1 },
+    const still = reducedMotion();
+    if (!still) {
+      smears[r].animate([
+        { opacity: 0, offset: 0 },
+        { opacity: 0.85, offset: 0.18 },
+        { opacity: 0.6, offset: 0.62 },
+        { opacity: 0, offset: 0.9 },
       ], { duration: ms, easing: 'linear', fill: 'none' });
     }
-    const anim = cols[r].animate([
+    // Anticipation: the reel kicks back a fifth of a symbol before it lets go.
+    const kick = still ? 0 : Math.min(0.12, 110 / ms);
+    const anim = cols[r].animate(kick ? [
+      { transform: `translateY(${start}px)`, easing: 'cubic-bezier(.3,0,.5,1)' },
+      { transform: `translateY(${Math.round(start - h * 0.22)}px)`, offset: kick, easing: `cubic-bezier(${EASE.join(',')})` },
+      { transform: 'translateY(0px)' },
+    ] : [
       { transform: `translateY(${start}px)` },
       { transform: 'translateY(0px)' },
-    ], { duration: ms, easing: `cubic-bezier(${EASE.join(',')})`, fill: 'none' });
+    ], { duration: ms, easing: kick ? 'linear' : `cubic-bezier(${EASE.join(',')})`, fill: 'none' });
     return anim.finished.then(() => {
       if (reducedMotion() || !cols[r].animate) return;
       // detent: a little drop past the stop and back
-      return cols[r].animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${Math.round(h * 0.07)}px)` }, { transform: 'translateY(0px)' }],
-        { duration: 170, easing: 'ease-out' }).finished;
+      return cols[r].animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${Math.round(h * 0.09)}px)`, offset: 0.35 },
+        { transform: `translateY(${-Math.round(h * 0.025)}px)`, offset: 0.7 }, { transform: 'translateY(0px)' }],
+        { duration: 240, easing: 'ease-out' }).finished;
     }).catch(() => {});
   }
 
+  let fx = null;
   function burstCoins(mult) {
     if (reducedMotion()) return;
-    const count = Math.min(48, 6 + Math.round(mult * 1.2));
-    for (let i = 0; i < count; i++) {
-      const c = document.createElement('div');
-      c.className = 'csl-coin';
-      c.textContent = 'P';
-      c.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 380)}px`);
-      c.style.setProperty('--up', `${-Math.round(80 + Math.random() * 160)}px`);
-      c.style.setProperty('--d', `${(Math.random() * 0.5).toFixed(2)}s`);
-      c.style.setProperty('--t', `${(1.1 + Math.random() * 0.7).toFixed(2)}s`);
-      coins.appendChild(c);
-    }
-    setTimeout(() => { coins.innerHTML = ''; }, 2600);
+    fx ||= new FX(coins, { z: 1 });
+    const r = coins.getBoundingClientRect(), w = reels[1].getBoundingClientRect();
+    const x = w.left + w.width / 2 - r.left, y = w.top + w.height / 2 - r.top;
+    const k = Math.min(3, 0.6 + mult / 12);
+    fxCelebrate(fx, x, y, { coins: Math.round(14 * k), confetti: Math.round(22 * k), sparks: Math.round(18 * k), ring: mult >= 10 });
+    if (mult >= 25) fx.emit('coin', { x: 0, y: -20, w: r.width, h: 1 }, { rate: 10 * k, ms: 1600, delay: 300, rain: true });
   }
 
   function highlight(line, win) {

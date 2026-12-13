@@ -52,11 +52,11 @@ const CSS = `
 .cbj-big{position:absolute;bottom:4px;right:6px;font-size:30px;line-height:1}
 .cbj-back{background:repeating-linear-gradient(45deg,#8b0d1e 0 6px,#b3142b 6px 12px);border:3px solid #fff}
 .cbj-back::after{content:"";position:absolute;inset:5px;border:2px solid var(--cfp-gold,#DAA520);border-radius:4px}
-@keyframes cbj-in{from{transform:translate(90px,-140px) rotate(20deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes cbj-flip{from{transform:rotateY(90deg)}to{transform:rotateY(0)}}
+@keyframes cbj-in{0%{transform:translate(90px,-140px) rotate(26deg) scale(.8);opacity:0}12%{opacity:1}55%{transform:translate(18px,-46px) rotate(9deg) scale(1.06)}82%{transform:translate(-2px,2px) rotate(-2deg) scale(.99)}100%{transform:none;opacity:1}}
+@keyframes cbj-flip{0%{transform:translateY(-6px) rotateY(90deg) scale(1.1)}65%{transform:translateY(-3px) rotateY(-10deg) scale(1.05)}100%{transform:none}}
 @keyframes cbj-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.cbj-in{animation:cbj-in .35s cubic-bezier(.2,.8,.3,1) both}
-.cbj-flip{animation:cbj-flip .3s ease-out both}
+.cbj-in{animation:cbj-in .42s cubic-bezier(.25,.75,.35,1) both;will-change:transform}
+.cbj-flip{animation:cbj-flip .38s cubic-bezier(.3,.7,.4,1) both;will-change:transform}
 .cbj-others{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:.35rem;margin:.2rem 0}
 .cbj-others:empty{display:none}
 .cbj-seat{background:rgba(0,0,0,.28);border:2px solid transparent;border-radius:.6rem;padding:.3rem .4rem;min-width:0}
@@ -126,7 +126,7 @@ const CSS = `
 .cbj-ok{color:#86efac}.cbj-dim{opacity:.75}.cbj-up{color:#86efac}.cbj-down{color:#fca5a5}
 .cbj-seat.cbj-old .cbj-shand{opacity:.45}
 .cbj-mini.cbj-fly{animation:cbj-fly .35s cubic-bezier(.2,.8,.3,1) both}
-@keyframes cbj-fly{from{opacity:0;transform:translateY(-60px) scale(.6)}to{opacity:1;transform:none}}
+@keyframes cbj-fly{0%{opacity:0;transform:translateY(-60px) rotate(-10deg) scale(.6)}70%{opacity:1;transform:translateY(3px) rotate(2deg) scale(1.04)}100%{opacity:1;transform:none}}
 .cbj-myplate{position:relative;display:flex;align-items:center;gap:.5rem;width:100%;max-width:24rem;padding:.25rem .45rem;
   border-radius:.7rem;border:2px solid transparent;background:rgba(0,0,0,.2)}
 .cbj-myplate.cbj-myturn{border-color:var(--cfp-gold-2,#F0C75E);background:rgba(240,199,94,.1);animation:cbj-glow 1.4s ease-in-out infinite}
@@ -135,7 +135,7 @@ const CSS = `
 .cbj-ctrl.cbj-notyet .cbj-row:first-child{opacity:.6}
 .cbj [hidden]{display:none!important}
 .cbj-ctrl>.cbj-row:first-child{flex-wrap:wrap}.cbj-ctrl>.cbj-row:first-child>.cbj-btn{flex:1 0 auto;padding:0 .6rem}
-@media (prefers-reduced-motion:reduce){.cbj-seat.cbj-on,.cbj-myplate.cbj-myturn{animation:none}}
+@media (prefers-reduced-motion:reduce){.cbj-seat.cbj-on,.cbj-myplate.cbj-myturn{animation:none}.cbj-in,.cbj-flip,.cbj-mini.cbj-fly{animation-duration:.01s}}
 @media (min-width:640px){
   .cbj{padding:1rem 1.2rem 1.2rem}
   .cbj-card{width:66px;height:94px}.cbj-rk{font-size:24px}.cbj-st{top:28px;font-size:17px}.cbj-big{font-size:36px}

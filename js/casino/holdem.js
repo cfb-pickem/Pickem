@@ -53,8 +53,8 @@ const CSS = `
 .che-card .r{position:absolute;top:2px;left:4px;font-weight:700;font-size:clamp(.9rem,4.2vw,1.35rem);line-height:1}
 .che-card .s{position:absolute;bottom:1px;right:4px;font-size:clamp(1.05rem,5vw,1.7rem);line-height:1}
 .che-card.back{background:repeating-linear-gradient(45deg,#7a1020 0 4px,#a3172c 4px 8px);border:2px solid #fdfcf8}
-.che-card.anim{animation:che-in .32s cubic-bezier(.2,.8,.3,1) both}
-@keyframes che-in{from{transform:translateY(-24px) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
+.che-card.anim{animation:che-in .4s cubic-bezier(.25,.75,.35,1) both}
+@keyframes che-in{0%{transform:translate(0,-60px) rotate(-14deg) scale(.8);opacity:0}15%{opacity:1}70%{transform:translateY(3px) rotate(2deg) scale(1.04)}100%{transform:none;opacity:1}}
 .che-pot{margin-top:.35rem;font:600 .95rem 'Oswald',sans-serif;letter-spacing:.04em}
 .che-pot b{color:var(--cfp-gold-2,#F0C75E);font-size:1.1rem}
 .che-side{font-size:.72rem;color:#d1fae5;opacity:.85}
@@ -91,7 +91,7 @@ const CSS = `
 .che-chip .lv-chips{width:20px}.che-chip .lv-chips i{width:20px;height:9px}
 .che-won{position:absolute;z-index:3;transform:translate(-50%,-50%);animation:che-won .9s cubic-bezier(.25,.8,.3,1) both}
 @keyframes che-won{from{left:50%;top:46%;opacity:.4}}
-@media (prefers-reduced-motion:reduce){.che-won{animation-duration:.01s}}
+@media (prefers-reduced-motion:reduce){.che-won,.che-card.anim{animation-duration:.01s}}
 .che-result{min-height:1.5em;text-align:center;font:600 1rem 'Oswald',sans-serif;letter-spacing:.03em;color:var(--cfp-gold-2,#F0C75E);margin:.2rem 0}
 .che-me{display:flex;align-items:center;gap:.75rem;justify-content:center;min-height:96px;margin:.1rem 0 .35rem}
 .che-me .che-hole{display:flex;gap:6px}

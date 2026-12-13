@@ -72,8 +72,9 @@ const CSS = `
     repeating-linear-gradient(-45deg,rgba(218,165,32,.55) 0 2px,transparent 2px 9px)}
 .cpk-back::after{content:'P';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:700 10cqw/1 'Oswald',sans-serif;color:var(--cpk-gold-2);text-shadow:0 2px 0 #000}
-@keyframes cpk-flip{from{transform:rotateY(90deg)}to{transform:none}}
-.cpk-flip{animation:cpk-flip .35s ease-out both}
+@keyframes cpk-flip{0%{transform:translateY(-8px) rotateY(90deg) scale(1.08)}65%{transform:translateY(-2px) rotateY(-9deg) scale(1.03)}100%{transform:none}}
+.cpk-flip{animation:cpk-flip .35s cubic-bezier(.3,.7,.4,1) both}
+@media (prefers-reduced-motion:reduce){.cpk-flip{animation-duration:.01s}}
 .cpk-result{min-height:1.9em;margin-top:8px;text-align:center;font:700 1.25rem/1.5 'Oswald',sans-serif;
   letter-spacing:.06em;text-transform:uppercase;color:#c7cbe0}
 .cpk-result.cpk-won{color:#fde68a;text-shadow:0 0 14px rgba(253,230,138,.6)}

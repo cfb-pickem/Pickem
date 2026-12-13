@@ -51,8 +51,26 @@ const CSS = `
   display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:7px}
 .ccr-die i{width:10px;height:10px;border-radius:50%;background:#111;place-self:center;visibility:hidden}
 .ccr-die i.on{visibility:visible}
-.ccr-die.roll{animation:ccrRoll var(--ccr-roll,1.2s) cubic-bezier(.3,.7,.4,1)}
-@keyframes ccrRoll{0%{transform:translate(-60px,-30px) rotate(-260deg)}70%{transform:translate(6px,4px) rotate(20deg)}100%{transform:none}}
+.ccr-die.roll{animation:ccrRoll var(--ccr-roll,1.2s) linear both;will-change:transform}
+.ccr-die.roll+.ccr-die.roll{animation-name:ccrRoll2}
+.ccr-die.roll i{animation:ccrPips var(--ccr-roll,1.2s) linear both}
+@keyframes ccrPips{0%,66%{opacity:0}74%,100%{opacity:1}}
+@keyframes ccrRoll{0%{transform:translate(-170px,-80px) rotate(-470deg) scale(1.18);opacity:0;animation-timing-function:cubic-bezier(.4,0,.9,.6)}
+ 8%{opacity:1}
+ 36%{transform:translate(-50px,0) rotate(-170deg) scale(1.08,.88);animation-timing-function:cubic-bezier(.2,.6,.5,1)}
+ 52%{transform:translate(-22px,-26px) rotate(-70deg);animation-timing-function:cubic-bezier(.5,0,.9,.5)}
+ 68%{transform:translate(0,0) rotate(-12deg) scale(1.05,.93);animation-timing-function:cubic-bezier(.2,.6,.5,1)}
+ 80%{transform:translate(7px,-7px) rotate(7deg);animation-timing-function:cubic-bezier(.5,0,.9,.5)}
+ 90%{transform:translate(4px,0) rotate(-2deg) scale(1.02,.98);animation-timing-function:ease-out}
+ 100%{transform:none;opacity:1}}
+@keyframes ccrRoll2{0%{transform:translate(-210px,-40px) rotate(-560deg) scale(1.18);opacity:0;animation-timing-function:cubic-bezier(.4,0,.9,.6)}
+ 10%{opacity:1}
+ 40%{transform:translate(-60px,0) rotate(-200deg) scale(1.08,.88);animation-timing-function:cubic-bezier(.2,.6,.5,1)}
+ 56%{transform:translate(-26px,-20px) rotate(-96deg);animation-timing-function:cubic-bezier(.5,0,.9,.5)}
+ 72%{transform:translate(-4px,0) rotate(14deg) scale(1.05,.93);animation-timing-function:cubic-bezier(.2,.6,.5,1)}
+ 84%{transform:translate(3px,-5px) rotate(-5deg);animation-timing-function:cubic-bezier(.5,0,.9,.5)}
+ 93%{transform:translate(1px,0) rotate(1deg) scale(1.02,.98);animation-timing-function:ease-out}
+ 100%{transform:none;opacity:1}}
 .ccr-msg{min-height:2.8em;text-align:center;font:700 1rem/1.3 'Oswald',sans-serif;letter-spacing:.04em;color:#d1d5db}
 .ccr-msg.won{color:#fde68a}
 .ccr-msg small{display:block;font:500 .76rem/1.35 system-ui,sans-serif;color:#cbd5e1}
@@ -86,7 +104,7 @@ const CSS = `
   .ccr-row{flex-wrap:nowrap;gap:.3rem;margin-top:.2rem;position:sticky;bottom:0;z-index:5;padding:4px 0;background:linear-gradient(transparent,rgba(5,10,8,.92) 30%)}
   .ccr-sm{min-height:40px;padding:0 .5rem;font-size:.6rem}.ccr-go{min-height:42px;min-width:0;flex:1;font-size:1.05rem}
 }
-@media (prefers-reduced-motion:reduce){.ccr-die.roll{animation:none}}
+@media (prefers-reduced-motion:reduce){.ccr-die.roll,.ccr-die.roll i{animation:none}}
 `;
 
 function injectCss() {
@@ -300,7 +318,7 @@ export default function mount(el, casino) {
     const dice = el.querySelectorAll('.ccr-die');
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     dice.forEach((die, i) => { die.classList.remove('roll'); void die.offsetWidth; die.innerHTML = dieHTML(d[i]); die.style.setProperty('--ccr-roll', `${PACE.DICE_MS}ms`); if (!reduce) die.classList.add('roll'); });
-    if (soundEnabled()) { scheduleClick(0, 1, 1); scheduleClick(0.35, 0.8, 1); scheduleClick(0.7, 0.6, 0); scheduleClick(0.95, 0.4, 0); }
+    if (soundEnabled()) { const s = PACE.DICE_MS / 1000; scheduleClick(0.36 * s, 1, 1); scheduleClick(0.68 * s, 0.8, 1); scheduleClick(0.9 * s, 0.6, 0); }
     await new Promise(r => setTimeout(r, reduce ? 80 : PACE.DICE_MS + PACE.RESULT_BEAT_MS));   // the dice land, then the result
     const hadPoint = table.point;
     apply(v);

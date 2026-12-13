@@ -244,7 +244,8 @@ export class FX {
     this._raf = 0;
     if (this.dead) return;
     const perf = globalThis.__czPerf, t0 = perf ? performance.now() : 0;
-    let dt = Math.min(0.05, (now - this._last) / 1000);
+    // rAF's timestamp is the frame start, which can be a hair before wake()'s performance.now(): never step back
+    let dt = Math.max(0, Math.min(0.05, (now - this._last) / 1000));
     this._last = now;
     // adaptive quality: a run of slow frames halves spawning and drops the glow
     if (dt > 0.024) { if (++this._slow > 24 && this.q === 1) { this.q = 0.5; this.resize({ width: this.w, height: this.h }); } } else this._slow = Math.max(0, this._slow - 1);

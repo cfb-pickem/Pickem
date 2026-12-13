@@ -106,12 +106,20 @@ const CSS = `
 .lv-say.lv-up{background:#fde68a}.lv-say.lv-bad{background:#fecaca}
 @keyframes lv-say{0%{opacity:0;transform:translate(-50%,-60%) scale(.6)}12%{opacity:1;transform:translate(-50%,-100%) scale(1.08)}
   22%{transform:translate(-50%,-100%) scale(1)}82%{opacity:1}100%{opacity:0;transform:translate(-50%,-125%)}}
-.lv-drop{animation:lv-drop .45s cubic-bezier(.2,.8,.3,1.2) both}
-@keyframes lv-drop{from{opacity:0;transform:translateY(-26px) scale(1.25)}to{opacity:1;transform:none}}
-.lv-pay{animation:lv-pay .8s cubic-bezier(.25,.8,.3,1) both}
-@keyframes lv-pay{from{opacity:0;transform:translateY(-90px) scale(.6)}to{opacity:1;transform:none}}
-.lv-take{animation:lv-take .8s cubic-bezier(.6,0,.8,.4) both}
-@keyframes lv-take{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-90px) scale(.6)}}
+.lv-drop{animation:lv-drop .45s linear both;will-change:transform}
+@keyframes lv-drop{0%{opacity:0;transform:translateY(-34px) scale(1.3) rotate(-14deg);animation-timing-function:cubic-bezier(.5,0,.9,.6)}
+  20%{opacity:1}55%{transform:translateY(0) scale(1.08,.9);animation-timing-function:cubic-bezier(.2,.6,.5,1)}
+  75%{transform:translateY(-6px) scale(.98,1.02) rotate(2deg);animation-timing-function:cubic-bezier(.5,0,.9,.6)}
+  90%{transform:translateY(0) scale(1.02,.98)}100%{opacity:1;transform:none}}
+.lv-pay{animation:lv-pay .8s linear both;will-change:transform}
+@keyframes lv-pay{0%{opacity:0;transform:translate(-24px,-96px) scale(.6) rotate(-40deg);animation-timing-function:cubic-bezier(.2,.7,.4,1)}
+  15%{opacity:1}55%{transform:translate(-4px,-30px) scale(1.06) rotate(-6deg);animation-timing-function:cubic-bezier(.5,0,.9,.6)}
+  75%{transform:translateY(0) scale(1.06,.92);animation-timing-function:cubic-bezier(.2,.6,.5,1)}
+  88%{transform:translateY(-4px) scale(.98,1.02)}100%{opacity:1;transform:none}}
+.lv-take{animation:lv-take .8s linear both;will-change:transform}
+@keyframes lv-take{0%{opacity:1;transform:none;animation-timing-function:ease-out}
+  18%{transform:translateY(3px) scale(1.06,.92);animation-timing-function:cubic-bezier(.4,0,.8,.5)}
+  100%{opacity:0;transform:translate(22px,-100px) scale(.55) rotate(30deg)}}
 .lv-gone{visibility:hidden}
 .lv-dots::after{content:"";display:inline-block;width:1.1em;text-align:left;animation:lv-dots 1.2s steps(4) infinite}
 @keyframes lv-dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}

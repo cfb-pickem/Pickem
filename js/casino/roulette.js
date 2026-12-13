@@ -12,6 +12,7 @@ import { fmt } from './ui.js';
 import { balanceAfterResult } from './pace.js';
 import { historyPanel } from './history.js';
 import { scheduleClick, fanfare, soundEnabled, unlock } from '../slotsound.js';
+import { pop } from './fx.js';
 
 const CSS = `
 .crl{max-width:640px;margin:0 auto;color:var(--cfp-ivory,#f5f0e0)}
@@ -27,7 +28,10 @@ const CSS = `
   transition:transform 4.2s cubic-bezier(.15,.65,.12,1)}
 .crl-wheel span{position:absolute;left:50%;top:50%;width:18px;margin-left:-9px;text-align:center;font:700 9px/1 'Oswald',sans-serif;color:#fff}
 .crl-hub{position:absolute;inset:34%;border-radius:50%;background:radial-gradient(circle,#f0c75e,#8a6510);box-shadow:0 0 8px rgba(0,0,0,.6)}
-.crl-ball{position:absolute;left:50%;top:6px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#bbb);
+.crl-orbit{position:absolute;inset:0;z-index:2;pointer-events:none;will-change:transform}
+.crl-wheelbox::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:2;
+  background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.28),rgba(255,255,255,0) 42%),radial-gradient(circle,rgba(0,0,0,0) 58%,rgba(0,0,0,.35) 72%,rgba(0,0,0,0) 74%)}
+.crl-ball{position:absolute;left:50%;top:6px;will-change:transform;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#bbb);
   box-shadow:0 1px 3px rgba(0,0,0,.7);z-index:2}
 .crl-ptr{position:absolute;left:50%;top:-6px;margin-left:-7px;width:0;height:0;border:7px solid transparent;border-top-color:#fde68a;z-index:3}
 .crl-out{text-align:center}
@@ -103,6 +107,46 @@ function injectCss() {
 }
 
 const KEY = 'cz-roulette-wheel';
+
+// The wheel's CSS curve, solved in JS so the ball can ride the same motion once it drops into a pocket.
+const WHEEL_MS = 4200;
+function bezier(x1, y1, x2, y2) {
+  const f = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
+  return x => { let lo = 0, hi = 1, t = x; for (let i = 0; i < 22; i++) { t = (lo + hi) / 2; if (f(x1, x2, t) < x) lo = t; else hi = t; } return f(y1, y2, t); };
+}
+const WHEEL_EASE = bezier(.15, .65, .12, 1);
+/** The ball: spins the other way on the outer track, loses speed, drops, rattles between frets, then rides the
+ *  winning pocket (which the wheel parks under the pointer). Keyframes only (transform), sampled from the wheel curve. */
+function rollBall(box, rot0, rot1) {
+  const orbit = box.querySelector('.crl-orbit'), ball = box.querySelector('.crl-ball');
+  if (!orbit?.animate) return;
+  const W = t => rot0 + (rot1 - rot0) * WHEEL_EASE(t), td = 0.6, S = 360 * 5;
+  const ad = W(td) - rot1, kf = [];
+  for (let i = 0; i <= 60; i++) {
+    const t = i / 60;
+    let a;
+    if (t <= td) a = ad - S * Math.pow(1 - t / td, 1.7);
+    else {
+      const k = (t - td) / (1 - td);
+      a = W(t) - rot1 + 16 * Math.exp(-k * 9) * Math.sin(k * 34);   // rattle over the frets, damped
+    }
+    kf.push({ transform: `rotate(${a.toFixed(2)}deg)`, offset: t });
+  }
+  orbit.animate(kf, { duration: WHEEL_MS, easing: 'linear', fill: 'forwards' });
+  const R = 24;
+  ball.animate([
+    { transform: `translateY(${ball.dataset.in ? R : 0}px)`, offset: 0 },
+    { transform: 'translateY(0px)', offset: 0.05 },
+    { transform: 'translateY(0px)', offset: td - 0.05, easing: 'cubic-bezier(.5,0,.9,.6)' },
+    { transform: `translateY(${R}px)`, offset: td + 0.02, easing: 'ease-out' },
+    { transform: `translateY(${R - 9}px)`, offset: td + 0.06, easing: 'ease-in' },
+    { transform: `translateY(${R}px)`, offset: td + 0.1, easing: 'ease-out' },
+    { transform: `translateY(${R - 4}px)`, offset: td + 0.13, easing: 'ease-in' },
+    { transform: `translateY(${R}px)`, offset: td + 0.16 },
+    { transform: `translateY(${R}px)`, offset: 1 },
+  ], { duration: WHEEL_MS, fill: 'forwards' });
+  ball.dataset.in = '1';
+}
 const MODES = [['straight', 'Straight'], ['split', 'Split'], ['street', 'Street'], ['corner', 'Corner'], ['sixline', 'Six line'], ['trio', 'Trio'], ['top', 'Top line']];
 const NEED = { split: 2, corner: 4, trio: 3 };
 
@@ -150,7 +194,7 @@ export default function mount(el, casino) {
       </div>
     </div>
     <div class="crl-stage">
-      <div class="crl-wheelbox"><div class="crl-ptr"></div><div class="crl-ball"></div><div class="crl-wheel" data-testid="roulette-wheel"></div><div class="crl-hub"></div></div>
+      <div class="crl-wheelbox"><div class="crl-ptr"></div><div class="crl-orbit"><div class="crl-ball"></div></div><div class="crl-wheel" data-testid="roulette-wheel"></div><div class="crl-hub"></div></div>
       <div class="crl-out">
         <div class="crl-num" data-testid="roulette-pocket">?</div>
         <div class="crl-msg" data-testid="roulette-result" aria-live="polite">Place your bets</div>
@@ -296,15 +340,18 @@ export default function mount(el, casino) {
     const W = WHEELS[wheel]; const seg = 360 / W.pockets; const idx = W.order.indexOf(res.pocket);
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const want = ((-((idx + 0.5) * seg) % 360) + 360) % 360;
-    const cur = ((rot % 360) + 360) % 360;
+    const cur = ((rot % 360) + 360) % 360, cur0 = rot;
     let delta = want - cur;
     if (delta > 0) delta -= 360;
     rot += delta - 360 * (reduce ? 0 : 6);
+    const rot0 = cur0;
     wheelEl.style.transform = `rotate(${rot}deg)`;
+    if (!reduce) rollBall(el, rot0, rot);
     if (soundEnabled()) for (let i = 0; i < 24; i++) scheduleClick(i * 0.06 + i * i * 0.004, 0.4, 0);
     await new Promise(r => setTimeout(r, reduce ? 150 : 4300));
     numEl.textContent = res.label;
     numEl.className = `crl-num ${res.color}`;
+    pop(numEl, { from: 0.4, ms: 520 });
     el.querySelectorAll(`.crl-c[data-x="${res.pocket}"]`).forEach(c => c.classList.add('hit'));
     const pay = Number(res.payout); const total = Number(res.total);
     if (pay > 0) {
