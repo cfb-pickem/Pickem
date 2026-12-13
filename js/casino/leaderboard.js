@@ -21,7 +21,7 @@ import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
 import { badgeTags } from './vegas.js';
 
-const POLL_MS = 10000;
+const POLL_MS = 30000;   // casino_leaderboard is the priciest RPC; the tab click + tab focus refresh right away
 const CSS = `
 .clb{max-width:40rem;margin:0 auto;padding:.75rem .7rem .8rem;border-radius:.9rem;background:rgba(10,11,13,.92);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(218,165,32,.3);box-shadow:0 10px 30px rgba(0,0,0,.45)}
@@ -249,7 +249,7 @@ export default function mount(el, casino) {
   }
 
   refresh();
-  setInterval(refresh, POLL_MS);
+  setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.querySelector('[data-tab="leaderboard"]')?.addEventListener('click', () => setTimeout(refresh, 0));
   el.addEventListener('click', e => { if (e.target.closest('[data-benefits]')) openBenefits(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
