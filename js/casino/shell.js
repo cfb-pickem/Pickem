@@ -341,8 +341,13 @@ function wireBroke() {
 // settled: after a round (or on entry), so Vegas's invite and throw-out never
 // play over a hand that's still animating; the background poll passes nothing.
 // afterRound: a game's round, not the entry/resync check (vegas.js holds for it).
+// The header says which room you're in (the compact phone header shows only this).
+const ROOM_TITLES = { main: "Picky's Losers Casino", high: 'High Roller Room', vegas: "Picky's Casino Las Vegas",
+  evil: "Evil Picky's Casino", tenm: 'The $10 Million Club' };
 function tierUpdate(d, opts) {
   if (!d) return;
+  const title = document.querySelector('.cz-title');
+  if (title && ROOM_TITLES[d.room || 'main']) title.textContent = ROOM_TITLES[d.room || 'main'];
   state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
   state.minBet = Number(d.min_bet || 1);   // 5,000 in Vegas / Evil, a diamond in the $10M Club
   state.room = d.room || 'main';
@@ -396,9 +401,31 @@ function setSubMode(tab, mode) {
   mountGame(mode, panel.querySelector(`[data-sub-panel="${mode}"]`));
 }
 
-function openTab(want) {
+// On a phone a game tab is the whole screen: one compact header (room, balance,
+// Picky's line), the tabs, the game. The lobby (Leaderboard) keeps the banners.
+const phone = () => matchMedia('(max-width: 480px)').matches;
+function gameIntoView() {
+  if (!phone()) return;
+  const hero = document.querySelector('.cz-hero');
+  if (!hero) return;
+  // the game mounts a moment later (the page may not be tall enough yet): try a few times
+  let tries = 0;
+  const go = () => {
+    const was = hero.style.position;
+    hero.style.position = 'static';   // its place in the page, not where it's stuck
+    const y = hero.getBoundingClientRect().top + scrollY;
+    hero.style.position = was;
+    if (Math.abs(scrollY - y) > 2) scrollTo({ top: y });
+    if (Math.abs(scrollY - y) > 2 && ++tries < 8) setTimeout(go, 150 * tries);
+  };
+  requestAnimationFrame(go);
+}
+
+function openTab(want, { scroll = false } = {}) {
   let [tab, sub] = String(want || '').split('/');
   if (!document.querySelector(`[data-panel="${tab}"]`)) tab = 'leaderboard';
+  document.body.dataset.czTab = tab;
+  if (scroll && tab !== 'leaderboard') gameIntoView();
   document.querySelectorAll('.cz-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   document.querySelectorAll('.cz-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
   if (SUBS[tab]) {
@@ -410,8 +437,8 @@ function openTab(want) {
 }
 
 function wireTabs() {
-  document.querySelectorAll('.cz-tab').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
-  document.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => setSubMode(b.closest('[data-panel]').dataset.panel, b.dataset.sub)));
+  document.querySelectorAll('.cz-tab').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab, { scroll: true })));
+  document.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => { setSubMode(b.closest('[data-panel]').dataset.panel, b.dataset.sub); gameIntoView(); }));
 }
 
 function relTime(at) {
@@ -515,7 +542,7 @@ export async function startCasino() {
     say(quip(IDLE_LINES));
   }
 
-  openTab(location.hash.slice(1) || 'leaderboard');
+  openTab(location.hash.slice(1) || 'leaderboard', { scroll: true });
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
   startDaily(casinoApi);

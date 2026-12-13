@@ -68,6 +68,24 @@ const CSS = `
 .ccr-tot{text-align:center;font:600 .76rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#b4b9c2;margin-top:.35rem}
 .ccr-help{margin-top:.5rem;font-size:.76rem;color:#b4b9c2}
 .ccr-help summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font:600 .7rem 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase}
+@media (max-width:480px){
+  .ccr{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.5rem;align-items:center}
+  .ccr>*{grid-column:1/-1}.ccr>.ccr-stage{grid-column:1;margin:.2rem 0}.ccr>.ccr-msg{grid-column:2}
+  .ccr-dice{gap:.3rem}.ccr-die{width:40px;height:40px;border-radius:7px;padding:4px}.ccr-die i{width:7px;height:7px}
+  .ccr-msg{min-height:2.5em;font-size:.8rem;line-height:1.25;text-align:left}.ccr-msg small{font-size:.66rem;line-height:1.25}
+  .ccr-rolls{flex-wrap:nowrap;overflow:hidden;min-height:1.1rem;margin-bottom:.2rem}.ccr-rolls span{flex:none;font-size:.6rem;min-width:1.3rem;padding:0 .2rem}
+  .ccr-felt{padding:4px;border-width:2px;border-radius:10px}
+  .ccr-felt>div+div{margin-top:3px}
+  .ccr-pts,.ccr-two,.ccr-four,.ccr-six{gap:3px}
+  .ccr-box{min-height:32px;padding:1px;font-size:.8rem;line-height:1.1}.ccr-box small{font-size:.5rem;line-height:1.1}
+  .ccr-wide{min-height:30px;font-size:.75rem;gap:.25rem}.ccr-field{font-size:.62rem}
+  .ccr-chip{min-width:16px;height:15px;padding:0 2px;font-size:.5rem;line-height:11px;border-width:1px}
+  .ccr-x{min-width:22px;min-height:22px}.ccr-oddsbtn{min-height:22px}
+  .ccr-puck{top:-7px;height:14px;line-height:14px;width:24px;margin-left:-12px;font-size:.45rem}
+  .ccr-tot{margin-top:.15rem;font-size:.66rem}
+  .ccr-row{flex-wrap:nowrap;gap:.3rem;margin-top:.2rem;position:sticky;bottom:0;z-index:5;padding:4px 0;background:linear-gradient(transparent,rgba(5,10,8,.92) 30%)}
+  .ccr-sm{min-height:40px;padding:0 .5rem;font-size:.6rem}.ccr-go{min-height:42px;min-width:0;flex:1;font-size:1.05rem}
+}
 @media (prefers-reduced-motion:reduce){.ccr-die.roll{animation:none}}
 `;
 

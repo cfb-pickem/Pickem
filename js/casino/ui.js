@@ -41,6 +41,16 @@ const CSS = `
 .cbet-item i{flex:0 0 26px;height:26px;display:block}
 .cbet-item small{display:block;font-weight:600;font-size:.62rem;color:#e7d9b8;letter-spacing:.06em}
 .cbet-item:active{transform:translateY(1px)}
+/* iPhone portrait: two tight rows so the game above and its Deal / Spin still fit one screen */
+@media (max-width:480px){
+  .cbet{gap:.25rem}
+  .cbet-top,.cbet-chips{gap:.25rem}
+  .cbet-label{display:none}
+  .cbet-input{width:5.6rem;min-height:38px;font-size:1rem;padding:.2rem .3rem}
+  .cbet-mini{min-height:38px;padding:0 .5rem;font-size:.7rem;letter-spacing:.06em}
+  .cbet-chip{min-width:40px;min-height:38px;padding:0 .4rem;font-size:.74rem}
+  .cbet-cap{font-size:.58rem}
+}
 `;
 
 function injectOnce() {
@@ -66,6 +76,12 @@ const CAP = 50000;                 // casino_take_bet's max outside the High Rol
 export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true } = {}) {
   const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
   const club = casino.room && casino.room() === 'tenm';
+  // the line under the chips names the room you're in (Vegas used to read "High Roller Room")
+  const capText = () => {
+    const room = casino.room ? casino.room() : 'main', lo = casino.minBet ? casino.minBet() : 1;
+    if (room === 'vegas' || room === 'evil') return `${room === 'vegas' ? 'Vegas' : "Evil Picky's"}: ${fmt(lo)} minimum, no max bet`;
+    return capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`;
+  };
   if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
   initial = Math.max(initial, casino.minBet ? casino.minBet() : 1);   // Vegas / Evil: the table minimum
   injectOnce();
@@ -86,7 +102,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
         ${CHIPS.map(v => `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${v}">+${v >= 1000 ? '1K' : v}</button>`).join('')}
         ${rebet ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
       </div>`}
-      ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`}</div>`}
+      ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capText()}</div>`}
     </div>`;
   const input = el.querySelector('input');
   const stepNow = () => Math.max(1, Math.floor(Number(typeof step === 'function' ? step() : step) || 1));
@@ -119,6 +135,8 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   function fit() {
     if (!input.isConnected || casino.balance() == null || document.activeElement === input) return;   // never under their thumb; change clamps it
     input.value = fitBet({ wanted, balance: casino.balance(), cap: noCap ? Infinity : capNow(), min: minNow(), step: stepNow() });
+    const capEl = el.querySelector('.cbet-cap');
+    if (capEl && !club) capEl.textContent = capText();   // walked into Vegas / Evil with the box up
   }
   document.addEventListener('casino:balance', fit);
   fit();

@@ -234,6 +234,16 @@ const CSS = `
 @media (min-width:700px){.csl{--csl-h:96px}}
 @media (prefers-reduced-motion:reduce){.csl-hit,.csl-win .csl-payline,.csl-jackpot .csl-cab{animation:none}
   .csl-coin{animation-duration:.01s}.csl-lv-rod,.csl-lv-knob{transition:none}}
+/* iPhone portrait: reels, result, bet and Spin in one screen (Charlie, 2026-12-12) */
+@media (max-width:480px){
+  .csl{--csl-h:min(19vw,52px);padding-bottom:.4rem}
+  .csl-jp .cjp{margin-bottom:.3rem}.csl-jp .cjp-m{padding:.2rem .2rem .15rem}.csl-jp .cjp-s{display:none}.csl-jp .cjp-v{font-size:.95rem}
+  .csl-cab{padding:.45rem .5rem .55rem}
+  .csl-marquee{padding:.25rem .4rem;margin-bottom:.35rem}.csl-sub{display:none}
+  .csl-result{min-height:1.8rem;margin:.3rem 0;font-size:1.05rem;line-height:1.8rem}
+  .csl-row{gap:.4rem}.csl-spin{min-height:50px}.csl-mute{min-height:50px;width:48px}
+  .csl-lever{height:110px}
+}
 `;
 
 function injectCss() {

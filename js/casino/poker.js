@@ -87,6 +87,21 @@ const CSS = `
 .cpk-go:disabled{opacity:.55;cursor:wait}
 .cpk-go[hidden],.cpk-actions[hidden]{display:none}
 @media (min-width:600px){.cpk-pay{font-size:.9rem}.cpk-pay td{padding:4px 12px}.cpk-machine{padding:16px}}
+/* iPhone portrait: paytable, cards, result, bet and Deal / Draw in one screen (Charlie, 2026-12-12) */
+@media (max-width:480px){
+  .cpk-games{flex-wrap:nowrap;gap:.25rem;margin-bottom:4px}.cpk-games button{min-height:32px;padding:0 .4rem;font-size:.62rem;flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cpk-jp{display:none}
+  .cpk-machine{padding:6px 6px 8px}
+  .cpk-title{display:none}
+  .cpk-pay{font-size:.6rem}.cpk-pay th{font-size:.55rem;padding:1px 4px}.cpk-pay td{padding:0 4px;line-height:1.02}
+  .cpk-screen{margin-top:5px;padding:5px}
+  .cpk-hand{min-height:1.3em;font-size:.95rem;line-height:1.3}.cpk-hint{min-height:1em;font-size:.68rem;margin-bottom:3px}.cpk-hint:empty{display:none}
+  .cpk-du-msg:empty{display:none}
+  .cpk-cards{gap:4px;max-width:232px;margin:0 auto}.cpk-hold{padding:2px 0;font-size:.6rem}
+  .cpk-result{min-height:1.5em;margin-top:3px;font-size:1.05rem;line-height:1.4}
+  .cpk-coins{margin-top:2px;gap:.25rem}.cpk-opt{min-height:32px;padding:0 .55rem}
+  .cpk-actions{margin-top:4px}.cpk-go{min-height:42px;font-size:1.1rem}
+}
 `;
 
 const BIG = { royal: 1, four_deuces: 1, wild_royal: 1, five_kind: 1, sf: 1, aces_kick: 1, low_kick: 1, aces: 1, low_quads: 1, quads: 1 };

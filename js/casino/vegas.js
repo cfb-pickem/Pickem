@@ -898,6 +898,9 @@ const CSS = `
 body.cz-vegas{background:radial-gradient(120% 60% at 50% 0%,#2a1f3d,#0b0812 70%) fixed}
 body.cz-vegas .cz-panel{border-radius:1.1rem;padding:.6rem;background:radial-gradient(ellipse at 50% 15%,#13684a,#063a28 60%,#031a12);border:2px solid #b8892b;
   box-shadow:inset 0 0 0 5px #2a1a0c,inset 0 0 0 7px rgba(240,199,94,.55),0 12px 34px rgba(0,0,0,.6)}
+body.cz-vegas .cz-hero{border:1px solid #b8892b;background:linear-gradient(160deg,#2a1f3d,#0b0812 60%,#3a2a12)}
+body.cz-evil .cz-hero{border:1px solid #991b1b;background:linear-gradient(160deg,#3b0a0a,#0a0000 60%,#2b0505)}
+body.cz-evil .cz-title{color:#fca5a5}
 body.cz-vegas .cz-tab[aria-selected="true"]{background:linear-gradient(180deg,#fff2b8,#F0C75E 45%,#b8892b);color:#1a0f02}
 body.cz-evil{background:radial-gradient(120% 60% at 50% 100%,#5c0b0b,#120202 60%,#050000) fixed}
 body.cz-evil .cz-panel{border-radius:1.1rem;padding:.6rem;background:radial-gradient(ellipse at 50% 15%,#3b0a0a,#1a0303 60%,#0a0000);border:2px solid #991b1b;

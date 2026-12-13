@@ -142,6 +142,30 @@ const CSS = `
   .cbj-cards,.cbj-mine .cbj-cards{min-height:96px}
   .cbj-others{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 }
+/* iPhone portrait: the table, the result, the moves, the bet and Deal in one screen (Charlie, 2026-12-12) */
+@media (max-width:480px){
+  .cbj{padding:.35rem .4rem .5rem}
+  .cbj-top{min-height:32px;gap:.35rem}.cbj-top .cbj-ghost{min-height:32px;padding:0 .6rem}
+  .cbj-area{gap:.1rem;padding:.05rem 0}
+  .cbj-label{font-size:.58rem}
+  .cbj-cards,.cbj-mine .cbj-cards{min-height:66px}
+  .cbj-card{width:46px;height:66px;border-radius:6px}.cbj-card+.cbj-card{margin-left:-16px}
+  .cbj-rk{font-size:17px;top:3px;left:4px}.cbj-st{top:20px;left:5px;font-size:12px}.cbj-big{font-size:24px;bottom:3px;right:5px}
+  .cbj-total{height:21px;line-height:17px;font-size:.85rem;min-width:38px}
+  .cbj-mine{margin-top:.15rem;padding-top:.15rem}
+  .cbj-myplate{padding:.1rem .4rem;gap:.35rem}.cbj-myplate .cbj-spot{min-height:30px}.cbj-myplate .cbj-circle{width:30px;height:30px;padding-bottom:3px}
+  .cbj-who{display:flex;align-items:baseline;gap:.4rem}.cbj-who b{display:inline}
+  .cbj-hand{padding:.15rem;gap:.1rem}.cbj-hbet{font-size:.66rem}
+  .cbj-result{font-size:1.1rem;min-height:1.4rem}
+  .cbj-msg{font-size:.74rem;padding:.05rem 0;min-height:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cbj-ctrl{gap:.3rem;margin-top:.15rem}
+  .cbj-ctrl>.cbj-row:first-child{flex-wrap:nowrap;gap:.25rem}.cbj-ctrl>.cbj-row:first-child>.cbj-btn{flex:1 1 0;padding:0 .15rem;min-width:0;font-size:.7rem;letter-spacing:.02em}
+  .cbj-btn{min-height:38px}
+  .cbj-sres:empty{display:none}
+  .cbj-betrow{padding:.3rem;gap:.3rem}
+  .cbj-betrow .cbj-gold{min-height:40px}
+  .cbj-sides input{min-height:34px;width:3.8rem}
+}
 `;
 
 const RULES = 'House rules: 6-deck shoe with a cut card, new shoe when it comes out. Dealer stands on soft 17 and peeks for blackjack. ' +

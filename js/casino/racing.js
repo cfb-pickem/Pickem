@@ -98,6 +98,25 @@ const CSS = `
 .chr-x{min-width:44px;min-height:40px;border-radius:.4rem;border:1px solid #555;background:#1a1a1a;color:#fca5a5;font-size:1.1rem;cursor:pointer}
 .chr-note{font-size:.75rem;color:#9ca3af;text-align:center}
 .chr-rail{margin-top:.6rem;font-size:.8rem;color:#d1d5db;line-height:1.5}
+@media (max-width:480px){
+  .chr-top{margin-bottom:.2rem}.chr-top .chr-h{font-size:1rem}.chr-sub{font-size:.66rem}.chr-btn.chr-small{min-height:34px;font-size:.66rem;padding:0 .6rem}
+  .chr-status{font-size:.78rem;padding:.2rem;margin-bottom:.2rem}
+  .chr-lead{grid-template-columns:repeat(6,minmax(0,1fr));min-height:1.5rem;margin:.2rem 0;gap:.15rem}
+  .chr-lp{height:1.5rem;font-size:.58rem;padding:0 .15rem;gap:.15rem}.chr-lp em{font-size:.6rem}.chr-sw{width:12px;height:12px;font-size:.5rem;line-height:10px}
+  .chr-comm{min-height:0;font-size:.7rem;padding:.2rem .4rem}.chr-comm div{display:none}.chr-comm div:last-child{display:block;font-size:.74rem}
+  .chr-result{margin:.3rem 0;padding:.4rem .5rem}.chr-mine{font-size:1rem}
+  .chr-board{margin-top:.3rem;padding:.35rem}
+  .chr-types{display:flex;overflow-x:auto;gap:.25rem;margin-bottom:.3rem;scrollbar-width:none}.chr-type{flex:none;min-height:32px;font-size:.62rem;padding:0 .5rem}
+  .chr-board-h{margin-bottom:.2rem}
+  .chr-row{min-height:40px;padding:.15rem .35rem}.chr-row+.chr-row{margin-top:.2rem}.chr-num{width:28px;height:28px;font-size:.85rem}
+  .chr-name{font-size:.82rem}.chr-backers{font-size:.62rem}.chr-odds b{font-size:.95rem}
+  .chr-betbox{position:sticky;bottom:0;z-index:5;margin-top:.3rem;gap:.25rem;padding:.35rem .3rem calc(.35rem + env(safe-area-inset-bottom,0px));
+    background:rgba(8,10,12,.96);border-top:1px solid #2a7a55;border-radius:.6rem .6rem 0 0}
+  .chr-quote{font-size:.68rem;min-height:0;padding:.2rem .4rem;line-height:1.3}.chr-quote:empty{display:none}
+  .chr-acts{gap:.3rem}.chr-acts .chr-btn{min-height:40px;font-size:.8rem}.chr-go{min-height:40px}
+  .chr-slip{max-height:5.5rem;overflow-y:auto}.chr-tick{min-height:34px;font-size:.7rem}.chr-x{min-height:30px;min-width:34px}
+  .chr-note{font-size:.62rem}.chr-note:empty{display:none}
+}
 .chr-rail b{color:var(--cfp-gold-2,#F0C75E);font:600 .75rem 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase}
 .chr-seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:.35rem;margin-top:.3rem}
 .chr-seat{display:flex;align-items:flex-end;gap:.4rem;padding:.3rem .45rem;border-radius:.6rem;background:rgba(0,0,0,.35);border:1px solid rgba(218,165,32,.25);min-width:0}
@@ -663,7 +682,7 @@ export default function mount(el, casino) {
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     W = cv.clientWidth || 360;
-    K = W >= 560 ? 1.35 : 1;
+    K = W >= 560 ? 1.35 : W <= 480 ? 0.75 : 1; // a phone keeps the track short so the bet bar fits
     SKY = Math.round(56 * K); LANE_H = Math.round(30 * K); LANES_H = LANE_H * 6; APRON = Math.round(26 * K);
     H = SKY + LANES_H + APRON;
     cv.style.height = H + 'px';

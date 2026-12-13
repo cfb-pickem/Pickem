@@ -57,7 +57,7 @@
 
   <link rel="stylesheet" href="./css/tailwind.css?v=1a362a90">
   <style>
-    html, body { overflow-x: hidden; overscroll-behavior-y: contain; }
+    html, body { overflow-x: hidden; overflow-x: clip; overscroll-behavior-y: contain; }
     /* iPhone: two quick taps on a chip are two chips, not Safari's double-tap zoom.
        manipulation still allows pinch-zoom; :where() keeps it at zero specificity so a
        game's own touch-action (the slots lever's none) still wins. */
@@ -154,6 +154,42 @@
     div.cz-lord.is-crowned { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); border-color: var(--cfp-gold-2); }
     /* Diamond Tier pieces stay hidden until js/casino/diamond.js styles them for a Diamond member. */
     .czd-title-chip, .czl-chip, .cz-tap-phrase { display: none; }
+    /* A phone (Charlie, 2026-12-12: every game in one screen, one
+       clear header). The header shrinks to one sticky bar: the room, the balance and
+       Picky's latest line; the tabs stick under it. The Lord banner, jackpots, who's
+       playing, the room doors and the offers live in the Lobby tab. */
+    @media (max-width: 480px) {
+      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-offers, #cz-room, #cz-vip-door, #cz-tenm-door, .czd-banner) { display: none !important; }
+      body[data-cz-tab] .cz-hero { position: sticky; top: 0; z-index: 31; height: 66px; margin: 0 -.25rem .3rem;
+        padding: .3rem .6rem; row-gap: .1rem; border-radius: 0 0 .7rem .7rem; grid-template-rows: 28px 1fr;
+        grid-template-areas: "picky title bal" "says says says" !important; }   /* Diamond / Lord chips hide here */
+      body[data-cz-tab] .cz-picky { width: 38px; height: 26px; }
+      body[data-cz-tab] .cz-title { font-size: .86rem; line-height: 1; }
+      body[data-cz-tab] .cz-bal-label { display: none; }
+      body[data-cz-tab] .cz-bal-num { font-size: 1.15rem; }
+      body[data-cz-tab] .cz-bal-riding { font-size: .62rem; }
+      body[data-cz-tab] :is(.czd-title-chip, .czl-chip) { display: none !important; }
+      body[data-cz-tab] .cz-says { font-size: .72rem; line-height: 1.18; height: calc(1.18em * 2); -webkit-line-clamp: 2; }
+      body[data-cz-tab] .cz-tabs { top: 66px; padding: .15rem; margin-bottom: .4rem; gap: .2rem; }
+      body[data-cz-tab] .cz-tab { min-height: 38px; }
+      body[data-cz-tab] .cz-tab .cz-ico { font-size: .95rem; margin-bottom: .1rem; }
+      body[data-cz-tab] .cz-sub { margin-bottom: .35rem; }
+      body[data-cz-tab] .cz-sub button { min-height: 34px; }
+      /* tall enough that the page can always scroll the room bar to the top */
+      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { min-height: calc(100dvh - 120px); }
+      /* The lobby on a phone: the room bar, then the tabs, then the room's one notice (in Vegas,
+         the way back to the main floor). The Lord, the jackpots and who's playing sit below the
+         tabs with the leaderboard instead of stacking above them. */
+      #cz-casino:not([hidden]) { display: flex; flex-direction: column; }
+      #cz-casino > .cz-hero { order: 0; } #cz-casino > .cz-tabs { order: 1; } #cz-casino > #cz-room { order: 2; }
+      #cz-casino > #cz-offers { order: 3; } #cz-casino > #cz-lord { order: 4; } #cz-casino > #cz-jackpots { order: 5; }
+      #cz-casino > #cz-playing { order: 6; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, .czd-banner) { order: 7; }
+      #cz-casino > .cz-panel { order: 8; } #cz-casino > * { order: 9; }   /* the floor feed and the rest stay below the game */
+      /* the room's name is in the bar on top already */
+      .cv-inside .cv-sign { display: none; }
+      /* the room frames (Vegas, Evil, High Roller, $10M Club) keep their look with a thinner mat */
+      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { padding: .3rem; }
+    }
     .cz-loading { text-align: center; color: #9ca3af; padding: 3rem 0; font: 600 .9rem 'Oswald', sans-serif; letter-spacing: .14em; text-transform: uppercase; }
     @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking, .cz-confetti { animation: none; } }
   </style>
@@ -196,7 +232,7 @@
         <div id="cz-offers" data-testid="casino-offers" hidden></div>
 
         <nav class="cz-tabs" role="tablist" aria-label="Games">
-          <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Leaderboard</button>
+          <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Lobby</button>
           <button class="cz-tab" role="tab" data-tab="blackjack" data-testid="casino-tab-blackjack"><span class="cz-ico" aria-hidden="true">🂡</span>Blackjack</button>
           <button class="cz-tab" role="tab" data-tab="slots" data-testid="casino-tab-slots"><span class="cz-ico" aria-hidden="true">🎰</span>Slots</button>
           <button class="cz-tab" role="tab" data-tab="tables" data-testid="casino-tab-tables"><span class="cz-ico" aria-hidden="true">🎡</span>Tables</button>

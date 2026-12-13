@@ -66,6 +66,15 @@ const CSS = `
 .cvs-ld i{display:block;height:6px;background:#374151}.cvs-ld i.on{background:#f59e0b}
 .cvs-ld-n{font-size:.6rem;color:#9ca3af;text-align:center}
 @media (prefers-reduced-motion:reduce){.cvs-cell.cvs-hot{animation:none;background:rgba(253,230,138,.55)}}
+/* iPhone portrait: machine, reels, result, bet and Spin in one screen (Charlie, 2026-12-12) */
+@media (max-width:480px){
+  .cvs-pick{flex-wrap:nowrap;margin-bottom:.3rem;gap:.25rem}.cvs-pick button{min-height:34px;padding:0 .45rem;font-size:.66rem;flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cvs-cab .cjp{margin-bottom:.3rem}.cvs-cab .cjp-m{padding:.2rem .2rem .15rem}.cvs-cab .cjp-s{display:none}.cvs-cab .cjp-v{font-size:.95rem}
+  .cvs-name{font-size:1rem}.cvs-blurb{display:none}
+  .cvs-msg{min-height:2.2em;margin-top:.25rem;font-size:.92rem}
+  .cvs-line{margin-top:.15rem}
+  .cvs-row{flex-wrap:nowrap;margin-top:.3rem;gap:.35rem}.cvs-spin{min-height:44px;min-width:0;flex:1}.cvs-small{min-height:40px;padding:0 .5rem;font-size:.7rem}
+}
 `;
 
 function injectCss() {
