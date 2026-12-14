@@ -1,5 +1,5 @@
 // tools/casino/e2e/holdem-nl.mjs: Texas Hold'em, solo vs Picky's bots and multiplayer.
-//   node tools/casino/e2e/holdem-nl.mjs local [--shots DIR]
+//   node tools/casino/e2e/holdem-nl.mjs local [--shots DIR] [--base URL]
 // Solo vs bots on iPhone 14 and desktop (hands to showdown, named winning hand,
 // bot badges, poll rate, no overflow, 44px controls), then 3 real players at one
 // table (2 desktop + 1 iPhone) playing hands to a showdown. Wallet == ledger,
@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs';
 import * as L from './lib.mjs';
 
 const argv = process.argv.slice(2);
-const cfg = L.config(argv[0] || 'local');
+const cfg = L.config(argv[0] || 'local', argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : undefined);
 // prod: zz loser users only (the casino isn't announced, so the public table is empty).
 cfg.teamBase = Number(process.env.TEAM_BASE || 2600);
 const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : '/tmp/casino-adv/holdem-build';

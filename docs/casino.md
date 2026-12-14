@@ -221,10 +221,22 @@ there is shown and named ("Full House, Kings full of Fours"; `casino_holdem_hand
   `holdem-join`, `holdem-buyin-amount`, `holdem-buyin-go`, `holdem-fold`,
   `holdem-check`, `holdem-call`, `holdem-bet`, `holdem-raise`, `holdem-allin`,
   `holdem-amount`, `holdem-stand`, `holdem-topup`, `holdem-back`,
-  `holdem-result`, `holdem-table-id`, `holdem-hand-no`, `holdem-seat-count`.
+  `holdem-result`, `holdem-table-id`, `holdem-hand-no`, `holdem-seat-count`,
+  `holdem-dealer`, `holdem-dealer-says`, `holdem-sound`.
+- The live room (2026-12-13, display only, same RPCs): a dealer from the dealer.js
+  roster stands top center behind the chip tray and deck (same shift clock as
+  blackjack), the button puck slides, blinds go out, hole cards are pitched
+  clockwise from the small blind, a burn card goes before each street, the flop
+  is spread and turned one card at a time, bets sit in front of the seats until
+  the street closes and slide into the pot, the showdown turns hands up (before
+  the run-out when all in), lights the winning five and pushes the pot. The beats
+  are timestamps turned into CSS animation delays, and the page holds its next poll
+  (at most 6 s) and a new hand's view until the show on screen is done.
+  `node tools/casino/cine/holdemshots.mjs DIR --base URL [--vp desktop] [--cpu 4]`
+  films a hand on the local stack (`--cpu 4`: frame pacing only).
 - Tests: `tools/casino/run.sh holdem` and `tools/casino/run.sh holdem_nl`, `node --test tools/casino/holdem.test.mjs`
   (the SQL fuzz runs against `CASINO_PG_URL` or the local stack, skipped if none),
-  `node tools/casino/e2e/holdem-nl.mjs local`.
+  `node tools/casino/e2e/holdem-nl.mjs local [--base URL]`.
 
 ## Diamond tiers, High Roller Room, Lord takeover (2026-12-12)
 
