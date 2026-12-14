@@ -31,7 +31,7 @@ const CHANDELIER = `<svg viewBox="0 0 240 150" width="100%" height="100%" aria-h
   ${Array.from({ length: 26 }, (_, i) => {
     const r = i % 4, a = (i * 137) % 360, rx = 40 + r * 22;
     const x = 120 + Math.cos(a * Math.PI / 180) * rx, y = 34 + r * 20 + Math.sin(a * Math.PI / 180) * (6 + r * 2) + 8;
-    return `<path class="tm-gem" style="animation-delay:${((i * 0.23) % 2.4).toFixed(2)}s" d="M${x.toFixed(1)} ${(y - 6).toFixed(1)} l4 5 l-4 10 l-4 -10 z" fill="url(#tmIce)"/>`;
+    return `<path d="M${x.toFixed(1)} ${(y - 6).toFixed(1)} l4 5 l-4 10 l-4 -10 z" fill="url(#tmIce)"/>`;
   }).join('')}
   <path d="M106 112 l14 -14 l14 14 l-14 24 z" fill="url(#tmIce)" stroke="#fff" stroke-width="1"/></svg>`;
 
@@ -54,8 +54,8 @@ function teaseHtml() {
     <h2 id="tm-tease-h" class="tm-h">The $10 Million Club</h2>
     <p class="tm-body" data-testid="casino-tenm-tease-text">${esc(TEASE_TEXT)}</p>
     <p class="tm-sub">Diamonds, gold bars, supercar keys and the odd superyacht on the table. A crystal chandelier the size of your apartment. No max bet. Members only.</p>
-    <div class="tm-lock" data-testid="casino-tenm-lock"><span aria-hidden="true">🔒</span> Reach 10,000,000 to enter</div>
-    <button type="button" class="cv-gold-btn" data-testid="casino-tenm-tease-ok">How quaint. Noted.</button></div></div>`;
+    <div class="tm-lock" data-testid="casino-tenm-lock">Reach 10,000,000 to enter</div>
+    <button type="button" class="tm-btn" data-testid="casino-tenm-tease-ok">How quaint. Noted.</button></div></div>`;
 }
 
 let teased = false;
@@ -142,8 +142,8 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
       w.innerHTML = v.tenm
         ? `<div class="tm-door" data-testid="casino-tenm-door"><div><h2 class="tm-h">The $10 Million Club</h2>
             <p class="tm-line">Real diamonds instead of chips. No max bet. Your name is engraved on the list.</p></div>
-            <button type="button" class="cv-gold-btn" data-testid="casino-tenm-enter">Enter the Club</button></div>`
-        : `<div class="tm-door is-locked" data-testid="casino-tenm-locked"><div><h2 class="tm-h"><span aria-hidden="true">🔒</span> The $10 Million Club</h2>
+            <button type="button" class="tm-btn" data-testid="casino-tenm-enter">Enter the Club</button></div>`
+        : `<div class="tm-door is-locked" data-testid="casino-tenm-locked"><div><h2 class="tm-h">The $10 Million Club</h2>
             <p class="tm-line">Reach 10,000,000 to enter. You are ${fmt(Math.max(0, TENM_AT - total))} short. The doorman is not holding his breath.</p></div></div>`;
       (document.getElementById('cz-vip-door') || bar).after(w);
       w.querySelector('[data-testid="casino-tenm-enter"]')?.addEventListener('click', e => enterClub(casino, e.currentTarget, v));
@@ -219,52 +219,50 @@ function decorate(on) {
 }
 
 const CSS = `
-.tm-modal{position:fixed;inset:0;z-index:395;display:grid;place-items:center;padding:1rem;background:rgba(2,4,8,.82);backdrop-filter:blur(4px)}
-.tm-card{width:min(100%,27rem);max-height:calc(100vh - 2rem);overflow:auto;padding:1.2rem 1.2rem 1.1rem;border-radius:1rem;text-align:center;color:#eef6ff;
-  background:radial-gradient(120% 80% at 50% 0%,#1d2633,#06080c 70%);border:2px solid transparent;
-  background-clip:padding-box;box-shadow:0 0 0 2px #cfefff,0 0 30px rgba(143,211,255,.35),0 20px 60px rgba(0,0,0,.7);animation:tmPop .5s both}
-.tm-preview{position:relative;height:120px;margin-bottom:.4rem}
-.tm-preview-ch{position:absolute;left:50%;top:-6px;width:170px;height:106px;transform:translateX(-50%);filter:drop-shadow(0 0 12px rgba(207,239,255,.7))}
-.tm-preview-row{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:.35rem;filter:blur(.6px) grayscale(.2)}
+.tm-modal{position:fixed;inset:0;z-index:395;display:grid;place-items:center;padding:1rem;background:rgba(0,0,0,.72)}
+.tm-card{width:min(100%,27rem);max-height:calc(100vh - 2rem);overflow:auto;padding:1rem;border-radius:var(--cz-r,10px);text-align:center;color:var(--cz-ivory,#efe8d6);
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));animation:tmPop .4s both}
+.tm-preview{position:relative;height:120px;margin-bottom:.5rem}
+.tm-preview-ch{position:absolute;left:50%;top:-6px;width:170px;height:106px;transform:translateX(-50%)}
+.tm-preview-row{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:.35rem}
 .tm-preview-row i{width:34px;height:34px;display:block}
-.tm-kicker{margin:0;font:600 .68rem 'Oswald',sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#9fd8ff}
-.tm-h{margin:.15rem 0 .5rem;font:700 clamp(1.25rem,5.6vw,1.7rem)/1.1 Georgia,'Times New Roman',serif;font-variant:small-caps;letter-spacing:.08em;
-  background:linear-gradient(180deg,#ffffff,#cfefff 40%,#8fd3ff 55%,#ffffff 80%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 1px 0 rgba(0,0,0,.9)) drop-shadow(0 0 10px rgba(143,211,255,.45))}
-.tm-body{margin:0 0 .5rem;font:600 1.02rem/1.45 Georgia,serif;color:#fff}
-.tm-sub{margin:0 0 .8rem;font-size:.84rem;line-height:1.4;color:#cbd5e1}
-.tm-lock{display:inline-block;margin:0 0 .9rem;padding:.45rem .8rem;border-radius:999px;border:1px solid #cfefff;color:#cfefff;
-  font:700 .78rem 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;background:rgba(143,211,255,.08)}
-.tm-door,.tm-inside{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .85rem;border-radius:.9rem;margin:0 0 .75rem;
-  background:linear-gradient(160deg,#111827,#05070b 60%,#1a1608);border:1px solid #cfefff;box-shadow:inset 0 0 0 3px #05070b,inset 0 0 0 4px rgba(207,239,255,.45),0 0 22px rgba(143,211,255,.2)}
-.tm-door .tm-h,.tm-inside .tm-h{margin:0;font-size:clamp(1.05rem,4.8vw,1.4rem)}
-.tm-door.is-locked{opacity:.92}
-.tm-line,.tm-inside small{display:block;margin:.2rem 0 0;color:#dbeafe;font:600 .74rem/1.35 'Oswald',sans-serif;letter-spacing:.06em}
+.tm-kicker{margin:0;font:500 .68rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.tm-h{margin:.25rem 0 .5rem;font:600 clamp(1.2rem,5.4vw,1.5rem)/1.1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
+.tm-body{margin:0 0 .5rem;font-size:1rem;line-height:1.45;color:var(--cz-ivory,#efe8d6)}
+.tm-sub{margin:0 0 .75rem;font-size:.84rem;line-height:1.4;color:var(--cz-muted,#a29d8e)}
+.tm-lock{display:inline-block;margin:0 0 1rem;padding:.1rem .35rem;border-radius:4px;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
+  color:var(--cz-brass-hi,#dfbd6e);font:500 .62rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.tm-btn{min-height:44px;padding:0 1rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;white-space:nowrap;border:0;
+  font:600 .82rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#17130a;background:var(--cz-brass,#c9a24a)}
+.tm-btn:active{background:var(--cz-brass-lo,#a8863a)}
+.tm-btn:disabled{opacity:.6;cursor:wait}
+.tm-door,.tm-inside{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);margin:0 0 .75rem;
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
+.tm-door .tm-h,.tm-inside .tm-h{margin:0;font-size:1.1rem}
+.tm-door.is-locked{border-color:var(--cz-line,rgba(233,222,193,.14))}
+.tm-line,.tm-inside small{display:block;margin:.25rem 0 0;color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35}
+.tm-inside small{color:var(--cz-muted,#a29d8e);font-size:.8rem}
 .tm-dealer{flex:0 0 40px;height:60px;display:block}
-.tm-terms{font:600 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.06em;color:#cfefff;text-align:right;max-width:15rem}
+.tm-terms{font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e);text-align:right;max-width:15rem;font-variant-numeric:tabular-nums}
 body.cz-tenm{background:radial-gradient(120% 60% at 50% 0%,#1a2230,#05070b 65%) fixed}
 body.cz-tenm .cz-wrap{position:relative;z-index:1;padding-top:clamp(64px,18vw,110px)}
-body.cz-tenm .cz-panel{border-radius:1.2rem;padding:.6rem;border:4px solid transparent;
-  background:radial-gradient(ellipse at 50% 20%,#7a5c16,#4a370c 60%,#2a1f07) padding-box,
-    linear-gradient(135deg,#ffffff,#bfe6ff 25%,#ffffff 45%,#8fd3ff 70%,#ffffff) border-box;
-  box-shadow:0 0 26px rgba(143,211,255,.35),inset 0 0 40px rgba(0,0,0,.45)}
-body.cz-tenm .cz-tab[aria-selected="true"]{background:linear-gradient(180deg,#ffffff,#cfefff 50%,#8fd3ff);color:#05070b}
+body.cz-tenm .cz-panel{border-radius:var(--cz-r,10px);padding:.5rem;
+  background:radial-gradient(ellipse at 50% 20%,#7a5c16,#4a370c 60%,#2a1f07);border:2px solid rgba(207,239,255,.7);
+  box-shadow:inset 0 0 40px rgba(0,0,0,.45)}   /* gold-leaf felt with a crystal rim (the table, not chrome) */
 body.cz-tenm .cbj{--felt:#5c4510}
 .tm-chandelier{position:absolute;top:-.6rem;left:50%;width:clamp(150px,44vw,240px);aspect-ratio:240/150;transform:translateX(-50%);pointer-events:none;
-  filter:drop-shadow(0 0 16px rgba(207,239,255,.75))}
-.tm-tower{position:fixed;bottom:2vh;width:clamp(34px,9vw,90px);aspect-ratio:1/2;z-index:2;pointer-events:none;filter:drop-shadow(0 0 8px rgba(255,236,170,.5))}
+  filter:drop-shadow(0 0 14px rgba(207,239,255,.55))}   /* the chandelier's own light (art) */
+.tm-tower{position:fixed;bottom:2vh;width:clamp(34px,9vw,90px);aspect-ratio:1/2;z-index:2;pointer-events:none}
 .tm-tower.l{left:4px}.tm-tower.r{right:4px}
 .tm-sky{position:fixed;inset:auto 0 0 0;height:18vh;opacity:.35;pointer-events:none;z-index:0}
 .tm-sky svg{width:100%;height:100%;display:block}
-.tm-gem{animation:tmTwinkle 2.4s ease-in-out infinite}
 .tm-bubbles circle{animation:tmBubble 2s ease-in infinite}
 .tm-pour{position:fixed;top:-60px;width:38px;height:38px;z-index:300;pointer-events:none;animation:tmPour 2.4s cubic-bezier(.4,0,.8,.6) both}
 .cv-cine.is-tenm{background:#05070b}
-@keyframes tmPop{from{opacity:0;transform:scale(.9) translateY(10px)}to{opacity:1;transform:none}}
-@keyframes tmTwinkle{0%,100%{opacity:.6}45%{opacity:1;filter:drop-shadow(0 0 5px #fff)}}
+@keyframes tmPop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes tmBubble{from{transform:translateY(0);opacity:.9}to{transform:translateY(-90px);opacity:0}}
 @keyframes tmPour{from{transform:translateY(0) rotate(0)}to{transform:translateY(112vh) rotate(var(--r))}}
-@media (prefers-reduced-motion:reduce){.tm-gem,.tm-bubbles circle,.tm-card{animation:none}}
+@media (prefers-reduced-motion:reduce){.tm-bubbles circle,.tm-card{animation:none}}
 `;
 
 function injectOnce() {

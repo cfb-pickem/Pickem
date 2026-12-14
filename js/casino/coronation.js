@@ -6,13 +6,13 @@
 // people in the casino at that moment see it within seconds) and calls show();
 // closing it calls casino_lord_seen(reign).
 //
-// The biggest effect on the site, on purpose: red and gold siren beams, the
-// screen flashing (2 flashes a second, under the 3-per-second photosensitive
-// limit, WCAG 2.3.1, and only for the first 4 seconds), JACKPOT slamming in,
-// a crown dropping onto the name, coins raining, screen shake, a siren and
-// bells (after any tap, or on the next tap if the browser blocked it), long
-// phone buzzes. About 7 seconds, then the dismiss button. With
-// prefers-reduced-motion: no flashing, no shake, no rain, static lights.
+// The biggest moment on the site, on purpose, played once: Picky crowned in the
+// gold vault (a rendered clip behind it), the screen flashing (2 flashes a second,
+// under the 3-per-second photosensitive limit, WCAG 2.3.1, and only for the first
+// 4 seconds), JACKPOT slamming in, a crown dropping onto the name, coins raining,
+// screen shake, a siren and bells (after any tap, or on the next tap if the
+// browser blocked it), long phone buzzes. About 7 seconds, then the dismiss
+// button. With prefers-reduced-motion: no flashing, no shake, no rain.
 // No em dashes in any copy.
 
 import { FX, celebrate, shake as fxShake } from './fx.js';
@@ -24,48 +24,37 @@ const fmt = n => Number(n || 0).toLocaleString('en-US');
 
 const CSS = `
 .czl{position:fixed;inset:0;z-index:400;display:flex;align-items:center;justify-content:center;padding:1rem;overflow:hidden;
-  background:radial-gradient(110% 80% at 50% 35%,#3b0a0a,#120404 55%,#050202);animation:czlIn .25s ease-out both}
+  background:var(--cz-bg,#0c0f0d);animation:czlIn .25s ease-out both}
 .czl.is-leaving{animation:czlOut .45s ease-in forwards}
-.czl-beam{position:absolute;left:50%;top:42%;width:220vmax;height:220vmax;transform:translate(-50%,-50%);pointer-events:none;opacity:.42;will-change:transform}
-.czl-beam.r{background:conic-gradient(from 0deg,rgba(239,68,68,.95) 0deg 14deg,transparent 14deg 180deg,rgba(239,68,68,.95) 180deg 194deg,transparent 194deg);
-  animation:czlSpin 1.5s linear infinite}
-.czl-beam.g{background:conic-gradient(from 90deg,rgba(250,204,21,.9) 0deg 12deg,transparent 12deg 180deg,rgba(250,204,21,.9) 180deg 192deg,transparent 192deg);
-  animation:czlSpin 1.9s linear infinite reverse}
-.czl.is-calm .czl-beam{animation-duration:6s;opacity:.35}
 .czl-flash{position:absolute;inset:0;pointer-events:none;opacity:0;animation:czlFlash 1s steps(1,end) 0s 4}
 .czl-stage{position:relative;width:100%;max-width:30rem;max-height:calc(100dvh - 2rem);overflow-y:auto;text-align:center}
-.czl-stage.is-shaking{animation:czlShake .5s linear}
-.czl-jackpot{font:700 clamp(3.2rem,19vw,6.2rem)/.9 'Bangers','Oswald',sans-serif;letter-spacing:.04em;margin:0;
-  background:linear-gradient(180deg,#fff7c2,#facc15 40%,#f59e0b 70%,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 0 18px rgba(250,204,21,.85)) drop-shadow(0 4px 0 #7c2d12);animation:czlSlam .55s cubic-bezier(.2,1.6,.35,1) .15s both}
-.czl-kicker{font:700 clamp(1.05rem,5.4vw,1.5rem)/1.15 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#fecaca;
-  margin:.55rem 0 1.4rem;text-shadow:0 0 12px rgba(239,68,68,.9);animation:czlUp .45s ease-out .75s both}
-.czl-plate{position:relative;display:inline-block;max-width:100%;padding:1.15rem 1.3rem .8rem;border-radius:1rem;
-  background:linear-gradient(180deg,#2a1a05,#120b02);border:2px solid #facc15;box-shadow:0 0 30px rgba(250,204,21,.6),inset 0 0 18px rgba(250,204,21,.25);
+.czl-jackpot{font:600 clamp(3rem,17vw,5.5rem)/.95 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;margin:0;
+  color:var(--cz-brass-hi,#dfbd6e);text-shadow:0 1px 1px rgba(0,0,0,.8);animation:czlSlam .55s cubic-bezier(.2,1.6,.35,1) .15s both}
+.czl-kicker{font:500 clamp(.95rem,4.6vw,1.25rem)/1.15 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-ivory,#efe8d6);
+  margin:.5rem 0 2rem;text-shadow:0 1px 1px rgba(0,0,0,.8);animation:czlUp .45s ease-out .75s both}
+.czl-plate{position:relative;display:inline-block;max-width:100%;padding:1rem 1.25rem .75rem;border-radius:var(--cz-r,10px);
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
   animation:czlPlate .8s 1s both;animation-timing-function:var(--cz-spring,cubic-bezier(.34,1.56,.64,1))}
 @keyframes czlPlate{from{opacity:0;transform:perspective(700px) rotateX(38deg) translate3d(0,40px,0) scale(.86)}to{opacity:1;transform:none}}
 .czl .cz-fx{z-index:3}
-.czl-crown{position:absolute;left:50%;top:-2.4rem;font-size:3.4rem;line-height:1;transform:translateX(-50%);filter:drop-shadow(0 0 12px rgba(250,204,21,.95));
+.czl-crown{position:absolute;left:50%;top:-1.9rem;width:3rem;height:2.1rem;color:var(--cz-brass,#c9a24a);transform:translateX(-50%);
   animation:czlCrown 1s 1.5s both;animation-timing-function:var(--cz-spring,cubic-bezier(.3,1.5,.5,1))}
-.czl-name{font:700 clamp(1.6rem,8vw,2.5rem)/1.1 'Oswald',sans-serif;color:#fff;overflow-wrap:anywhere;text-shadow:0 0 14px rgba(250,204,21,.7)}
-.czl-title{font:600 .8rem/1 'Oswald',sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#facc15;margin-top:.35rem}
-.czl-text{color:#fde68a;font:400 1rem/1.45 'Roboto',sans-serif;text-transform:none;letter-spacing:normal;margin:1.1rem .2rem 0;animation:czlUp .45s ease-out 2.4s both}
-.czl-text b{color:#fff}
-.czl-ok{margin-top:1.1rem;width:100%;min-height:56px;border-radius:.8rem;border:0;cursor:pointer;color:#1c0a00;
-  font:700 1.1rem 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;
-  background:linear-gradient(180deg,#fef08a,#facc15 55%,#d97706);box-shadow:0 0 26px rgba(250,204,21,.6);animation:czlUp .4s ease-out both}
+.czl-crown svg{display:block;width:100%;height:100%}
+.czl-name{font:600 clamp(1.5rem,7.4vw,2.25rem)/1.1 'Oswald',sans-serif;color:var(--cz-ivory,#efe8d6);overflow-wrap:anywhere}
+.czl-title{font:500 .72rem/1 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);margin-top:.5rem}
+.czl-text{color:var(--cz-ivory,#efe8d6);font:400 1rem/1.45 'Roboto',sans-serif;margin:1rem .25rem 0;text-shadow:0 1px 1px rgba(0,0,0,.8);animation:czlUp .45s ease-out 2.4s both}
+.czl-text b{color:var(--cz-brass-hi,#dfbd6e);font-weight:500}
+.czl-ok{margin-top:1rem;width:100%;min-height:50px;border-radius:var(--cz-r-sm,6px);border:0;cursor:pointer;color:#17130a;
+  font:600 1rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;background:var(--cz-brass,#c9a24a);animation:czlUp .4s ease-out both}
+.czl-ok:active{background:var(--cz-brass-lo,#a8863a)}
 .czl-ok[hidden]{display:none}
-.czl-coin{position:fixed;top:-30px;z-index:410;width:22px;height:22px;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle at 35% 30%,#fff7c2 0 18%,#facc15 40%,#b45309 100%);box-shadow:inset 0 0 0 2px rgba(124,45,18,.55);
-  animation:czlCoin 2.8s cubic-bezier(.35,.1,.8,.9) forwards}
 
-/* the Lord's own flair everywhere in the casino */
-.czl-chip{display:none;align-items:center;gap:.3rem;margin-top:.25rem;padding:.12rem .55rem;border-radius:999px;width:max-content;max-width:100%;
-  font:700 .66rem/1.4 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#1c0a00;
-  background:linear-gradient(180deg,#fef08a,#facc15 60%,#d97706);box-shadow:0 0 12px rgba(250,204,21,.55)}
+/* the Lord's flair in the casino: a tag under the room name and a brass hairline on the header */
+.czl-chip{display:none;align-items:center;gap:.25rem;margin-top:.25rem;padding:.1rem .35rem;border-radius:4px;width:max-content;max-width:100%;
+  font:500 .62rem/1.4 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);
+  border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
 body.cz-lord .czl-chip{display:inline-flex}
-body.cz-lord .cz-hero{border:2px solid #facc15;box-shadow:0 0 0 1px rgba(250,204,21,.25),0 0 30px rgba(250,204,21,.4),0 10px 30px rgba(0,0,0,.45)}
-body.cz-lord .cz-picky{position:relative}
+body.cz-lord .cz-hero{border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
 @media (max-width:480px){
   body.cz-lord .cz-hero{grid-template-areas:"picky title bal" "picky chip bal" "says says says";row-gap:.25rem}
   body.cz-lord .cz-title{align-self:end}
@@ -74,20 +63,14 @@ body.cz-lord .cz-picky{position:relative}
 }
 
 @keyframes czlIn{from{opacity:0}to{opacity:1}}
-@keyframes czlOut{to{opacity:0;transform:scale(1.04)}}
-@keyframes czlSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
-@keyframes czlFlash{0%{opacity:.5;background:#ef4444}25%{opacity:0}50%{opacity:.45;background:#facc15}75%{opacity:0}100%{opacity:0}}
+@keyframes czlOut{to{opacity:0}}
+@keyframes czlFlash{0%{opacity:.5;background:#8e2626}25%{opacity:0}50%{opacity:.45;background:#c9a24a}75%{opacity:0}100%{opacity:0}}
 @keyframes czlSlam{0%{transform:scale(4) rotate(-6deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
 @keyframes czlUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 @keyframes czlCrown{0%{transform:translate(-50%,-70vh) rotate(-30deg);opacity:0}60%{opacity:1}100%{transform:translate(-50%,0) rotate(0)}}
-@keyframes czlShake{0%,100%{transform:none}10%{transform:translate(-9px,4px) rotate(-1deg)}20%{transform:translate(8px,-5px) rotate(1deg)}
-  30%{transform:translate(-7px,-3px)}40%{transform:translate(7px,5px) rotate(.6deg)}50%{transform:translate(-5px,2px)}60%{transform:translate(5px,-3px)}
-  70%{transform:translate(-3px,2px)}80%{transform:translate(3px,-1px)}90%{transform:translate(-1px,1px)}}
-@keyframes czlCoin{to{transform:translateY(108vh) rotateY(1080deg) rotate(var(--rot,240deg))}}
 @media (prefers-reduced-motion:reduce){
-  .czl,.czl-beam,.czl-flash,.czl-stage,.czl-jackpot,.czl-kicker,.czl-plate,.czl-crown,.czl-text,.czl-ok{animation:none!important}
+  .czl,.czl-flash,.czl-jackpot,.czl-kicker,.czl-plate,.czl-crown,.czl-text,.czl-ok{animation:none!important}
   .czl-flash{display:none}
-  .czl-beam{opacity:.25}
 }
 `;
 
@@ -169,13 +152,12 @@ function party(el, stage) {
 export function coronationHtml(lord) {
   const me = !!(lord && lord.is_me);
   return `<div class="czl" role="dialog" aria-modal="true" aria-labelledby="czl-h" data-testid="casino-coronation">
-    <div class="czl-beam r" aria-hidden="true"></div><div class="czl-beam g" aria-hidden="true"></div>
     <div class="czl-flash" aria-hidden="true"></div>
     <div class="czl-stage">
       <h2 class="czl-jackpot" id="czl-h">Jackpot</h2>
       <div class="czl-kicker" data-testid="casino-coronation-kicker">${me ? 'You are the new Lord' : 'A new Lord has risen'}</div>
       <div class="czl-plate">
-        <div class="czl-crown" aria-hidden="true">👑</div>
+        <div class="czl-crown" aria-hidden="true"><svg viewBox="0 0 48 34"><path d="M3 9l10 10L24 3l11 16 10-10-4 21H7z" fill="currentColor"/></svg></div>
         <div class="czl-name" data-testid="casino-coronation-name">${esc(lord && lord.name)}</div>
         <div class="czl-title">Lord of the Losers Casino</div>
       </div>
@@ -207,7 +189,6 @@ export function showCoronation(lord, onDone) {
   if (!calm) {
     setTimeout(shake, 600);     // JACKPOT lands
     setTimeout(shake, 2250);    // the crown lands
-    setTimeout(() => el.classList.add('is-calm'), 4200);
     fx = party(el, stage);
   }
   buzz(calm ? 300 : [500, 150, 500, 150, 900, 250, 1400]);
