@@ -22,9 +22,9 @@ import { injectReelCss, fastArt, spinColumn, smear, anticipate, meters as makeMe
 const CSS = `
 .cvs{max-width:600px;margin:0 auto;color:var(--cfp-ivory,#f5f0e0)}
 .cvs-pick{display:flex;gap:.35rem;justify-content:center;flex-wrap:wrap;margin-bottom:.6rem}
-.cvs-pick button{min-height:44px;padding:0 .8rem;border-radius:999px;border:1px solid rgba(218,165,32,.45);background:transparent;
-  color:var(--cfp-ivory,#f5f0e0);font:600 .78rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
-.cvs-pick button[aria-pressed="true"]{background:var(--cfp-gold,#DAA520);color:#000}
+.cvs-pick button{min-height:44px;padding:0 .8rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;
+  color:var(--cz-muted,#a29d8e);font:500 .74rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.cvs-pick button[aria-pressed="true"]{border-color:var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-brass-hi,#dfbd6e);background:var(--cz-panel-2,#1a201c)}
 /* the cabinet: the machine's own paint inside a polished chrome rim */
 .cvs-cab{position:relative;border-radius:18px;padding:9px;border:3px solid transparent;--cvs-chrome:linear-gradient(160deg,#fafafa 0%,#9ca3af 16%,#f3f4f6 30%,#4b5563 50%,#e5e7eb 68%,#6b7280 86%,#f9fafb 100%);
   box-shadow:0 0 0 2px #000,inset 0 2px 0 rgba(255,255,255,.12),inset 0 -6px 14px rgba(0,0,0,.6),0 12px 30px rgba(0,0,0,.6)}

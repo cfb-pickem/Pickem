@@ -59,9 +59,10 @@ const CSS = `
 .czh-pop h4{margin:0 0 .1rem;font:500 .62rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
 .czh-pop .czj-who{white-space:normal;justify-content:space-between}
 .cz-tab{position:relative}
-.cz-tabn{position:absolute;top:3px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;box-sizing:border-box;
-  border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel-2,#1a201c);color:var(--cz-brass-hi,#dfbd6e);
-  font:500 .62rem/14px 'Oswald',sans-serif;letter-spacing:0;text-align:center;font-variant-numeric:tabular-nums}
+/* a count in the tab's top corner, clear of the label */
+.cz-tabn{position:absolute;top:1px;right:1px;min-width:13px;height:13px;padding:0 3px;border-radius:999px;box-sizing:border-box;
+  border:0;background:var(--cz-brass,#c9a24a);color:#17130a;
+  font:600 .55rem/13px 'Oswald',sans-serif;letter-spacing:0;text-align:center;font-variant-numeric:tabular-nums}
 @media (max-width:480px){
   .cz-hero.has-here .cz-title{align-self:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cz-hero .cz-here{grid-area:title;align-self:end;justify-self:start;min-width:0}

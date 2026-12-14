@@ -13,59 +13,43 @@ import { fanfare, soundEnabled } from '../slotsound.js';
 import { FX, celebrate as fxCelebrate, shake as fxShake, countUp } from './fx.js';
 
 const CSS = `
+/* Progressive meters: a dark sign with lit numbers, like the ones over a bank of machines. */
 .cjp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem;margin-bottom:.75rem}
-.cjp-m{position:relative;padding:.45rem .3rem .4rem;border-radius:.65rem;text-align:center;overflow:hidden;
-  background:linear-gradient(180deg,#1b1206,#0b0906);border:1px solid rgba(218,165,32,.45);box-shadow:inset 0 0 18px rgba(218,165,32,.12)}
-.cjp-m::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,240,190,.16) 50%,transparent 70%);
-  transform:translateX(-120%);animation:cjpShine 4.5s ease-in-out infinite}
-.cjp-m[data-tier="minor"]::after{animation-delay:1.1s}.cjp-m[data-tier="major"]::after{animation-delay:2.2s}.cjp-m[data-tier="grand"]::after{animation-delay:3.3s}
-@keyframes cjpShine{60%,100%{transform:translateX(120%)}}
-.cjp-n{font:700 .66rem/1 'Oswald',sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#d6c08a}
-.cjp-v{font:700 1.15rem/1.15 'Teko','Oswald',sans-serif;color:#fde68a;text-shadow:0 0 10px rgba(253,230,138,.45);white-space:nowrap;
-  font-variant-numeric:tabular-nums}
-.cjp-s{font:500 .58rem/1.2 'Oswald',sans-serif;letter-spacing:.06em;color:#9ca3af;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cjp-m[data-tier="grand"]{border-color:#f0c75e;background:linear-gradient(180deg,#3a1d05,#120a04)}
-.cjp-m[data-tier="grand"] .cjp-v{color:#fff3c4;font-size:1.3rem}
-.cjp-m[data-tier="major"] .cjp-v{color:#fcd34d}
+.cjp-m{position:relative;padding:.45rem .3rem .4rem;border-radius:var(--cz-r-sm,6px);text-align:center;
+  background:var(--cz-input,#0a0c0b);border:1px solid var(--cz-line,rgba(233,222,193,.14))}
+.cjp-n{font:500 .62rem/1 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.cjp-v{margin-top:.15rem;font:600 1.1rem/1.1 'Oswald',sans-serif;color:var(--cz-brass-hi,#dfbd6e);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cjp-s{margin-top:.1rem;font:400 .58rem/1.25 'Roboto',sans-serif;color:var(--cz-muted,#a29d8e)}
+.cjp-m[data-tier="grand"]{border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
+.cjp-m[data-tier="grand"] .cjp-v{color:var(--cz-ivory,#efe8d6);font-size:1.2rem}
 .cjp-m.cjp-hit{animation:cjpHit .6s ease-in-out 4}
-@keyframes cjpHit{50%{box-shadow:0 0 0 3px #fde68a,inset 0 0 30px rgba(253,230,138,.5)}}
+@keyframes cjpHit{50%{border-color:var(--cz-brass-hi,#dfbd6e);background:#1f1a0c}}
 .cjp.cjp-mini{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 .5rem}
 .cjp.cjp-mini .cjp-m{padding:.25rem .2rem}
-.cjp.cjp-mini .cjp-v{font-size:.98rem}.cjp.cjp-mini .cjp-m[data-tier="grand"] .cjp-v{font-size:1.05rem}
+.cjp.cjp-mini .cjp-v{font-size:.95rem}.cjp.cjp-mini .cjp-m[data-tier="grand"] .cjp-v{font-size:1rem}
 .cjp.cjp-mini .cjp-s{display:none}
-.cjp-recent{grid-column:1/-1;font:500 .7rem/1.3 'Oswald',sans-serif;letter-spacing:.04em;color:#b4b9c2;text-align:center;min-height:1.3em}
-@media (max-width:420px){.cjp-v{font-size:.98rem}.cjp-m[data-tier="grand"] .cjp-v{font-size:1.08rem}.cjp-n{letter-spacing:.1em}}
+.cjp-recent{grid-column:1/-1;font:400 .72rem/1.3 'Roboto',sans-serif;color:var(--cz-muted,#a29d8e);text-align:center;min-height:1.3em}
+@media (max-width:420px){.cjp-v{font-size:.95rem}.cjp-m[data-tier="grand"] .cjp-v{font-size:1.02rem}.cjp-n{letter-spacing:.08em}}
 .cjw{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;padding:1rem;overflow:hidden;
-  perspective:900px;background:radial-gradient(circle at 50% 40%,rgba(253,230,138,.28),rgba(0,0,0,.88) 65%);animation:cjwBg .35s ease-out both}
+  perspective:900px;background:rgba(0,0,0,.82);animation:cjwBg .35s ease-out both}
 @keyframes cjwBg{from{opacity:0}}
-.cjw-rays{position:absolute;left:50%;top:42%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;pointer-events:none;opacity:.5;
-  background:repeating-conic-gradient(from 0deg,rgba(253,230,138,.26) 0 6deg,transparent 6deg 18deg);
-  -webkit-mask:radial-gradient(circle,#000 8%,transparent 58%);mask:radial-gradient(circle,#000 8%,transparent 58%);
-  will-change:transform;animation:cjwRays 14s linear infinite,cjwBg .9s ease-out both}
-@keyframes cjwRays{to{transform:rotate(360deg)}}
-.cjw-card{position:relative;max-width:24rem;width:100%;text-align:center;padding:1.4rem 1rem;border-radius:1.1rem;
-  background:linear-gradient(160deg,#1c150a,#0d0a05 55%,#160f04);overflow:hidden;
-  border:2px solid #f0c75e;box-shadow:0 0 60px rgba(240,199,94,.55),0 30px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,240,200,.35);
-  transform-origin:50% 60%;animation:cjwIn .9s var(--cz-spring,cubic-bezier(.34,1.56,.64,1)) both}
-@keyframes cjwIn{0%{opacity:0;transform:translateY(60px) rotateX(38deg) scale(.6)}40%{opacity:1}100%{transform:none}}
-.cjw-card::after{content:"";position:absolute;inset:-40% auto -40% -60%;width:40%;pointer-events:none;
-  background:linear-gradient(100deg,transparent,rgba(255,250,220,.45),transparent);transform:translateX(-120%) skewX(-18deg);
-  animation:cjwShine 2.6s .7s ease-in-out infinite}
-@keyframes cjwShine{0%{transform:translateX(0) skewX(-18deg)}45%,100%{transform:translateX(520%) skewX(-18deg)}}
+.cjw-card{position:relative;max-width:24rem;width:100%;text-align:center;padding:1.5rem 1.25rem;border-radius:var(--cz-r,10px);
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));
+  transform-origin:50% 60%;animation:cjwIn .7s var(--cz-spring,cubic-bezier(.34,1.56,.64,1)) both}
+@keyframes cjwIn{0%{opacity:0;transform:translateY(40px) scale(.8)}40%{opacity:1}100%{transform:none}}
 .cjw-a.is-done{animation:cjwLand .5s var(--cz-spring,cubic-bezier(.34,1.56,.64,1))}
-@keyframes cjwLand{0%{transform:scale(1.22)}100%{transform:none}}
-.cjw-k{font:700 .85rem/1 'Oswald',sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#d6c08a}
-.cjw-t{margin:.45rem 0;font:700 2.1rem/1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#fde68a;
-  text-shadow:0 0 18px rgba(253,230,138,.7);animation:cjwPulse .9s ease-in-out infinite alternate}
-@keyframes cjwPulse{to{transform:scale(1.06)}}
-.cjw-a{font:700 2.6rem/1.1 'Teko','Oswald',sans-serif;color:#fff;font-variant-numeric:tabular-nums}
-.cjw-h{margin-top:.4rem;color:#e5e7eb;font-size:.95rem}
-.cjw-ok{margin-top:1rem;width:100%;min-height:50px;border:0;border-radius:.7rem;cursor:pointer;
-  font:700 1.05rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#000;
-  background:linear-gradient(180deg,#fde68a,#daa520)}
+@keyframes cjwLand{0%{transform:scale(1.15)}100%{transform:none}}
+.cjw-k{font:500 .78rem/1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.cjw-t{margin:.45rem 0;font:600 2rem/1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
+.cjw-a{font:600 2.4rem/1.1 'Oswald',sans-serif;color:var(--cz-ivory,#efe8d6);font-variant-numeric:tabular-nums}
+.cjw-h{margin-top:.4rem;color:var(--cz-ivory,#efe8d6);font-size:.95rem}
+.cjw-ok{margin-top:1rem;width:100%;min-height:50px;border:0;border-radius:var(--cz-r-sm,6px);cursor:pointer;
+  font:600 1rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#17130a;background:var(--cz-brass,#c9a24a)}
+.cjw-ok:active{background:var(--cz-brass-lo,#a8863a)}
 .cjw canvas{z-index:2}.cjw-card{z-index:3}
-@media (prefers-reduced-motion:reduce){.cjp-m::after,.cjw-t,.cjp-m.cjp-hit,.cjw,.cjw-rays,.cjw-card,.cjw-card::after,.cjw-a.is-done{animation:none}}
+@media (prefers-reduced-motion:reduce){.cjp-m.cjp-hit,.cjw,.cjw-card,.cjw-a.is-done{animation:none}}
 `;
+
 
 function injectCss() {
   if (document.getElementById('casino-jp-css')) return;
@@ -191,7 +175,7 @@ export function celebrate(wins, casino) {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.dataset.testid = 'jackpot-win';
-  box.innerHTML = `<div class="cjw-rays"></div><div class="cjw-card">
+  box.innerHTML = `<div class="cjw-card">
     <div class="cjw-k">Progressive Jackpot</div>
     <div class="cjw-t">${NAMES[top.tier] || top.tier}!</div>
     <div class="cjw-a" data-testid="jackpot-win-amount">+0</div>

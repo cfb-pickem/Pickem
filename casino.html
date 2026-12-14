@@ -194,6 +194,9 @@
       /* the balance, what's riding and the daily-chest flame share one line */
       body[data-cz-tab] .cz-bal { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 0; }
       body[data-cz-tab] .cz-bal .czs-flame { order: -1; margin: 0; padding: 0 .35rem; font-size: .66rem; }
+      /* the streak is news once (Picky says it); the bar keeps room for the name and the balance.
+         The chip stays when there's a chest to open. */
+      body[data-cz-tab] .cz-bal .czs-flame:not(.is-ready) { display: none; }
       /* Bowl Night dresses the bar; it still sticks */
       body[data-cz-tab] #cz-casino .cz-hero { position: sticky; }
       body[data-cz-tab] :is(.czd-title-chip, .czl-chip) { display: none !important; }
