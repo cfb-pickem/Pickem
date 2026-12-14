@@ -18,7 +18,20 @@ const views = (arg('--views', 'phone,desktop')).split(',');
 mkdirSync(out, { recursive: true });
 
 const VIEW = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
-const browser = await chromium.launch();
+// PW_CHANNEL=msedge: a browser that plays H.264 (Playwright's own Chromium can't, so the clips fall back to posters)
+const launchOpts = process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {};
+const browser = process.env.PW_WS
+  ? await chromium.connect(process.env.PW_WS, { headers: { 'x-playwright-launch-options': JSON.stringify(launchOpts) } })
+  : await chromium.launch(launchOpts);
+// Pause everything at t ms: CSS/Web Animations, and every clip seeked to the same moment.
+const freeze = (page, t) => page.evaluate(async t => {
+  document.getAnimations().forEach(a => { a.pause(); a.currentTime = t; });
+  await Promise.all([...document.querySelectorAll('video')].map(v => new Promise(res => {
+    v.pause(); const to = Math.min(t / 1000, (v.duration || 1e9) - .02);
+    if (Math.abs(v.currentTime - to) < .01) return res();
+    v.addEventListener('seeked', res, { once: true }); setTimeout(res, 1500); v.currentTime = to;
+  })));
+}, t);
 const errors = [];
 for (const vname of views) {
   for (const motion of ['no-preference', 'reduce']) {
@@ -32,12 +45,12 @@ for (const vname of views) {
     for (const s of idx) {
       if (only && !only.split(',').includes(s.id)) continue;
       await page.evaluate(([l, i]) => window.playScene(l, i), [s.list, s.i]);
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(1200);   // the clip's first frame is up
       await page.evaluate(() => Promise.all([...document.images].map(im => im.decode().catch(() => {}))));
       const dur = s.ms || 3000;
       const fr = motion === 'reduce' ? [1] : [0.15, 0.45, 0.8, 1];
       for (const f of fr) {
-        await page.evaluate(t => document.getAnimations().forEach(a => { a.pause(); a.currentTime = t; }), dur * f);
+        await freeze(page, dur * f);
         await page.waitForTimeout(60);
         await page.screenshot({ path: `${out}/${s.list}-${String(s.i).padStart(2, '0')}-${s.id}-${vname}${motion === 'reduce' ? '-still' : '-' + Math.round(f * 100)}.png` });
       }
@@ -48,7 +61,7 @@ for (const vname of views) {
         await page.waitForFunction(() => window.ready);
         await page.evaluate(fn);
         for (const t of motion === 'reduce' ? [3000] : [800, 2600, 7200]) {
-          await page.evaluate(tt => document.getAnimations().forEach(a => { a.pause(); a.currentTime = tt; }), t);
+          await freeze(page, t);
           await page.waitForTimeout(60);
           await page.screenshot({ path: `${out}/zz-${name}-${vname}-${motion === 'reduce' ? 'still' : t}.png` });
         }

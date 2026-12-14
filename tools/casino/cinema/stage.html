@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- tools/casino/cinema/stage.html: the render page for the casino cutscenes (render.mjs drives it on the PC).
+     __load(id) -> meta, __seek(t) draws the frame at t seconds, __anchors(t) -> name anchors. -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Bangers&family=Rye&family=Creepster&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:720px;height:1280px}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+import { Stage } from './engine.js';
+import { SCENES } from './scenes/index.js';
+const S = new Stage(document.getElementById('c'), { sub: Number(new URLSearchParams(location.search).get('sub') || 8), base: '/art/' });
+window.S = S;
+window.__load = async id => {
+  await document.fonts.ready;
+  for (const f of ["700 64px Oswald", "600 30px Oswald", "400 64px Bangers", "400 64px Rye", "400 64px Creepster"]) await document.fonts.load(f);
+  const sc = SCENES[id]; if (!sc) throw new Error('no scene ' + id);
+  await S.load(sc);
+  return { id, dur: sc.dur, loop: !!sc.loop, poster: sc.poster ?? sc.dur * 0.6, anchors: !!sc.anchors };
+};
+window.__seek = t => { S.frame(t); return true; };
+window.__anchors = t => S.anchors(t);
+window.__ids = () => Object.keys(SCENES);
+window.__ready = true;
+</script></body></html>
