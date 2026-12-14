@@ -65,8 +65,8 @@ try {
     await page.getByTestId('craps-pass').waitFor({ timeout: 15000 });
     await click(page, 'craps-pass');
     await click(page, 'craps-roll');
-    await page.waitForFunction(() => document.querySelector('.ccr-die.roll'));
-    await film(page, 'craps', '.ccr-stage', 1100, 50);
+    await page.waitForFunction(() => document.querySelector('.ccr-stick').getAnimations().length);
+    await film(page, 'craps', '.ccr-pit', 3200, 80);
   }
   if (only.includes('blackjack')) {
     await page.getByTestId('casino-tab-blackjack').click();
