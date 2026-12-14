@@ -85,6 +85,12 @@ function env(c, at, peak, attack, decay) {
   return g;
 }
 
+/** Raw parts for a game that builds its own sounds (the roulette ball): null while sound is off or locked. */
+export function sfx() {
+  const c = live(); if (!c) return null;
+  return { c, out: master, noise: noise(c) };
+}
+
 /**
  * A reel detent. The click a mechanical reel makes as a symbol passes the stop.
  *

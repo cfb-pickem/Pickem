@@ -145,7 +145,7 @@ test('bet box: the remembered bet fits the wallet after every balance change', (
 });
 
 test('copy audit: no em dashes in any casino page or screen', () => {
-  const files = ['casino.html', ...['jackpot', 'history', 'videoslots', 'roulette', 'craps', 'poker', 'blackjack', 'slots', 'machines', 'shell', 'vpVariants', 'rouletteLogic', 'crapsLogic']
+  const files = ['casino.html', ...['jackpot', 'history', 'videoslots', 'roulette', 'craps', 'poker', 'blackjack', 'slots', 'machines', 'shell', 'vpVariants', 'rouletteLogic', 'rouletteWheel', 'crapsLogic']
     .map(f => `js/casino/${f}.js`)];
   for (const f of files) {
     const s = readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
