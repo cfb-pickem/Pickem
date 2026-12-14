@@ -5,7 +5,8 @@
 // (tools/casino/run.sh daily / bowls); this checks what the player sees.
 //   cd tools/casino/e2e && node bowls-daily.mjs            # serves the repo on a free port
 //   CASINO_SITE=http://127.0.0.1:8791/ node bowls-daily.mjs
-import { chromium, devices } from 'playwright';
+import { devices } from 'playwright';
+import { launch } from './lib.mjs';
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -139,7 +140,7 @@ async function serve() {
 }
 
 const site = await serve();
-const browser = await chromium.launch();
+const browser = await launch();   // PW_WS runs it on another machine
 try {
   // ---------- 0 live bowls + the daily chest ----------
   {
