@@ -21,3 +21,18 @@ Picky, Evil Picky (a recolor of Picky), neon pun signs, the impersonator, crowd,
 slots, sleeper, donut, lasers, money bags, cash, bats, skull chandelier, cellmate,
 tally marks, the diamond dealer, confetti, sparkles and rain are original SVG
 drawn for this repo. Same license as the rest of the repo.
+
+## The rendered cutscenes (img/cine/v/*.mp4, *.jpg, *.json)
+
+Every story cutscene is pre-rendered by tools/casino/cinema (see its README) from
+the painted plates and sprites above, Picky and the props drawn in canvas, and
+particles. Two free models prepared the art, run locally:
+
+- Real-ESRGAN (realesrgan-ncnn-vulkan, anime x4 model), BSD 3-Clause
+  (https://github.com/xinntao/Real-ESRGAN): upscaled each plate and sprite to 2048 px.
+- Depth Anything V2 Small, Apache License 2.0
+  (https://huggingface.co/depth-anything/Depth-Anything-V2-Small): a depth map per
+  plate, so the camera can move through the painting in 3D.
+
+Encoded with FFmpeg (libx264). Fonts drawn into the clips: Oswald, Bangers (SIL Open
+Font License, Google Fonts). Nothing was bought or billed.
