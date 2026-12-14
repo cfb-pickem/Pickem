@@ -16,6 +16,7 @@
 // No em dashes in any copy.
 
 import { FX, celebrate, shake as fxShake } from './fx.js';
+import { backdropClip } from './vegas.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -197,6 +198,7 @@ export function showCoronation(lord, onDone) {
   const el = wrap.firstElementChild;
   document.body.appendChild(el);
   document.body.style.overflow = 'hidden';
+  backdropClip(el, 'crown');   // Picky crowned in the gold vault (pre-rendered)
   const stage = el.querySelector('.czl-stage');
   const ok = el.querySelector('.czl-ok');
   const calm = reduced();

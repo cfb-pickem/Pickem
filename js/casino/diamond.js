@@ -40,6 +40,7 @@ const tiersOf = d => (d && Array.isArray(d.tiers) && d.tiers.length ? d.tiers : 
 const tierOf = (d, key) => tiersOf(d).find(t => t.key === key) || DEFAULT_TIERS.find(t => t.key === key);
 
 import { FX, shake as fxShake } from './fx.js';
+import { backdropClip } from './vegas.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -124,6 +125,8 @@ const CSS = `
 .czd-confetti{position:fixed;top:-14px;z-index:310;width:9px;height:12px;pointer-events:none;
   clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);animation:czdFall 3.4s linear forwards}
 
+/* the rendered room behind the reveal (vegas.js backdropClip) has its own light rays */
+.cv-backdrop~.czd-rays{display:none}
 /* BLACK DIAMOND: bigger and darker. Obsidian, silver light, gold edges. */
 .czd-takeover.czb{background:radial-gradient(120% 90% at 50% 30%,rgba(120,90,20,.35),rgba(0,0,0,.97) 62%)}
 .czb .czd-rays{opacity:.5;background:repeating-conic-gradient(from 0deg,rgba(240,199,94,.24) 0deg 5deg,transparent 5deg 14deg)}
@@ -392,6 +395,7 @@ function openReveal(d, casino) {
   const el = wrap.firstElementChild;
   document.body.appendChild(el);
   document.body.style.overflow = 'hidden';
+  backdropClip(el, black ? 'black-room' : 'diamond-room', { loop: true });
   const gem = el.querySelector('.czd-gem');
   partyFx?.destroy();
   partyFx = reduced() ? null : new FX(el, { z: 3, size: { width: innerWidth, height: innerHeight } });
