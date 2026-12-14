@@ -1,6 +1,6 @@
 // tools/casino/cine/holdemshots.mjs: film one full Hold'em hand on a phone (solo vs Picky's bots) on
 // the LOCAL stack: a frame every --every ms from the deal to the pot push, plus a full-page shot per street.
-//   PW_WS=ws://127.0.0.1:3999/ node tools/casino/cine/holdemshots.mjs <outdir> [--base url] [--every 250] [--bots 3] [--vp iphone|desktop]
+//   PW_WS=ws://127.0.0.1:3999/ node tools/casino/cine/holdemshots.mjs <outdir> [--target local|prod] [--base url] [--every 250] [--bots 3] [--vp iphone|desktop]
 // Needs the local stack + a site copy from tools/casino/e2e/local-site.sh. Never point it at production.
 import { mkdirSync } from 'node:fs';
 import { config, makeUser, cleanup, newContext, signInFast, launch, log } from '../e2e/lib.mjs';
@@ -10,7 +10,7 @@ const out = args[0];
 const opt = (k, d) => { const i = args.indexOf(k); return i > 0 ? args[i + 1] : d; };
 if (!out) { console.error('usage: holdemshots.mjs <outdir> [--base url] [--every ms] [--bots n]'); process.exit(2); }
 mkdirSync(out, { recursive: true });
-const cfg = config('local', opt('--base', 'http://127.0.0.1:8797/'));
+const cfg = config(opt('--target', 'local'), opt('--target', 'local') === 'prod' ? undefined : opt('--base', 'http://127.0.0.1:8797/'));
 cfg.teamBase = Number(process.env.TEAM_BASE || 2700);
 const every = Number(opt('--every', 250));
 const bots = Number(opt('--bots', 3));
