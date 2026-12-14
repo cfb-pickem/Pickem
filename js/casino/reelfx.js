@@ -15,8 +15,8 @@
 //   * LED CREDIT / BET / WIN meters, the win counting up tick by tick with a
 //     rising ping                                      meters, rollup
 //   * the win presentation scaled to the win: a small win just counts up; 10x a
-//     BIG WIN takeover, 25x MEGA, 75x EPIC, each longer, louder and with more
-//     coins. Tap to collect skips it                   winTier, bigWin
+//     BIG WIN takeover over the cabinet, 75x JACKPOT, each longer, louder and
+//     with more coins. Tap to collect skips it         winTier, bigWin
 //   * the free-spin feature: an intro card, the cabinet in bonus lights, a
 //     closing total                                    banner
 //   * chrome, glass and a lit marquee                  CSS (.crx-*)
@@ -24,7 +24,7 @@
 // particle system (fx.js), so it holds 60 fps on a phone. prefers-reduced-motion
 // gets the result at once.
 
-import { FX, celebrate as fxCelebrate, EASE } from './fx.js';
+import { FX, EASE } from './fx.js';
 import { soundEnabled, strainStart, strainStop, rollTick, fanfare } from '../slotsound.js';
 
 export const reduced = () => !!(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -60,12 +60,11 @@ const CSS = `
 /* the reel a bonus is waiting on */
 .crx-antic{z-index:2}
 .crx-antic::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:5;
-  box-shadow:inset 0 0 0 3px #ffd34d,inset 0 0 22px 6px rgba(255,170,40,.85);animation:crx-antic .26s ease-in-out infinite alternate}
-@keyframes crx-antic{from{opacity:.35}to{opacity:1}}
+  box-shadow:inset 0 0 0 3px #d4a017;animation:crx-antic .3s steps(1) infinite alternate}
+@keyframes crx-antic{from{opacity:.25}to{opacity:1}}
 /* a winning symbol: a pulse plus a static glow; the rest of the window dims */
 .crx-hit{position:relative;z-index:2;animation:crx-hit .5s ease-in-out infinite alternate}
-.crx-hit::before{content:'';position:absolute;inset:4%;border-radius:12px;pointer-events:none;z-index:-1;
-  background:radial-gradient(closest-side,rgba(255,226,138,.85),rgba(255,200,80,.35) 60%,rgba(255,200,80,0))}
+.crx-hit::before{content:'';position:absolute;inset:3%;border-radius:8px;pointer-events:none;z-index:-1;border:3px solid #d4a017;background:rgba(240,199,94,.18)}
 @keyframes crx-hit{from{transform:scale(1)}to{transform:scale(1.13)}}
 .crx-dim{opacity:.38;transition:opacity .25s}
 /* LED meters */
@@ -74,35 +73,25 @@ const CSS = `
   box-shadow:inset 0 1px 5px rgba(0,0,0,.95);transition:box-shadow .2s}
 .crx-m span{display:block;font:600 .52rem/1.25 'Oswald',sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#a8894a}
 .crx-m b{display:block;font:700 1rem/1.05 'Oswald',ui-monospace,monospace;color:#ff6a3d;letter-spacing:.05em;
-  font-variant-numeric:tabular-nums;text-shadow:0 0 6px rgba(255,90,40,.75);white-space:nowrap;overflow:hidden;text-overflow:clip;height:1.05em;contain:strict}
-.crx-m-win b{color:#ffd34d;text-shadow:0 0 8px rgba(255,200,60,.85)}
-.crx-m.is-rolling{box-shadow:inset 0 1px 5px rgba(0,0,0,.95),0 0 12px rgba(255,200,60,.7);border-color:#b8860b}
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip;height:1.05em;contain:strict}
+.crx-m-win b{color:#ffcf40}
+.crx-m.is-rolling{border-color:#b8860b}
 /* the win takeover */
 /* contain: the count changing inside never re-lays out the page around it */
 .crx-bw{position:absolute;inset:0;z-index:40;contain:strict;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:inherit;cursor:pointer;
-  background:radial-gradient(ellipse at 50% var(--crx-y,45%),rgba(40,18,0,.8),rgba(0,0,0,.93) 75%);-webkit-tap-highlight-color:transparent;will-change:opacity}
+  background:rgba(8,6,4,.9);-webkit-tap-highlight-color:transparent;will-change:opacity}
 .crx-bw canvas{z-index:1}
-.crx-bw-rays{position:absolute;left:50%;top:var(--crx-y,45%);width:620px;height:620px;margin:-310px 0 0 -310px;pointer-events:none;opacity:.5;border-radius:50%;
-  background:repeating-conic-gradient(from 0deg,rgba(255,214,102,.34) 0 7deg,rgba(255,214,102,0) 7deg 18deg);
-  -webkit-mask:radial-gradient(closest-side,#000 30%,transparent);mask:radial-gradient(closest-side,#000 30%,transparent);
-  will-change:transform;animation:crx-rays 10s linear infinite}
-@keyframes crx-rays{to{transform:rotate(360deg)}}
 .crx-bw-at{position:absolute;left:0;right:0;top:var(--crx-y,45%);transform:translateY(-50%);z-index:2;display:flex;justify-content:center}
-.crx-bw-card{position:relative;text-align:center;padding:.6rem 1rem;will-change:transform}
-.crx-bw-t{font:700 clamp(2.1rem,11.5vw,3.3rem)/1 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;
-  background:linear-gradient(180deg,#fffbe6 0%,#ffe08a 36%,#d99a1a 60%,#fff1b8 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 3px 0 #4a2e00) drop-shadow(0 0 14px rgba(255,190,60,.65))}
+.crx-bw-card{position:relative;text-align:center;padding:.7rem 1.4rem .8rem;will-change:transform;border-radius:.8rem;
+  background:#120d06;border:3px solid transparent;background:linear-gradient(#120d06,#120d06) padding-box,linear-gradient(160deg,#fff4c2,#b8860b 22%,#ffe9a0 40%,#7a5410 60%,#f0c75e 80%,#8a6410) border-box}
+.crx-bw-t{font:700 clamp(2rem,11vw,3.1rem)/1 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;color:#f0c75e;text-shadow:0 3px 0 #4a2e00}
 .crx-bw-n{margin-top:.4rem;font:700 clamp(1.9rem,10vw,2.8rem)/1 'Oswald',sans-serif;color:#fff;font-variant-numeric:tabular-nums;
-  text-shadow:0 0 14px rgba(255,215,110,.9),0 2px 0 #000}
+  text-shadow:0 2px 0 #000}
 .crx-bw-s{margin-top:.35rem;font:600 .78rem/1.2 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#fde68a}
 .crx-bw-tap{margin-top:.7rem;font:600 .64rem/1 'Oswald',sans-serif;color:rgba(255,255,255,.6);letter-spacing:.2em;text-transform:uppercase}
-.crx-bw-mega .crx-bw-t{background-image:linear-gradient(180deg,#fff 0%,#ffd1f0 30%,#e879f9 58%,#fff1b8 100%);filter:drop-shadow(0 3px 0 #4a0a3a) drop-shadow(0 0 16px rgba(232,121,249,.7))}
-.crx-bw-mega .crx-bw-rays{opacity:.6;animation-duration:7s}
-.crx-bw-epic .crx-bw-t{font-size:clamp(2.5rem,13.5vw,3.9rem);background-image:linear-gradient(180deg,#fff 0%,#a5f3fc 30%,#38bdf8 55%,#fde68a 100%);
-  filter:drop-shadow(0 3px 0 #082f49) drop-shadow(0 0 18px rgba(56,189,248,.8))}
-.crx-bw-epic .crx-bw-rays{opacity:.75;animation-duration:4.5s}
-.crx-bw-feat .crx-bw-t{font-size:clamp(1.8rem,10vw,2.8rem)}
-@media (prefers-reduced-motion:reduce){.crx-hit,.crx-antic::after,.crx-bulbs::after,.crx-bw-rays{animation:none}}
+.crx-bw-epic .crx-bw-t{font-size:clamp(2.3rem,12.5vw,3.6rem)}
+.crx-bw-feat .crx-bw-t{font-size:clamp(1.7rem,9.5vw,2.6rem)}
+@media (prefers-reduced-motion:reduce){.crx-hit,.crx-antic::after,.crx-bulbs::after{animation:none}}
 `;
 
 export function injectReelCss() {
@@ -238,16 +227,16 @@ export function meters(host, casino, { testid = 'slot-meters' } = {}) {
 
 /** How big a win is, by how many times the bet it returned. */
 export function winTier(mult) {
-  if (mult >= 75) return { key: 'epic', label: 'Epic Win', ms: 5200, takeover: true };
-  if (mult >= 25) return { key: 'mega', label: 'Mega Win', ms: 3900, takeover: true };
+  if (mult >= 75) return { key: 'epic', label: 'Big Win', ms: 5200, takeover: true };
+  if (mult >= 25) return { key: 'mega', label: 'Big Win', ms: 3900, takeover: true };
   if (mult >= 10) return { key: 'big', label: 'Big Win', ms: 2700, takeover: true };
-  if (mult >= 3) return { key: 'nice', label: 'Nice Win', ms: 1300, takeover: false };
+  if (mult >= 3) return { key: 'nice', label: 'Win', ms: 1300, takeover: false };
   return { key: 'small', label: 'Win', ms: 700, takeover: false };
 }
 
 /**
- * The takeover for a big win over `host` (the cabinet): rays, the tier title
- * springing in, the amount counting up, coins fountaining from the tray. Tap to
+ * The takeover for a big win over `host` (the cabinet): a plain gold-rimmed
+ * card, the amount counting up, coins thrown up from the tray. Tap to
  * collect cuts it short. Resolves when it's gone.
  */
 export function bigWin(host, { amount, tier, sub = '', y = null }) {
@@ -256,7 +245,7 @@ export function bigWin(host, { amount, tier, sub = '', y = null }) {
   box.className = `crx-bw crx-bw-${tier.key}`;
   box.setAttribute('role', 'status');
   box.dataset.testid = 'slot-bigwin';
-  box.innerHTML = `<div class="crx-bw-rays"></div><div class="crx-bw-at"><div class="crx-bw-card"><div class="crx-bw-t">${tier.label}</div>
+  box.innerHTML = `<div class="crx-bw-at"><div class="crx-bw-card"><div class="crx-bw-t">${tier.label}</div>
     <div class="crx-bw-n">0</div>${sub ? `<div class="crx-bw-s">${sub}</div>` : ''}<div class="crx-bw-tap">Tap to collect</div></div></div>`;
   if (y != null) box.style.setProperty('--crx-y', `${Math.round(y)}px`);
   host.appendChild(box);
@@ -267,13 +256,11 @@ export function bigWin(host, { amount, tier, sub = '', y = null }) {
   box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   card.animate([{ transform: 'scale(.35)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 700, easing: EASE.spring, fill: 'backwards' });
   const cy = y != null ? y : h * 0.45;
-  fxCelebrate(fx, w / 2, cy, { coins: Math.round(12 * level), confetti: Math.round(22 * level), sparks: Math.round(20 * level), ring: true });
+  fx.burst('coin', w / 2, cy, Math.round(14 * level), { speed: 760, spread: Math.PI * 0.8, ground: h - 10 });
   const fountain = [
     fx.emit('coin', { x: w * 0.08, y: h - 4, w: w * 0.2, h: 1 }, { rate: 6 * level, ms: tier.ms * 0.7, angle: -Math.PI / 2 + 0.25, spread: 0.5, speed: 1050, ground: h - 10 }),
     fx.emit('coin', { x: w * 0.72, y: h - 4, w: w * 0.2, h: 1 }, { rate: 6 * level, ms: tier.ms * 0.7, angle: -Math.PI / 2 - 0.25, spread: 0.5, speed: 1050, ground: h - 10 }),
   ];
-  if (tier.key !== 'big') fountain.push(fx.emit('confetti', { x: 0, y: -10, w, h: 1 }, { rate: 9 * level, ms: tier.ms * 0.7, rain: true }));
-  if (tier.key === 'epic') fountain.push(fx.emit('bill', { x: 0, y: -20, w, h: 1 }, { rate: 3, ms: tier.ms * 0.7, rain: true }));
   if (tier.key !== 'big') fanfare();
   const roll = rollup(box.querySelector('.crx-bw-n'), 0, amount, tier.ms * 0.72);
   return new Promise(resolve => {
@@ -304,7 +291,7 @@ export function banner(host, { title, sub = '', ms = 1700, coins = true, testid 
   box.className = 'crx-bw crx-bw-feat';
   box.setAttribute('role', 'status');
   box.dataset.testid = testid;
-  box.innerHTML = `<div class="crx-bw-rays"></div><div class="crx-bw-at"><div class="crx-bw-card"><div class="crx-bw-t">${title}</div>${sub ? `<div class="crx-bw-s">${sub}</div>` : ''}</div></div>`;
+  box.innerHTML = `<div class="crx-bw-at"><div class="crx-bw-card"><div class="crx-bw-t">${title}</div>${sub ? `<div class="crx-bw-s">${sub}</div>` : ''}</div></div>`;
   if (y != null) box.style.setProperty('--crx-y', `${Math.round(y)}px`);
   host.appendChild(box);
   const card = box.querySelector('.crx-bw-card');
@@ -312,12 +299,10 @@ export function banner(host, { title, sub = '', ms = 1700, coins = true, testid 
   if (coins) {
     fx = new FX(box, { z: 1, max: 200 });
     const cy = y != null ? y : fx.h * 0.45;
-    fx.burst('ring', fx.w / 2, cy, 1, { r1: Math.max(fx.w, fx.h) * 0.6, width: 7 });
-    fx.burst('spark', fx.w / 2, cy, 30, { speed: 800, spread: Math.PI * 2 });
-    fx.burst('confetti', fx.w / 2, cy, 40, { speed: 650, spread: Math.PI * 1.2 });
+    fx.burst('coin', fx.w / 2, cy, 18, { speed: 700, spread: Math.PI * 0.8, ground: fx.h - 10 });
   }
   box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
-  card.animate([{ transform: 'scale(.4) rotate(-4deg)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 650, easing: EASE.spring, fill: 'backwards' });
+  card.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 650, easing: EASE.spring, fill: 'backwards' });
   return new Promise(resolve => {
     let closed = false;
     const close = () => {
@@ -341,5 +326,5 @@ export const windowY = (host, windowEl) => {
 export function smallWin(fx, x, y, mult) {
   if (!fx || fx.off) return;
   const k = Math.min(2, 0.5 + mult / 6);
-  fxCelebrate(fx, x, y, { coins: Math.round(10 * k), confetti: Math.round(10 * k), sparks: Math.round(16 * k), ring: mult >= 3 });
+  fx.burst('coin', x, y, Math.round(10 * k), { speed: 620, spread: Math.PI * 0.8, ground: fx.h - 20 });
 }

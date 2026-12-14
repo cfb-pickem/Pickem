@@ -7,7 +7,7 @@ import { MACHINES, windowFor, randomStops } from '../../js/casino/machines.js';
 import { closeAt } from '../../js/casino/videoslots.js';
 import { winTier } from '../../js/casino/reelfx.js';
 
-test('win tiers: a small win counts up, 10x BIG, 25x MEGA, 75x EPIC take over the cabinet', () => {
+test('win tiers: a small win counts up; 10x and up takes over the cabinet, longer as it grows', () => {
   assert.equal(winTier(2).takeover, false);
   assert.equal(winTier(5).key, 'nice');
   assert.equal(winTier(10).key, 'big');

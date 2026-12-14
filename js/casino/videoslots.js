@@ -16,6 +16,7 @@ import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { scheduleStop, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 import { FX } from './fx.js';
+import { reelArt } from './reelart.js';
 import { injectReelCss, fastArt, spinColumn, smear, anticipate, meters as makeMeters, winTier, bigWin, banner, smallWin, windowY } from './reelfx.js';
 
 const CSS = `
@@ -29,25 +30,20 @@ const CSS = `
   box-shadow:0 0 0 2px #000,inset 0 2px 0 rgba(255,255,255,.12),inset 0 -6px 14px rgba(0,0,0,.6),0 12px 30px rgba(0,0,0,.6)}
 .cvs-cab[data-m="tailgate"]{background:linear-gradient(180deg,#4a0d06,#1c0403 60%,#120302) padding-box,var(--cvs-chrome) border-box;--cvs-glow:255,110,40}
 .cvs-cab[data-m="goldrush"]{background:linear-gradient(180deg,#3a2708,#140d04 60%,#0d0903) padding-box,var(--cvs-chrome) border-box;--cvs-glow:255,196,70}
-.cvs-cab[data-m="neon"]{background:linear-gradient(180deg,#1c0840,#0a0320 60%,#05020d) padding-box,var(--cvs-chrome) border-box;--cvs-glow:232,121,249;
-  box-shadow:0 0 0 2px #000,0 0 26px rgba(192,38,211,.45),inset 0 -6px 14px rgba(0,0,0,.6),0 12px 30px rgba(0,0,0,.6)}
-/* side light strips, brighter while the reels run */
-.cvs-cab::before,.cvs-cab::after{content:'';position:absolute;top:22%;bottom:22%;width:3px;border-radius:3px;pointer-events:none;opacity:.45;transition:opacity .3s;
-  background:linear-gradient(180deg,rgba(var(--cvs-glow),0),rgb(var(--cvs-glow)) 30%,#fff 50%,rgb(var(--cvs-glow)) 70%,rgba(var(--cvs-glow),0))}
-.cvs-cab::before{left:-7px}.cvs-cab::after{right:-7px}
-.cvs-cab.crx-hot::before,.cvs-cab.crx-hot::after{opacity:1}
+.cvs-cab[data-m="neon"]{background:linear-gradient(180deg,#2a2a2c,#151516 60%,#0c0c0d) padding-box,var(--cvs-chrome) border-box;--cvs-glow:220,38,38}
 /* the lit topper */
 .cvs-top{position:relative;margin:0 0 .45rem;padding:9px .4rem;border-radius:.7rem;overflow:hidden;border:2px solid rgba(var(--cvs-glow),.9);
-  background:radial-gradient(ellipse at 50% 0%,rgba(var(--cvs-glow),.55),rgba(0,0,0,.2) 70%),#160805;
-  box-shadow:inset 0 0 16px rgba(var(--cvs-glow),.45),0 0 14px rgba(var(--cvs-glow),.3)}
-.cvs-cab[data-m="neon"] .cvs-top{background:radial-gradient(ellipse at 50% 0%,rgba(232,121,249,.45),rgba(0,0,0,.2) 70%),#12052a}
+  background:linear-gradient(180deg,rgb(var(--cvs-glow)) 0%,rgba(var(--cvs-glow),.75) 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.3),inset 0 -3px 6px rgba(0,0,0,.35)}
+.cvs-cab[data-m="goldrush"] .cvs-top{background:linear-gradient(180deg,#c8961a,#8a6410)}
+.cvs-cab[data-m="tailgate"] .cvs-top{background:linear-gradient(180deg,#b3360f,#7a1f08)}
+.cvs-cab[data-m="neon"] .cvs-top{background:linear-gradient(180deg,#b91c1c,#7f1010)}
 .cvs-top .crx-bulbs{position:absolute;left:6px;right:6px}
 .cvs-top .crx-bulbs:first-child{top:1px}.cvs-top .crx-bulbs:last-child{bottom:1px}
 .cvs-top::after{content:'';position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(115deg,rgba(255,255,255,0) 22%,rgba(255,255,255,.14) 31%,rgba(255,255,255,0) 42%),linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 50%)}
 .cvs-name{position:relative;text-align:center;font:700 1.3rem/1.15 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#fff3c4;
-  text-shadow:0 2px 0 rgba(0,0,0,.7),0 0 8px rgba(var(--cvs-glow),.95),0 0 22px rgba(var(--cvs-glow),.6)}
-.cvs-cab[data-m="neon"] .cvs-name{color:#fdf4ff;text-shadow:0 0 6px #f0abfc,0 0 16px #e879f9,0 0 30px #c026d3}
+  text-shadow:0 2px 0 rgba(0,0,0,.55)}
 .cvs-blurb{text-align:center;font-size:.78rem;color:#d1d5db;margin:.2rem 0 .5rem;min-height:2.2em}
 /* the reel window: chrome bezel, glass, drum shading on every reel */
 .cvs-win{position:relative;display:grid;gap:4px;padding:5px;border-radius:10px;--crx-fill:#050505;box-shadow:inset 0 0 20px rgba(0,0,0,.9)}
@@ -55,26 +51,24 @@ const CSS = `
 .cvs-reel::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:3;
   background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.06) 22%,rgba(0,0,0,0) 40%,rgba(0,0,0,0) 60%,rgba(0,0,0,.06) 78%,rgba(0,0,0,.5)),
     linear-gradient(90deg,rgba(0,0,0,.16),rgba(0,0,0,0) 16%,rgba(0,0,0,0) 84%,rgba(0,0,0,.16))}
-.cvs-cab[data-m="neon"] .cvs-reel{background:linear-gradient(180deg,#1e1b4b,#312e81 50%,#1e1b4b)}
 .cvs-strip{position:absolute;left:0;right:0;top:0;will-change:transform}
 .cvs-smear{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:2;will-change:opacity;
   background:repeating-linear-gradient(180deg,rgba(255,255,255,.1) 0,rgba(255,255,255,.75) calc(var(--row,58px) / 2),rgba(255,255,255,.1) var(--row,58px))}
-.cvs-cab[data-m="neon"] .cvs-smear{background:repeating-linear-gradient(180deg,rgba(49,46,129,.1) 0,rgba(91,33,182,.7) calc(var(--row,58px) / 2),rgba(49,46,129,.1) var(--row,58px))}
-.cvs-cell{display:flex;align-items:center;justify-content:center;font-size:clamp(1.6rem,7.5vw,2.5rem);line-height:1;user-select:none;transition:opacity .25s}
-.cvs-cab[data-m="neon"] .cvs-cell{font:700 clamp(1.6rem,8vw,2.6rem)/1 'Oswald',sans-serif;color:#f5d0fe;text-shadow:0 0 10px #e879f9}
-.cvs-cell[data-s="seven"]{color:#f87171;text-shadow:0 0 10px #ef4444}
+.cvs-cell{display:flex;align-items:center;justify-content:center;user-select:none;transition:opacity .25s;padding:6%}
+.cvs-cell svg,.cvs-cell .crx-ghost svg{width:100%;height:100%;max-width:64px}
+.cvs-cell>span{display:flex;width:100%;height:100%;align-items:center;justify-content:center}
+.cvs-pt-i{display:inline-block;width:1.5em;height:1.5em;vertical-align:middle}.cvs-pt-i svg,.cvs-pt-card td:first-child svg{width:1.5em;height:1.5em;vertical-align:middle}
 .cvs-showing .cvs-cell:not(.crx-hit){opacity:.38}
 .cvs-lines{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible}
 .cvs-lines polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .cvs-msg{min-height:2.6em;margin-top:.3rem;text-align:center;font:700 1.05rem/1.25 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#d1d5db}
-.cvs-msg.won{color:#fde68a;text-shadow:0 0 12px rgba(253,230,138,.6)}
+.cvs-msg.won{color:#fde68a}
 .cvs-msg small{display:block;font:500 .74rem/1.3 system-ui,sans-serif;text-transform:none;letter-spacing:0;color:#cbd5e1}
 .cvs-fs{display:none;text-align:center;font:700 .9rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#000;
-  background:linear-gradient(90deg,#fde68a,#f59e0b,#fde68a);border-radius:.5rem;padding:.25rem;margin-bottom:.4rem;box-shadow:0 0 14px rgba(245,158,11,.6)}
+  background:#f0c75e;border-radius:.5rem;padding:.25rem;margin-bottom:.4rem}
 .cvs-fs.on{display:block}
 /* the free-spin feature: the whole cabinet in bonus lights */
-.cvs-cab.cvs-bonus .cvs-top{border-color:#fde68a;box-shadow:inset 0 0 22px rgba(253,230,138,.6),0 0 22px rgba(253,230,138,.55)}
-.cvs-cab.cvs-bonus .cvs-win{box-shadow:inset 0 0 20px rgba(0,0,0,.9),0 0 18px rgba(253,230,138,.55)}
+.cvs-cab.cvs-bonus .cvs-top{border-color:#f0c75e}
 .cvs-row{display:flex;align-items:center;justify-content:center;gap:.5rem;margin-top:.55rem;flex-wrap:wrap}
 .cvs-spin{min-height:58px;min-width:9rem;border:0;border-radius:999px;cursor:pointer;font:700 1.3rem 'Oswald',sans-serif;letter-spacing:.18em;
   text-transform:uppercase;color:#1a1200;background:radial-gradient(circle at 50% 30%,#fff3c4,#f59e0b 70%);box-shadow:0 5px 0 #92400e,0 10px 18px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.6)}
@@ -126,7 +120,7 @@ function injectCss() {
 const PICK_KEY = 'cz-vslot-machine';
 // a short phone (iPhone SE class) gets shorter rows so the whole machine fits one screen
 const ROW_PX = () => (window.innerWidth < 420 ? (window.innerHeight < 740 ? 50 : 58) : 70);
-const art = (m, s) => (m.symbols[s] ? m.symbols[s].art : '');
+const art = reelArt;   // drawn symbols (reelart.js), not emoji
 const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // payline colors, the way a cabinet draws them: each line its own
@@ -465,7 +459,7 @@ export default function mount(el, casino) {
       if (tier.takeover && !party && !quick) {
         const roll = rollTo(pay, tier.ms * 0.72);
         if (tier.key === 'big' && soundEnabled()) fanfare();
-        await bigWin(cab, { amount: pay, tier, sub: m.name, y: windowY(cab, win) });
+        await bigWin(cab, { amount: pay, tier, sub: `${Math.round(pay / res.bet)}x your bet`, y: windowY(cab, win) });
         roll.skip();
         await roll.done;
       } else {
@@ -499,11 +493,11 @@ export default function mount(el, casino) {
       <table><tr><td></td>${counts.map(c => `<td>${c} in a row</td>`).join('')}</tr>
         ${paytableRows(m).map(r => `<tr><td title="${r.name}">${r.art || r.name}</td>${counts.map(c => `<td>${r.pays[c] || ''}</td>`).join('')}</tr>`).join('')}
       </table>
-      ${m.scatter ? `<h4>Scatter: ${m.symbols[m.scatter.sym].art} ${m.symbols[m.scatter.sym].name}</h4>
+      ${m.scatter ? `<h4>Scatter: <span class="cvs-pt-i">${art(m, m.scatter.sym)}</span> ${m.symbols[m.scatter.sym].name}</h4>
         <p>Anywhere on the screen. ${Object.entries(m.scatter.pays).map(([k, v]) => `${k} pay ${v}x`).join(', ')} your total bet,
         and 3 or more start ${m.scatter.spins[3]} free spins at ${m.scatter.mult}x pay. Free spins can retrigger (up to 50 a round).</p>` : ''}
       <h4>Wilds</h4>
-      <p>${Object.values(m.symbols).filter(s => s.wild).map(s => `${s.art} ${s.name}${s.mult > 1 ? ` (multiplies the win by ${s.mult})` : ''}`).join(', ')}
+      <p>${Object.entries(m.symbols).filter(([, s]) => s.wild).map(([k, s]) => `<span class="cvs-pt-i">${art(m, k)}</span> ${s.name}${s.mult > 1 ? ` (multiplies the win by ${s.mult})` : ''}`).join(', ')}
         ${m.wild.mult > 1 ? `: any win with one in it pays ${m.wild.mult}x.` : '.'} Wilds stand in for everything but the scatter and the crown.</p>
       <h4>Progressive</h4>
       <p>${m.crown.grandLine === 0 ? `Three crowns on the middle line win the GRAND, three on any other line win the MAJOR`

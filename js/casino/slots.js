@@ -147,19 +147,15 @@ const CSS = `
   background:linear-gradient(180deg,#2a1d10 0%,#140d07 55%,#0b0806 100%) padding-box,
     linear-gradient(160deg,#fff4c2 0%,#b8860b 18%,#ffe9a0 32%,#7a5410 52%,#f0c75e 70%,#8a6410 86%,#fff1b8 100%) border-box;
   box-shadow:0 0 0 2px #000,0 0 0 5px rgba(218,165,32,.3),inset 0 2px 0 rgba(255,255,255,.14),inset 0 -6px 14px rgba(0,0,0,.6),0 18px 40px rgba(0,0,0,.6)}
-/* the cabinet's side light strips, brighter while it runs */
-.csl-cab::before,.csl-cab::after{content:'';position:absolute;top:18%;bottom:18%;width:3px;border-radius:3px;pointer-events:none;
-  background:linear-gradient(180deg,rgba(255,210,110,0),#ffd56b 30%,#fff1c2 50%,#ffd56b 70%,rgba(255,210,110,0));opacity:.45;transition:opacity .3s}
-.csl-cab::before{left:-6px}.csl-cab::after{right:-6px}
-.csl[data-state="spinning"] .csl-cab::before,.csl[data-state="spinning"] .csl-cab::after,.csl-win .csl-cab::before,.csl-win .csl-cab::after{opacity:1}
+
 .csl-marquee{position:relative;text-align:center;padding:.45rem .5rem .55rem;margin:0 .2rem .6rem;border-radius:.9rem;overflow:hidden;
   background:radial-gradient(ellipse at 50% 0%,#7a1a12 0%,#3a0806 55%,#1e0303 100%);border:2px solid var(--cfp-gold-2,#F0C75E);
-  box-shadow:inset 0 0 18px rgba(255,120,60,.4),inset 0 2px 0 rgba(255,255,255,.25),0 0 18px rgba(255,180,80,.25)}
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.25),inset 0 -3px 6px rgba(0,0,0,.35)}
 /* the lit topper's plastic face: a soft sheen across it */
 .csl-marquee::after{content:'';position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(115deg,rgba(255,255,255,0) 20%,rgba(255,255,255,.16) 30%,rgba(255,255,255,0) 42%),linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 45%)}
 .csl-title{font:700 clamp(1.05rem,5.4vw,1.45rem)/1.05 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;
-  color:#fff3c4;text-shadow:0 2px 0 #3a0a00,0 0 8px rgba(255,200,90,.9),0 0 22px rgba(255,140,40,.6)}
+  color:#fff3c4;text-shadow:0 2px 0 #3a0a00}
 .csl-sub{font:600 .72rem/1.2 'Oswald',sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#f5d9a0;opacity:.8;margin-top:.15rem}
 .csl-bulbs{display:flex;justify-content:space-between;padding:0 .3rem;margin-top:.35rem}
 .csl-bulbs i{width:7px;height:7px;border-radius:50%;background:#7a5a10;box-shadow:none}
@@ -189,16 +185,13 @@ const CSS = `
 .csl-payline::before{left:-.5rem;border-left-color:var(--cfp-gold,#DAA520)}
 .csl-payline::after{right:-.5rem;border-right-color:var(--cfp-gold,#DAA520)}
 .csl-payline{z-index:4}
-.csl-sweepbox{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
-.csl-sweep{position:absolute;top:0;bottom:0;left:0;width:45%;opacity:0;will-change:transform;
-  background:linear-gradient(90deg,rgba(255,240,190,0),rgba(255,244,200,.6) 50%,rgba(255,240,190,0))}
-.csl-win .csl-payline{border-color:#ffe28a;box-shadow:0 0 18px rgba(255,214,102,.9),inset 0 0 16px rgba(255,214,102,.45)}
+.csl-win .csl-payline{border-color:#ffe28a;border-width:3px 0}
 .csl-win .csl-sym:not(.crx-hit){opacity:.4;transition:opacity .3s}
 .csl-jackpot .csl-cab{animation:csl-shake .09s linear 10}
 @keyframes csl-shake{0%{transform:translateX(-2px)}50%{transform:translateX(2px)}100%{transform:translateX(0)}}
 .csl-result{min-height:2.4rem;margin:.3rem 0 .5rem;text-align:center;font:700 1.25rem/2.4rem 'Oswald',sans-serif;letter-spacing:.04em;
   color:#d1d5db;background:#050505;border:1px solid #3a2b0c;border-radius:.6rem;text-transform:uppercase;font-variant-numeric:tabular-nums}
-.csl-result.is-win{color:#ffe28a;text-shadow:0 0 10px rgba(255,214,102,.6)}
+.csl-result.is-win{color:#ffe28a}
 .csl-result.is-loss{color:#9ca3af}
 .csl-bet{margin:.25rem 0 .6rem}
 .csl-row{display:flex;align-items:stretch;gap:.6rem}
@@ -320,7 +313,7 @@ export default function mount(el, casino) {
         </div>
         <div class="csl-window crx-chrome" role="img" aria-label="Slot reels">
           ${[0, 1, 2].map(r => `<div class="csl-reel" data-testid="slots-reel-${r}" data-reel="${r}"><div class="csl-blur"><div class="csl-col"></div></div><div class="csl-smear"></div></div>`).join('')}
-          <div class="csl-payline" aria-hidden="true"><div class="csl-sweepbox"><i class="csl-sweep"></i></div></div>
+          <div class="csl-payline" aria-hidden="true"></div>
           <div class="crx-glass" aria-hidden="true"></div>
         </div>
         <div class="csl-meters"></div>
@@ -359,7 +352,7 @@ export default function mount(el, casino) {
   const meter = makeMeters(root.querySelector('.csl-meters'), casino, { testid: 'slots-meters' });
   meter.bet(bet.value);
   const cab = root.querySelector('.csl-cab');
-  const sweep = root.querySelector('.csl-sweep');
+  const payline = root.querySelector('.csl-payline');
 
   // Idle face: a fixed, non-paying line.
   let current = [1, 5, 9];
@@ -385,7 +378,9 @@ export default function mount(el, casino) {
 
   const paintMute = () => {
     const on = soundEnabled();
-    muteBtn.textContent = on ? '\u{1F50A}' : '\u{1F507}';
+    muteBtn.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${on
+      ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+      : '<path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
     muteBtn.setAttribute('aria-pressed', String(on));
     muteBtn.setAttribute('aria-label', on ? 'Sound on, tap to mute' : 'Sound off, tap to unmute');
   };
@@ -427,10 +422,9 @@ export default function mount(el, casino) {
     if (win.name === 'Two Pickys') idx = idx.filter(i => line[i] === 'picky');
     else if (win.name === 'Two Hot Dogs' || win.name === 'Hot Dog') idx = idx.filter(i => line[i] === 'hotdog');
     for (const i of idx) cols[i].children[1]?.classList.add('crx-hit');
-    // a light runs along the payline, three passes
-    if (sweep.animate && !reducedMotion()) {
-      sweep.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(240%)', opacity: 1 }],
-        { duration: 700, iterations: 3, easing: 'cubic-bezier(.45,0,.55,1)' });
+    // the payline blinks, the way the lamp behind it flashes on a hit
+    if (payline.animate && !reducedMotion()) {
+      payline.animate([{ opacity: 1 }, { opacity: 0.15 }], { duration: 520, iterations: 4, easing: 'steps(1, end)' });
     }
   }
 
