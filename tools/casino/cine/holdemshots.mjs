@@ -1,7 +1,8 @@
 // tools/casino/cine/holdemshots.mjs: film one full Hold'em hand on a phone (solo vs Picky's bots) on
 // the LOCAL stack: a frame every --every ms from the deal to the pot push, plus a full-page shot per street.
 //   PW_WS=ws://127.0.0.1:3999/ node tools/casino/cine/holdemshots.mjs <outdir> [--target local|prod] [--base url] [--every 250] [--bots 3] [--vp iphone|desktop]
-// Needs the local stack + a site copy from tools/casino/e2e/local-site.sh. Never point it at production.
+// Local: needs the local stack + a site copy from tools/casino/e2e/local-site.sh. --target prod plays one solo hand as a
+// throwaway zz test user on the live site (no seeds touched; the user, wallet, ledger and table are removed after).
 import { mkdirSync } from 'node:fs';
 import { config, makeUser, cleanup, newContext, signInFast, launch, log } from '../e2e/lib.mjs';
 
