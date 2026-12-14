@@ -1,4 +1,6 @@
 """Picky's brain proxy (LIVE since 12-08: MiniCPM5 on the Mac). Speaks Ollama to Picky, llama-server to the model.
+Since 2026-12-13 com.pickem.brain-proxy runs the Go port, tools/brain/brainproxy (same behavior byte for byte, see its
+README). This file is kept for rollback (/Users/Agent/picky-brain-proxy/rollback.sh): change both together.
 
 LaunchAgent com.pickem.brain-proxy (KeepAlive) on 127.0.0.1:18141 -> llama-server com.pickem.minicpm5 on :18140
 (llama.cpp b13023 Metal, MiniCPM5-15B-A2.5B IQ4_XS). With brain = minicpm5 every Picky model call points here:

@@ -15,9 +15,7 @@
 	<string>com.pickem.brain-proxy</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/Agent/cfb-pickem/server/.venv/bin/python3</string>
-		<string>-I</string>
-		<string>/Users/Agent/picky-live/server/brain_proxy.py</string>
+		<string>/Users/Agent/picky-brain-proxy/brain-proxy</string>
 		<string>18141</string>
 		<string>http://127.0.0.1:18140</string>
 	</array>
@@ -28,6 +26,6 @@
 	<key>StandardOutPath</key>
 	<string>/Users/Agent/cfb-pickem/server/logs/brain-proxy.log</string>
 	<key>WorkingDirectory</key>
-	<string>/Users/Agent/picky-live/server</string>
+	<string>/Users/Agent/picky-brain-proxy</string>
 </dict>
 </plist>

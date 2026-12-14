@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>5</integer>
+	<key>Label</key>
+	<string>com.pickem.brain-proxy</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/Agent/cfb-pickem/server/.venv/bin/python3</string>
+		<string>-I</string>
+		<string>/Users/Agent/picky-live/server/brain_proxy.py</string>
+		<string>18141</string>
+		<string>http://127.0.0.1:18140</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/Agent/cfb-pickem/server/logs/brain-proxy.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/Agent/cfb-pickem/server/logs/brain-proxy.log</string>
+	<key>WorkingDirectory</key>
+	<string>/Users/Agent/picky-live/server</string>
+</dict>
+</plist>
