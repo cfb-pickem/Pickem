@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- tools/casino/cine/race-harness.html: Picky Downs broadcast frames without a server (raceframes.mjs drives it). -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0a0b0d;font-family:system-ui}#host{padding:8px}canvas{display:block;width:100%}</style></head>
+<body><div id="host"></div>
+<script type="module">
+import { Broadcast, dress } from '../../../js/casino/racing.js';
+import { racePlan, raceCalls, mulberry32, oddsTable, raceTime } from '../../../js/casino/racingLogic.js';
+const horses = [
+  { n: 1, name: "Hook 'Em Hustle", color: '#e53935', num: 5, den: 2 }, { n: 2, name: 'Pick Six Pete', color: '#1e88e5', num: 3, den: 2 },
+  { n: 3, name: 'Hail Mary Hooves', color: '#fdd835', num: 4, den: 1 }, { n: 4, name: 'Flea Flicker', color: '#43a047', num: 8, den: 1 },
+  { n: 5, name: 'Pylon Cam', color: '#8e24aa', num: 5, den: 1 }, { n: 6, name: 'Muffed Punt', color: '#ffffff', num: 15, den: 1 },
+];
+let tv, A, v, plan;
+window.setup = (w, seed = 7, order = [3, 1, 5, 2, 6, 4], photo = false) => {
+  const host = document.getElementById('host'); host.style.width = w + 'px'; host.innerHTML = '<canvas></canvas>';
+  tv = new Broadcast(host.querySelector('canvas')); tv.resize();
+  v = { race_no: 4, seed, order, horses, odds: oddsTable(horses) };
+  for (let s = seed; ; s++) { plan = racePlan(order, { rng: mulberry32(s), duration: 56 }); if (!!plan.hold === photo) { v.seed = s; break; } }
+  if (plan.hold) { plan.hold = 2.6; plan.total = plan.end + plan.hold; }
+  A = { v, plan, horsesMine: new Set([3]), intro: 4.2 }; dress(A);
+  return { t0: plan.T[plan.order[0] - 1], hold: plan.hold, total: plan.total };
+};
+// play the scene from its start to time t (60 fps steps, so the camera and lanes evolve as live)
+window.show = (scene, t) => {
+  const base = 1e6; let now = base;
+  if (scene === 'parade') { tv.paradeScene(v, base + t * 1000, { mine: new Set([3]), tote: { race: 'RACE 4', right: 'MTP 0:24', lamp: '', cols: horses.map(h => ({ n: h.n, bot: `${h.num}-${h.den}`, hot: h.n === 3 })), foot: 'MONEY DOWN $1,250' }, bug: ['RACE 4 · 6 FURLONGS · DIRT', 'MTP 0:24', 'POST PARADE'] }); return; }
+  const tote = { race: 'RACE 4', right: 'LOADING', lamp: '', cols: horses.map(h => ({ n: h.n, bot: `${h.num}-${h.den}`, hot: h.n === 3 })), foot: 'BETTING CLOSED' };
+  for (let s = 0; s <= t + 1e-6; s += 1 / 60) {
+    now = base + s * 1000;
+    if (s < 4.2) tv.gateScene(v, now, s, 4.2, { mine: A.horsesMine, tote });
+    else tv.raceScene(v, now, s - 4.2, A, plan);
+  }
+};
+window.ready = true;
+</script></body></html>

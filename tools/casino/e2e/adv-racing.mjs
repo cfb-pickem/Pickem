@@ -12,7 +12,8 @@ import { mkdirSync } from 'node:fs';
 import { config, makeUser, session, rpcAs, cleanup, newContext, signInFast, noHorizontalScroll, launch, log } from './lib.mjs';
 import { betPayout, normPicks, betCost, payoutRange } from '../../../js/casino/racingLogic.js';
 
-const cfg = config('local');
+const cfg = config('local', process.env.CASINO_BASE);   // CASINO_BASE / CASINO_TEAM_BASE: a second site copy and team ids (jobs testing at once)
+if (process.env.CASINO_TEAM_BASE) cfg.teamBase = Number(process.env.CASINO_TEAM_BASE);
 cfg.teamBase = Number(process.env.TEAM_BASE || 2500);
 const SHOTS = process.env.SHOTS || '/tmp/casino-adv/racing';
 mkdirSync(SHOTS, { recursive: true });
