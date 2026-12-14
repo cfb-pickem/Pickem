@@ -143,6 +143,9 @@ export const DEALERS = [
       dealer_bj: ['Blackjack. Sorry, pal.'],
       player_bj: ["Blackjack! That's how ya do it."],
       shoe: ["Shufflin' up. Fresh shoe."],
+      peek: ['Checkin\' for blackjack.'],
+      clear: ['Nothin\' there. Play on.'],
+      cut: ['There\'s the cut card. Last hand, then I shuffle.'],
     } },
   { id: 'lola', name: 'Lola', blurb: 'deals fast, keep up',
     lines: {
@@ -155,6 +158,9 @@ export const DEALERS = [
       dealer_bj: ["Blackjack. Don't take it personal."],
       player_bj: ['Blackjack! Look at you.'],
       shoe: ["Fresh shoe. Cut card's in."],
+      peek: ['Checking for blackjack.'],
+      clear: ['No blackjack. Play on, darlings.'],
+      cut: ['Cut card. Last hand of the shoe.'],
     } },
   { id: 'gus', name: 'Coach Gus', blurb: 'retired ball coach',
     lines: {
@@ -167,6 +173,9 @@ export const DEALERS = [
       dealer_bj: ['Blackjack. Touchdown, house.'],
       player_bj: ['Blackjack! Pick six!'],
       shoe: ['New shoe. Second half.'],
+      peek: ['Checking the hole card. Review booth.'],
+      clear: ['Play stands. No blackjack.'],
+      cut: ['Cut card. Two-minute warning on this shoe.'],
     } },
   { id: 'dot', name: 'Dot', blurb: 'everybody\'s grandma',
     lines: {
@@ -179,6 +188,9 @@ export const DEALERS = [
       dealer_bj: ["Blackjack, sweetie. I'm sorry."],
       player_bj: ['Blackjack! Good for you, hon!'],
       shoe: ['New shoe. Let me shuffle these.'],
+      peek: ['Let me just peek, hon.'],
+      clear: ['Nothing there, sweetie. Go ahead.'],
+      cut: ['Oh, there is the cut card. Last hand, dears.'],
     } },
   { id: 'picky', name: 'Picky', blurb: 'the house himself',
     lines: {
@@ -191,6 +203,9 @@ export const DEALERS = [
       dealer_bj: ['Blackjack. The house always wins.'],
       player_bj: ['Blackjack. Fine. Pays three to two.'],
       shoe: ['New shoe. Same result.'],
+      peek: ['Peeking. Pray.'],
+      clear: ['No blackjack. You live. For now.'],
+      cut: ['Cut card. One more hand of you losing, then a new shoe.'],
     } },
 ];
 
