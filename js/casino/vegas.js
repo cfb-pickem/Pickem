@@ -9,7 +9,7 @@
 //   * the gold invitation (Accept / Not now; Not now asks again next visit),
 //   * the trip: jet on the tarmac, the butler, the flight over the Strip, the
 //     car, the doorman, the resort lobby, Picky's handshake, a seat and a game,
-//   * the Vegas and Evil room looks, and the bar on the main floor,
+//   * the Vegas and Evil room tints, and the bar on the main floor,
 //   * security's throw-out (once per kick), the curb in the rain, the heist
 //     (undercover, the vault, the shootout with Mr. Picky, then the getaway or
 //     the jail cell), Evil Picky's welcome, and the club reload toasts.
@@ -47,19 +47,19 @@ export const clubToast = club => (club === 'evil'
   ? "Evil Picky's Players Club: $1,000 'loaned' to you. He'll be collecting."
   : 'Players Club courtesy: $1,000 added. Welcome back.');
 // the same reload as one thin banner line, the full line behind a tap
-export const clubNotice = (club, amount) => ({ icon: club === 'evil' ? '🔥' : '♠', amount: Number(amount) || 1000, key: 'club-reload',
+export const clubNotice = (club, amount) => ({ amount: Number(amount) || 1000, key: 'club-reload',
   text: club === 'evil' ? "Evil Picky's Club" : 'Players Club', detail: clubToast(club) });
 export const bailText = club => (club === 'evil'
   ? "Evil Picky's Players Club posted your bail: $1,000 'loaned' to you. He'll be collecting."
   : 'Players Club posted your bail: $1,000 added');
 
-// An original skyline: plain towers with neon trim (no real casino's shapes or names). The room decor uses it.
+// An original skyline: plain towers with neon trim (no real casino's shapes or names). The $10M Club decor uses it.
 export function skyline(y = 330, evil = false) {
   const towers = [[0, 90, 40], [36, 150, 34], [66, 110, 30], [92, 190, 38], [128, 130, 30], [156, 220, 44], [198, 140, 32], [226, 175, 36], [260, 120, 30], [288, 200, 40], [326, 100, 34]];
   const neonC = evil ? ['#ef4444', '#f97316', '#b91c1c'] : ['#f472b6', '#22d3ee', '#F0C75E', '#a78bfa'];
   return `<g class="cv-skyline">${towers.map(([x, h, w], i) => `
     <rect x="${x}" y="${y - h}" width="${w}" height="${h}" fill="${evil ? '#140303' : '#0b0d1f'}"/>
-    <rect x="${x}" y="${y - h}" width="${w}" height="3" fill="${neonC[i % neonC.length]}" class="cv-neon" style="animation-delay:${(i * 0.3).toFixed(1)}s"/>
+    <rect x="${x}" y="${y - h}" width="${w}" height="3" fill="${neonC[i % neonC.length]}"/>
     ${Array.from({ length: Math.floor(h / 22) }, (_, r) => `<rect x="${x + 6}" y="${y - h + 12 + r * 22}" width="${w - 12}" height="4" fill="${neonC[(i + r) % neonC.length]}" opacity=".35"/>`).join('')}`).join('')}</g>`;
 }
 
@@ -355,7 +355,7 @@ function insideBar(v, room) {
   const evil = room === 'evil';
   return `<div class="cv-inside ${evil ? 'is-evil' : ''}" data-testid="casino-vip-inside" data-room="${room}">
     <div><h2 class="cv-sign">${evil ? "Evil Picky's Casino" : "Picky's Casino Las Vegas"}</h2>
-      <small>${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Vegas VIP: wins pay +${v.vegas_pct}%. No max bet.`}</small></div>
+      <small>${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Wins pay +${v.vegas_pct}%. No max bet.`}</small></div>
     <button type="button" class="chh-out" data-testid="casino-vip-leave">Main floor</button></div>`;
 }
 
@@ -365,15 +365,6 @@ function decorate(room) {
   decorated = room;
   document.body.classList.toggle('cz-vegas', room === 'vegas');
   document.body.classList.toggle('cz-evil', room === 'evil');
-  document.querySelectorAll('.cv-deco').forEach(x => x.remove());
-  if (!room) return;
-  const d = document.createElement('div');
-  d.className = 'cv-deco';
-  d.setAttribute('aria-hidden', 'true');
-  d.innerHTML = room === 'evil'
-    ? `<div class="cv-deco-flames"></div><svg class="cv-deco-volcano" viewBox="0 0 360 120" preserveAspectRatio="none"><path d="M0 120 L120 30 L160 46 L180 10 L200 46 L240 30 L360 120 Z" fill="#1a0202"/><path class="cv-lava" d="M172 14 L180 10 L188 14 L196 50 L164 50 Z" fill="#f97316"/></svg>`
-    : `<div class="cv-deco-skyline"><svg viewBox="0 0 360 200" preserveAspectRatio="none">${skyline(200)}</svg></div><div class="cv-deco-sparkle"></div>`;
-  document.body.appendChild(d);
 }
 
 async function go(room, btn, casino) {
@@ -405,7 +396,6 @@ function showInvite(v, casino) {
   m.className = 'cv-modal';
   m.dataset.testid = 'casino-vip-invite';
   m.innerHTML = `<div class="cv-card" role="dialog" aria-modal="true" aria-labelledby="cv-inv-h">
-    <div class="cv-card-crest" aria-hidden="true">P</div>
     <p class="cv-card-kicker">By private invitation</p>
     <h2 id="cv-inv-h" class="cv-card-h">Picky's Casino Las Vegas</h2>
     <p class="cv-card-body" data-testid="casino-vip-invite-text">${esc(v.paid ? INVITE_TEXT_PAID(v.vegas_pct) : INVITE_TEXT(v.gift, v.vegas_pct))}</p>
@@ -642,18 +632,6 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
   if (v.status === 'invited' && inviteShown !== v.invite_no && !document.querySelector('.cv-modal')) showInvite(v, casino);
 }
 
-// Leaderboard badges (casino_badges, public like the leaderboard).
-export function badgeTags(b) {
-  if (!b) return [];
-  const t = [];
-  if (b.vegas) t.push('<span class="clb-tag is-vegas" data-testid="leaderboard-vegas-mark">🎰 Vegas VIP</span>');
-  if (b.evil) t.push('<span class="clb-tag is-evil" data-testid="leaderboard-evil-mark">😈 Evil Picky\'s</span>');
-  if (b.club) t.push('<span class="clb-tag is-club" data-testid="leaderboard-club-mark">♠ Players Club</span>');
-  if (b.evil_club) t.push('<span class="clb-tag is-evil" data-testid="leaderboard-evilclub-mark">🔥 Evil Club</span>');
-  if (b.tenm) t.push('<span class="clb-tag is-tenm" data-testid="leaderboard-tenm-mark">💠 $10M Club</span>');
-  return t;
-}
-
 // ---------- styles ----------
 
 const CSS = `
@@ -694,95 +672,66 @@ const CSS = `
 .cv-cine.is-still *,.cv-cine.is-still *::before,.cv-cine.is-still *::after{animation:none !important}
 .cv-ui{position:absolute;left:0;right:0;bottom:0;padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:.7rem;
   background:linear-gradient(transparent,rgba(0,0,0,.75) 40%)}
-.cv-cap{margin:0;max-width:34rem;text-align:center;font:600 clamp(1rem,4.4vw,1.3rem)/1.3 Georgia,'Times New Roman',serif;color:#fff7d6;text-shadow:0 2px 6px #000}
-.cv-mission{display:flex;flex-direction:column;align-items:center;gap:.1rem;padding:.5rem 1.1rem;border-left:4px solid #22d3ee;border-right:4px solid #22d3ee;
-  background:rgba(8,12,20,.86);transform:skewX(-8deg)}
-.cv-mission small{font:700 .66rem/1 'Oswald',sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#22d3ee}
-.cv-mission b{font:800 clamp(1.05rem,5vw,1.5rem)/1.15 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#fff;text-shadow:2px 2px 0 #000}
-.cv-skip{position:absolute;top:calc(.7rem + env(safe-area-inset-top));right:.7rem;min-height:44px;padding:0 1rem;border-radius:999px;cursor:pointer;
-  background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.4);font:600 .8rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.cv-cap{margin:0;max-width:34rem;text-align:center;font:500 clamp(1rem,4.4vw,1.25rem)/1.35 'Roboto',sans-serif;color:var(--cz-ivory,#efe8d6);text-shadow:0 1px 1px rgba(0,0,0,.8)}
+.cv-mission{display:flex;flex-direction:column;align-items:center;gap:.25rem;padding:.5rem 1rem;border-left:3px solid var(--cz-brass,#c9a24a);border-right:3px solid var(--cz-brass,#c9a24a);
+  background:rgba(12,15,13,.88);transform:skewX(-8deg)}
+.cv-mission small{font:500 .66rem/1 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
+.cv-mission b{font:600 clamp(1.05rem,5vw,1.45rem)/1.15 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-ivory,#efe8d6);text-shadow:0 1px 1px rgba(0,0,0,.8)}
+.cv-skip{position:absolute;top:calc(.75rem + env(safe-area-inset-top));right:.75rem;min-height:44px;padding:0 1rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;
+  background:rgba(0,0,0,.55);color:var(--cz-ivory,#efe8d6);border:1px solid var(--cz-line,rgba(233,222,193,.14));font:600 .8rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .cv-bubble{position:absolute;left:50%;top:9%;z-index:3;transform:translateX(-50%);transform-origin:70% 130%;width:min(86vw,22rem);padding:.8rem 1rem;border-radius:1rem;background:#fffdf5;color:#1a0f02;
-  font:600 clamp(.95rem,4vw,1.1rem)/1.35 Georgia,serif;box-shadow:0 14px 34px rgba(0,0,0,.55),0 2px 0 rgba(0,0,0,.2);animation:cvBubbleIn .8s .55s both;animation-timing-function:var(--cz-spring,cubic-bezier(.34,1.56,.64,1))}
+  font:500 clamp(.95rem,4vw,1.1rem)/1.35 'Roboto',sans-serif;box-shadow:0 14px 34px rgba(0,0,0,.55),0 2px 0 rgba(0,0,0,.2);animation:cvBubbleIn .8s .55s both;animation-timing-function:var(--cz-spring,cubic-bezier(.34,1.56,.64,1))}
 @keyframes cvBubbleIn{from{opacity:0;transform:translateX(-50%) translate3d(0,26px,0) scale(.35)}30%{opacity:1}to{opacity:1;transform:translateX(-50%) scale(1)}}
 .cv-bubble::after{content:'';position:absolute;bottom:-12px;right:30%;border:12px solid transparent;border-top-color:#fffdf5;border-bottom:0}
-.cv-bubble.is-evil{background:#1a0202;color:#fecaca;border:2px solid #dc2626;box-shadow:0 0 24px rgba(220,38,38,.5)}
-.cv-bubble.is-evil::after{border-top-color:#dc2626}
+.cv-bubble.is-evil{background:#1a0d0d;color:var(--cz-ivory,#efe8d6);border:2px solid var(--cz-red,#8e2626)}
+.cv-bubble.is-evil::after{border-top-color:var(--cz-red,#8e2626)}
 .cv-picker,.cv-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;max-width:30rem}
 .cv-choices{flex-direction:column;align-items:center;text-align:center}
-.cv-choices small{color:#e5e7eb;font-size:.8rem;max-width:22rem}
-.cv-seized{margin:0;font:700 1rem 'Oswald',sans-serif;letter-spacing:.06em;color:#fca5a5}
-.cv-gold-btn,.cv-red-btn,.cv-plain-btn{min-height:46px;padding:0 1.1rem;border-radius:.6rem;cursor:pointer;font:700 .85rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase}
-.cv-gold-btn{color:#1a0f02;border:1px solid #fff2b8;background:linear-gradient(180deg,#fff2b8,#F0C75E 45%,#b8892b);box-shadow:0 2px 0 #5c3d0a,0 0 16px rgba(240,199,94,.35)}
-.cv-red-btn{color:#fff;border:1px solid #fca5a5;background:linear-gradient(180deg,#ef4444,#991b1b);box-shadow:0 2px 0 #450a0a}
-.cv-plain-btn{color:#f5f0e0;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.35)}
+.cv-choices small{color:var(--cz-ivory,#efe8d6);font-size:.8rem;max-width:22rem}
+.cv-seized{margin:0;font:600 1rem 'Oswald',sans-serif;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:var(--cz-loss,#e07b6e)}
+/* one button family: primary (brass) and secondary (outline) */
+.cv-gold-btn,.cv-red-btn,.cv-plain-btn{min-height:46px;padding:0 1rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;font:600 .85rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.cv-gold-btn,.cv-red-btn{color:#17130a;border:0;background:var(--cz-brass,#c9a24a)}
+.cv-gold-btn:active,.cv-red-btn:active{background:var(--cz-brass-lo,#a8863a)}
+.cv-plain-btn{color:var(--cz-ivory,#efe8d6);background:rgba(0,0,0,.4);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
 .cv-gold-btn:disabled,.cv-red-btn:disabled{opacity:.6;cursor:wait}
 /* security walking over (after the hand, before the throw-out): the table stays visible above it */
 .cv-hold{position:fixed;left:50%;bottom:max(1rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:385;width:min(calc(100% - 1.5rem),27rem);
-  display:flex;align-items:center;gap:.8rem;padding:.8rem .9rem;border-radius:.8rem;color:#f5f0e0;background:rgba(12,9,4,.94);border:1px solid #b8892b;
-  box-shadow:0 12px 40px rgba(0,0,0,.6);animation:cvPop .4s both}
-.cv-hold div{flex:1;display:grid;gap:.2rem;text-align:left}
-.cv-hold b{font:700 1rem Georgia,serif;color:#F0C75E}
-.cv-hold small{font-size:.8rem;opacity:.85}
+  display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);color:var(--cz-ivory,#efe8d6);background:var(--cz-panel,#131815);
+  border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));animation:cvPop .4s both}
+.cv-hold div{flex:1;display:grid;gap:.25rem;text-align:left}
+.cv-hold b{font:600 1rem 'Oswald',sans-serif;letter-spacing:.02em;color:var(--cz-brass-hi,#dfbd6e)}
+.cv-hold small{font-size:.8rem;color:var(--cz-muted,#a29d8e)}
 .cv-hold .cv-gold-btn:disabled{cursor:default;opacity:.45}
 /* the invitation */
-.cv-modal{position:fixed;inset:0;z-index:390;display:grid;place-items:center;padding:1rem;background:rgba(5,4,2,.78);backdrop-filter:blur(3px)}
-.cv-card{position:relative;width:min(100%,27rem);max-height:calc(100vh - 2rem);overflow:auto;padding:1.6rem 1.3rem 1.2rem;border-radius:.9rem;text-align:center;
-  background:radial-gradient(120% 90% at 50% 0%,#2a2010,#120d06 70%);border:1px solid #b8892b;
-  box-shadow:inset 0 0 0 4px #120b06,inset 0 0 0 5px rgba(240,199,94,.6),inset 0 0 0 9px #120b06,inset 0 0 0 10px rgba(240,199,94,.3),0 20px 60px rgba(0,0,0,.7);animation:cvPop .5s both}
-.cv-card-crest{width:56px;height:56px;margin:0 auto .4rem;border-radius:50%;display:grid;place-items:center;font:700 1.7rem Georgia,serif;color:#1a0f02;
-  background:radial-gradient(circle at 35% 30%,#fff7d6,#F0C75E 45%,#8a5d14);box-shadow:inset 0 -3px 6px rgba(0,0,0,.4),0 0 18px rgba(240,199,94,.5)}
-.cv-card-kicker{margin:0;font:600 .7rem 'Oswald',sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#d6b25e}
-.cv-card-h,.cv-sign{margin:.2rem 0 .6rem;font:700 clamp(1.3rem,6vw,1.8rem)/1.1 Georgia,'Times New Roman',serif;font-variant:small-caps;letter-spacing:.08em;
-  background:linear-gradient(180deg,#fff7d6 0%,#F0C75E 45%,#a16207 55%,#F0C75E 75%,#fff2b8 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 1px 0 rgba(0,0,0,.9)) drop-shadow(0 0 8px rgba(240,199,94,.35))}
-.cv-card-body{margin:0 0 .7rem;color:#efe3c4;font:400 .98rem/1.5 Georgia,serif}
-.cv-perks{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.3rem;color:#e7d9b8;font-size:.85rem}
-.cv-perks li::before{content:'✦ ';color:#F0C75E}
-.cv-card-actions{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap}
-.cv-card-err{min-height:1.2em;margin:.5rem 0 0;color:#fca5a5;font-size:.85rem}
-/* the bar and the rooms */
-.cv-door,.cv-inside{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .85rem;border-radius:.9rem;margin:0 0 .75rem;
-  background:linear-gradient(160deg,#1c1626,#0b0812 60%,#231a10);border:1px solid #b8892b;box-shadow:inset 0 0 0 3px #120b06,inset 0 0 0 4px rgba(240,199,94,.45)}
-.cv-door.is-evil,.cv-inside.is-evil{background:linear-gradient(160deg,#2b0505,#0d0101 60%,#3b0a0a);border-color:#dc2626;box-shadow:inset 0 0 0 3px #120202,inset 0 0 0 4px rgba(220,38,38,.5),0 0 22px rgba(220,38,38,.25)}
-.cv-door .cv-sign,.cv-inside .cv-sign{margin:0;font-size:clamp(1.05rem,4.8vw,1.4rem)}
-.is-evil .cv-sign{background:linear-gradient(180deg,#fecaca,#ef4444 45%,#7f1d1d 55%,#f87171);-webkit-background-clip:text;background-clip:text}
-.cv-line,.cv-inside small{display:block;margin:.2rem 0 0;color:#e7d9b8;font:600 .74rem/1.35 'Oswald',sans-serif;letter-spacing:.08em}
-.is-evil .cv-line,.cv-inside.is-evil small{color:#fecaca}
-body.cz-vegas{background:radial-gradient(120% 60% at 50% 0%,#2a1f3d,#0b0812 70%) fixed}
-body.cz-vegas .cz-panel{border-radius:1.1rem;padding:.6rem;background:radial-gradient(ellipse at 50% 15%,#13684a,#063a28 60%,#031a12);border:2px solid #b8892b;
-  box-shadow:inset 0 0 0 5px #2a1a0c,inset 0 0 0 7px rgba(240,199,94,.55),0 12px 34px rgba(0,0,0,.6)}
-body.cz-vegas .cz-hero{border:1px solid #b8892b;background:linear-gradient(160deg,#2a1f3d,#0b0812 60%,#3a2a12)}
-body.cz-evil .cz-hero{border:1px solid #991b1b;background:linear-gradient(160deg,#3b0a0a,#0a0000 60%,#2b0505)}
-body.cz-evil .cz-title{color:#fca5a5}
-body.cz-vegas .cz-tab[aria-selected="true"]{background:linear-gradient(180deg,#fff2b8,#F0C75E 45%,#b8892b);color:#1a0f02}
-body.cz-evil{background:radial-gradient(120% 60% at 50% 100%,#5c0b0b,#120202 60%,#050000) fixed}
-body.cz-evil .cz-panel{border-radius:1.1rem;padding:.6rem;background:radial-gradient(ellipse at 50% 15%,#3b0a0a,#1a0303 60%,#0a0000);border:2px solid #991b1b;
-  box-shadow:inset 0 0 0 5px #120202,inset 0 0 0 7px rgba(220,38,38,.45),0 0 30px rgba(220,38,38,.25)}
-body.cz-evil .cz-tab[aria-selected="true"]{background:linear-gradient(180deg,#f87171,#b91c1c);color:#fff}
-body.cz-evil .cbet-chip{background:radial-gradient(circle at 35% 30%,#a16207,#57300a 60%,#1a0d02);border:2px solid #dc2626;color:#fecaca;text-shadow:0 0 6px #ef4444}
-body.cz-evil .cbet-chip::before{content:'☠ ';font-size:.7rem}
-.cv-deco{position:fixed;inset:auto 0 0 0;height:22vh;pointer-events:none;z-index:0}
-.cv-deco svg{width:100%;height:100%;display:block}
-.cv-deco-skyline{position:absolute;inset:0;opacity:.45}
-.cv-deco-flames{position:absolute;inset:auto 0 0 0;height:60%;background:linear-gradient(0deg,rgba(249,115,22,.55),rgba(185,28,28,.25) 50%,transparent);animation:cvFlameBg 2.4s ease-in-out infinite alternate}
-.cv-deco-volcano{position:absolute;inset:0;opacity:.85}
-body.cz-vegas .cz-wrap,body.cz-evil .cz-wrap{position:relative;z-index:1}
-.clb-tag.is-vegas{background:linear-gradient(180deg,#fff2b8,#F0C75E 45%,#b8892b);color:#1a0f02}
-.clb-tag.is-club{background:#1c1626;color:#F0C75E;border:1px solid #b8892b}
-.clb-tag.is-evil{background:#450a0a;color:#fecaca;border:1px solid #dc2626}
-.clb-tag.is-tenm{background:linear-gradient(180deg,#fff,#cfefff 50%,#8fd3ff);color:#05070b}
-@keyframes cvIn{from{opacity:0}to{opacity:1}}
+.cv-modal{position:fixed;inset:0;z-index:390;display:grid;place-items:center;padding:1rem;background:rgba(5,6,5,.8)}
+.cv-card{position:relative;width:min(100%,27rem);max-height:calc(100vh - 2rem);overflow:auto;padding:1.5rem 1.25rem 1.25rem;border-radius:var(--cz-r,10px);text-align:center;
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
+.cv-card-kicker{margin:0;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.cv-card-h{margin:.25rem 0 .75rem;font:600 clamp(1.3rem,6vw,1.6rem)/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
+.cv-card-body{margin:0 0 .75rem;color:var(--cz-ivory,#efe8d6);font-size:.95rem;line-height:1.5}
+.cv-perks{margin:0 0 1rem;padding:0 0 0 1.1rem;display:grid;gap:.25rem;text-align:left;color:var(--cz-ivory,#efe8d6);font-size:.85rem}
+.cv-perks li::marker{color:var(--cz-muted,#a29d8e)}
+.cv-card-actions{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap}
+.cv-card-err{min-height:1.2em;margin:.5rem 0 0;color:var(--cz-loss,#e07b6e);font-size:.85rem}
+/* the bar: the way back in on the main floor, the room's terms inside */
+.cv-door,.cv-inside{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);margin:0 0 .75rem;
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
+.cv-door.is-evil,.cv-inside.is-evil{border-color:var(--cz-red,#8e2626)}
+.cv-sign{margin:0;font:600 1.1rem/1.1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
+.cv-line{margin:.25rem 0 0;color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35}
+.cv-inside small{display:block;margin:.25rem 0 0;color:var(--cz-muted,#a29d8e);font-size:.8rem;line-height:1.3}
+/* the rooms: a page tint and an accent line, the same panels as the main floor */
+body.cz-vegas{background:radial-gradient(120% 60% at 50% 0%,#1d1910 0%,#0b0a08 70%) fixed,#0b0a08}
+body.cz-vegas .cz-hero{border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
+body.cz-evil{background:radial-gradient(120% 60% at 50% 0%,#221010 0%,#0d0808 70%) fixed,#0d0808}
+body.cz-evil .cz-hero{border-color:var(--cz-red,#8e2626)}
+body.cz-evil .cz-title{color:var(--cz-ivory,#efe8d6)}
+body.cz-evil .cz-tab[aria-selected="true"]{border-bottom-color:var(--cz-red,#8e2626)}
 @keyframes cvPop{from{opacity:0;transform:translateX(-50%) scale(.85)}to{opacity:1;transform:translateX(-50%) scale(1)}}
-.cv-card{animation-name:cvCardPop}
+.cv-card{animation:cvCardPop .3s both}
 @keyframes cvCardPop{from{opacity:0;transform:scale(.9) translateY(12px)}to{opacity:1;transform:none}}
-/* the room decor: skyline neon and the Evil volcano */
-.cv-neon{animation:cvNeon 2.4s ease-in-out infinite}
-.cv-lava{animation:cvGlow 1.2s ease-in-out infinite}
-@keyframes cvNeon{0%,100%{opacity:1}48%{opacity:1}50%{opacity:.45}52%{opacity:1}}
-@keyframes cvFlameBg{from{opacity:.7}to{opacity:1}}
-@keyframes cvGlow{0%,100%{opacity:.7}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){
-  .cv-deco-flames,.cv-neon,.cv-lava{animation:none}
   .cv-card,.cv-hold{animation:none}
 }
 `;
