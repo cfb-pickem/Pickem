@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- tools/casino/cine/roulette.html: the roulette table on its own with a stand-in server, for
+     tools/casino/cine/roulette-perf.mjs (frame timing, landing check, screenshots). Not linked
+     from the site. ?pocket=17 forces every spin to that pocket; window.forcePocket does too. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>roulette harness</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0b0f14;color:#eee;font-family:sans-serif}#t{padding:8px}</style></head><body>
+<div id="t"></div>
+<script type="module">
+import mount from '../../../js/casino/roulette.js';
+import { betInput } from '../../../js/casino/ui.js';
+import { settle, WHEELS, color, label } from '../../../js/casino/rouletteLogic.js';
+let bal = 250000, id = 0;
+const hist = [];
+const q = new URLSearchParams(location.search);
+if (q.has('pocket')) window.forcePocket = Number(q.get('pocket'));
+const casino = {
+  fresh: true,
+  balance: () => bal,
+  setBalance(n) { bal = n; document.dispatchEvent(new Event('casino:balance')); },
+  toast(m) { console.log('toast', m); }, say() {}, roundOver() {},
+  async rpc(fn, a) {
+    if (fn === 'casino_history') return hist.slice(0, 20);
+    if (fn !== 'casino_roulette_spin') throw new Error('no ' + fn);
+    const W = WHEELS[a.p_wheel];
+    const pocket = window.forcePocket ?? W.order[Math.floor(Math.random() * W.pockets)];
+    const st = settle(a.p_wheel, a.p_bets, pocket);
+    bal = bal - st.total + st.payout;
+    hist.unshift({ id: ++id, at: new Date().toISOString(), bet: st.total, payout: st.payout, summary: { pocket, wheel: a.p_wheel } });
+    await new Promise(r => setTimeout(r, Number(q.get('lag') || 250)));
+    window.lastServer = { pocket };
+    return { pocket, label: label(pocket), color: color(pocket), payout: st.payout, total: st.total, balance: bal };
+  },
+};
+casino.betInput = (el, o) => betInput(el, casino, o);
+mount(document.getElementById('t'), casino);
+window.ready = true;
+</script></body></html>

@@ -56,8 +56,8 @@ try {
     await page.getByTestId('casino-tab-tables').click();
     await page.locator('.crl-c[data-x="17"]').first().click();
     await click(page, 'roulette-spin');
-    await page.waitForFunction(() => document.querySelector('.crl-orbit').getAnimations().length);
-    await film(page, 'roulette', '.crl-wheelbox', 4400, 110);
+    await page.waitForFunction(() => document.querySelector('.crl.cam-on'));   // the close-up (rAF-driven, shot in real time)
+    await film(page, 'roulette', '.crl-view', 6000, 110);
   }
   if (only.includes('craps')) {
     await page.getByTestId('casino-tab-tables').click();
