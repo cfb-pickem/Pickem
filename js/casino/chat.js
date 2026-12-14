@@ -24,41 +24,43 @@ const KEEP = 50;
 
 const STYLE = `
 .czc-btn{position:relative;float:right;flex:none;z-index:5;width:36px;height:36px;margin-left:.35rem;border-radius:50%;
-  border:2px solid var(--cfp-gold-2,#F0C75E);background:rgba(10,20,14,.88);color:#fff;font-size:1rem;line-height:1;display:flex;
-  align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.45);cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.czc-btn.czc-float{position:fixed;float:none;right:max(.5rem,env(safe-area-inset-right));top:max(4rem,env(safe-area-inset-top));z-index:60}
-.czc-btn[aria-expanded="true"]{background:var(--cfp-gold-2,#F0C75E);color:#111}
-.czc-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;
-  font:700 .7rem/18px system-ui,sans-serif;text-align:center}
+  border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel,#131815);color:var(--cz-ivory,#efe8d6);line-height:1;display:flex;
+  align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.czc-btn svg{width:18px;height:18px}
+.czc-btn.czc-float{position:fixed;float:none;right:max(.5rem,env(safe-area-inset-right));top:max(4rem,env(safe-area-inset-top));z-index:60;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
+.czc-btn[aria-expanded="true"]{background:var(--cz-brass,#c9a24a);border-color:var(--cz-brass,#c9a24a);color:#17130a}
+.czc-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:var(--cz-brass,#c9a24a);color:#17130a;
+  font:600 .7rem/18px 'Oswald',sans-serif;text-align:center;font-variant-numeric:tabular-nums}
 .czc-badge[hidden]{display:none}
 .czc-panel{position:fixed;right:max(.5rem,env(safe-area-inset-right));top:max(.5rem,env(safe-area-inset-top));z-index:61;
-  width:min(20rem,calc(100vw - 1rem));max-height:min(18rem,36vh);display:flex;flex-direction:column;border-radius:14px;
-  background:rgba(12,22,16,.96);border:1px solid rgba(240,199,94,.55);box-shadow:0 10px 30px rgba(0,0,0,.6);color:#f3f4f6;overflow:hidden}
+  width:min(20rem,calc(100vw - 1rem));max-height:min(18rem,36vh);display:flex;flex-direction:column;border-radius:var(--cz-r,10px);
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));color:var(--cz-ivory,#efe8d6);overflow:hidden}
 .czc-panel[hidden]{display:none}
-.czc-head{display:flex;align-items:center;justify-content:space-between;padding:.35rem .4rem .35rem .7rem;font:600 .8rem/1 'Oswald',sans-serif;
-  letter-spacing:.06em;text-transform:uppercase;color:var(--cfp-gold-2,#F0C75E)}
-.czc-x{background:none;border:0;color:#d1d5db;font-size:1.25rem;line-height:1;width:32px;height:28px;cursor:pointer;touch-action:manipulation}
-.czc-log{flex:1 1 auto;min-height:3rem;overflow-y:auto;overscroll-behavior:contain;padding:.1rem .7rem .3rem;font-size:.85rem;line-height:1.3}
-.czc-log p{margin:.18rem 0;word-wrap:break-word;overflow-wrap:anywhere}
-.czc-log b{color:#fde68a;font-weight:700}
-.czc-log .czc-me b{color:#93c5fd}
-.czc-log .czc-picky b{color:var(--cfp-gold-2,#F0C75E)}
+.czc-head{display:flex;align-items:center;justify-content:space-between;padding:.25rem .25rem .25rem .75rem;font:500 .75rem/1 'Oswald',sans-serif;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.czc-x{background:none;border:0;color:var(--cz-muted,#a29d8e);font-size:1.25rem;line-height:1;width:32px;height:28px;cursor:pointer;touch-action:manipulation}
+.czc-log{flex:1 1 auto;min-height:3rem;overflow-y:auto;overscroll-behavior:contain;padding:0 .75rem .25rem;font-size:.85rem;line-height:1.3}
+.czc-log p{margin:.25rem 0;word-wrap:break-word;overflow-wrap:anywhere}
+.czc-log b{color:var(--cz-brass-hi,#dfbd6e);font-weight:500}
+.czc-log .czc-me b{color:var(--cz-muted,#a29d8e)}
 .czc-log .czc-picky span{font-style:italic}
-.czc-empty{color:#9ca3af;font-style:italic}
-.czc-quick{display:flex;gap:.3rem;overflow-x:auto;padding:.35rem .5rem;border-top:1px solid rgba(255,255,255,.08);scrollbar-width:none}
+.czc-empty{color:var(--cz-muted,#a29d8e)}
+.czc-quick{display:flex;gap:.25rem;overflow-x:auto;padding:.5rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14));scrollbar-width:none}
 .czc-quick::-webkit-scrollbar{display:none}
-.czc-q{flex:none;border:1px solid rgba(240,199,94,.5);background:rgba(240,199,94,.12);color:#fef3c7;border-radius:999px;padding:.3rem .6rem;
-  font:600 .8rem/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;white-space:nowrap}
-.czc-form{display:flex;gap:.3rem;padding:0 .5rem .5rem}
-.czc-form input{flex:1;min-width:0;font-size:16px;padding:.35rem .5rem;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:#0b0f0c;color:#fff}
-.czc-form button{border:0;border-radius:8px;background:var(--cfp-gold-2,#F0C75E);color:#111;font:700 .8rem/1 system-ui,sans-serif;padding:0 .7rem;cursor:pointer;touch-action:manipulation}
-.czc-err{color:#fca5a5;font-size:.75rem;padding:0 .7rem .35rem}
+.czc-q{flex:none;border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;color:var(--cz-ivory,#efe8d6);border-radius:var(--cz-r-sm,6px);padding:.35rem .5rem;
+  font-size:.8rem;font-weight:500;line-height:1;font-family:inherit;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.czc-form{display:flex;gap:.25rem;padding:0 .5rem .5rem}
+.czc-form input{flex:1;min-width:0;font-size:16px;padding:.35rem .5rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:var(--cz-input,#0a0c0b);color:var(--cz-ivory,#efe8d6)}
+.czc-form button{border:0;border-radius:var(--cz-r-sm,6px);background:var(--cz-brass,#c9a24a);color:#17130a;font:600 .8rem/1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:0 .75rem;cursor:pointer;touch-action:manipulation}
+.czc-form button:active{background:var(--cz-brass-lo,#a8863a)}
+.czc-err{color:var(--cz-loss,#e07b6e);font-size:.75rem;padding:0 .75rem .35rem}
 .czc-err:empty{display:none}
-.czc-say{position:fixed;z-index:59;max-width:min(13rem,60vw);transform:translate(-50%,-100%);pointer-events:none;padding:.3rem .6rem;border-radius:12px;
-  background:#fff;color:#111;font:600 .82rem/1.2 system-ui,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.45);overflow-wrap:anywhere;
+.czc-say{position:fixed;z-index:59;max-width:min(13rem,60vw);transform:translate(-50%,-100%);pointer-events:none;padding:.25rem .5rem;border-radius:var(--cz-r,10px);
+  background:var(--cz-ivory,#efe8d6);color:#17130a;font-size:.82rem;font-weight:500;line-height:1.2;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));overflow-wrap:anywhere;
   animation:czc-say ${BUBBLE_MS}ms ease-out both}
-.czc-say::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
-.czc-say.czc-picky{background:#fde68a}
+.czc-say::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:var(--cz-ivory,#efe8d6)}
+.czc-say.czc-picky{background:var(--cz-brass-hi,#dfbd6e)}
+.czc-say.czc-picky::after{border-top-color:var(--cz-brass-hi,#dfbd6e)}
 @keyframes czc-say{0%{opacity:0;margin-top:8px}8%{opacity:1;margin-top:0}85%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.czc-say{animation:none}}
 `;
@@ -112,7 +114,8 @@ export function openChat(tableId, poke = () => {}, game = '') {
   btn.dataset.testid = 'chat-open';
   btn.setAttribute('aria-label', 'Table chat');
   btn.setAttribute('aria-expanded', 'false');
-  btn.innerHTML = '💬<span class="czc-badge" data-testid="chat-unread" hidden></span>';
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>'
+    + '<span class="czc-badge" data-testid="chat-unread" hidden></span>';
   const badge = btn.querySelector('.czc-badge');
 
   const panel = document.createElement('div');

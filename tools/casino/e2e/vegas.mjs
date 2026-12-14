@@ -234,12 +234,13 @@ try {
     must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 159000, '+150,000');
   });
 
-  await step('leaderboard badges: Evil Picky\'s, Players Club, Evil Club', async () => {
+  await step('leaderboard badge: one tag per row, Evil Club outranks Evil Picky\'s and Players Club', async () => {
     await page.goto(cfg.base + 'casino.html#leaderboard');
     await page.reload();
     const row = page.locator(`[data-testid="leaderboard-row"][data-team-id="${A.team_id}"]`);
     await row.waitFor({ timeout: 15000 });
-    for (const t of ['leaderboard-evil-mark', 'leaderboard-club-mark', 'leaderboard-evilclub-mark']) await row.getByTestId(t).waitFor({ timeout: 10000 });
+    await row.getByTestId('leaderboard-evilclub-mark').waitFor({ timeout: 10000 });
+    must(await row.locator('.clb-tag').count() === 1, 'one tag on the row');
     await row.scrollIntoViewIfNeeded();
     await shot(page, 'vegas-23-badges');
   });

@@ -156,7 +156,7 @@ try {
     await page.waitForFunction(() => /\+\$1,000/.test(document.querySelector('.czn-amt')?.textContent || ''));
     ok(true, 'chest opened: +$1,000');
     ok((await page.textContent('[data-testid="casino-balance"]')).trim() === '11,000', 'header balance 11,000');
-    ok((await page.textContent('[data-testid="casino-streak"]')).includes('🔥 2'), 'flame shows a 2-day streak');
+    ok((await page.textContent('[data-testid="casino-streak"]')).includes('Day 2 streak'), 'header shows a 2-day streak');
     ok(S.calls.filter(c => c.fn === 'casino_daily_claim').length === 1, 'one claim call');
     await page.click('.czn-x');
     await page.waitForTimeout(400);
@@ -173,7 +173,7 @@ try {
     await page.waitForSelector('[data-testid="casino-streak"]');
     await page.waitForTimeout(1500);
     ok(await page.locator('[data-testid="casino-daily"]').count() === 0, 'claimed today: no chest');
-    ok((await page.textContent('[data-testid="casino-streak"]')).includes('🔥 3'), 'claimed: flame 3');
+    ok((await page.textContent('[data-testid="casino-streak"]')).includes('Day 3 streak'), 'claimed: Day 3 streak');
     await ctx.close();
     S = scenario({ firstVisit: true });
     const b = await open(browser, site.base);
@@ -195,7 +195,7 @@ try {
     ok(await page.locator('#cz-casino').getAttribute('data-bowl') === 'mayo', '1 live: dressed for the Mayo Bowl');
     ok(await page.locator('#cz-picky-head .bm-picky-svg').count() === 1, 'header Picky in costume');
     ok((await page.textContent('[data-testid="casino-bowl-bonus"]')).includes('Mayo Dunk'), 'bonus line: Mayo Dunk');
-    ok(await page.locator('.czb-drift i').count() > 0, 'ambient drift on (motion allowed)');
+    ok(await page.locator('.czb-drift').count() === 0, 'no looping drift over the header');
     const h = (await page.locator('[data-testid="casino-bowl-night"]').boundingBox()).height;
     ok(h <= 90, `strip is compact (${Math.round(h)}px)`);
     ok(await fitsWidth(page), '1 live: no sideways scroll');

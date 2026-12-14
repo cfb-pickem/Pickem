@@ -4,7 +4,7 @@
 // 20261213071500): once per America/Chicago day, day n of a streak pays the
 // ladder's rung n (day 7 and on hold at the top), a missed day starts over, and the
 // house-wide giveaway budget can pause it ("tapped out": the day still counts). This
-// file only shows it: a small flame in the header with the streak, and the chest
+// file only shows it: a small streak tag in the header, and the chest
 // card on the first visit of the day. The card waits until no other notice is up
 // (welcome gift, Vegas invite, coronation...), so only one shows at a time.
 
@@ -13,36 +13,33 @@ import { fmt } from './ui.js';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const CSS = `
-.czs-flame{display:inline-flex;align-items:center;gap:.2rem;margin-top:.2rem;padding:.1rem .45rem;border-radius:999px;
-  border:1px solid rgba(240,199,94,.45);background:rgba(0,0,0,.35);color:#ffd27a;font:600 .72rem/1.3 'Oswald',sans-serif;
-  letter-spacing:.04em;cursor:pointer;white-space:nowrap}
-.czs-flame.is-ready{animation:czs-glow 1.6s ease-in-out infinite;border-color:#f0c75e;color:#fff}
-@keyframes czs-glow{0%,100%{box-shadow:0 0 0 rgba(240,199,94,0)}50%{box-shadow:0 0 12px rgba(240,199,94,.75)}}
+.czs-flame{display:inline-flex;align-items:center;margin-top:.25rem;padding:.1rem .35rem;border-radius:4px;
+  border:1px solid var(--cz-line,rgba(233,222,193,.14));background:none;color:var(--cz-muted,#a29d8e);font:500 .62rem/1.3 'Oswald',sans-serif;
+  letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.czs-flame.is-ready{border-color:var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-brass-hi,#dfbd6e)}
 .czs-card{max-width:22rem}
-.czs-card h2{font:700 1.25rem/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cfp-gold-2,#f0c75e);margin:0 0 .35rem}
-.czs-sub{font-size:.88rem;color:#d1d5db;margin:0 0 .6rem}
-.czs-ladder{display:grid;grid-template-columns:repeat(7,1fr);gap:.25rem;margin:.2rem 0 .75rem}
-.czs-rung{border-radius:.45rem;padding:.25rem 0;background:rgba(255,255,255,.06);font:600 .62rem/1.15 'Oswald',sans-serif;color:#9ca3af}
-.czs-rung b{display:block;font-size:.8rem;color:#e5e7eb}
-.czs-rung.is-done{background:rgba(240,199,94,.18);color:#f0c75e}
-.czs-rung.is-today{background:linear-gradient(180deg,#f0c75e,#daa520);color:#000}
-.czs-rung.is-today b{color:#000}
+.czs-card h2{font:600 1.25rem/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);margin:0 0 .25rem}
+.czs-sub{font-size:.875rem;color:var(--cz-muted,#a29d8e);margin:0 0 .5rem}
+.czs-ladder{display:grid;grid-template-columns:repeat(7,1fr);gap:.25rem;margin:.25rem 0 .75rem}
+.czs-rung{border-radius:var(--cz-r-sm,6px);padding:.25rem 0;border:1px solid var(--cz-line,rgba(233,222,193,.14));background:var(--cz-panel-2,#1a201c);
+  font:500 .62rem/1.15 'Oswald',sans-serif;color:var(--cz-muted,#a29d8e)}
+.czs-rung b{display:block;font-size:.8rem;font-weight:500;color:var(--cz-ivory,#efe8d6);font-variant-numeric:tabular-nums}
+.czs-rung.is-done{color:var(--cz-ivory,#efe8d6)}
+.czs-rung.is-today{border-color:var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-brass-hi,#dfbd6e)}
+.czs-rung.is-today b{color:var(--cz-brass-hi,#dfbd6e)}
 .czs-chest{display:block;margin:0 auto;width:150px;height:120px;border:0;background:none;cursor:pointer;position:relative}
 .czs-chest svg{width:100%;height:100%;overflow:visible}
 .czs-lid{transform-origin:20px 52px;transition:transform .45s cubic-bezier(.2,1.6,.4,1)}
 .czs-chest.is-open .czs-lid{transform:rotate(-38deg)}
-.czs-chest:not(.is-open):not(:disabled){animation:czs-wiggle 1.8s ease-in-out infinite}
-@keyframes czs-wiggle{0%,80%,100%{transform:rotate(0)}84%{transform:rotate(-4deg)}88%{transform:rotate(4deg)}92%{transform:rotate(-3deg)}96%{transform:rotate(2deg)}}
 .czs-coin{position:absolute;left:50%;top:40%;width:16px;height:16px;margin-left:-8px;border-radius:50%;
   background:radial-gradient(circle at 35% 35%,#fff6c8,#f0c75e 45%,#b8860b);animation:czs-pop .9s ease-out forwards}
 @keyframes czs-pop{0%{transform:translate(0,0) scale(.4);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
-.czs-amt{font:700 2.1rem/1 'Teko','Oswald',sans-serif;color:#4ade80;min-height:2.1rem;margin:.45rem 0 .2rem}
-.czs-amt.is-paused{font-size:1.1rem;color:#fca5a5;line-height:1.25}
-.czs-msg{font-size:.85rem;color:#e5e7eb;min-height:1.2em;margin:0 0 .7rem}
+.czs-amt{font:600 2rem/1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-win,#7cc48a);min-height:2rem;margin:.5rem 0 .25rem}
+.czs-amt.is-paused{font-size:1.1rem;color:var(--cz-loss,#e07b6e);line-height:1.25}
+.czs-msg{font-size:.85rem;color:var(--cz-ivory,#efe8d6);min-height:1.2em;margin:0 0 .75rem}
 .czs-row{display:flex;gap:.5rem;justify-content:center}
-.czs-later{background:none;border:0;color:#9ca3af;font-size:.8rem;text-decoration:underline;cursor:pointer}
-@media (prefers-reduced-motion:reduce){.czs-flame.is-ready,.czs-chest:not(.is-open):not(:disabled){animation:none}
-  .czs-lid{transition:none}.czs-coin{display:none}}
+.czs-later{background:none;border:0;color:var(--cz-muted,#a29d8e);font-size:.8rem;text-decoration:underline;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.czs-lid{transition:none}.czs-coin{display:none}}
 `;
 
 function addCss() {
@@ -78,8 +75,7 @@ let modal = null;
 let dismissedDay = null;
 
 function flameText(v) {
-  if (!v.claimed) return v.streak > 0 ? `🔥 ${v.streak} · 🎁` : '🎁 Daily chest';
-  return `🔥 ${v.streak}`;
+  return v.claimed ? `Day ${v.streak} streak` : 'Daily chest';
 }
 
 function paintFlame() {
@@ -153,7 +149,7 @@ function openBanner() {
   if (!view || view.claimed || banner?.open) return;
   const v = view;
   const ladder = (v.ladder || []).map((amt, i) => `Day ${i + 1}${i === 6 ? '+' : ''}: ${fmt(amt)}`).join(' · ');
-  banner = api.notify({ icon: '🎁', kind: 'offer', ttl: 12000, testid: 'casino-daily', key: 'daily-chest',
+  banner = api.notify({ kind: 'offer', ttl: 12000, testid: 'casino-daily', key: 'daily-chest',
     text: v.next_streak > 1 ? `Daily chest, day ${v.next_streak}: ${fmt(v.next_amount)}` : `Daily chest: ${fmt(v.next_amount)}`,
     detail: `${v.next_streak > 1 ? `Day ${v.next_streak} in a row. Keep it going.` : 'Come back every day and the chest gets bigger. Miss a day, back to day 1.'}\n${ladder}`,
     onClose: why => { if (why !== 'action' && view && !view.claimed) dismissedDay = v.day; },
@@ -163,9 +159,9 @@ function openBanner() {
       view = r;
       paintFlame();
       api.setBalance(r.balance);
-      if (r.paused) h.update({ icon: '🎁', text: 'Empty. Picky is tapped out.', action: null, kind: 'info', detail: r.message || '', ttl: 5000 });
+      if (r.paused) h.update({ text: 'Empty. Picky is tapped out.', action: null, kind: 'info', detail: r.message || '', ttl: 5000 });
       else {
-        h.update({ icon: '🔥', text: `Day ${r.streak} streak`, amount: r.already ? r.amount : r.paid, action: null, kind: 'reward',
+        h.update({ text: `Day ${r.streak} streak`, amount: r.already ? r.amount : r.paid, action: null, kind: 'reward',
           detail: r.message || '', ttl: 4500, testid: 'casino-daily-amount' });
         if (!r.already) api.say(`Day ${r.streak} streak. Picky is paying you to come back. He'll get it back.`);
       }

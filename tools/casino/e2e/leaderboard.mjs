@@ -145,7 +145,7 @@ try {
       crowned = true;
       await row(page, A).getByTestId('leaderboard-lord-mark').waitFor({ state: 'visible', timeout: 15000 });
       must((await row(page, A).getByTestId('leaderboard-progress').textContent()).includes('Crowned'), 'Crowned');
-      must((await page.getByTestId('leaderboard-rule').textContent()).includes(`${A.name} hit 1,000,000 first and is the new Lord`), 'rule line names the lord');
+      must((await page.getByTestId('leaderboard-rule').textContent()).includes(`${A.name} is the Lord with`), 'rule line names the lord');
       must(await row(page, B).getByTestId('leaderboard-lord-mark').count() === 0, 'only the lord is marked');
       await shot(page, 'leaderboard-lord-desktop');
       must(!page._errors.length, `page errors: ${page._errors.join(' | ')}`);

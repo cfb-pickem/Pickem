@@ -12,6 +12,7 @@
 // everyone else), and inside, old-money luxury: red velvet drapes framing the
 // sides, a crystal chandelier with a warm glow, gold filigree, engraved gold
 // lettering, green felt with a gold rim, and the drapes parting as you walk in.
+// The door and the room bar themselves are plain panels (the 2026-12-13 de-slop pass).
 // CSS and inline SVG only. Honors prefers-reduced-motion. No em dashes in copy.
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,8 +42,8 @@ const CHANDELIER = `
   </g>
   <g class="chh-crystals" fill="#f5fbff" stroke="rgba(255,255,255,.9)" stroke-width=".6">
     ${[[38, 82], [48, 92], [62, 98], [78, 104], [96, 110], [120, 116], [144, 110], [162, 104], [178, 98], [192, 92], [202, 82],
-       [70, 74], [95, 86], [120, 104], [145, 86], [170, 74], [120, 128], [104, 120], [136, 120]].map(([x, y], i) =>
-      `<path class="chh-crystal" style="animation-delay:${((i * 0.29) % 2.6).toFixed(2)}s" d="M${x} ${y - 6} L${x + 3.2} ${y} L${x} ${y + 9} L${x - 3.2} ${y} Z"/>`).join('')}
+       [70, 74], [95, 86], [120, 104], [145, 86], [170, 74], [120, 128], [104, 120], [136, 120]].map(([x, y]) =>
+      `<path class="chh-crystal" d="M${x} ${y - 6} L${x + 3.2} ${y} L${x} ${y + 9} L${x - 3.2} ${y} Z"/>`).join('')}
   </g>
 </svg>`;
 
@@ -61,26 +62,19 @@ const ROPE = `
 const CSS = `
 /* the entrance, on the main floor */
 .cz-room{margin:0 0 .75rem}
-.chh-door{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:.4rem .8rem;padding:.8rem .9rem .75rem;border-radius:.9rem;overflow:hidden;
-  background:radial-gradient(120% 140% at 50% 0%,rgba(138,20,36,.55),transparent 62%),linear-gradient(160deg,#17110d,#0b0807 60%,#1b130c);
-  border:1px solid #b8892b;box-shadow:inset 0 0 0 3px #120b06,inset 0 0 0 4px rgba(240,199,94,.45),0 8px 24px rgba(0,0,0,.45)}
-.chh-door::before,.chh-door::after{content:'';position:absolute;width:26px;height:26px;border:2px solid rgba(240,199,94,.7);pointer-events:none}
-.chh-door::before{top:6px;left:6px;border-right:0;border-bottom:0;border-top-left-radius:10px}
-.chh-door::after{bottom:6px;right:6px;border-left:0;border-top:0;border-bottom-right-radius:10px}
-.chh-sign{font:700 clamp(1.05rem,4.6vw,1.35rem)/1.1 Georgia,'Times New Roman',serif;font-variant:small-caps;letter-spacing:.12em;margin:0;
-  background:linear-gradient(180deg,#fff7d6 0%,#F0C75E 45%,#a16207 55%,#F0C75E 75%,#fff2b8 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 1px 0 rgba(0,0,0,.9)) drop-shadow(0 0 8px rgba(240,199,94,.35))}
-.chh-line{color:#e7d9b8;font-size:.84rem;line-height:1.35;margin:.2rem 0 0}
-.chh-line b{color:#F0C75E}
-.chh-rope{display:block;width:100%;height:34px;grid-column:1 / -1;margin-top:.15rem}
-.chh-btn{min-height:44px;padding:0 1rem;border-radius:.6rem;cursor:pointer;white-space:nowrap;
-  font:700 .82rem 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#1a0f02;border:1px solid #fff2b8;
-  background:linear-gradient(180deg,#fff2b8,#F0C75E 45%,#b8892b);box-shadow:0 2px 0 #5c3d0a,0 0 16px rgba(240,199,94,.35)}
-.chh-btn:active{transform:translateY(1px)}
+.chh-door{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5rem .75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
+.chh-sign{font:600 1.1rem/1.1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;margin:0;color:var(--cz-brass-hi,#dfbd6e)}
+.chh-line{color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35;margin:.25rem 0 0}
+.chh-line b{color:var(--cz-brass-hi,#dfbd6e);font-weight:500}
+.chh-rope{display:block;width:100%;height:34px;grid-column:1 / -1;margin-top:.25rem}
+.chh-btn{min-height:44px;padding:0 1rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;white-space:nowrap;
+  font:600 .82rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#17130a;border:0;background:var(--cz-brass,#c9a24a)}
+.chh-btn:active{background:var(--cz-brass-lo,#a8863a)}
 .chh-btn:disabled{opacity:.6;cursor:wait}
-.chh-door.is-locked .chh-btn{color:#e7d9b8;background:linear-gradient(180deg,#2a1d12,#140d07);border-color:rgba(240,199,94,.4);box-shadow:none}
+.chh-door.is-locked{border-color:var(--cz-line,rgba(233,222,193,.14))}
+.chh-door.is-locked .chh-btn{color:var(--cz-ivory,#efe8d6);background:transparent;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
 .chh-door.is-locked .chh-rope{opacity:.85}
-.chh-lock{font-size:1rem;margin-right:.2rem}
 
 /* inside the room */
 body.cz-high{background-color:#14030a;background-image:${NOISE},radial-gradient(130% 70% at 50% 0%,#3d0711,#14030a 70%);background-attachment:fixed}
@@ -90,27 +84,21 @@ body.cz-high{background-color:#14030a;background-image:${NOISE},radial-gradient(
 .chh-drape.r{right:0;border-left:3px solid #b8892b}
 body.cz-high .cz-wrap{position:relative;padding-top:clamp(70px,20vw,118px)}
 .chh-chandelier{position:absolute;top:-.4rem;left:50%;width:clamp(150px,44vw,240px);aspect-ratio:240/150;transform:translateX(-50%);pointer-events:none;z-index:1;
-  filter:drop-shadow(0 0 14px rgba(255,214,120,.55))}
+  filter:drop-shadow(0 0 14px rgba(255,214,120,.55))}   /* the chandelier's own light (art) */
 .chh-glow{position:absolute;top:0;left:50%;width:min(130vw,820px);height:min(90vw,520px);transform:translateX(-50%);pointer-events:none;z-index:0;
   background:radial-gradient(ellipse at 50% 18%,rgba(255,214,120,.3),rgba(255,170,60,.1) 40%,transparent 68%)}
 .chh-flame{animation:chhFlicker 2.2s ease-in-out infinite;transform-origin:center bottom;transform-box:fill-box}
-.chh-crystal{animation:chhTwinkle 2.6s ease-in-out infinite}
-body.cz-high .cz-hero,body.cz-high .cz-feed,body.cz-high .cz-lord{border:1px solid #b8892b;
-  box-shadow:inset 0 0 0 3px rgba(18,11,6,.9),inset 0 0 0 4px rgba(240,199,94,.4),0 10px 30px rgba(0,0,0,.55)}
-body.cz-high .cz-hero{background:linear-gradient(160deg,#1b130c,#0b0807 55%,#22160c)}
-body.cz-high .cz-tabs{background:linear-gradient(180deg,#3a2414,#1d120a);border:1px solid #8a6420;border-radius:.8rem;padding:.25rem}
-body.cz-high .cz-tab[aria-selected="true"]{background:linear-gradient(180deg,#fff2b8,#F0C75E 45%,#b8892b);color:#1a0f02;box-shadow:0 0 14px rgba(240,199,94,.45)}
-body.cz-high .cz-panel{position:relative;border-radius:1.1rem;padding:.6rem;
+body.cz-high .cz-hero,body.cz-high .cz-feed,body.cz-high .cz-lord{border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
+body.cz-high .cz-panel{position:relative;border-radius:var(--cz-r,10px);padding:.5rem;
   background:radial-gradient(ellipse at 50% 15%,#0f5c3b,#063220 60%,#03170f);border:2px solid #b8892b;
-  box-shadow:inset 0 0 0 5px #2a1a0c,inset 0 0 0 7px rgba(240,199,94,.55),inset 0 0 40px rgba(0,0,0,.6),0 12px 34px rgba(0,0,0,.6)}
+  box-shadow:inset 0 0 0 5px #2a1a0c,inset 0 0 0 7px rgba(240,199,94,.55),inset 0 0 40px rgba(0,0,0,.6)}
 body.cz-high .cbj{--felt:#0a4f33}
-.chh-inside{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem .8rem;border-radius:.9rem;
-  background:linear-gradient(160deg,#1b130c,#0b0807 60%,#22160c);border:1px solid #b8892b;
-  box-shadow:inset 0 0 0 3px #120b06,inset 0 0 0 4px rgba(240,199,94,.45)}
-.chh-inside .chh-sign{font-size:clamp(1.15rem,5.2vw,1.6rem)}
-.chh-inside small{display:block;color:#e7d9b8;font:600 .7rem/1.3 'Oswald',sans-serif;letter-spacing:.18em;text-transform:uppercase}
-.chh-out{min-height:44px;padding:0 .8rem;border-radius:.6rem;cursor:pointer;background:transparent;color:#F0C75E;border:1px solid rgba(240,199,94,.55);
-  font:600 .72rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.chh-inside{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);
+  background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
+.chh-inside .chh-sign{font-size:1.25rem}
+.chh-inside small{display:block;margin-top:.25rem;color:var(--cz-muted,#a29d8e);font-size:.8rem;line-height:1.3}
+.chh-out{min-height:44px;padding:0 .75rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:transparent;color:var(--cz-ivory,#efe8d6);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
+  font:600 .72rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 
 /* the entrance moment: the drapes part, the chandelier lights up */
 .chh-curtain{position:fixed;inset:0;z-index:280;pointer-events:none;display:flex}
@@ -118,21 +106,19 @@ body.cz-high .cbj{--felt:#0a4f33}
 .chh-curtain i:first-of-type{border-right:4px solid #b8892b;animation:chhOpenL 1.7s cubic-bezier(.6,0,.3,1) .35s forwards}
 .chh-curtain i:last-of-type{border-left:4px solid #b8892b;animation:chhOpenR 1.7s cubic-bezier(.6,0,.3,1) .35s forwards}
 .chh-curtain b{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);white-space:nowrap;
-  font:700 clamp(1.4rem,7vw,2.4rem)/1 Georgia,'Times New Roman',serif;font-variant:small-caps;letter-spacing:.14em;
-  background:linear-gradient(180deg,#fff7d6,#F0C75E 45%,#a16207 55%,#fff2b8);-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 2px 0 rgba(0,0,0,.8));animation:chhSignOut .5s ease-in .3s forwards}
+  font:600 clamp(1.4rem,7vw,2.25rem)/1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);
+  text-shadow:0 1px 1px rgba(0,0,0,.8);animation:chhSignOut .5s ease-in .3s forwards}
 body.chh-entering .chh-chandelier{animation:chhLight 2.2s ease-out .5s both}
 body.chh-entering .chh-glow{animation:chhGlow 2.4s ease-out .7s both}
 
 @keyframes chhFlicker{0%,100%{transform:scale(1);opacity:.95}30%{transform:scale(.92,1.06);opacity:.8}60%{transform:scale(1.05,.95);opacity:1}}
-@keyframes chhTwinkle{0%,100%{fill:#f5fbff;opacity:.75}45%{fill:#fff;opacity:1;filter:drop-shadow(0 0 4px #fff)}55%{fill:#fff7d6}}
 @keyframes chhOpenL{to{transform:translateX(-101%)}}
 @keyframes chhOpenR{to{transform:translateX(101%)}}
 @keyframes chhSignOut{to{opacity:0;transform:translate(-50%,-60%)}}
 @keyframes chhLight{0%{filter:brightness(.25) drop-shadow(0 0 0 transparent)}60%{filter:brightness(1.6) drop-shadow(0 0 26px rgba(255,214,120,.95))}100%{filter:drop-shadow(0 0 14px rgba(255,214,120,.55))}}
 @keyframes chhGlow{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){
-  .chh-flame,.chh-crystal{animation:none}
+  .chh-flame{animation:none}
   .chh-curtain{display:none}
   body.chh-entering .chh-chandelier,body.chh-entering .chh-glow{animation:none}
 }
@@ -235,7 +221,7 @@ export function roomUpdate(d, casino) {
   }
   const left = Math.max(0, blackAt - Number(d.reloads || 0));
   bar.innerHTML = `<div class="chh-door is-locked" data-testid="casino-room-locked">
-    <div><h2 class="chh-sign"><span class="chh-lock" aria-hidden="true">🔒</span>High Roller Room</h2>
+    <div><h2 class="chh-sign">High Roller Room</h2>
       <p class="chh-line"><b>Black Diamond only: ${fmt(blackAt)} reloads.</b> No max bet inside. You are ${fmt(left)} reloads away.</p></div>
     <button type="button" class="chh-btn" data-testid="casino-room-teaser">Velvet rope</button>
     ${ROPE}</div>`;
