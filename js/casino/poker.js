@@ -17,9 +17,8 @@
 //   3. Pressing Deal or Draw turns the cards face down at once, then they flip
 //      over one at a time, left to right, each with its own electronic blip.
 //   4. HELD shows on the screen right over the held card.
-//   5. A row of chunky backlit HOLD buttons under the glass (they glow when they
-//      can be pressed, burn bright while held, and sink when pressed), and a
-//      big DEAL / DRAW button that breathes while it waits for you.
+//   5. A row of HOLD buttons under the glass (brass edge when they can be
+//      pressed, filled while held), and a big DEAL / DRAW button.
 //   6. WIN, BET and CREDIT meters along the bottom of the screen.
 //   7. A win rolls up on the WIN meter credit by credit with the ticking count
 //      sound, CREDIT climbing with it (a tap on the machine skips the count).
@@ -44,29 +43,28 @@ import { soundEnabled, setSoundEnabled, unlock, pop as soundPop } from '../slots
 const FLIP_MS = 360;   // one card turning over (the gap between cards is PACE.CARD_MS)
 
 const CSS = `
-.cpk{--cpk-gold:var(--cfp-gold,#DAA520);--cpk-gold-2:var(--cfp-gold-2,#F0C75E);--cpk-yel:#ffe14d;--cpk-fl:${FLIP_MS}ms;
-  max-width:560px;margin:0 auto;color:var(--cfp-ivory,#f5f0e0);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;
-  box-sizing:border-box;width:100%}
+.cpk{--cpk-yel:#ffe14d;--cpk-fl:${FLIP_MS}ms;
+  max-width:560px;margin:0 auto;color:var(--cz-ivory,#efe8d6);box-sizing:border-box;width:100%}
 .cpk *,.cpk *::before,.cpk *::after{box-sizing:border-box}
 .cpk-games{display:flex;gap:.3rem;justify-content:center;flex-wrap:wrap;margin-bottom:8px}
-.cpk-games button,.cpk-opt{min-height:40px;padding:0 .7rem;border-radius:999px;border:1px solid rgba(218,165,32,.5);background:transparent;color:#f5f0e0;font:600 .72rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
-.cpk-games button[aria-pressed="true"]{background:var(--cpk-gold);color:#000}
+.cpk-games button,.cpk-opt{min-height:40px;padding:0 .7rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;color:var(--cz-ivory,#efe8d6);font:600 .72rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.cpk-games button[aria-pressed="true"]{background:var(--cz-panel-2,#1a201c);border-color:var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-brass-hi,#dfbd6e)}
 .cpk-games button:disabled,.cpk-opt:disabled{opacity:.45;cursor:not-allowed}
 
-/* the cabinet: gunmetal with a brushed finish, a chrome lip, a little blue spill from the screen */
+/* the cabinet: gunmetal with a brushed finish and a chrome lip */
 .cpk-machine{position:relative;border-radius:20px;padding:10px;
   background:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),linear-gradient(180deg,#2a2b31 0%,#15161a 45%,#0c0c0f 100%);
-  border:1px solid #3b3c44;box-shadow:0 14px 34px rgba(0,0,0,.6),0 0 40px rgba(40,70,255,.12),inset 0 1px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.6)}
+  border:1px solid #3b3c44;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.6)}
 .cpk-machine::before{content:'';position:absolute;left:14px;right:14px;top:3px;height:2px;border-radius:2px;pointer-events:none;
   background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent)}
-.cpk-title{text-align:center;font:700 1.15rem/1.1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;
-  color:#fff6d6;margin:0 0 8px;padding:6px 8px;border-radius:10px;background:linear-gradient(180deg,#5a0b12,#2a0306);
-  border:1px solid rgba(240,199,94,.5);text-shadow:0 0 8px rgba(255,190,80,.9),0 0 18px rgba(255,120,40,.5)}
-.cpk-title small{display:block;font:500 .66rem/1.5 'Oswald',sans-serif;letter-spacing:.22em;color:#f5d77a;text-shadow:none}
+.cpk-title{text-align:center;font:600 1.15rem/1.1 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--cz-ivory,#efe8d6);margin:0 0 8px;padding:6px 8px;border-radius:var(--cz-r-sm,6px);background:#2a0306;
+  border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
+.cpk-title small{display:block;font:400 .7rem/1.5 Roboto,sans-serif;letter-spacing:0;text-transform:none;color:var(--cz-muted,#a29d8e)}
 
 /* the screen: a blue CRT behind a pane of glass */
 .cpk-bezel{border-radius:16px;padding:5px;background:linear-gradient(180deg,#09090b,#000);
-  box-shadow:inset 0 0 0 1px #2c2d33,0 0 0 1px #000,0 0 18px rgba(50,80,255,.28)}
+  box-shadow:inset 0 0 0 1px #2c2d33,0 0 0 1px #000}
 .cpk-glass{position:relative;overflow:hidden;border-radius:12px;padding:6px 6px 4px;
   background:radial-gradient(120% 95% at 50% 42%,#2036e6 0%,#1020bf 50%,#08107e 85%,#050a5c 100%)}
 .cpk-glass::before{content:'';position:absolute;inset:0;z-index:6;pointer-events:none;
@@ -78,26 +76,25 @@ const CSS = `
 
 /* the paytable, on the screen: yellow on blue, the coins-bet column lit red */
 .cpk-pay{width:100%;border-collapse:collapse;border-spacing:0;background:transparent;
-  font:700 .8rem/1 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;
-  color:var(--cpk-yel);text-shadow:0 0 5px rgba(255,225,77,.55),0 1px 0 #000a5c}
-.cpk-pay th{font-weight:600;font-size:.62rem;letter-spacing:.16em;color:#cfd6ff;padding:2px 7px 3px;text-align:right;text-shadow:none}
+  font:600 .8rem/1 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;font-variant-numeric:tabular-nums;
+  color:var(--cpk-yel)}
+.cpk-pay th{font-weight:600;font-size:.62rem;letter-spacing:.16em;color:#cfd6ff;padding:2px 7px 3px;text-align:right}
 .cpk-pay th:first-child{text-align:left;opacity:0}
 .cpk-pay td{padding:2px 7px;text-align:right;white-space:nowrap}
 .cpk-pay td:first-child{text-align:left}
-.cpk-pay .cpk-col{background:#c8101e;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.5)}
+.cpk-pay .cpk-col{background:#c8101e;color:#fff}
 .cpk-pay th.cpk-col{color:#fff;opacity:1}
-.cpk-pay tr.cpk-on td{color:#0a1590;background:#ffe14d;text-shadow:none}
-.cpk-pay tr.cpk-on td.cpk-col{color:#fff;background:#ff2a3a;text-shadow:0 0 6px rgba(255,255,255,.6)}
+.cpk-pay tr.cpk-on td{color:#0a1590;background:#ffe14d}
+.cpk-pay tr.cpk-on td.cpk-col{color:#fff;background:#ff2a3a}
 .cpk-pay tr.cpk-win td{animation:cpk-blink .42s steps(1,end) 8}
-@keyframes cpk-blink{50%{color:#fff;background:transparent;text-shadow:0 0 8px #fff}}
+@keyframes cpk-blink{50%{color:#fff;background:transparent}}
 .cpk-screen{position:relative;margin-top:6px;border-top:1px solid rgba(255,225,77,.35);padding-top:4px}
 .cpk-status{position:relative;min-height:1.5em;text-align:center}
-.cpk-hand,.cpk-du-msg{font:700 1.05rem/1.45 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cpk-yel);
-  text-shadow:0 0 8px rgba(255,225,77,.6),0 2px 0 #000a5c}
+.cpk-hand,.cpk-du-msg{font:600 1.05rem/1.45 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cpk-yel)}
 .cpk-du-msg{font-size:.82rem;color:#fff}
 .cpk-du-msg:empty{display:none}
 .cpk-du-msg:not(:empty)+.cpk-hand{display:none}
-.cpk-hint{min-height:1.1em;text-align:center;font:500 .76rem/1.4 system-ui,sans-serif;color:#cfd6ff;margin-bottom:2px}
+.cpk-hint{min-height:1.1em;text-align:center;font-size:.76rem;line-height:1.4;color:#cfd6ff;margin-bottom:2px}
 
 /* the cards */
 .cpk-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;container-type:inline-size;position:relative;z-index:2}
@@ -107,14 +104,14 @@ const CSS = `
 .cpk-slot[aria-disabled="true"]{cursor:default}
 .cpk-cw{width:100%;perspective:520px;transition:transform .14s cubic-bezier(.2,.8,.3,1.4)}
 .cpk-slot.cpk-held .cpk-cw,.cpk-slot.cpk-picked .cpk-cw{transform:translateY(-3px)}
-.cpk-hold{font:700 .78rem/1 'Oswald',sans-serif;letter-spacing:.16em;padding:1px 0 2px;width:100%;height:1.3em;text-align:center;
-  color:transparent;background:transparent;text-shadow:none;user-select:none}
-.cpk-slot.cpk-held .cpk-hold{color:#fff;text-shadow:0 0 6px #fff,0 0 12px rgba(255,225,77,.9)}
-.cpk-dealer .cpk-hold,.cpk-pickable .cpk-hold,.cpk-picked .cpk-hold{color:var(--cpk-yel);text-shadow:0 0 6px rgba(255,225,77,.7)}
+.cpk-hold{font:600 .78rem/1 'Oswald',sans-serif;letter-spacing:.16em;padding:1px 0 2px;width:100%;height:1.3em;text-align:center;
+  color:transparent;background:transparent;user-select:none}
+.cpk-slot.cpk-held .cpk-hold{color:#fff}
+.cpk-dealer .cpk-hold,.cpk-pickable .cpk-hold,.cpk-picked .cpk-hold{color:var(--cpk-yel)}
 .cpk-card{position:relative;width:100%;aspect-ratio:5/7;border-radius:7%;color:#111;overflow:hidden;
   background:linear-gradient(160deg,#fff 0%,#fbfaf4 60%,#ecebe2 100%);
   box-shadow:0 0 0 1px rgba(0,0,0,.35),0 3px 7px rgba(0,0,30,.6);transform-origin:50% 50%;backface-visibility:hidden}
-.cpk-slot.cpk-held .cpk-card{box-shadow:0 0 0 2px #fff,0 0 12px rgba(255,255,255,.75),0 5px 10px rgba(0,0,30,.6)}
+.cpk-slot.cpk-held .cpk-card{box-shadow:0 0 0 2px #fff,0 5px 10px rgba(0,0,30,.6)}
 .cpk-red{color:#d0021b}
 .cpk-ix{position:absolute;top:3%;left:7%;display:flex;flex-direction:column;align-items:center;line-height:.92}
 .cpk-ix b{font:800 8.4cqw/1 'Oswald',sans-serif;letter-spacing:-.06em}
@@ -125,7 +122,7 @@ const CSS = `
   background:linear-gradient(180deg,#fff7d1,#f1cf6a);border:1.5px solid currentColor;box-shadow:inset 0 0 0 1.5px #fff,inset 0 0 0 2.5px #1e3a8a}
 .cpk-court i{font-style:normal;font-size:7.6cqw;line-height:1.05}
 .cpk-court::before{content:'\\265B';position:absolute;top:4%;font-size:5.6cqw;line-height:1;color:#b8860b;text-shadow:0 1px 0 #fff}
-.cpk-wild{position:absolute;left:0;right:0;bottom:3%;text-align:center;font:700 4.6cqw/1 'Oswald',sans-serif;color:#7c3aed;letter-spacing:.06em}
+.cpk-wild{position:absolute;left:0;right:0;bottom:3%;text-align:center;font:600 4.6cqw/1 'Oswald',sans-serif;color:#7c3aed;letter-spacing:.06em}
 /* the card back: red lattice, white border */
 .cpk-back,.cpk-flip::before{background-color:#a8101d;border:2.5px solid #fff;
   background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.28) 0 1.5px,transparent 1.5px 7px),
@@ -141,51 +138,39 @@ const CSS = `
 @keyframes cpk-in{from{transform:translate3d(60%,-10%,0) rotate(8deg);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.cpk-flip,.cpk-flip::before,.cpk-in{animation-duration:.01s}}
 
-.cpk-result{min-height:1.5em;margin-top:4px;text-align:center;font:700 1.3rem/1.3 'Oswald',sans-serif;
-  letter-spacing:.1em;text-transform:uppercase;color:#ff4d5a;text-shadow:0 0 8px rgba(255,60,80,.55),0 2px 0 #000a5c}
-.cpk-result.cpk-won{color:var(--cpk-yel);text-shadow:0 0 10px rgba(255,225,77,.85),0 0 22px rgba(255,180,0,.45),0 2px 0 #000a5c}
+.cpk-result{min-height:1.5em;margin-top:4px;text-align:center;font:600 1.3rem/1.3 'Oswald',sans-serif;
+  letter-spacing:.1em;text-transform:uppercase;color:#ff4d5a;font-variant-numeric:tabular-nums}
+.cpk-result.cpk-won{color:var(--cpk-yel)}
 /* the meters along the bottom of the screen */
 .cpk-meters{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-top:2px;padding:2px 2px 0;
   font:500 .62rem/1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ff5a64}
-.cpk-m b{font:600 1.15rem/1 'Teko','Oswald',sans-serif;letter-spacing:.04em;color:var(--cpk-yel);margin-left:5px;
-  text-shadow:0 0 6px rgba(255,225,77,.6);font-variant-numeric:tabular-nums}
-.cpk-m.cpk-hot b{color:#fff;text-shadow:0 0 8px #fff,0 0 16px rgba(255,225,77,.9)}
+.cpk-m b{font:600 1.05rem/1 'Oswald',sans-serif;letter-spacing:.02em;color:var(--cpk-yel);margin-left:5px;font-variant-numeric:tabular-nums}
+.cpk-m.cpk-hot b{color:#fff}
 
-/* the button deck: backlit plastic buttons in a black panel */
-.cpk-deck{margin-top:10px;padding:8px;border-radius:14px;background:linear-gradient(180deg,#0f0f12,#1c1d22);
-  box-shadow:inset 0 2px 6px rgba(0,0,0,.8),inset 0 -1px 0 rgba(255,255,255,.08)}
+/* the button deck: a black panel under the glass */
+.cpk-deck{margin-top:10px;padding:8px;border-radius:var(--cz-r,10px);background:#0f0f12;border:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .cpk-holds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .cpk-hb,.cpk-go,.cpk-opt{position:relative;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.cpk-hb{min-height:40px;border:0;border-radius:7px;cursor:pointer;font:700 .8rem/1 'Oswald',sans-serif;letter-spacing:.14em;
-  color:#3b3420;background:linear-gradient(180deg,#5b5647,#38352c);
-  box-shadow:0 4px 0 #111,0 5px 8px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.2);transition:transform .06s,box-shadow .06s,background .12s,color .12s}
-.cpk-hb.cpk-lit{color:#3a2a00;background:linear-gradient(180deg,#fffbe6 0%,#ffe38a 55%,#f2c440 100%);
-  box-shadow:0 4px 0 #6b4c06,0 5px 10px rgba(0,0,0,.6),0 0 10px rgba(255,214,90,.35),inset 0 1px 0 #fff}
-.cpk-hb.cpk-on{color:#fff;background:linear-gradient(180deg,#ffd166 0%,#ff9f1c 60%,#e07b00 100%);text-shadow:0 0 6px rgba(255,255,255,.8);
-  transform:translateY(2px);box-shadow:0 2px 0 #7a3d00,0 0 16px rgba(255,170,40,.75),inset 0 1px 0 rgba(255,255,255,.7)}
-.cpk-hb:active:not(:disabled),.cpk-go:active:not(:disabled){transform:translateY(4px);box-shadow:0 0 0 #000,0 1px 3px rgba(0,0,0,.6)}
+.cpk-hb{min-height:40px;border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r-sm,6px);cursor:pointer;font:600 .8rem/1 'Oswald',sans-serif;letter-spacing:.12em;
+  color:var(--cz-muted,#a29d8e);background:transparent;opacity:.5;transition:background .12s,color .12s,border-color .12s}
+.cpk-hb.cpk-lit{opacity:1;color:var(--cz-ivory,#efe8d6);border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
+.cpk-hb.cpk-on{color:#17130a;background:var(--cz-brass,#c9a24a);border-color:var(--cz-brass,#c9a24a)}
+.cpk-hb:active:not(:disabled){background:var(--cz-panel-2,#1a201c)}
+.cpk-hb.cpk-on:active:not(:disabled){background:var(--cz-brass-lo,#a8863a)}
 .cpk-hb:disabled{cursor:default}
 .cpk-bet{margin-top:8px}
-.cpk-coins{display:flex;align-items:center;justify-content:center;gap:.35rem;margin-top:8px;flex-wrap:wrap;font:600 .7rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#9aa0b4}
-.cpk-opt{min-width:38px;border-radius:7px;border:0;color:#d9dbe4;background:linear-gradient(180deg,#3a3c46,#24252c);
-  box-shadow:0 3px 0 #0a0a0c,inset 0 1px 0 rgba(255,255,255,.14)}
-.cpk-opt[aria-pressed="true"]{color:#fff;background:linear-gradient(180deg,#ff6b6b,#c8101e);box-shadow:0 3px 0 #5c0008,0 0 10px rgba(255,60,60,.45),inset 0 1px 0 rgba(255,255,255,.5)}
-.cpk-opt[data-du][aria-pressed="true"]{background:linear-gradient(180deg,#7dd3fc,#0369a1);box-shadow:0 3px 0 #0b2e4a,0 0 10px rgba(80,180,255,.45),inset 0 1px 0 rgba(255,255,255,.5)}
+.cpk-coins{display:flex;align-items:center;justify-content:center;gap:.35rem;margin-top:8px;flex-wrap:wrap;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.cpk-opt{min-width:38px}
+.cpk-opt[aria-pressed="true"]{color:var(--cz-brass-hi,#dfbd6e);background:var(--cz-panel-2,#1a201c);border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
 .cpk-opt[data-snd]{min-width:40px;padding:0 .5rem;display:inline-flex;align-items:center;justify-content:center}
-.cpk-opt[data-snd][aria-pressed="true"]{color:#ffe38a;background:linear-gradient(180deg,#3a3c46,#24252c);box-shadow:0 3px 0 #0a0a0c,0 0 8px rgba(255,214,90,.35),inset 0 1px 0 rgba(255,255,255,.14)}
 .cpk-actions{margin-top:10px;display:flex;justify-content:center;gap:4%}
-.cpk-go{min-height:56px;width:100%;max-width:340px;border:0;border-radius:12px;cursor:pointer;
-  font:700 1.35rem/1 'Oswald',sans-serif;letter-spacing:.24em;text-transform:uppercase;color:#3a2600;
-  background:linear-gradient(180deg,#fffbe6 0%,#ffe38a 45%,#f0b429 100%);
-  box-shadow:0 5px 0 #7a5208,0 8px 16px rgba(0,0,0,.55),0 0 16px rgba(255,210,90,.3),inset 0 1px 0 #fff;transition:transform .06s,box-shadow .06s}
-.cpk-go::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
-  box-shadow:0 0 22px 4px rgba(255,220,120,.75);animation:cpk-breathe 1.8s ease-in-out infinite}
-.cpk-go.cpk-draw::after{box-shadow:0 0 22px 4px rgba(255,90,90,.7)}
-.cpk-go:disabled::after{animation:none;opacity:0}
-@keyframes cpk-breathe{50%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.cpk-go::after{animation:none}}
-.cpk-go.cpk-draw{background:linear-gradient(180deg,#ffd0d0 0%,#ff5a5a 45%,#c8101e 100%);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35);
-  box-shadow:0 5px 0 #5c0008,0 8px 16px rgba(0,0,0,.55),0 0 16px rgba(255,80,80,.3),inset 0 1px 0 rgba(255,255,255,.7)}
+.cpk-go{min-height:56px;width:100%;max-width:340px;border:0;border-radius:var(--cz-r-sm,6px);cursor:pointer;
+  font:600 1.25rem/1 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#17130a;
+  background:var(--cz-brass,#c9a24a)}
+.cpk-go:active:not(:disabled){background:var(--cz-brass-lo,#a8863a)}
+/* Collect is the go button after a win; Double sits next to it as the secondary choice */
+.cpk-go[data-testid="vp-double"]{background:transparent;color:var(--cz-ivory,#efe8d6);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
+.cpk-go[data-testid="vp-double"]:active:not(:disabled){background:var(--cz-panel-2,#1a201c)}
 .cpk-go:disabled{opacity:.6;cursor:wait}
 .cpk-go[hidden],.cpk-actions[hidden]{display:none}
 .cpk-machine .cz-fx{border-radius:20px}
@@ -205,12 +190,10 @@ const CSS = `
   .cpk-result{min-height:1.3em;margin-top:1px;font-size:1.02rem;line-height:1.3}
   .cpk-meters{margin-top:0;font-size:.5rem}.cpk-m b{font-size:.98rem;margin-left:3px}
   .cpk-deck{margin-top:5px;padding:5px;border-radius:11px}
-  .cpk-holds{gap:4px}.cpk-hb{min-height:28px;font-size:.66rem;letter-spacing:.1em;box-shadow:0 3px 0 #111,inset 0 1px 0 rgba(255,255,255,.2)}
-  .cpk-hb.cpk-lit{box-shadow:0 3px 0 #6b4c06,0 0 8px rgba(255,214,90,.3),inset 0 1px 0 #fff}
+  .cpk-holds{gap:4px}.cpk-hb{min-height:28px;font-size:.66rem;letter-spacing:.1em}
   .cpk-bet{margin-top:4px}
   .cpk-coins{margin-top:4px;gap:.2rem;flex-wrap:nowrap;font-size:.58rem;letter-spacing:.06em}.cpk-opt{min-height:28px;min-width:28px;padding:0 .4rem}.cpk-opt[data-du]{padding:0 .45rem;font-size:.64rem}.cpk-opt[data-snd]{min-width:32px;padding:0 .3rem}
-  .cpk-actions{margin-top:5px}.cpk-go{min-height:42px;font-size:1.15rem;box-shadow:0 4px 0 #7a5208,inset 0 1px 0 #fff}
-  .cpk-go.cpk-draw{box-shadow:0 4px 0 #5c0008,inset 0 1px 0 rgba(255,255,255,.7)}
+  .cpk-actions{margin-top:5px}.cpk-go{min-height:42px;font-size:1.1rem}
 }
 `;
 

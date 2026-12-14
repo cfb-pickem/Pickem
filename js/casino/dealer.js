@@ -171,7 +171,7 @@ export const DEALERS = [
       total: ["Dealer has {n}. That's the call.", "{n}. We'll take the points."],
       bust: ['Dealer busts. Fumble!', 'Twenty-two. Flag on the house.'],
       dealer_bj: ['Blackjack. Touchdown, house.'],
-      player_bj: ['Blackjack! Pick six!'],
+      player_bj: ['Blackjack. Pick six!'],
       shoe: ['New shoe. Second half.'],
       peek: ['Checking the hole card. Review booth.'],
       clear: ['Play stands. No blackjack.'],
@@ -186,7 +186,7 @@ export const DEALERS = [
       total: ['Dealer has {n}, hon.', '{n} for me, sweetie.'],
       bust: ['Oh no, I went over. Paying everybody.', "Twenty-two. My eyes aren't what they were."],
       dealer_bj: ["Blackjack, sweetie. I'm sorry."],
-      player_bj: ['Blackjack! Good for you, hon!'],
+      player_bj: ['Blackjack! Good for you, hon.'],
       shoe: ['New shoe. Let me shuffle these.'],
       peek: ['Let me just peek, hon.'],
       clear: ['Nothing there, sweetie. Go ahead.'],
@@ -239,23 +239,21 @@ const CSS = `
 .dl-stage.is-talking .dl-head{animation:dl-nod 1.3s ease-in-out infinite}
 .dl-stage.is-oops .dl-head{animation:dl-oops .7s ease-in-out}
 .dl-stage.is-smug .dl-head{animation:dl-smug .8s ease-in-out}
-.dl-sparkle circle{animation:dl-twinkle 1.8s ease-in-out infinite}.dl-sparkle circle:nth-child(2n){animation-delay:-.9s}
-.dl-name{margin-top:-2px;padding:.05rem .4rem;border-radius:999px;background:rgba(0,0,0,.55);border:1px solid rgba(240,199,94,.55);
-  font:600 .58rem/1.3 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#F0C75E;white-space:nowrap;max-width:76px;overflow:hidden;text-overflow:ellipsis}
+.dl-name{margin-top:-2px;padding:.05rem .35rem;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
+  font:500 .58rem/1.3 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);white-space:nowrap;max-width:76px;overflow:hidden;text-overflow:ellipsis}
 .dl-in{animation:dl-in .9s cubic-bezier(.2,.8,.3,1) both}
 .dl-out{animation:dl-out .8s ease-in both}
 .dl-brb{position:absolute;left:50%;top:6px;transform:translateX(-50%);padding:.05rem .3rem;border-radius:3px;background:#fef3c7;color:#7c2d12;
-  font:700 .5rem/1.2 'Oswald',sans-serif;letter-spacing:.08em;white-space:nowrap;z-index:2}
+  font:600 .5rem/1.2 'Oswald',sans-serif;letter-spacing:.08em;white-space:nowrap;z-index:2}
 @keyframes dl-blink{0%,93%,100%{transform:scaleY(0)}96%{transform:scaleY(1)}}
 @keyframes dl-talk{0%{opacity:1}50%{opacity:0}}
 @keyframes dl-nod{0%,100%{transform:none}50%{transform:rotate(-2deg) translateY(-.6px)}}
 @keyframes dl-oops{0%,100%{transform:none}25%{transform:rotate(-6deg)}50%{transform:rotate(5deg)}75%{transform:rotate(-3deg)}}
 @keyframes dl-smug{0%,100%{transform:none}40%{transform:rotate(4deg) translateY(-1px)}}
-@keyframes dl-twinkle{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes dl-in{0%{transform:translateX(70%);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
 @keyframes dl-out{0%{transform:none;opacity:1}100%{transform:translateX(-80%);opacity:0}}
 @media (max-width:480px){.dl-stage{width:62px}.dl-frame{width:62px;height:58px}.dl-name{font-size:.52rem;max-width:66px}}
-@media (prefers-reduced-motion:reduce){.dl-fig .dl-lids,.dl-sparkle circle,.dl-stage.is-talking .dl-head,.dl-stage.is-oops .dl-head,.dl-stage.is-smug .dl-head{animation:none}
+@media (prefers-reduced-motion:reduce){.dl-fig .dl-lids,.dl-stage.is-talking .dl-head,.dl-stage.is-oops .dl-head,.dl-stage.is-smug .dl-head{animation:none}
   .dl-stage.is-talking .dl-m1{animation:none;opacity:1}.dl-in,.dl-out{animation-duration:.01s}}
 `;
 function injectCss() {
