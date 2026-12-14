@@ -70,6 +70,9 @@
       --cz-r: 10px; --cz-r-sm: 6px; --cz-shadow: 0 8px 24px rgba(0,0,0,.4);
       background: radial-gradient(120% 60% at 50% 0%, #142019 0%, var(--cz-bg) 70%) fixed, var(--cz-bg);
     }
+    /* the site bar is just the way out here; the room bar below carries the name */
+    body[data-page="casino"] .navbar { background: var(--cz-bg); border-bottom-color: var(--cz-line); }
+    body[data-page="casino"] .navbar-where { font: 500 1rem/1 'Oswald', sans-serif; letter-spacing: .08em; color: var(--cz-muted); text-shadow: none; }
     /* iPhone: two quick taps on a chip are two chips, not Safari's double-tap zoom.
        manipulation still allows pinch-zoom; :where() keeps it at zero specificity so a
        game's own touch-action (the slots lever's none) still wins. */
