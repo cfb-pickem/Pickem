@@ -228,7 +228,7 @@ function drawRotor(L, S, order, colorOf, labelOf) {
   });
   // numbers, reading outward
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `700 ${(0.058 * R).toFixed(1)}px Oswald, 'Arial Narrow', sans-serif`;
+  g.font = `700 ${(0.058 * R).toFixed(1)}px Oswald, sans-serif`;
   order.forEach((p, i) => {
     g.save(); g.rotate((i + 0.5) * seg); g.translate(0, -(GEO.numIn + GEO.rotor) / 2 * R);
     g.fillText(labelOf(p), 0, R * 0.004); g.restore();
