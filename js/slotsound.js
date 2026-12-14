@@ -292,6 +292,16 @@ export function fanfare() {
   } catch {}
 }
 
+/**
+ * One step of a slot's win meter rolling up (js/casino/reelfx.js). k in 0..1
+ * is how far along the count is: the ping climbs with it, the way a credit
+ * meter's tick rises as the total goes up.
+ */
+export function rollTick(k = 0) {
+  const c = live(); if (!c) return;
+  coin(c, c.currentTime, 1500 + Math.min(1, Math.max(0, k)) * 1700, 0.12);
+}
+
 /** One coin: a short bright ping with a noise transient on the front of it. */
 function coin(c, t, freq, peak) {
   try {

@@ -19,7 +19,8 @@ import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { quip } from './standing.js';
 import { balanceAfterResult } from './pace.js';
-import { FX, celebrate as fxCelebrate } from './fx.js';
+import { FX } from './fx.js';
+import { injectReelCss, spinColumn, smear, anticipate, meters as makeMeters, winTier, bigWin, smallWin, windowY } from './reelfx.js';
 
 // --- symbols ---------------------------------------------------------------
 
@@ -81,6 +82,8 @@ const SVG = {
 };
 
 const symHTML = id => `<div class="csl-sym csl-s-${id}" data-sym="${id}" title="${SYMBOLS[id].name}">${SVG[id]}</div>`;
+// the same symbol going past at full speed (blurred and smeared; js/casino/reelfx.js)
+const fastHTML = id => `<div class="csl-sym csl-s-${id} crx-fast" data-sym="${id}">${SVG[id]}</div>`;
 
 // --- Picky's mouth -----------------------------------------------------------
 
@@ -140,24 +143,34 @@ function quipFor(win, losses) {
 const CSS = `
 .csl{position:relative;max-width:460px;margin:0 auto;padding:.25rem 36px 1rem 4px;color:var(--cfp-ivory,#f5f0e0);overflow:hidden;--csl-h:clamp(64px,19vw,88px)}
 .csl *{box-sizing:border-box}
-.csl-cab{position:relative;margin:0 auto;padding:.7rem .7rem .9rem;border-radius:1.4rem;
-  background:linear-gradient(180deg,#2a1d10 0%,#140d07 55%,#0b0806 100%);
-  border:3px solid var(--cfp-gold,#DAA520);
-  box-shadow:0 0 0 2px #000,0 0 0 5px rgba(218,165,32,.35),inset 0 2px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.6)}
-.csl-marquee{position:relative;text-align:center;padding:.45rem .5rem .55rem;margin:0 .2rem .6rem;border-radius:.9rem;
-  background:radial-gradient(ellipse at 50% 0%,#5a1010 0%,#2a0606 70%);border:2px solid var(--cfp-gold-2,#F0C75E)}
+.csl-cab{position:relative;margin:0 auto;padding:.7rem .7rem .9rem;border-radius:1.4rem;border:3px solid transparent;
+  background:linear-gradient(180deg,#2a1d10 0%,#140d07 55%,#0b0806 100%) padding-box,
+    linear-gradient(160deg,#fff4c2 0%,#b8860b 18%,#ffe9a0 32%,#7a5410 52%,#f0c75e 70%,#8a6410 86%,#fff1b8 100%) border-box;
+  box-shadow:0 0 0 2px #000,0 0 0 5px rgba(218,165,32,.3),inset 0 2px 0 rgba(255,255,255,.14),inset 0 -6px 14px rgba(0,0,0,.6),0 18px 40px rgba(0,0,0,.6)}
+/* the cabinet's side light strips, brighter while it runs */
+.csl-cab::before,.csl-cab::after{content:'';position:absolute;top:18%;bottom:18%;width:3px;border-radius:3px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,210,110,0),#ffd56b 30%,#fff1c2 50%,#ffd56b 70%,rgba(255,210,110,0));opacity:.45;transition:opacity .3s}
+.csl-cab::before{left:-6px}.csl-cab::after{right:-6px}
+.csl[data-state="spinning"] .csl-cab::before,.csl[data-state="spinning"] .csl-cab::after,.csl-win .csl-cab::before,.csl-win .csl-cab::after{opacity:1}
+.csl-marquee{position:relative;text-align:center;padding:.45rem .5rem .55rem;margin:0 .2rem .6rem;border-radius:.9rem;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 0%,#7a1a12 0%,#3a0806 55%,#1e0303 100%);border:2px solid var(--cfp-gold-2,#F0C75E);
+  box-shadow:inset 0 0 18px rgba(255,120,60,.4),inset 0 2px 0 rgba(255,255,255,.25),0 0 18px rgba(255,180,80,.25)}
+/* the lit topper's plastic face: a soft sheen across it */
+.csl-marquee::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,rgba(255,255,255,0) 20%,rgba(255,255,255,.16) 30%,rgba(255,255,255,0) 42%),linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 45%)}
 .csl-title{font:700 clamp(1.05rem,5.4vw,1.45rem)/1.05 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;
-  color:var(--cfp-gold-2,#F0C75E);text-shadow:0 2px 0 #000,0 0 12px rgba(240,199,94,.45)}
+  color:#fff3c4;text-shadow:0 2px 0 #3a0a00,0 0 8px rgba(255,200,90,.9),0 0 22px rgba(255,140,40,.6)}
 .csl-sub{font:600 .72rem/1.2 'Oswald',sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#f5d9a0;opacity:.8;margin-top:.15rem}
 .csl-bulbs{display:flex;justify-content:space-between;padding:0 .3rem;margin-top:.35rem}
 .csl-bulbs i{width:7px;height:7px;border-radius:50%;background:#7a5a10;box-shadow:none}
 .csl-bulbs i.on{background:#ffe9a8;box-shadow:0 0 6px 2px rgba(255,214,102,.8)}
-.csl-window{position:relative;display:flex;gap:.4rem;padding:.45rem;border-radius:.9rem;
-  background:linear-gradient(180deg,#000,#1a1209 50%,#000);border:2px solid #6b4f12;box-shadow:inset 0 4px 12px rgba(0,0,0,.9)}
+.csl-window{position:relative;display:flex;gap:.4rem;padding:.45rem;border-radius:.9rem;--crx-fill:#0a0705;
+  border:2px solid #6b4f12;box-shadow:inset 0 4px 12px rgba(0,0,0,.9),0 2px 0 rgba(255,255,255,.08)}
 .csl-reel{position:relative;flex:1;height:calc(var(--csl-h) * 3);overflow:hidden;border-radius:.55rem;
   background:linear-gradient(180deg,#bfb6a0 0%,#fbf7ec 22%,#fffdf6 50%,#fbf7ec 78%,#bfb6a0 100%)}
-.csl-reel::after{content:'';position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0) 26%,rgba(0,0,0,0) 74%,rgba(0,0,0,.55))}
+.csl-reel::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:3;
+  background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.08) 24%,rgba(0,0,0,0) 40%,rgba(0,0,0,0) 60%,rgba(0,0,0,.08) 76%,rgba(0,0,0,.62)),
+    linear-gradient(90deg,rgba(0,0,0,.18),rgba(0,0,0,0) 14%,rgba(0,0,0,0) 86%,rgba(0,0,0,.18))}
 /* The column moves on transform (no layout per frame, no layout shift); the blur
    sits on its own wrapper because Safari won't animate a transform and a filter
    on one element together. */
@@ -175,13 +188,15 @@ const CSS = `
 .csl-payline::before,.csl-payline::after{content:'';position:absolute;top:50%;width:0;height:0;border:8px solid transparent;transform:translateY(-50%)}
 .csl-payline::before{left:-.5rem;border-left-color:var(--cfp-gold,#DAA520)}
 .csl-payline::after{right:-.5rem;border-right-color:var(--cfp-gold,#DAA520)}
-.csl-hit{animation:csl-hit .5s ease-in-out 4 alternate}
-@keyframes csl-hit{from{transform:scale(1);filter:none}to{transform:scale(1.13);filter:drop-shadow(0 0 10px #ffd34d) brightness(1.1)}}
-.csl-win .csl-payline{border-color:#ffe28a;box-shadow:0 0 14px rgba(255,214,102,.75),inset 0 0 14px rgba(255,214,102,.35);animation:csl-glow .35s linear 6 alternate}
-@keyframes csl-glow{to{box-shadow:0 0 26px rgba(255,214,102,.95),inset 0 0 20px rgba(255,214,102,.5)}}
+.csl-payline{z-index:4}
+.csl-sweepbox{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+.csl-sweep{position:absolute;top:0;bottom:0;left:0;width:45%;opacity:0;will-change:transform;
+  background:linear-gradient(90deg,rgba(255,240,190,0),rgba(255,244,200,.6) 50%,rgba(255,240,190,0))}
+.csl-win .csl-payline{border-color:#ffe28a;box-shadow:0 0 18px rgba(255,214,102,.9),inset 0 0 16px rgba(255,214,102,.45)}
+.csl-win .csl-sym:not(.crx-hit){opacity:.4;transition:opacity .3s}
 .csl-jackpot .csl-cab{animation:csl-shake .09s linear 10}
 @keyframes csl-shake{0%{transform:translateX(-2px)}50%{transform:translateX(2px)}100%{transform:translateX(0)}}
-.csl-result{min-height:2.4rem;margin:.6rem 0 .5rem;text-align:center;font:700 1.25rem/2.4rem 'Oswald',sans-serif;letter-spacing:.04em;
+.csl-result{min-height:2.4rem;margin:.3rem 0 .5rem;text-align:center;font:700 1.25rem/2.4rem 'Oswald',sans-serif;letter-spacing:.04em;
   color:#d1d5db;background:#050505;border:1px solid #3a2b0c;border-radius:.6rem;text-transform:uppercase;font-variant-numeric:tabular-nums}
 .csl-result.is-win{color:#ffe28a;text-shadow:0 0 10px rgba(255,214,102,.6)}
 .csl-result.is-loss{color:#9ca3af}
@@ -230,7 +245,7 @@ const CSS = `
 .csl-pay p{margin:0;padding:.55rem .9rem .8rem;color:#9ca3af;font:400 .8rem/1.4 system-ui,sans-serif}
 .csl-coins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 @media (min-width:700px){.csl{--csl-h:96px}}
-@media (prefers-reduced-motion:reduce){.csl-hit,.csl-win .csl-payline,.csl-jackpot .csl-cab{animation:none}
+@media (prefers-reduced-motion:reduce){.csl-jackpot .csl-cab{animation:none}
   .csl-lv-rod,.csl-lv-knob{transition:none}}
 /* iPhone portrait: reels, result, bet and Spin in one screen (Charlie, 2026-12-12) */
 @media (max-width:480px){
@@ -238,10 +253,13 @@ const CSS = `
   .csl-jp .cjp{margin-bottom:.3rem}.csl-jp .cjp-m{padding:.2rem .2rem .15rem}.csl-jp .cjp-s{display:none}.csl-jp .cjp-v{font-size:.95rem}
   .csl-cab{padding:.45rem .5rem .55rem}
   .csl-marquee{padding:.25rem .4rem;margin-bottom:.35rem}.csl-sub{display:none}
-  .csl-result{min-height:1.8rem;margin:.3rem 0;font-size:1.05rem;line-height:1.8rem}
+  .csl-result{min-height:1.6rem;margin:.25rem 0;font-size:1rem;line-height:1.6rem}
+  .crx-meters{margin-top:.3rem}.crx-m b{font-size:.9rem}
   .csl-row{gap:.4rem}.csl-spin{min-height:50px}.csl-mute{min-height:50px;width:48px}
   .csl-lever{height:110px}
 }
+/* a short phone (iPhone SE class): shorter reels so Spin stays on screen */
+@media (max-width:480px) and (max-height:740px){.csl{--csl-h:min(17vw,45px)}}
 `;
 
 function injectCss() {
@@ -280,13 +298,13 @@ function scheduleReelSound(turns, ms, offsetMs) {
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // --- mount ---------------------------------------------------------------------
 
 export default function mount(el, casino) {
   if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
+  injectReelCss();
   const odds = rtp();
   const fmt = n => Number(n || 0).toLocaleString('en-US');
 
@@ -300,10 +318,12 @@ export default function mount(el, casino) {
           <div class="csl-sub">Three Pickys pays 250x</div>
           <div class="csl-bulbs" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
         </div>
-        <div class="csl-window" role="img" aria-label="Slot reels">
+        <div class="csl-window crx-chrome" role="img" aria-label="Slot reels">
           ${[0, 1, 2].map(r => `<div class="csl-reel" data-testid="slots-reel-${r}" data-reel="${r}"><div class="csl-blur"><div class="csl-col"></div></div><div class="csl-smear"></div></div>`).join('')}
-          <div class="csl-payline" aria-hidden="true"></div>
+          <div class="csl-payline" aria-hidden="true"><div class="csl-sweepbox"><i class="csl-sweep"></i></div></div>
+          <div class="crx-glass" aria-hidden="true"></div>
         </div>
+        <div class="csl-meters"></div>
         <div class="csl-result" data-testid="slots-result" aria-live="polite">Pull it, loser</div>
         <div class="csl-bet"></div>
         <div class="csl-row">
@@ -336,6 +356,10 @@ export default function mount(el, casino) {
   const bet = casino.betInput(root.querySelector('.csl-bet'), { initial: 100, testid: 'slots-bet' });
   jackpotBoard(root.querySelector('.csl-jp'), { compact: true, testid: 'slots-jackpots' });
   const hist = historyPanel(root.querySelector('.csl-hist'), casino, 'slots', { testid: 'slots-history' });
+  const meter = makeMeters(root.querySelector('.csl-meters'), casino, { testid: 'slots-meters' });
+  meter.bet(bet.value);
+  const cab = root.querySelector('.csl-cab');
+  const sweep = root.querySelector('.csl-sweep');
 
   // Idle face: a fixed, non-paying line.
   let current = [1, 5, 9];
@@ -374,39 +398,19 @@ export default function mount(el, casino) {
     const h = reels[r].clientHeight / 3;
     // Symbols fall downward: the column, read top to bottom, ends (at top 0)
     // showing to-1, to, to+1 and starts `turns` rows further down showing
-    // from-1, from, from+1.
+    // from-1, from, from+1. The rows in between go past at full speed, so they
+    // are drawn blurred (crisp for the first few out and the last few in, where
+    // the reel is slow enough to read).
     const turns = minTurns + (((from - to - minTurns) % n) + n) % n;
+    const crispIn = Math.max(5, Math.round(turns * 0.2));
     const items = [];
-    for (let j = 0; j <= turns + 2; j++) items.push(strip[(((to - 1 + j) % n) + n) % n]);
-    cols[r].innerHTML = items.map(symHTML).join('');
-    const start = -turns * h;
-    if (!cols[r].animate) return Promise.resolve();
-    const still = reducedMotion();
-    if (!still) {
-      smears[r].animate([
-        { opacity: 0, offset: 0 },
-        { opacity: 0.85, offset: 0.18 },
-        { opacity: 0.6, offset: 0.62 },
-        { opacity: 0, offset: 0.9 },
-      ], { duration: ms, easing: 'linear', fill: 'none' });
+    for (let j = 0; j <= turns + 2; j++) {
+      const id = strip[(((to - 1 + j) % n) + n) % n];
+      items.push(j >= crispIn && j < turns - 2 && !reducedMotion() ? fastHTML(id) : symHTML(id));
     }
-    // Anticipation: the reel kicks back a fifth of a symbol before it lets go.
-    const kick = still ? 0 : Math.min(0.12, 110 / ms);
-    const anim = cols[r].animate(kick ? [
-      { transform: `translateY(${start}px)`, easing: 'cubic-bezier(.3,0,.5,1)' },
-      { transform: `translateY(${Math.round(start - h * 0.22)}px)`, offset: kick, easing: `cubic-bezier(${EASE.join(',')})` },
-      { transform: 'translateY(0px)' },
-    ] : [
-      { transform: `translateY(${start}px)` },
-      { transform: 'translateY(0px)' },
-    ], { duration: ms, easing: kick ? 'linear' : `cubic-bezier(${EASE.join(',')})`, fill: 'none' });
-    return anim.finished.then(() => {
-      if (reducedMotion() || !cols[r].animate) return;
-      // detent: a little drop past the stop and back
-      return cols[r].animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${Math.round(h * 0.09)}px)`, offset: 0.35 },
-        { transform: `translateY(${-Math.round(h * 0.025)}px)`, offset: 0.7 }, { transform: 'translateY(0px)' }],
-        { duration: 240, easing: 'ease-out' }).finished;
-    }).catch(() => {});
+    cols[r].innerHTML = items.join('');
+    smear(smears[r], ms);
+    return spinColumn(cols[r], h, -turns * h, ms, { easing: `cubic-bezier(${EASE.join(',')})`, bounce: 0.09 });
   }
 
   let fx = null;
@@ -414,10 +418,7 @@ export default function mount(el, casino) {
     if (reducedMotion()) return;
     fx ||= new FX(coins, { z: 1 });
     const r = coins.getBoundingClientRect(), w = reels[1].getBoundingClientRect();
-    const x = w.left + w.width / 2 - r.left, y = w.top + w.height / 2 - r.top;
-    const k = Math.min(3, 0.6 + mult / 12);
-    fxCelebrate(fx, x, y, { coins: Math.round(14 * k), confetti: Math.round(22 * k), sparks: Math.round(18 * k), ring: mult >= 10 });
-    if (mult >= 25) fx.emit('coin', { x: 0, y: -20, w: r.width, h: 1 }, { rate: 10 * k, ms: 1600, delay: 300, rain: true });
+    smallWin(fx, w.left + w.width / 2 - r.left, w.top + w.height / 2 - r.top, mult);
   }
 
   function highlight(line, win) {
@@ -425,7 +426,12 @@ export default function mount(el, casino) {
     let idx = [0, 1, 2];
     if (win.name === 'Two Pickys') idx = idx.filter(i => line[i] === 'picky');
     else if (win.name === 'Two Hot Dogs' || win.name === 'Hot Dog') idx = idx.filter(i => line[i] === 'hotdog');
-    for (const i of idx) cols[i].children[1]?.classList.add('csl-hit');
+    for (const i of idx) cols[i].children[1]?.classList.add('crx-hit');
+    // a light runs along the payline, three passes
+    if (sweep.animate && !reducedMotion()) {
+      sweep.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(240%)', opacity: 1 }],
+        { duration: 700, iterations: 3, easing: 'cubic-bezier(.45,0,.55,1)' });
+    }
   }
 
   let spinning = false;
@@ -437,6 +443,7 @@ export default function mount(el, casino) {
   const leverEl = root.querySelector('.csl-lever');
   function paintReady() {
     const ok = ready();
+    if (!spinning) meter.bet(bet.value);
     if (!spinning) spinBtn.disabled = !ok;
     leverEl.classList.toggle('is-off', !ok);
     leverEl.setAttribute('aria-disabled', String(!ok));
@@ -483,28 +490,57 @@ export default function mount(el, casino) {
     const plan = quick
       ? [{ turns: 3, ms: 260 }, { turns: 4, ms: 380 }, { turns: 5, ms: 500 }]
       : [{ turns: 23, ms: 1300 }, { turns: 32, ms: 1800 }, { turns: 41, ms: 2350 }];
+    // ANTICIPATION: the first two reels have landed two Pickys (the jackpot is
+    // one away) or two Trophies on the line, so the last reel glows and crawls
+    // in a second and a half later. It reads only the two reels already showing,
+    // never the third reel's stop: honest reels, no near-miss logic.
+    const line = res.line || [];
+    const close = !quick && line[0] && line[0] === line[1] && (line[0] === 'picky' || line[0] === 'trophy');
+    if (close) plan[2] = { turns: plan[2].turns + 30, ms: plan[2].ms + 1600 };
+    meter.bet(amount);
+    meter.win(0);
     plan.forEach(p => scheduleReelSound(p.turns, p.ms, 0));
+    let unAntic = null;
+    const anticT = close ? setTimeout(() => { unAntic = anticipate(reels[2], plan[2].ms - plan[1].ms); }, plan[1].ms + 120) : 0;
     await Promise.all(res.stops.map((s, r) => spinReel(r, current[r], s, plan[r].turns, plan[r].ms)));
+    clearTimeout(anticT);
+    unAntic?.();
     current = res.stops.slice();
 
-    if (res.jackpots && res.jackpots.length) celebrate(res.jackpots, casino);
+    const jackpotParty = !!(res.jackpots && res.jackpots.length);
+    if (jackpotParty) celebrate(res.jackpots, casino);
     hist?.refresh();
     resultEl.textContent = resultText(res);
+    const q = quipFor(res.win, losses + (res.win ? 0 : 1));
     if (res.win) {
       losses = 0;
       resultEl.classList.add('is-win');
       root.classList.add('csl-win');
-      if (res.win.name === 'Picky Jackpot') root.classList.add('csl-jackpot');
       highlight(res.line, res.win);
-      burstCoins(res.win.multiplier);
-      if (res.win.multiplier >= 5) fanfare();
+      // The win plays at its size: the WIN meter counts it up, the credits
+      // with it; 10x and up takes over the cabinet (BIG / MEGA / EPIC).
+      const tier = winTier(res.win.multiplier);
+      const pay = Number(res.payout);
+      const credTo = Number(res.balance) - jpWon;
+      setChase(true);
+      if (res.win.name === 'Picky Jackpot') root.classList.add('csl-jackpot');
+      if (q) casino.say(q);
+      if (tier.takeover && !jackpotParty && !quick) {
+        const roll = meter.roll(0, pay, credTo - pay, credTo, tier.ms * 0.72);
+        if (tier.key === 'big' && res.win.multiplier >= 5) fanfare();
+        await bigWin(cab, { amount: pay, tier, sub: res.win.name, y: windowY(cab, root.querySelector('.csl-window')) });
+        roll.skip();
+        await roll.done;
+      } else {
+        burstCoins(res.win.multiplier);
+        if (res.win.multiplier >= 5) fanfare();
+        await meter.roll(0, pay, credTo - pay, credTo, quick ? 0 : tier.ms).done;
+      }
     } else {
       losses++;
       resultEl.classList.add('is-loss');
+      if (q) casino.say(q);
     }
-    const q = quipFor(res.win, losses);
-    if (q) casino.say(q);
-    if (!quick && res.win) await wait(400);
     await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
     finish();
     casino.roundOver();
@@ -512,6 +548,7 @@ export default function mount(el, casino) {
 
   function finish() {
     spinning = false;
+    meter.bet(bet.value);
     bet.disable(false);
     root.dataset.state = 'idle';
     setChase(false);

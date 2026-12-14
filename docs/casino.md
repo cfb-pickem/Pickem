@@ -623,3 +623,29 @@ spin"). Every casino message goes through ONE line that never covers the game.
   ONLY; every game at 390x844, 430x932 and 375x667, shared tables with chat, Vegas,
   Evil, the real chest + Players Club reload, Diamond x6 = one tick + session total,
   reduced motion, desktop at the top and scrolled).
+
+## Slot cabinets: Picky's slot + the video machines feel like a real floor machine (`js/casino/reelfx.js`, 2026-12-13)
+
+Display only. `casino_slot_spin` still draws the stops and settles the money first; `slotsLogic.js` and
+`machines.js` are unchanged. `reelfx.js` is the shared cabinet kit; `slots.js` and `videoslots.js` use it.
+
+- Cabinet: brass (classic) or chrome (video) rim, glass reflections over the reels, drum shading, a lit
+  topper with chasing bulbs, side light strips that brighten while it runs, LED CREDIT / BET / WIN meters
+  (the video BET label carries the per-line split on phones).
+- Reels: kick back, run blurred at speed (the fast rows are drawn blurred once, never a per-frame filter),
+  stop left to right with a detent bounce and a thunk; a video reel starts from what it showed.
+- Anticipation: when the reels that have ALREADY landed show a bonus is one away (classic: two Pickys or
+  two Trophies on the line; video: two scatters, or crowns on every landed reel one short of the Major),
+  the next reel glows and crawls in late under a rising drone. `closeAt()` reads only landed reels
+  (`tools/casino/reelfx.test.mjs` proves it), so it plays the same whether the bonus hits or not.
+- Wins: paylines drawn in their own colors across the glass, winners pulse, the rest dims; the WIN meter
+  counts up with a rising tick and the credits with it. Tiers by win / bet: under 10x a coin pop and the
+  count; 10x BIG WIN, 25x MEGA WIN, 75x EPIC WIN take over the cabinet (rays, coin fountains, longer and
+  louder each). Tap to collect. A progressive jackpot keeps its own full-screen party instead.
+- Free spins: an intro card (N FREE SPINS, every win pays Mx), the cabinet in bonus lights, the spins
+  played brisker, a retrigger card, a FEATURE WIN total, then the tier takeover. A tap on the reels during
+  the feature hurries the rest.
+- Tests: `node tools/casino/cine/slotshots.mjs DIR` (real rounds, every machine) and
+  `node tools/casino/cine/slotfeatures.mjs DIR [--throttle 4] [--noshots]` (scripted jackpot, anticipation,
+  MEGA, free spins, Neon big win; frame timing split reels vs takeover). LOCAL ONLY, run the browser on the
+  PC (`PW_WS`). `layout.mjs` keeps both machines on one 375x667 screen (short phones get shorter rows).
