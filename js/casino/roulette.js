@@ -5,17 +5,25 @@
 // same rules the server uses), then sent all at once: casino_roulette_spin
 // draws the pocket with Postgres' secure RNG, takes the whole stake and pays
 // in one transaction. The wheel animation only shows the pocket it was given.
+//
+// The round plays like a live table (2026-12-13, "it should feel realistic"):
+// Spin pushes the rotor and the camera cuts to the wheel; the ball is thrown
+// as soon as the server's pocket is back (rouletteWheel.js plans its run
+// backwards from that pocket), "No more bets", the ball drops off the rim,
+// clips a diamond and rattles in, the number is called, then back on the felt
+// the dolly goes on the number, losing chips are swept and winners are paid.
 
-import { WHEELS, DZ, color, label, layoutRows, coverage, PAYS, KIND_NAMES, MAX_BETS } from './rouletteLogic.js';
+import { WHEELS, DZ, color, label, layoutRows, coverage, settle, PAYS, KIND_NAMES, MAX_BETS } from './rouletteLogic.js';
+import { WheelView, spinSound } from './rouletteWheel.js';
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
-import { balanceAfterResult } from './pace.js';
+import { balanceAfterResult, reducedMotion, sleep } from './pace.js';
 import { historyPanel } from './history.js';
-import { scheduleClick, fanfare, soundEnabled, unlock } from '../slotsound.js';
+import { scheduleClick, fanfare, soundEnabled, unlock, sfx } from '../slotsound.js';
 import { pop } from './fx.js';
 
 const CSS = `
-.crl{max-width:640px;margin:0 auto;color:var(--cfp-ivory,#f5f0e0)}
+.crl{position:relative;isolation:isolate;max-width:640px;margin:0 auto;color:var(--cfp-ivory,#f5f0e0)}
 .crl-top{display:flex;gap:.6rem;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:.5rem}
 .crl-seg{display:flex;gap:.3rem}
 .crl-seg button,.crl-modes button{min-height:40px;padding:0 .7rem;border-radius:999px;border:1px solid rgba(218,165,32,.45);background:transparent;
@@ -23,29 +31,36 @@ const CSS = `
 .crl-seg button[aria-pressed="true"],.crl-modes button[aria-pressed="true"]{background:var(--cfp-gold,#DAA520);color:#000}
 .crl-stage{display:grid;grid-template-columns:auto 1fr;gap:.8rem;align-items:center;justify-content:center;margin:.4rem 0}
 @media (max-width:520px){.crl-stage{grid-template-columns:1fr;justify-items:center}}
-.crl-wheelbox{position:relative;width:200px;height:200px}
-.crl-wheel{position:absolute;inset:0;border-radius:50%;border:8px solid #5b3a1a;box-shadow:0 0 0 3px #daa520,0 8px 24px rgba(0,0,0,.6);
-  transition:transform 4.2s cubic-bezier(.15,.65,.12,1)}
-.crl-wheel span{position:absolute;left:50%;top:50%;width:18px;margin-left:-9px;text-align:center;font:700 9px/1 'Oswald',sans-serif;color:#fff}
-.crl-hub{position:absolute;inset:34%;border-radius:50%;background:radial-gradient(circle,#f0c75e,#8a6510);box-shadow:0 0 8px rgba(0,0,0,.6)}
-.crl-orbit{position:absolute;inset:0;z-index:2;pointer-events:none;will-change:transform}
-.crl-wheelbox::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:2;
-  background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.28),rgba(255,255,255,0) 42%),radial-gradient(circle,rgba(0,0,0,0) 58%,rgba(0,0,0,.35) 72%,rgba(0,0,0,0) 74%)}
-.crl-ball{position:absolute;left:50%;top:6px;will-change:transform;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#bbb);
-  box-shadow:0 1px 3px rgba(0,0,0,.7);z-index:2}
-.crl-ptr{position:absolute;left:50%;top:-6px;margin-left:-7px;width:0;height:0;border:7px solid transparent;border-top-color:#fde68a;z-index:3}
+.crl-wheelbox{position:relative;width:240px;height:158px}
+.crl-view{position:absolute;left:0;top:0;transform-origin:0 0;z-index:6;pointer-events:none;will-change:transform}
+.crl-view.fly{transition:transform .55s cubic-bezier(.2,.75,.2,1)}
+.crl-view canvas{display:block}
+.crl-cam{position:absolute;left:-6px;right:-6px;z-index:5;opacity:0;visibility:hidden;border-radius:14px;cursor:pointer;
+  background:radial-gradient(70% 55% at 50% 40%,rgba(70,46,20,.3),rgba(8,6,4,0)),#080604;box-shadow:0 12px 34px rgba(0,0,0,.65);
+  transition:opacity .35s,visibility 0s .35s}
+.crl.cam-on .crl-cam{opacity:1;visibility:visible;transition:opacity .3s}
+.crl-call{position:absolute;left:0;right:0;text-align:center;font:700 1.35rem/1.2 'Oswald',sans-serif;letter-spacing:.16em;text-transform:uppercase;
+  color:#fde68a;text-shadow:0 2px 10px #000;min-height:1.6em}
+.crl-call b{display:inline-block;min-width:2.4em;padding:0 .35em;margin-right:.3em;border-radius:.3em;color:#fff;border:2px solid #fde68a}
+.crl-call b.red{background:#b91c1c}.crl-call b.black{background:#111}.crl-call b.green{background:#15803d}
+.crl-skip{position:absolute;top:8px;right:12px;font:600 .62rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.45)}
 .crl-out{text-align:center}
 .crl-num{display:inline-flex;align-items:center;justify-content:center;width:4.2rem;height:4.2rem;border-radius:50%;font:700 2rem 'Oswald',sans-serif;
   color:#fff;border:3px solid #fde68a;background:#111}
 .crl-num.red{background:#b91c1c}.crl-num.green{background:#15803d}.crl-num.black{background:#111}
 .crl-msg{min-height:2.6em;margin-top:.3rem;font:700 1rem/1.3 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#d1d5db}
 .crl-msg.won{color:#fde68a}
-.crl-board{display:flex;gap:.2rem;justify-content:center;flex-wrap:wrap;margin:.2rem 0 .5rem;min-height:1.6rem}
-.crl-dot{width:1.6rem;height:1.6rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 .7rem 'Oswald',sans-serif;color:#fff}
-.crl-dot.red{background:#b91c1c}.crl-dot.black{background:#1f2937}.crl-dot.green{background:#15803d}
+.crl-board{display:flex;gap:.15rem;justify-content:center;align-items:center;flex-wrap:wrap;margin:.2rem auto 0;min-height:1.7rem;max-width:22rem;padding:2px 5px;
+  background:#07080a;border:1px solid #4a3512;border-radius:6px;box-shadow:inset 0 0 10px #000}
+.crl-dot{min-width:1.45rem;height:1.45rem;display:flex;align-items:center;justify-content:center;font:700 .78rem 'Oswald',sans-serif;color:#e5e7eb}
+.crl-dot.red{color:#ff5a52;text-shadow:0 0 6px rgba(255,70,60,.75)}.crl-dot.black{color:#f3f4f6;text-shadow:0 0 5px rgba(255,255,255,.35)}
+.crl-dot.green{color:#34d399;text-shadow:0 0 6px rgba(52,211,153,.75)}
+.crl-dot.now{border:1px solid #fde68a;border-radius:4px;font-size:.92rem}
+.crl-split{display:flex;height:3px;max-width:22rem;margin:3px auto 0;border-radius:2px;overflow:hidden;background:#222}
+.crl-split i{display:block;height:100%}.crl-split .r{background:#dc2626}.crl-split .g{background:#16a34a}.crl-split .b{background:#d1d5db}
 .crl-modes{display:flex;gap:.25rem;flex-wrap:wrap;justify-content:center;margin:.4rem 0}
-.crl-felt{background:radial-gradient(120% 100% at 50% 0%,#14703a,#0b3d21);border:3px solid #5b3a1a;border-radius:14px;padding:8px;
-  box-shadow:inset 0 0 30px rgba(0,0,0,.5)}
+.crl-felt{position:relative;background:radial-gradient(120% 100% at 50% 0%,#17783f,#0b3d21);border:3px solid #5b3a1a;border-radius:14px;padding:8px;
+  box-shadow:inset 0 0 30px rgba(0,0,0,.5),0 0 0 1px rgba(218,165,32,.35)}
 .crl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
 .crl-z{display:grid;gap:3px;margin-bottom:3px}
 .crl-c{position:relative;min-height:40px;border:1px solid rgba(255,255,255,.55);border-radius:4px;display:flex;align-items:center;justify-content:center;
@@ -53,12 +68,18 @@ const CSS = `
 .crl-c.red{background:rgba(185,28,28,.85)}.crl-c.black{background:rgba(17,17,17,.85)}.crl-c.green{background:rgba(21,128,61,.9)}
 .crl-c.sel{outline:3px solid #fde68a;outline-offset:-3px}
 .crl-c.hit{animation:crlHit .6s ease-in-out 5}
+.crl-c.won{box-shadow:inset 0 0 0 2px #fde68a,0 0 12px rgba(253,230,138,.55)}
 @keyframes crlHit{50%{box-shadow:0 0 0 3px #fde68a,0 0 18px #fde68a}}
 .crl-outs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:3px}
 .crl-outs2{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-top:3px}
 .crl-outs2 .crl-c{font-size:.72rem}
-.crl-chip{position:absolute;right:2px;top:2px;min-width:20px;height:20px;padding:0 3px;border-radius:999px;background:#fde68a;color:#000;
-  border:2px dashed #7a5a0a;font:700 .6rem/16px 'Oswald',sans-serif;box-shadow:0 2px 0 #5b4508,0 4px 0 #3d2f05}
+.crl-chips{position:absolute;inset:0;pointer-events:none;z-index:2}
+.crl-ch{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;box-sizing:border-box;border:3px dashed rgba(255,255,255,.92);
+  background:radial-gradient(circle,var(--c) 0 50%,rgba(255,255,255,.9) 52% 57%,var(--c) 59%);color:var(--t);
+  font:700 8px/20px 'Oswald',sans-serif;text-align:center;letter-spacing:0;white-space:nowrap;
+  box-shadow:0 0 0 1px rgba(0,0,0,.45),0 2px 0 var(--c),0 2px 0 1px rgba(0,0,0,.4),0 4px 0 var(--c),0 4px 0 1px rgba(0,0,0,.4),0 6px 6px rgba(0,0,0,.45)}
+.crl-ch.pay{z-index:1}
+.crl-dolly{position:absolute;width:20px;height:28px;margin:-24px 0 0 -10px;z-index:3;filter:drop-shadow(0 3px 2px rgba(0,0,0,.6))}
 .crl-bets{margin-top:.5rem;font-size:.8rem;color:#e5e7eb}
 .crl-bets li{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.15rem 0;border-bottom:1px solid rgba(255,255,255,.06)}
 .crl-bets button{min-height:32px;min-width:32px;border-radius:.4rem;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fca5a5;cursor:pointer}
@@ -73,11 +94,12 @@ const CSS = `
   .crl{display:flex;flex-direction:column}.crl-bets{order:9}.crl-hist{order:10}
   .crl-top{margin-bottom:2px}.crl-seg button{min-height:26px;padding:0 .5rem;font-size:.58rem}
   .crl-stage{grid-template-columns:auto 1fr;justify-items:stretch;gap:.5rem;margin:.15rem 0}
-  .crl-wheelbox{width:96px;height:96px}.crl-wheel{border-width:4px}.crl-wheel span{font-size:5px;width:10px;margin-left:-5px}
-  .crl-ball{width:8px;height:8px;margin-left:-4px;top:3px}
+  .crl-wheelbox{width:124px;height:82px}
   .crl-num{width:2.5rem;height:2.5rem;font-size:1.2rem;border-width:2px}
   .crl-msg{min-height:2.5em;margin-top:.1rem;font-size:.76rem;line-height:1.25}
-  .crl-board{flex-wrap:nowrap;overflow:hidden;min-height:1.1rem;height:1.1rem;margin:0}.crl-dot{width:1.1rem;height:1.1rem;flex:none;font-size:.55rem}
+  .crl-board{flex-wrap:nowrap;overflow:hidden;min-height:1.15rem;height:1.15rem;margin:0;padding:0 3px;gap:1px}
+  .crl-dot{min-width:1.05rem;height:1.05rem;flex:none;font-size:.6rem}.crl-dot.now{font-size:.66rem}
+  .crl-split{margin-top:2px;height:2px}
   .crl-modes{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;margin:.2rem 0;scrollbar-width:none}
   .crl-modes button{min-height:30px;padding:0 .55rem;font-size:.6rem;flex:none}
   .crl-felt{display:grid;grid-template-columns:24px minmax(0,1fr) 30px;grid-template-areas:"z g c" ". d ." ". e .";gap:2px;padding:4px;border-width:2px;border-radius:10px}
@@ -89,13 +111,16 @@ const CSS = `
   .crl-felt>:nth-child(3) .crl-c{flex:1;font-size:.5rem;line-height:1;text-align:center}
   .crl-felt>:nth-child(5){grid-area:d;margin:0}.crl-outs2{grid-area:e;margin:0}
   .crl-felt>:nth-child(5) .crl-c,.crl-outs2 .crl-c{height:26px;font-size:.62rem}
-  .crl-chip{right:-3px;top:-5px;min-width:14px;height:14px;padding:0 2px;font-size:.48rem;line-height:10px;border-width:1px;z-index:1}
+  .crl-ch{width:19px;height:19px;margin:-10px 0 0 -10px;border-width:2px;font-size:6.5px;line-height:15px;
+    box-shadow:0 0 0 1px rgba(0,0,0,.45),0 1.5px 0 var(--c),0 1.5px 0 1px rgba(0,0,0,.4),0 3px 0 var(--c),0 3px 0 1px rgba(0,0,0,.4),0 4px 4px rgba(0,0,0,.45)}
+  .crl-dolly{width:15px;height:21px;margin:-18px 0 0 -7.5px}
+  .crl-call{font-size:1.05rem}
   .crl-tot{margin-top:.15rem;font-size:.66rem}
   .crl-row{flex-wrap:nowrap;gap:.3rem;margin-top:.2rem}
   .crl-sm{min-height:40px;padding:0 .5rem;font-size:.62rem}
   .crl-go{min-height:42px;min-width:0;flex:1;font-size:1.05rem}
 }
-@media (prefers-reduced-motion:reduce){.crl-wheel{transition:none}.crl-c.hit{animation:none;outline:3px solid #fde68a}}
+@media (prefers-reduced-motion:reduce){.crl-view.fly{transition:none}.crl-c.hit{animation:none;outline:3px solid #fde68a}}
 `;
 
 function injectCss() {
@@ -108,45 +133,20 @@ function injectCss() {
 
 const KEY = 'cz-roulette-wheel';
 
-// The wheel's CSS curve, solved in JS so the ball can ride the same motion once it drops into a pocket.
-const WHEEL_MS = 4200;
-function bezier(x1, y1, x2, y2) {
-  const f = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
-  return x => { let lo = 0, hi = 1, t = x; for (let i = 0; i < 22; i++) { t = (lo + hi) / 2; if (f(x1, x2, t) < x) lo = t; else hi = t; } return f(y1, y2, t); };
-}
-const WHEEL_EASE = bezier(.15, .65, .12, 1);
-/** The ball: spins the other way on the outer track, loses speed, drops, rattles between frets, then rides the
- *  winning pocket (which the wheel parks under the pointer). Keyframes only (transform), sampled from the wheel curve. */
-function rollBall(box, rot0, rot1) {
-  const orbit = box.querySelector('.crl-orbit'), ball = box.querySelector('.crl-ball');
-  if (!orbit?.animate) return;
-  const W = t => rot0 + (rot1 - rot0) * WHEEL_EASE(t), td = 0.6, S = 360 * 5;
-  const ad = W(td) - rot1, kf = [];
-  for (let i = 0; i <= 60; i++) {
-    const t = i / 60;
-    let a;
-    if (t <= td) a = ad - S * Math.pow(1 - t / td, 1.7);
-    else {
-      const k = (t - td) / (1 - td);
-      a = W(t) - rot1 + 16 * Math.exp(-k * 9) * Math.sin(k * 34);   // rattle over the frets, damped
-    }
-    kf.push({ transform: `rotate(${a.toFixed(2)}deg)`, offset: t });
-  }
-  orbit.animate(kf, { duration: WHEEL_MS, easing: 'linear', fill: 'forwards' });
-  const R = 24;
-  ball.animate([
-    { transform: `translateY(${ball.dataset.in ? R : 0}px)`, offset: 0 },
-    { transform: 'translateY(0px)', offset: 0.05 },
-    { transform: 'translateY(0px)', offset: td - 0.05, easing: 'cubic-bezier(.5,0,.9,.6)' },
-    { transform: `translateY(${R}px)`, offset: td + 0.02, easing: 'ease-out' },
-    { transform: `translateY(${R - 9}px)`, offset: td + 0.06, easing: 'ease-in' },
-    { transform: `translateY(${R}px)`, offset: td + 0.1, easing: 'ease-out' },
-    { transform: `translateY(${R - 4}px)`, offset: td + 0.13, easing: 'ease-in' },
-    { transform: `translateY(${R}px)`, offset: td + 0.16 },
-    { transform: `translateY(${R}px)`, offset: 1 },
-  ], { duration: WHEEL_MS, fill: 'forwards' });
-  ball.dataset.in = '1';
-}
+// The glass dolly the dealer sets on the winning number.
+const DOLLY = `<svg viewBox="0 0 20 28" aria-hidden="true"><defs>
+  <linearGradient id="crlDg" x1="0" x2="1"><stop offset="0" stop-color="#cfe8ff" stop-opacity=".55"/><stop offset=".45" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#8fb3d9" stop-opacity=".6"/></linearGradient>
+  <radialGradient id="crlDk" cx=".35" cy=".35"><stop offset="0" stop-color="#fff7cc"/><stop offset=".6" stop-color="#e6b422"/><stop offset="1" stop-color="#8a6510"/></radialGradient></defs>
+  <path d="M4 25 L5.2 12 Q10 9.5 14.8 12 L16 25 Q10 28 4 25Z" fill="url(#crlDg)" stroke="rgba(255,255,255,.8)" stroke-width=".6"/>
+  <ellipse cx="10" cy="12" rx="4.8" ry="1.7" fill="#f5d77a" stroke="#8a6510" stroke-width=".5"/>
+  <circle cx="10" cy="7" r="4" fill="url(#crlDk)"/></svg>`;
+
+// Chip colours by size, as on a real floor: white 1, red 5, green 25, black 100, purple 500, yellow 1K, orange 5K, pink 25K.
+const DENOMS = [[25000, '#db2777', '#fff'], [5000, '#ea580c', '#fff'], [1000, '#eab308', '#1a1200'], [500, '#7c3aed', '#fff'],
+  [100, '#18181b', '#fff'], [25, '#15803d', '#fff'], [5, '#c81e1e', '#fff'], [0, '#f3f4f6', '#111']];
+const denom = n => DENOMS.find(d => n >= d[0]);
+const short = n => (n >= 1e6 ? `${Math.round(n / 1e5) / 10}M` : n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(n));
+
 const MODES = [['straight', 'Straight'], ['split', 'Split'], ['street', 'Street'], ['corner', 'Corner'], ['sixline', 'Six line'], ['trio', 'Trio'], ['top', 'Top line']];
 const NEED = { split: 2, corner: 4, trio: 3 };
 
@@ -175,6 +175,8 @@ export function betName(b) {
   return KIND_NAMES[b.kind];
 }
 
+const SIMPLE = ['red', 'black', 'odd', 'even', 'low', 'high'];
+
 export default function mount(el, casino) {
   if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   injectCss();
@@ -184,7 +186,10 @@ export default function mount(el, casino) {
   let bets = [];
   let last = [];
   let busy = false;
-  let rot = 0;
+  let resultUp = false;      // the last round's dolly, winners and payouts are still on the felt
+  let camMode = 'box';
+  let mute = null;
+  let lastPockets = [];
 
   el.innerHTML = `<div class="crl" data-testid="roulette">
     <div class="crl-top">
@@ -194,11 +199,12 @@ export default function mount(el, casino) {
       </div>
     </div>
     <div class="crl-stage">
-      <div class="crl-wheelbox"><div class="crl-ptr"></div><div class="crl-orbit"><div class="crl-ball"></div></div><div class="crl-wheel" data-testid="roulette-wheel"></div><div class="crl-hub"></div></div>
+      <div class="crl-wheelbox" data-testid="roulette-wheel"></div>
       <div class="crl-out">
         <div class="crl-num" data-testid="roulette-pocket">?</div>
         <div class="crl-msg" data-testid="roulette-result" aria-live="polite">Place your bets</div>
-        <div class="crl-board" aria-label="Last numbers"></div>
+        <div class="crl-board" aria-label="Last numbers" data-testid="roulette-board"></div>
+        <div class="crl-split" aria-hidden="true"></div>
       </div>
     </div>
     <div class="crl-bet"></div>
@@ -209,6 +215,7 @@ export default function mount(el, casino) {
       <div class="crl-outs"></div>
       <div class="crl-outs2"></div>
       <div class="crl-outs"></div>
+      <div class="crl-chips" aria-hidden="true"></div>
     </div>
     <div class="crl-tot" data-testid="roulette-total"></div>
     <ul class="crl-bets" data-testid="roulette-bets"></ul>
@@ -219,24 +226,89 @@ export default function mount(el, casino) {
       <button type="button" class="crl-go" data-testid="roulette-spin">Spin</button>
     </div>
     <div class="crl-hist"></div>
+    <div class="crl-cam" data-testid="roulette-cam" aria-hidden="true"><span class="crl-skip">Tap to skip</span><div class="crl-call" data-testid="roulette-call"></div></div>
+    <div class="crl-view" aria-hidden="true"></div>
   </div>`;
   const $ = s => el.querySelector(s);
+  const root = $('.crl');
   const chip = casino.betInput($('.crl-bet'), { initial: 100, testid: 'roulette-chip', rebet: false });   // the felt has its own Rebet / 2x
-  const wheelEl = $('.crl-wheel'); const numEl = $('.crl-num'); const msg = $('.crl-msg'); const spinBtn = $('.crl-go');
-  const board = $('.crl-board');
+  const numEl = $('.crl-num'); const msg = $('.crl-msg'); const spinBtn = $('.crl-go');
+  const board = $('.crl-board'); const split = $('.crl-split'); const felt = $('.crl-felt'); const chipsEl = $('.crl-chips');
+  const box = $('.crl-wheelbox'); const viewEl = $('.crl-view'); const camEl = $('.crl-cam'); const callEl = $('.crl-call');
+  const reduce = reducedMotion();
+  const view = new WheelView(viewEl, { order: WHEELS[wheel].order, colorOf: color, labelOf: label, reduced: reduce });
+  root.__view = view;   // for the perf / landing checks (tools/casino/cine/roulette-perf.mjs)
+
+  function paintBoard() {
+    const ps = lastPockets.filter(p => p.wheel === wheel || !p.wheel).map(p => p.pocket);
+    board.innerHTML = ps.slice(0, 12).map((p, i) => `<span class="crl-dot ${color(p)}${i ? '' : ' now'}">${label(p)}</span>`).join('');
+    const n = ps.length || 1, cnt = c => ps.filter(p => color(p) === c).length / n * 100;
+    split.innerHTML = ps.length ? `<i class="r" style="width:${cnt('red')}%"></i><i class="g" style="width:${cnt('green')}%"></i><i class="b" style="width:${cnt('black')}%"></i>` : '';
+    split.title = ps.length ? `Last ${ps.length}: ${Math.round(cnt('red'))}% red, ${Math.round(cnt('black'))}% black` : '';
+  }
   const hist = historyPanel($('.crl-hist'), casino, 'roulette', {
     testid: 'roulette-history',
     onRows: rows => {
-      board.innerHTML = rows.filter(r => r.summary && r.summary.pocket != null).slice(0, 12)
-        .map(r => `<span class="crl-dot ${color(r.summary.pocket)}">${label(r.summary.pocket)}</span>`).join('');
+      lastPockets = rows.filter(r => r.summary && r.summary.pocket != null).map(r => ({ pocket: r.summary.pocket, wheel: r.summary.wheel }));
+      paintBoard();
+      // the ball sits in the last winning pocket, like a real wheel between spins
+      const lastHere = lastPockets.find(p => p.wheel === wheel);
+      if (!busy && !view.ball && lastHere) view.rest(WHEELS[wheel].order.indexOf(lastHere.pocket));
     },
   });
 
+  // --- where the wheel sits: in its box on the table, or full size for the spin
+  const rel = (a, b) => { const r = a.getBoundingClientRect(), h = b.getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height }; };
+  let camX = 0, camY = 0, camY0 = 0;
+  function layoutView() {
+    const W = root.clientWidth;
+    if (!W) return;
+    view.resize(Math.min(W, 560));
+    const L = view.L, st = rel($('.crl-stage'), root);
+    camX = (W - L.cw) / 2; camY0 = Math.max(0, st.y - 2);
+    camEl.style.height = `${L.ch + 64}px`;
+    callEl.style.top = `${L.ch + 12}px`;
+    fitCam();
+    place(camMode, false);
+  }
+  // The close-up opens over the wheel's spot, or wherever the player is looking if that spot is off screen
+  // (a desktop felt is taller than the window, and Spin is at the bottom).
+  function fitCam() {
+    const L = view.L, H = L.ch + 64, r = root.getBoundingClientRect();
+    const top = Math.max(0, -r.top) + 8, bot = Math.min(r.height, innerHeight - r.top) - 8;
+    let y = camY0;
+    if (camMode === 'cam' && (y - 8 < top || y - 8 + H > bot)) y = Math.min(Math.max(top + (bot - top - H) / 2, top), Math.max(0, r.height - H)) + 8;
+    camY = y; camEl.style.top = `${camY - 8}px`;
+  }
+  function place(m, fly = true) {
+    camMode = m;
+    const L = view.L;
+    if (!L) return;
+    let x, y, s;
+    if (m === 'cam') { x = camX; y = camY; s = 1; } else {
+      const r = rel(box, root);
+      s = Math.min(r.w / L.cw, r.h / L.ch) || 0.3;
+      x = r.x + (r.w - L.cw * s) / 2; y = r.y + (r.h - L.ch * s) / 2;
+    }
+    viewEl.classList.toggle('fly', fly && !reduce);
+    viewEl.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${s.toFixed(4)})`;
+    // full resolution while it's big (and on the way); the box gets a small, cheap canvas
+    if (m === 'cam') view.setOut(1);
+    else if (!fly || reduce) view.setOut(s);
+    else setTimeout(() => { if (camMode === 'box') view.setOut(s); }, 600);
+  }
+  function camOn() { root.classList.add('cam-on'); camEl.querySelector('.crl-skip').hidden = false; camMode = 'cam'; fitCam(); place('cam'); }
+  function camOff() { root.classList.remove('cam-on'); place('box'); }
+  const call = (html) => { callEl.innerHTML = html; };
+  camEl.addEventListener('click', () => {
+    if (!busy || view.speed !== 1) return;
+    view.hurry(5);
+    if (mute) mute();
+    camEl.querySelector('.crl-skip').hidden = true;
+  });
+
   function drawWheel() {
-    const W = WHEELS[wheel]; const N = W.pockets; const seg = 360 / N;
-    const stops = W.order.map((p, i) => `${color(p) === 'red' ? '#b91c1c' : color(p) === 'green' ? '#15803d' : '#111'} ${i * seg}deg ${(i + 1) * seg}deg`);
-    wheelEl.style.background = `conic-gradient(${stops.join(',')})`;
-    wheelEl.innerHTML = W.order.map((p, i) => `<span style="transform:rotate(${(i + 0.5) * seg}deg) translateY(-84px)">${label(p)}</span>`).join('');
+    view.setWheel(WHEELS[wheel].order);
     el.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.w === wheel)));
   }
 
@@ -275,21 +347,67 @@ export default function mount(el, casino) {
     el.querySelectorAll('.crl-c[data-x]').forEach(c => c.classList.toggle('sel', picked.includes(Number(c.dataset.x))));
   }
 
+  // --- chips on the felt, where a dealer would put them: on the number, the line, the corner
+  function spotOf(b) {
+    const C = n => { const c = el.querySelector(`.crl-c[data-x="${n}"]`); if (!c) return null; const r = rel(c, felt); return [r.x + r.w / 2, r.y + r.h / 2, r]; };
+    const at = q => { const c = el.querySelector(q); if (!c) return null; const r = rel(c, felt); return [r.x + r.w / 2, r.y + r.h / 2]; };
+    if (b.kind === 'dozen' || b.kind === 'column') return at(`.crl-c[data-kind="${b.kind}"][data-n="${b.n}"]`);
+    if (SIMPLE.includes(b.kind)) return at(`.crl-c[data-kind="${b.kind}"]`);
+    let nums; try { nums = coverage(wheel, b); } catch { return null; }
+    const pts = nums.map(C);
+    if (pts.some(p => !p)) return null;
+    const avg = ps => [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+    if (b.kind === 'straight') return pts[0];
+    if (b.kind === 'street' || b.kind === 'sixline') {   // on the row's outside line
+      const starts = b.kind === 'street' ? [nums[0]] : [nums[0], nums[3]];
+      return avg(starts.map(a => { const p = C(a), q = C(a + 1); return [p[0] + (p[0] - q[0]) / 2, p[1] + (p[1] - q[1]) / 2]; }));
+    }
+    const zero = n => n === 0 || n === DZ;
+    const zs = nums.filter(zero).map(C), ns = nums.filter(n => !zero(n)).map(C);
+    if (!zs.length) return avg(ns);
+    if (!ns.length) return avg(zs);
+    // on the line where the numbers meet the zero box, nudged toward the zero(s) it names
+    const p = avg(ns), rs = zs.map(z => z[2]), zc = avg(zs);
+    const x0 = Math.min(...rs.map(r => r.x)), x1 = Math.max(...rs.map(r => r.x + r.w)), y0 = Math.min(...rs.map(r => r.y)), y1 = Math.max(...rs.map(r => r.y + r.h));
+    const q = [Math.min(Math.max(p[0], x0), x1), Math.min(Math.max(p[1], y0), y1)];
+    return [q[0] + (zc[0] - q[0]) * 0.15, q[1] + (zc[1] - q[1]) * 0.15];
+  }
+  function chipAt(amount, spot, extra = '') {
+    const s = document.createElement('span');
+    const d = denom(amount);
+    s.className = `crl-ch ${extra}`;
+    s.style.setProperty('--c', d[1]); s.style.setProperty('--t', d[2]);
+    s.textContent = short(amount);
+    s._spot = spot;
+    chipsEl.appendChild(s);
+    putAt(s);
+    return s;
+  }
+  function putAt(s) {
+    const p = s._spot && s._spot();
+    if (!p) { s.hidden = true; return; }
+    s.hidden = false; s.style.left = `${p[0].toFixed(1)}px`; s.style.top = `${p[1].toFixed(1)}px`;
+  }
+
   function paintChips() {
-    el.querySelectorAll('.crl-chip').forEach(c => c.remove());
-    const on = (c, amt) => { const s = document.createElement('span'); s.className = 'crl-chip'; s.textContent = amt >= 1000 ? `${Math.round(amt / 100) / 10}K` : amt; c.appendChild(s); };
-    for (const b of bets) {
-      let c = null;
-      if (b.kind === 'straight') c = el.querySelector(`.crl-c[data-x="${b.nums[0]}"]`);
-      else if (b.kind === 'dozen' || b.kind === 'column') c = el.querySelector(`.crl-c[data-kind="${b.kind}"][data-n="${b.n}"]`);
-      else if (!b.nums) c = el.querySelector(`.crl-c[data-kind="${b.kind}"]`);
-      if (c) on(c, b.amount);
+    if (!resultUp) {
+      chipsEl.innerHTML = '';
+      bets.forEach((b, i) => { chipAt(b.amount, () => spotOf(b)).dataset.i = i; });
     }
     const total = bets.reduce((a, b) => a + b.amount, 0);
-    $('.crl-tot').textContent = bets.length ? `${bets.length} bet${bets.length > 1 ? 's' : ''}, ${fmt(total)} on the table` : 'Tap the felt to bet the chip amount';
+    $('.crl-tot').textContent = bets.length ? `${bets.length} bet${bets.length > 1 ? 's' : ''}, ${fmt(total)} on the table` : resultUp ? $('.crl-tot').textContent || ' ' : 'Tap the felt to bet the chip amount';
     $('.crl-bets').innerHTML = bets.map((b, i) => `<li><span>${betName(b)} <small>(${PAYS[b.kind]} to 1)</small></span><span>${fmt(b.amount)}
       <button type="button" data-rm="${i}" aria-label="Remove ${betName(b)}">x</button></span></li>`).join('');
-    el.querySelectorAll('[data-rm]').forEach(x => x.addEventListener('click', () => { if (busy) return; bets.splice(Number(x.dataset.rm), 1); paintChips(); }));
+    el.querySelectorAll('[data-rm]').forEach(x => x.addEventListener('click', () => { if (busy) return; clearResult(); bets.splice(Number(x.dataset.rm), 1); paintChips(); }));
+  }
+
+  /** The next bet goes down: the dealer clears last round's dolly and chips. */
+  function clearResult() {
+    if (!resultUp) return;
+    resultUp = false;
+    chipsEl.innerHTML = '';
+    el.querySelectorAll('.crl-c.hit, .crl-c.won').forEach(c => c.classList.remove('hit', 'won'));
+    msg.className = 'crl-msg'; msg.textContent = 'Place your bets';
   }
 
   function add(bet) {
@@ -299,11 +417,12 @@ export default function mount(el, casino) {
     const b = { ...bet, amount };
     try { coverage(wheel, b); } catch (e) { casino.toast(e.message.replace(/^./, c => c.toUpperCase()) + '.'); return; }
     const ex = bets.find(x => sameBet(x, b));
+    if (!ex && bets.length >= MAX_BETS) { casino.toast(`${MAX_BETS} bets a spin is the limit.`); return; }
+    clearResult();
     if (ex) ex.amount += amount;
-    else if (bets.length >= MAX_BETS) { casino.toast(`${MAX_BETS} bets a spin is the limit.`); return; }
     else bets.push(b);
     unlock();
-    if (soundEnabled()) scheduleClick(0, 0.6, 0);
+    if (soundEnabled()) { scheduleClick(0, 0.6, 0); scheduleClick(0.035, 0.35, 0.2); }
     paintChips();
   }
 
@@ -318,41 +437,94 @@ export default function mount(el, casino) {
     add(r);
   }
 
+  const anim = (node, kf, o) => (reduce || !node.animate ? null : node.animate(kf, o));
+
+  /** Back on the felt: dolly on the number, losers swept to the dealer, winners paid with a stack beside the bet. */
+  async function settleFelt(sent, res) {
+    const st = settle(wheel, sent, res.pocket);
+    const won = new Map(st.wins.map(w => [w.i, w]));
+    resultUp = true;
+    const hitCell = el.querySelector(`.crl-c[data-x="${res.pocket}"]`);
+    hitCell?.classList.add('hit');
+    const d = document.createElement('span');
+    d.className = 'crl-dolly'; d.innerHTML = DOLLY;
+    d._spot = () => spotOf({ kind: 'straight', nums: [res.pocket] });
+    chipsEl.appendChild(d); putAt(d);
+    anim(d, [{ transform: 'translateY(-46px) scale(1.35)', opacity: 0 }, { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.7 },
+      { transform: 'translateY(-4px) scale(1)', offset: 0.85 }, { transform: 'translateY(0) scale(1)', opacity: 1 }],
+    { duration: 420, easing: 'ease-in' });
+    if (soundEnabled()) scheduleClick(0.3, 0.9, 0.55);
+    if (!reduce) await sleep(460);
+    // the sweep
+    const losers = [...chipsEl.querySelectorAll('.crl-ch[data-i]')].filter(c => !won.has(Number(c.dataset.i)));
+    losers.forEach((c, k) => {
+      const y = parseFloat(c.style.top) || 0;
+      const a = anim(c, [{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${(felt.clientWidth / 2 - (parseFloat(c.style.left) || 0)) * 0.6}px,${-y - 40}px) scale(.8)`, opacity: 0 }],
+        { duration: 430, delay: k * 25, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' });
+      if (a) a.onfinish = () => c.remove(); else c.remove();
+      if (soundEnabled() && k < 6) scheduleClick(k * 0.03, 0.25, 0.1);
+    });
+    if (losers.length && !reduce) await sleep(Math.min(700, 440 + losers.length * 25));
+    // the payouts, one stack per winning bet, from the dealer's side
+    let k = 0;
+    for (const [i, w] of won) {
+      const b = sent[i];
+      if (['dozen', 'column', ...SIMPLE].includes(b.kind)) el.querySelector(`.crl-c[data-kind="${b.kind}"]${b.n ? `[data-n="${b.n}"]` : ''}`)?.classList.add('won');
+      const s = chipAt(w.ret - w.amount, () => { const p = spotOf(b); return p && [p[0] + 11, p[1] - 9]; }, 'pay');
+      const x = parseFloat(s.style.left) || 0, y = parseFloat(s.style.top) || 0;
+      anim(s, [{ transform: `translate(${felt.clientWidth / 2 - x}px,${-y - 30}px)`, opacity: 0 }, { transform: 'translate(0,0)', opacity: 1 }],
+        { duration: 420, delay: k * 110, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' });
+      if (soundEnabled() && k < 8) { scheduleClick(0.38 + k * 0.11, 0.7, 0.25); scheduleClick(0.41 + k * 0.11, 0.4, 0.3); }
+      k++;
+    }
+    if (k && !reduce) await sleep(440 + Math.min(k, 8) * 110);
+  }
+
   async function spin() {
     if (busy) return;
     if (chip.held) return;
     if (!bets.length) { casino.toast('Put a bet on the felt first.'); return; }
     busy = true; spinBtn.disabled = true;
-    el.querySelectorAll('.crl-c.hit').forEach(c => c.classList.remove('hit'));
+    clearResult();
     msg.className = 'crl-msg'; msg.textContent = 'No more bets';
     unlock();
     const sent = bets.map(b => ({ ...b }));
+    if (!reduce) { view.push(); call(''); camOn(); }
+    if (soundEnabled()) scheduleClick(0, 0.5, 0.7);
     let res;
     try {
       res = await casino.rpc('casino_roulette_spin', { p_wheel: wheel, p_bets: sent });
     } catch (err) {
       casino.toast(err.message);
       msg.textContent = 'Place your bets';
+      view.cancel(); camOff();
       busy = false; spinBtn.disabled = false;
       return;
     }
     casino.setBalance(Number(res.balance) - Number(res.payout));
-    const W = WHEELS[wheel]; const seg = 360 / W.pockets; const idx = W.order.indexOf(res.pocket);
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const want = ((-((idx + 0.5) * seg) % 360) + 360) % 360;
-    const cur = ((rot % 360) + 360) % 360, cur0 = rot;
-    let delta = want - cur;
-    if (delta > 0) delta -= 360;
-    rot += delta - 360 * (reduce ? 0 : 6);
-    const rot0 = cur0;
-    wheelEl.style.transform = `rotate(${rot}deg)`;
-    if (!reduce) rollBall(el, rot0, rot);
-    if (soundEnabled()) for (let i = 0; i < 24; i++) scheduleClick(i * 0.06 + i * i * 0.004, 0.4, 0);
-    await new Promise(r => setTimeout(r, reduce ? 150 : 4300));
+    const idx = WHEELS[wheel].order.indexOf(res.pocket);
+    const plan = view.launch(idx);
+    if (!reduce) {
+      mute = spinSound(soundEnabled() ? sfx : null, plan, view.now());
+      view.until(plan.t0 + 0.9).then(() => { if (busy && !callEl.textContent) call('No more bets'); });
+      await view.until(plan.tEnd + 0.12);
+    }
+    // the call
+    const col = res.color.charAt(0).toUpperCase() + res.color.slice(1);
+    call(`<b class="${res.color}">${res.label}</b>${col}`);
     numEl.textContent = res.label;
     numEl.className = `crl-num ${res.color}`;
     pop(numEl, { from: 0.4, ms: 520 });
-    el.querySelectorAll(`.crl-c[data-x="${res.pocket}"]`).forEach(c => c.classList.add('hit'));
+    msg.className = 'crl-msg'; msg.textContent = `${res.label} ${res.color}.`;
+    lastPockets.unshift({ pocket: res.pocket, wheel }); paintBoard();
+    if (!reduce) {
+      await view.until(plan.tEnd + 0.9);
+      camOff();
+      await sleep(280);
+    }
+    mute = null;
+    view.done();
+    await settleFelt(sent, res);
     const pay = Number(res.payout); const total = Number(res.total);
     if (pay > 0) {
       msg.className = 'crl-msg won';
@@ -365,6 +537,7 @@ export default function mount(el, casino) {
     }
     last = sent;
     bets = [];
+    $('.crl-tot').textContent = pay > 0 ? `Paid ${fmt(pay)} on ${fmt(total)}` : `${fmt(total)} swept`;
     paintChips();
     await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
     busy = false; spinBtn.disabled = false;
@@ -376,18 +549,31 @@ export default function mount(el, casino) {
     if (busy || b.dataset.w === wheel) return;
     wheel = b.dataset.w;
     try { localStorage.setItem(KEY, wheel); } catch { /* fine */ }
+    clearResult();
     bets = bets.filter(x => { try { coverage(wheel, x); return true; } catch { return false; } });
     picked = [];
-    drawWheel(); drawModes(); drawFelt();
+    drawWheel(); drawModes(); drawFelt(); paintBoard();
+    const lastHere = lastPockets.find(p => p.wheel === wheel);
+    if (lastHere) view.rest(WHEELS[wheel].order.indexOf(lastHere.pocket));
   }));
-  $('[data-act="clear"]').addEventListener('click', () => { if (!busy) { bets = []; picked = []; paintSel(); paintChips(); } });
+  $('[data-act="clear"]').addEventListener('click', () => { if (!busy) { clearResult(); bets = []; picked = []; paintSel(); paintChips(); } });
   $('[data-act="rebet"]').addEventListener('click', () => {
     if (busy) return;
     if (!last.length) { casino.toast('Nothing to rebet yet.'); return; }
+    clearResult();
     bets = last.filter(x => { try { coverage(wheel, x); return true; } catch { return false; } }).map(x => ({ ...x }));
     paintChips();
   });
-  $('[data-act="double"]').addEventListener('click', () => { if (!busy) { bets.forEach(b => { b.amount *= 2; }); paintChips(); } });
+  $('[data-act="double"]').addEventListener('click', () => { if (!busy) { clearResult(); bets.forEach(b => { b.amount *= 2; }); paintChips(); } });
   spinBtn.addEventListener('click', spin);
   drawWheel(); drawModes(); drawFelt();
+  layoutView();
+  if (typeof ResizeObserver === 'function') {
+    let raf = 0;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { layoutView(); chipsEl.querySelectorAll('.crl-ch,.crl-dolly').forEach(putAt); });
+    }).observe(root);
+  }
+  document.fonts?.ready?.then(() => view.fontsReady());
 }
