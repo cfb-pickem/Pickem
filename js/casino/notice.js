@@ -13,20 +13,20 @@
 //   * with no bar on screen (a wide screen scrolled down) it docks at the very bottom,
 //     above Safari's toolbar and the home bar, and the page gets that much room at its
 //     end; if a control is right there it docks at the top instead;
-//   * short text with the amount ("♠ Players Club +$1,000"), gone after ~2.5 s unless it
+//   * short text with the amount ("Players Club +$1,000"), gone after ~2.5 s unless it
 //     needs a tap; tap it to read the details (the timer waits), tap x or swipe it away;
 //   * several at once queue behind it as "+2 more", never a stack;
 //   * a notice that needs an answer (claim, accept, open) keeps one compact button;
 //   * the bounce-back wagering clock (offers.js) folds into it as a small chip while a
 //     notice is up.
-// The celebration is the icon's little pop and a shine across the line, both off under
-// prefers-reduced-motion.
+// No icons and no shine: the text, the amount and the balance pulse carry it. (icon is
+// still accepted from older callers and ignored.)
 //
 //   notify('Pick a bet first')
-//   notify({ icon: '💎', text: 'Diamond bonus', amount: 1245, routine: true, key: 'diamond-bonus' })
-//   notify({ icon: '🎁', text: 'Daily chest', detail: '...', action: { label: 'Open', run: async n => { ... } } })
+//   notify({ text: 'Diamond bonus', amount: 1245, routine: true, key: 'diamond-bonus' })
+//   notify({ text: 'Daily chest', detail: '...', action: { label: 'Open', run: async n => { ... } } })
 //
-// Options: icon, text, amount (shown as +$X), detail (the tap-to-read text), action
+// Options: text, amount (shown as +$X), detail (the tap-to-read text), action
 // { label, testid, run(handle) } (run may be async; return false to keep the notice up),
 // kind 'info' | 'reward' | 'offer' (default from the rest), ttl (ms), key (a newer notice
 // with the same key replaces the older one; for routine ones, the kind that's rate
@@ -43,8 +43,8 @@ export const money = n => `+$${Math.round(Number(n) || 0).toLocaleString('en-US'
 const CSS = `
 .czn{position:fixed;z-index:395;left:50%;bottom:calc(env(safe-area-inset-bottom) + var(--czn-bar,0px) + .4rem);
   transform:translateX(-50%);width:min(30rem,calc(100vw - 1rem));box-sizing:border-box;
-  border-radius:.7rem;border:1px solid rgba(218,165,32,.6);background:#11141a;color:#f5f0e0;
-  box-shadow:0 6px 20px rgba(0,0,0,.55);touch-action:none;user-select:none;-webkit-user-select:none;overflow:visible;
+  border-radius:var(--cz-r,10px);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel,#131815);color:var(--cz-ivory,#efe8d6);
+  box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));touch-action:none;user-select:none;-webkit-user-select:none;overflow:visible;
   transition:opacity .18s ease,transform .18s ease}
 .czn[hidden]{display:none}
 .czn.is-in{animation:czn-in .22s ease-out}
@@ -52,33 +52,25 @@ const CSS = `
 .czn.is-gone-l{opacity:0;transform:translateX(-150%)}
 .czn.is-gone-r{opacity:0;transform:translateX(50%)}
 @keyframes czn-in{from{opacity:0;transform:translateX(-50%) translateY(8px)}to{opacity:1;transform:translateX(-50%)}}
-.czn[data-kind="reward"]{border-color:#f0c75e;background:linear-gradient(90deg,#3c2c08,#11141a 55%)}
 .czn button{min-height:0;min-width:0;margin:0}
-.czn[data-kind="offer"]{border-color:#f0c75e}
-.czn-row{position:relative;display:flex;align-items:center;gap:.4rem;height:34px;padding:0 .1rem 0 .55rem;overflow:hidden;border-radius:.7rem}
-.czn-ico{flex:none;font-size:1rem;line-height:1}
-.czn-main{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:.35rem;padding:0;border:0;background:none;color:inherit;
-  font:500 .8rem/1.1 system-ui,-apple-system,sans-serif;text-align:left;cursor:pointer}
+.czn-row{position:relative;display:flex;align-items:center;gap:.4rem;height:34px;padding:0 .1rem 0 .65rem;overflow:hidden;border-radius:var(--cz-r,10px)}
+.czn-main{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:.4rem;padding:0;border:0;background:none;color:inherit;
+  font:400 .8rem/1.1 'Roboto',sans-serif;text-align:left;cursor:pointer}
 .czn-text{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
-.czn[data-kind="reward"] .czn-text,.czn[data-kind="offer"] .czn-text{font:600 .84rem/1.2 'Oswald',sans-serif;letter-spacing:.03em}
-.czn-amt{flex:none;font:700 1rem/1 'Teko','Oswald',sans-serif;color:#4ade80;letter-spacing:.02em}
+.czn[data-kind="reward"] .czn-text,.czn[data-kind="offer"] .czn-text{font:500 .84rem/1.2 'Oswald',sans-serif;letter-spacing:.03em}
+.czn-amt{flex:none;font:600 .9rem/1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-win,#7cc48a)}
 .czn-amt:empty{display:none}
-.czn-more,.czn-clock{flex:none;height:22px;padding:0 .4rem;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);
-  color:#e5e7eb;font:600 .66rem/20px 'Oswald',sans-serif;letter-spacing:.04em;white-space:nowrap;cursor:pointer}
-.czn-clock{cursor:default;color:#F0C75E;font-variant-numeric:tabular-nums}
-.czn-clock.is-low{color:#f87171}
-.czn-act{flex:none;height:26px;padding:0 .7rem;border-radius:.45rem;border:0;cursor:pointer;
-  background:linear-gradient(180deg,#F0C75E,#DAA520);color:#111;font:700 .74rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.czn-more,.czn-clock{flex:none;height:22px;padding:0 .4rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:none;
+  color:var(--cz-ivory,#efe8d6);font:500 .66rem/20px 'Oswald',sans-serif;letter-spacing:.04em;white-space:nowrap;cursor:pointer}
+.czn-clock{cursor:default;color:var(--cz-brass-hi,#dfbd6e);font-variant-numeric:tabular-nums}
+.czn-clock.is-low{color:var(--cz-loss,#e07b6e)}
+.czn-act{flex:none;height:26px;padding:0 .7rem;border-radius:var(--cz-r-sm,6px);border:0;cursor:pointer;
+  background:var(--cz-brass,#c9a24a);color:#17130a;font:600 .72rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .czn-act[disabled]{opacity:.55;cursor:default}
-.czn-x{flex:none;width:30px;height:32px;padding:0;border:0;background:none;color:#9ca3af;font-size:1.1rem;line-height:1;cursor:pointer}
-.czn-detail{position:absolute;left:0;right:0;bottom:calc(100% + 4px);max-height:40vh;overflow:auto;padding:.55rem .75rem;border-radius:.7rem;
-  border:1px solid rgba(218,165,32,.5);background:rgba(17,20,26,.98);color:#e5e7eb;font-size:.84rem;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.czn-x{flex:none;width:30px;height:32px;padding:0;border:0;background:none;color:var(--cz-muted,#a29d8e);font-size:1.1rem;line-height:1;cursor:pointer}
+.czn-detail{position:absolute;left:0;right:0;bottom:calc(100% + 4px);max-height:40vh;overflow:auto;padding:.6rem .75rem;border-radius:var(--cz-r,10px);
+  border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel,#131815);color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.4;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
 .czn-detail[hidden]{display:none}
-.czn-shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,rgba(255,240,190,.35) 50%,transparent 70%);
-  transform:translateX(-100%);animation:czn-shine 1.1s ease-out .15s 1 forwards}
-@keyframes czn-shine{to{transform:translateX(100%)}}
-.czn.is-in .czn-ico{animation:czn-pop .5s cubic-bezier(.2,1.8,.4,1)}
-@keyframes czn-pop{0%{transform:scale(.4)}100%{transform:scale(1)}}
 .czo-clock.czn-covered{display:none!important}
 /* In the header (a phone: the sticky room bar): the line sits on Picky's quip row, inside the bar.
    It moves with the bar and is over nothing but Picky's line, which comes back when it goes. */
@@ -95,15 +87,15 @@ const CSS = `
 .czn.is-top{bottom:auto;top:calc(max(env(safe-area-inset-top), var(--czn-top,0px)) + .4rem)}
 .czn.is-top .czn-detail{bottom:auto;top:calc(100% + 4px)}
 .cz-bal{position:relative}
-.czn-tick{position:absolute;right:0;top:100%;z-index:6;pointer-events:none;white-space:nowrap;padding:0 .3rem;border-radius:999px;
-  background:#0b0d10;border:1px solid rgba(74,222,128,.45);font:700 .8rem/1.25 'Teko','Oswald',sans-serif;letter-spacing:.03em;color:#4ade80;animation:czn-tick 1.6s ease-out forwards}
+.czn-tick{position:absolute;right:0;top:100%;z-index:6;pointer-events:none;white-space:nowrap;padding:0 .3rem;border-radius:var(--cz-r-sm,6px);
+  background:var(--cz-bg,#0c0f0d);font:600 .78rem/1.3 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-win,#7cc48a);animation:czn-tick 1.6s ease-out forwards}
 @keyframes czn-tick{0%{opacity:0;transform:translateY(4px)}15%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}
 .cz-bal-num.czn-pulse{animation:czn-pulse .6s ease-out}
-@keyframes czn-pulse{40%{transform:scale(1.12);text-shadow:0 0 10px rgba(74,222,128,.7)}}
+@keyframes czn-pulse{40%{transform:scale(1.08);color:var(--cz-win,#7cc48a)}}
 @media (max-width:600px){
   .czn:not(.in-head){width:calc(100vw - .5rem)}
 }
-@media (prefers-reduced-motion:reduce){.czn,.czn.is-in,.czn.is-in .czn-ico{animation:none;transition:none}.czn-shine{display:none}
+@media (prefers-reduced-motion:reduce){.czn,.czn.is-in{animation:none;transition:none}
   .czn-tick{animation:none;opacity:1}.cz-bal-num.czn-pulse{animation:none}}
 `;
 
@@ -134,7 +126,7 @@ function build() {
   root.setAttribute('role', 'status');
   root.setAttribute('aria-live', 'polite');
   root.innerHTML = `<div class="czn-detail" data-testid="casino-notice-detail" hidden></div>
-    <div class="czn-row"><span class="czn-ico" aria-hidden="true"></span>
+    <div class="czn-row">
       <button type="button" class="czn-main" data-testid="casino-notice-main" aria-expanded="false"><span class="czn-text" data-testid="casino-notice-text"></span><b class="czn-amt" data-testid="casino-notice-amount"></b></button>
       <span class="czn-clock" data-testid="casino-notice-clock" hidden></span>
       <button type="button" class="czn-more" data-testid="casino-notice-more" hidden></button>
@@ -252,13 +244,6 @@ function show(n) {
   root.classList.remove('is-out', 'is-gone-l', 'is-gone-r', 'is-in');
   void root.offsetWidth;
   if (!reduced()) root.classList.add('is-in');
-  root.querySelector('.czn-shine')?.remove();
-  if (n.kind === 'reward' && n.celebrate !== false && !reduced()) {
-    const s = document.createElement('i');
-    s.className = 'czn-shine';
-    root.querySelector('.czn-row').appendChild(s);
-    setTimeout(() => s.remove(), 1400);
-  }
   place();
   lastTick = performance.now();
   clearInterval(tick);
@@ -269,8 +254,6 @@ function paint(again) {
   const n = cur;
   root.dataset.kind = n.kind;
   if (n.testid) root.dataset.testid = n.testid; else root.dataset.testid = 'casino-notice';
-  root.querySelector('.czn-ico').textContent = n.icon || '';
-  root.querySelector('.czn-ico').hidden = !n.icon;
   root.querySelector('.czn-text').textContent = n.text || '';
   root.querySelector('.czn-amt').textContent = n.amount != null ? money(n.amount) : '';
   const main = root.querySelector('.czn-main');
@@ -410,7 +393,7 @@ function tickBalance(o) {
   const t = document.createElement('span');
   t.className = 'czn-tick';
   t.dataset.testid = 'casino-balance-tick';
-  t.textContent = `${o.icon ? o.icon + ' ' : ''}${money(o.amount)}`;
+  t.textContent = money(o.amount);
   bal.appendChild(t);
   setTimeout(() => t.remove(), 1700);
   const num = bal.querySelector('.cz-bal-num');

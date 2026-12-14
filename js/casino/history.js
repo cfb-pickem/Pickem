@@ -9,21 +9,21 @@ import { fmt } from './ui.js';
 import { routineTotals } from './notice.js';
 
 const CSS = `
-.chi{margin-top:.8rem;border:1px solid rgba(255,255,255,.12);border-radius:.7rem;background:rgba(10,11,13,.6);padding:.5rem .6rem}
-.chi-stats{display:flex;flex-wrap:wrap;gap:.25rem .8rem;justify-content:center;font:600 .72rem/1.3 'Oswald',sans-serif;
-  letter-spacing:.08em;text-transform:uppercase;color:#b4b9c2}
-.chi-stats b{color:#f5f0e0;font-weight:600}.chi-stats .up{color:#4ade80}.chi-stats .down{color:#f87171}
+.chi{margin-top:.8rem;border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);padding:.5rem .75rem}
+.chi-stats{display:flex;flex-wrap:wrap;gap:.25rem .9rem;justify-content:center;font:500 .72rem/1.3 'Oswald',sans-serif;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.chi-stats b{color:var(--cz-ivory,#efe8d6);font-weight:500;font-variant-numeric:tabular-nums}.chi-stats .up{color:var(--cz-win,#7cc48a)}.chi-stats .down{color:var(--cz-loss,#e07b6e)}
 .chi-strip{display:flex;gap:.25rem;overflow-x:auto;padding:.4rem 0 .2rem;scrollbar-width:none}
 .chi-strip::-webkit-scrollbar{display:none}
-.chi-pill{flex:0 0 auto;min-width:2.3rem;padding:.15rem .35rem;border-radius:.4rem;text-align:center;
-  font:600 .7rem/1.2 'Oswald',sans-serif;background:#1f2937;color:#d1d5db;border:1px solid rgba(255,255,255,.1)}
-.chi-pill.w{background:rgba(22,101,52,.55);color:#bbf7d0;border-color:rgba(74,222,128,.4)}
-.chi-pill.l{background:rgba(127,29,29,.45);color:#fecaca;border-color:rgba(248,113,113,.3)}
-.chi details summary{cursor:pointer;font:600 .7rem 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#9ca3af;min-height:32px;display:flex;align-items:center}
-.chi table{width:100%;border-collapse:collapse;font-size:.76rem;color:#e5e7eb}
-.chi td{padding:.2rem .3rem;border-top:1px solid rgba(255,255,255,.06);white-space:nowrap}
+.chi-pill{flex:0 0 auto;min-width:2.3rem;padding:.15rem .35rem;border-radius:4px;text-align:center;
+  font:500 .7rem/1.2 'Oswald',sans-serif;background:var(--cz-panel-2,#1a201c);color:var(--cz-muted,#a29d8e);border:1px solid var(--cz-line,rgba(233,222,193,.14))}
+.chi-pill.w{color:var(--cz-win,#7cc48a)}
+.chi-pill.l{color:var(--cz-loss,#e07b6e)}
+.chi details summary{cursor:pointer;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e);min-height:32px;display:flex;align-items:center}
+.chi table{width:100%;border-collapse:collapse;font-size:.76rem;color:var(--cz-ivory,#efe8d6)}
+.chi td{padding:.2rem .3rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14));white-space:nowrap}
 .chi td.n{text-align:right;font-variant-numeric:tabular-nums}
-.chi td.d{white-space:normal;color:#cbd5e1}
+.chi td.d{white-space:normal;color:var(--cz-muted,#a29d8e)}
 `;
 
 function injectCss() {
@@ -89,7 +89,7 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
       + `<span>Net <b class="${net > 0 ? 'up' : net < 0 ? 'down' : ''}">${net > 0 ? '+' : ''}${fmt(net)}</b></span>`
       + `<span>Best <b>${t.best > 0 ? '+' + fmt(t.best) : '0'}</b></span>`
       // the quiet per-win bonuses (Diamond), added up instead of announced every spin
-      + routineTotals().map(x => `<span data-testid="${testid}-routine">${x.icon} ${x.label} <b class="up">+${fmt(x.total)}</b></span>`).join('');
+      + routineTotals().map(x => `<span data-testid="${testid}-routine">${x.label} <b class="up">+${fmt(x.total)}</b></span>`).join('');
     strip.innerHTML = rows.map(r => {
       const n = Number(r.payout) - Number(r.bet);
       return `<span class="chi-pill ${n > 0 ? 'w' : n < 0 ? 'l' : ''}" title="${describe(game, r)}">${n > 0 ? '+' : ''}${fmt(n)}</span>`;

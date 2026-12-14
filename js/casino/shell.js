@@ -215,20 +215,6 @@ function showRiding(r) {
   el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} on the felt`;
 }
 
-function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const colors = ['#DAA520', '#F0C75E', '#4ade80', '#f87171', '#60a5fa', '#fff'];
-  for (let i = 0; i < 70; i++) {
-    const c = document.createElement('i');
-    c.className = 'cz-confetti';
-    c.style.left = Math.random() * 100 + 'vw';
-    c.style.background = colors[i % colors.length];
-    c.style.animationDelay = (Math.random() * .8) + 's';
-    document.body.appendChild(c);
-    setTimeout(() => c.remove(), 3800);
-  }
-}
-
 // THE BROKE CHECK. Only at exactly zero with nothing riding on a table or an
 // open hand; the server re-checks both before it pays.
 // afterRound: a game just finished a round on screen (casinoApi.roundOver), so a
@@ -275,6 +261,8 @@ function showLord(lord, fromPoll = false) {
   const banner = $('cz-lord');
   if (!banner) return;
   banner.classList.toggle('is-crowned', !!state.lord);
+  // No Lord yet: the rule already heads the leaderboard, so the lobby doesn't say it twice.
+  banner.hidden = !state.lord;
   lordText();
   if (!state.lord || lord.seen !== false) return;
   // The new Lord's own coronation waits for their round to settle (roundOver), so
@@ -324,7 +312,6 @@ function brokeAnswer(r, err) {
     if (r.diamond && r.diamond.unlocked && !r.diamond.seen) {
       tierUpdate(r.diamond);   // the 225th: the Diamond reveal is the confetti
     } else {
-      confetti();
       say(`Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. ${quip(RELOAD_TAIL)}`);
     }
   } else if (r.reason === 'phrase') {
@@ -562,7 +549,6 @@ export async function startCasino() {
   if (entered.first_visit) {
     $('cz-welcome-text').textContent = welcomeText(entered.lord);
     $('cz-welcome').hidden = false;
-    confetti();
     $('cz-welcome-ok').addEventListener('click', () => {
       $('cz-welcome').hidden = true;
       say(quip(WELCOME_OK));

@@ -651,3 +651,15 @@ Display only. `casino_slot_spin` still draws the stops and settles the money fir
   `node tools/casino/cine/slotfeatures.mjs DIR [--throttle 4] [--noshots]` (scripted jackpot, anticipation,
   25x, free spins, Neon big win; frame timing split reels vs takeover). LOCAL ONLY, run the browser on the
   PC (`PW_WS`). `layout.mjs` keeps both machines on one 375x667 screen (short phones get shorter rows).
+## Look: one visual system (2026-12-13)
+
+Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from one set of tokens, defined once in `casino.html` on `body[data-page="casino"]` and read by every module's injected CSS as `var(--cz-*, fallback)`.
+
+- Colors: page `--cz-bg`, panels `--cz-panel` / `--cz-panel-2`, inputs `--cz-input`, felt `--cz-felt`, hairlines `--cz-line`, brass `--cz-brass` (the only accent; `--cz-brass-hi` for brass text, `--cz-line-strong` for brass borders), text `--cz-ivory` / `--cz-muted`, money `--cz-win` / `--cz-loss`.
+- Two fonts: Oswald for labels, buttons and numbers (tabular), Roboto for sentences. No Teko, Georgia or system fonts in the UI.
+- Radius `--cz-r` (10px panels) and `--cz-r-sm` (6px buttons, inputs); 999px only for round chips and avatars. One shadow, `--cz-shadow`, only on things that float.
+- Buttons: primary (flat brass, dark type) for the one go button of a screen (Deal, Spin, Roll, Post time, Claim); secondary (brass hairline) and quiet (grey hairline) for everything else. Game moves are one style, not a color per move.
+- At most one tag per row. No emoji as icons (card suits and chat quick replies are content). `notify({ icon })` is ignored.
+- No glows, text-shadows, backdrop blur, shine sweeps or looping UI animations. Play motion (cards, chips, wheel, dice, horses, reels) and the painted room art stay.
+- Chips are one house set: the bet chips (`ui.js`) and the table stacks (`live.js` DENOMS) use the same colors.
+- The casino page has its own dark background instead of the site's stadium photo; the rooms (Vegas, Evil, High Roller, $10M) tint it.

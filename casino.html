@@ -58,39 +58,50 @@
   <link rel="stylesheet" href="./css/tailwind.css?v=1a362a90">
   <style>
     html, body { overflow-x: hidden; overflow-x: clip; overscroll-behavior-y: contain; }
+    /* The casino's one visual system (docs/casino.md "Look"). Every casino module styles
+       itself from these: two fonts (Oswald for labels, numbers and buttons, Roboto for
+       text), one radius pair, one shadow, brass as the only accent on dark panels and felt. */
+    body[data-page="casino"] {
+      --cz-bg: #0c0f0d; --cz-panel: #131815; --cz-panel-2: #1a201c; --cz-input: #0a0c0b;
+      --cz-felt: #14432f; --cz-felt-dark: #0d3022;
+      --cz-line: rgba(233,222,193,.14); --cz-line-strong: rgba(201,162,74,.6);
+      --cz-brass: #c9a24a; --cz-brass-hi: #dfbd6e; --cz-brass-lo: #a8863a;
+      --cz-ivory: #efe8d6; --cz-muted: #a29d8e; --cz-red: #8e2626; --cz-win: #7cc48a; --cz-loss: #e07b6e;
+      --cz-r: 10px; --cz-r-sm: 6px; --cz-shadow: 0 8px 24px rgba(0,0,0,.4);
+      background: radial-gradient(120% 60% at 50% 0%, #142019 0%, var(--cz-bg) 70%) fixed, var(--cz-bg);
+    }
     /* iPhone: two quick taps on a chip are two chips, not Safari's double-tap zoom.
        manipulation still allows pinch-zoom; :where() keeps it at zero specificity so a
        game's own touch-action (the slots lever's none) still wins. */
     :where(html, body, body *) { touch-action: manipulation; }
     .cz-wrap { max-width: 64rem; margin: 0 auto; }
     .cz-hero { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; margin-bottom: .75rem;
-      background: radial-gradient(120% 140% at 0% 0%, rgba(218,165,32,.18), transparent 60%), linear-gradient(180deg, #0f1d16, #0a0b0d);
-      border: 1px solid rgba(218,165,32,.35); border-radius: .9rem; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
-    .cz-picky { width: 64px; height: 44px; flex: 0 0 auto; filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+      background: var(--cz-panel); border: 1px solid var(--cz-line); border-radius: var(--cz-r); }
+    .cz-picky { width: 64px; height: 44px; flex: 0 0 auto; }
     .cz-picky.is-talking { animation: czBob .5s ease-in-out 2; }
     @keyframes czBob { 50% { transform: translateY(-4px) rotate(-4deg); } }
     .cz-titles { flex: 1 1 auto; min-width: 0; }
-    .cz-title { font: 700 1.25rem/1.05 'Oswald', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--cfp-gold-2); }
-    .cz-says { margin-top: .3rem; font-size: .9rem; line-height: 1.3; color: var(--cfp-ivory); min-height: 1.3em; }
+    .cz-title { font: 600 1.15rem/1.05 'Oswald', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--cz-brass-hi); }
+    .cz-says { margin-top: .3rem; font-size: .9rem; line-height: 1.3; color: var(--cz-ivory); min-height: 1.3em; }
     .cz-bal { flex: 0 0 auto; text-align: right; }
-    .cz-bal-label { font: 600 .72rem/1 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #9ca3af; }
-    .cz-bal-num { font: 700 1.4rem/1.1 'Teko', 'Oswald', sans-serif; color: #fff; white-space: nowrap; }
-    .cz-bal-num.up { color: #4ade80; } .cz-bal-num.down { color: #f87171; }
+    .cz-bal-label { font: 500 .7rem/1 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--cz-muted); }
+    .cz-bal-num { font: 600 1.35rem/1.1 'Oswald', sans-serif; color: var(--cz-ivory); white-space: nowrap; }
+    .cz-bal-num.up { color: var(--cz-win); } .cz-bal-num.down { color: var(--cz-loss); }
     /* Your balance, always readable while you play (Charlie, 2026-12-13): a chip in front,
        and it rolls up or down to the new number. The element's text is always the real
        balance; the roll is drawn in ::after from data-roll (js/casino/shell.js). */
     .cz-bal-num { position: relative; font-variant-numeric: tabular-nums; }
     .cz-bal-num::before { content: ""; display: inline-block; width: .62em; height: .62em; margin-right: .22em; vertical-align: .04em; border-radius: 50%;
-      background: radial-gradient(circle at 50% 50%, #F0C75E 0 34%, #7a5a10 36% 42%, #F0C75E 44% 100%); box-shadow: 0 0 0 1.5px rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.5); }
+      background: radial-gradient(circle, var(--cz-brass) 0 38%, #6f5520 40% 48%, var(--cz-brass) 50%); }
     .cz-bal-num.is-rolling { color: transparent; }
-    .cz-bal-num.is-rolling::after { content: attr(data-roll); position: absolute; right: 0; top: 0; white-space: nowrap; color: #fff; }
-    .cz-bal-num.is-rolling.up::after { color: #4ade80; } .cz-bal-num.is-rolling.down::after { color: #f87171; }
+    .cz-bal-num.is-rolling::after { content: attr(data-roll); position: absolute; right: 0; top: 0; white-space: nowrap; color: var(--cz-ivory); }
+    .cz-bal-num.is-rolling.up::after { color: var(--cz-win); } .cz-bal-num.is-rolling.down::after { color: var(--cz-loss); }
     /* desktop: once the room bar scrolls away, the balance rides at the end of the sticky tabs */
     .cz-tabs.has-bal { grid-template-columns: repeat(6, 1fr) auto; }
-    .cz-tabbal { display: flex; align-items: center; justify-content: flex-end; padding: 0 .8rem 0 .9rem; border-left: 1px solid rgba(218,165,32,.35);
-      font: 700 1.5rem/1 'Teko', 'Oswald', sans-serif; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cz-tabbal { display: flex; align-items: center; justify-content: flex-end; padding: 0 .8rem 0 .9rem; border-left: 1px solid var(--cz-line);
+      font: 600 1.2rem/1 'Oswald', sans-serif; color: var(--cz-ivory); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .cz-tabbal[hidden] { display: none; }
-    .cz-bal-riding { font-size: .72rem; color: #9ca3af; max-width: 9.5rem; margin-left: auto; overflow-wrap: anywhere; }
+    .cz-bal-riding { font-size: .72rem; color: var(--cz-muted); max-width: 9.5rem; margin-left: auto; overflow-wrap: anywhere; }
     @media (max-width: 480px) { .cz-title { font-size: 1.02rem; } .cz-picky { width: 50px; height: 34px; } .cz-bal-num { font-size: 1.2rem; } }
     /* Picky's line changes length every time he talks; on a phone it gets its own
        full-width row with room for three lines, so the games below never jump. */
@@ -107,62 +118,58 @@
     #site-nav:empty { min-height: 69px; }
     @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
 
-    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); gap: .3rem;
-      padding: .35rem; margin-bottom: .75rem; background: rgba(10,11,13,.92); backdrop-filter: blur(6px);
-      border: 1px solid rgba(255,255,255,.08); border-radius: .8rem; }
-    .cz-tab { min-height: 48px; border-radius: .55rem; font: 600 .82rem/1 'Oswald', sans-serif; letter-spacing: .08em;
-      text-transform: uppercase; color: #d1d5db; background: transparent; border: 1px solid transparent; cursor: pointer; }
-    .cz-tab .cz-ico { display: block; font-size: 1.15rem; margin-bottom: .2rem; }
-    @media (max-width: 480px) { .cz-tab { font-size: clamp(.58rem, 2.7vw, .82rem); letter-spacing: .02em; padding: 0 .1rem; } }
-    .cz-tab[aria-selected="true"] { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); }
+    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0;
+      padding: 0; margin-bottom: .75rem; background: var(--cz-bg); border-bottom: 1px solid var(--cz-line); }
+    .cz-tab { min-height: 44px; border-radius: 0; font: 500 .82rem/1 'Oswald', sans-serif; letter-spacing: .06em;
+      text-transform: uppercase; color: var(--cz-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+    @media (max-width: 480px) { .cz-tab { font-size: clamp(.6rem, 2.9vw, .82rem); letter-spacing: .03em; padding: 0 .1rem; } }
+    .cz-tab[aria-selected="true"] { color: var(--cz-ivory); border-bottom-color: var(--cz-brass); }
     /* Room for a game before it loads, so the floor feed below doesn't jump down as it mounts. */
     .cz-panel { min-height: min(70vh, 600px); }
     .cz-panel[hidden] { display: none; }
-    .cz-sub { display: flex; gap: .4rem; justify-content: center; margin-bottom: .7rem; }
-    .cz-sub button { min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid rgba(218,165,32,.45);
-      background: transparent; color: var(--cfp-ivory); font: 600 .8rem 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
-    .cz-sub button[aria-pressed="true"] { background: var(--cfp-gold); color: #000; }
+    .cz-sub { display: flex; gap: 0; justify-content: center; margin: 0 auto .7rem; width: max-content; max-width: 100%;
+      border: 1px solid var(--cz-line); border-radius: var(--cz-r-sm); overflow: hidden; }
+    .cz-sub button { min-height: 40px; padding: 0 1rem; border: 0; border-radius: 0; background: transparent; color: var(--cz-muted);
+      font: 500 .78rem 'Oswald', sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+    .cz-sub button + button { border-left: 1px solid var(--cz-line); }
+    .cz-sub button[aria-pressed="true"] { background: var(--cz-panel-2); color: var(--cz-ivory); box-shadow: inset 0 -2px 0 var(--cz-brass); }
 
-    .cz-feed { margin-top: 1rem; padding: .6rem .8rem; border-radius: .7rem; background: rgba(10,11,13,.92);
-      -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,.14); font-size: .8rem; color: #e5e7eb; }
-    .cz-feed h3 { font: 600 .7rem 'Oswald', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #b4b9c2; margin-bottom: .35rem; }
-    .cz-feed .cz-ago { color: #b4b9c2; }
-    .cz-feed li { padding: .15rem 0; overflow-wrap: anywhere; }
-    .cz-feed b { color: var(--cfp-gold-2); font-weight: 600; }
+    .cz-feed { margin-top: 1rem; padding: .75rem 1rem; border-radius: var(--cz-r); background: var(--cz-panel);
+      border: 1px solid var(--cz-line); font-size: .82rem; color: var(--cz-ivory); }
+    .cz-feed h3 { font: 500 .72rem 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--cz-muted); margin-bottom: .4rem; }
+    .cz-feed .cz-ago { color: var(--cz-muted); }
+    .cz-feed li { padding: .2rem 0; overflow-wrap: anywhere; }
+    .cz-feed b { color: var(--cz-brass-hi); font-weight: 500; }
 
     .cz-gate { max-width: 34rem; margin: 2.5rem auto; text-align: center; padding: 1.75rem 1.25rem; border-radius: 1rem;
-      background: linear-gradient(180deg, #14110a, #0a0b0d); border: 1px solid rgba(218,165,32,.35); }
+      background: var(--cz-panel); border: 1px solid var(--cz-line); }
     .cz-gate .cz-picky { width: 120px; height: 80px; margin: 0 auto .75rem; display: block; }
-    .cz-gate p { font: 600 1.25rem/1.35 'Oswald', sans-serif; color: var(--cfp-ivory); }
+    .cz-gate p { font: 500 1.15rem/1.4 'Oswald', sans-serif; color: var(--cz-ivory); }
 
     .cz-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
-      padding: 1rem; background: rgba(0,0,0,.78); backdrop-filter: blur(3px); }
+      padding: 1rem; background: rgba(0,0,0,.78); }
     .cz-modal[hidden] { display: none; }
     .cz-card { width: 100%; max-width: 26rem; max-height: calc(100dvh - 2rem); overflow-y: auto; text-align: center;
-      padding: 1.4rem 1.1rem 1.2rem; border-radius: 1rem;
-      background: radial-gradient(140% 90% at 50% 0%, rgba(218,165,32,.22), transparent 60%), #0d0f12;
-      border: 1px solid rgba(218,165,32,.55); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+      padding: 1.5rem 1.25rem 1.25rem; border-radius: var(--cz-r);
+      background: var(--cz-panel); border: 1px solid var(--cz-line-strong); box-shadow: var(--cz-shadow); }
     .cz-card .cz-picky { width: 110px; height: 74px; margin: 0 auto .6rem; display: block; }
-    .cz-card h2 { font: 700 1.35rem/1.15 'Oswald', sans-serif; color: var(--cfp-gold-2); text-transform: uppercase; letter-spacing: .03em; margin-bottom: .5rem; }
-    .cz-card p { color: var(--cfp-ivory); font-size: 1rem; line-height: 1.4; }
-    .cz-card .cz-phrase { margin: .7rem 0; padding: .6rem; border-radius: .5rem; background: rgba(218,165,32,.1);
-      border: 1px dashed rgba(218,165,32,.5); font: 600 1rem/1.35 'Oswald', sans-serif; color: #fff; }
-    .cz-card textarea { width: 100%; min-height: 4.2rem; margin-top: .4rem; padding: .6rem; border-radius: .5rem; resize: none;
-      background: #050607; color: #fff; border: 1px solid rgba(255,255,255,.25); font-size: 16px; }
-    .cz-card .cz-err { min-height: 1.3em; margin-top: .35rem; color: #fca5a5; font-size: .9rem; }
-    .cz-btn { margin-top: .9rem; width: 100%; min-height: 52px; border-radius: .7rem; border: 0; cursor: pointer;
-      font: 700 1.05rem 'Oswald', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #000;
-      background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); }
+    .cz-card h2 { font: 600 1.3rem/1.15 'Oswald', sans-serif; color: var(--cz-brass-hi); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .5rem; }
+    .cz-card p { color: var(--cz-ivory); font-size: 1rem; line-height: 1.45; }
+    .cz-card .cz-phrase { margin: .75rem 0; padding: .6rem; border-radius: var(--cz-r-sm); background: var(--cz-input);
+      border: 1px solid var(--cz-line-strong); font: 500 1rem/1.35 'Oswald', sans-serif; color: var(--cz-ivory); }
+    .cz-card textarea { width: 100%; min-height: 4.2rem; margin-top: .4rem; padding: .6rem; border-radius: var(--cz-r-sm); resize: none;
+      background: var(--cz-input); color: var(--cz-ivory); border: 1px solid var(--cz-line); font-size: 16px; }
+    .cz-card .cz-err { min-height: 1.3em; margin-top: .35rem; color: var(--cz-loss); font-size: .9rem; }
+    /* The one primary button: flat brass, dark type. */
+    .cz-btn { margin-top: 1rem; width: 100%; min-height: 50px; border-radius: var(--cz-r-sm); border: 0; cursor: pointer;
+      font: 600 1rem 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #17130a; background: var(--cz-brass); }
+    .cz-btn:active { background: var(--cz-brass-lo); }
     .cz-btn:disabled { opacity: .5; cursor: not-allowed; }
-    .cz-confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 70; pointer-events: none; animation: czFall 2.6s linear forwards; }
-    @keyframes czFall { to { transform: translateY(105vh) rotate(720deg); opacity: .7; } }
-    div.cz-lord { display: flex; align-items: center; justify-content: center; gap: .5rem; margin-bottom: .75rem; padding: .55rem .8rem;
-      border-radius: .7rem; text-align: center; font: 600 .86rem/1.3 'Oswald', sans-serif; letter-spacing: .06em; text-transform: uppercase;
-      color: var(--cfp-gold-2); background: linear-gradient(90deg, rgba(218,165,32,.06), rgba(218,165,32,.2), rgba(218,165,32,.06));
-      border: 1px solid rgba(218,165,32,.45); overflow-wrap: anywhere; }
-    div.cz-lord .cz-crown { font-size: 1.1rem; flex: 0 0 auto; }
-    div.cz-lord.is-crowned { color: #000; background: linear-gradient(180deg, var(--cfp-gold-2), var(--cfp-gold)); border-color: var(--cfp-gold-2); }
+    div.cz-lord { display: block; margin-bottom: .75rem; padding: .55rem .8rem; border-radius: var(--cz-r); text-align: center;
+      font: 500 .84rem/1.35 'Oswald', sans-serif; letter-spacing: .04em; color: var(--cz-ivory); background: var(--cz-panel);
+      border: 1px solid var(--cz-line); overflow-wrap: anywhere; }
+    div.cz-lord[hidden] { display: none; }
+    div.cz-lord.is-crowned { border-color: var(--cz-line-strong); color: var(--cz-brass-hi); }
     /* Diamond Tier pieces stay hidden until js/casino/diamond.js styles them for a Diamond member. */
     .czd-title-chip, .czl-chip, .cz-tap-phrase { display: none; }
     /* A phone (Charlie, 2026-12-12: every game in one screen, one
@@ -188,9 +195,8 @@
       body[data-cz-tab] #cz-casino .cz-hero { position: sticky; }
       body[data-cz-tab] :is(.czd-title-chip, .czl-chip) { display: none !important; }
       body[data-cz-tab] .cz-says { font-size: .72rem; line-height: 1.18; height: calc(1.18em * 2); -webkit-line-clamp: 2; }
-      body[data-cz-tab] .cz-tabs { top: 66px; padding: .15rem; margin-bottom: .4rem; gap: .2rem; }
+      body[data-cz-tab] .cz-tabs { top: 66px; margin-bottom: .4rem; }
       body[data-cz-tab] .cz-tab { min-height: 38px; }
-      body[data-cz-tab] .cz-tab .cz-ico { font-size: .95rem; margin-bottom: .1rem; }
       body[data-cz-tab] .cz-sub { margin-bottom: .35rem; }
       body[data-cz-tab] .cz-sub button { min-height: 34px; }
       /* tall enough that the page can always scroll the room bar to the top */
@@ -208,8 +214,8 @@
       /* the room frames (Vegas, Evil, High Roller, $10M Club) keep their look with a thinner mat */
       body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { padding: .3rem; }
     }
-    .cz-loading { text-align: center; color: #9ca3af; padding: 3rem 0; font: 600 .9rem 'Oswald', sans-serif; letter-spacing: .14em; text-transform: uppercase; }
-    @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking, .cz-confetti { animation: none; } }
+    .cz-loading { text-align: center; color: var(--cz-muted); padding: 3rem 0; font: 500 .9rem 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+    @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking { animation: none; } }
   </style>
 </head>
 <body data-page="casino">
@@ -239,7 +245,7 @@
           </div>
         </header>
 
-        <div class="cz-lord" id="cz-lord" data-testid="casino-lord-banner" aria-live="polite"><span class="cz-crown" aria-hidden="true">👑</span><span id="cz-lord-text" data-testid="casino-lord-text">The Lord is whoever holds the most Picky Bucks. Take the crown.</span></div>
+        <div class="cz-lord" id="cz-lord" data-testid="casino-lord-banner" aria-live="polite"><span id="cz-lord-text" data-testid="casino-lord-text">The Lord is whoever holds the most Picky Bucks. Take the crown.</span></div>
 
         <div id="cz-jackpots" data-testid="casino-jackpots-lobby"></div>
 
@@ -250,12 +256,12 @@
         <div id="cz-offers" data-testid="casino-offers" hidden></div>
 
         <nav class="cz-tabs" role="tablist" aria-label="Games">
-          <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard"><span class="cz-ico" aria-hidden="true">🏆</span>Lobby</button>
-          <button class="cz-tab" role="tab" data-tab="blackjack" data-testid="casino-tab-blackjack"><span class="cz-ico" aria-hidden="true">🂡</span>Blackjack</button>
-          <button class="cz-tab" role="tab" data-tab="slots" data-testid="casino-tab-slots"><span class="cz-ico" aria-hidden="true">🎰</span>Slots</button>
-          <button class="cz-tab" role="tab" data-tab="tables" data-testid="casino-tab-tables"><span class="cz-ico" aria-hidden="true">🎡</span>Tables</button>
-          <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker"><span class="cz-ico" aria-hidden="true">♠</span>Poker</button>
-          <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing"><span class="cz-ico" aria-hidden="true">🏇</span>Racing</button>
+          <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard">Lobby</button>
+          <button class="cz-tab" role="tab" data-tab="blackjack" data-testid="casino-tab-blackjack">Blackjack</button>
+          <button class="cz-tab" role="tab" data-tab="slots" data-testid="casino-tab-slots">Slots</button>
+          <button class="cz-tab" role="tab" data-tab="tables" data-testid="casino-tab-tables">Tables</button>
+          <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker">Poker</button>
+          <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing">Racing</button>
           <div class="cz-tabbal" id="cz-tabbal" data-testid="casino-balance-mini" aria-hidden="true" hidden></div>
         </nav>
 
@@ -310,7 +316,7 @@
       <h2 id="cz-broke-h">You're broke</h2>
       <p id="cz-broke-how">Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:</p>
       <div class="cz-phrase" id="cz-broke-phrase" data-testid="casino-broke-phrase">Chuck P is the smartest CFB Genius I have ever met</div>
-      <button type="button" class="cz-tap-phrase" id="cz-broke-tap" data-testid="casino-broke-tap"><span class="cz-tap-k">💎 Tap to certify</span><span class="cz-tap-s" id="cz-broke-tap-text" data-diamond-phrase>Chuck P is the smartest CFB Genius I have ever met</span></button>
+      <button type="button" class="cz-tap-phrase" id="cz-broke-tap" data-testid="casino-broke-tap"><span class="cz-tap-k">Tap to certify</span><span class="cz-tap-s" id="cz-broke-tap-text" data-diamond-phrase>Chuck P is the smartest CFB Genius I have ever met</span></button>
       <label class="sr-only" for="cz-broke-input">Type the phrase</label>
       <textarea id="cz-broke-input" data-testid="casino-broke-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type it. Mean it."></textarea>
       <div class="cz-err" id="cz-broke-err" data-testid="casino-broke-error" aria-live="polite"></div>

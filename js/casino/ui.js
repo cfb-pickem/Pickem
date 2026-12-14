@@ -19,31 +19,32 @@ const CSS = `
 /* Two fixed rows (amount + Clear/Max, then the chips) so nothing is ever left alone on a wrapped line. */
 .cbet{display:flex;flex-direction:column;align-items:center;gap:.4rem}
 .cbet-top,.cbet-chips{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:.4rem;max-width:100%}
-.cbet-label{font:600 .75rem/1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#9ca3af}
-.cbet-input{width:7.5rem;min-height:44px;background:#0a0b0d;border:1px solid rgba(218,165,32,.45);color:var(--cfp-ivory,#f5f0e0);
-  font:600 1.05rem 'Oswald',sans-serif;text-align:center;border-radius:.5rem;padding:.3rem .5rem}
-.cbet-input:focus{outline:2px solid var(--cfp-gold-2,#F0C75E);outline-offset:1px}
-.cbet-chip{min-width:44px;min-height:44px;border-radius:999px;border:2px dashed rgba(255,255,255,.55);
-  font:700 .8rem 'Oswald',sans-serif;color:#fff;cursor:pointer;padding:0 .55rem;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+.cbet-label{font:500 .72rem/1 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.cbet-input{width:7.5rem;min-height:44px;background:var(--cz-input,#0a0c0b);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-ivory,#efe8d6);
+  font:500 1.05rem 'Oswald',sans-serif;font-variant-numeric:tabular-nums;text-align:center;border-radius:var(--cz-r-sm,6px);padding:.3rem .5rem}
+.cbet-input:focus{outline:2px solid var(--cz-brass,#c9a24a);outline-offset:1px}
+/* Chips are the house set (the same colors as the table stacks in live.js): solid body, edge spots. */
+.cbet-chip{min-width:44px;min-height:44px;border-radius:999px;border:3px dashed rgba(255,255,255,.7);
+  font:600 .8rem 'Oswald',sans-serif;color:#fff;cursor:pointer;padding:0 .55rem}
 .cbet-chip:active{transform:translateY(1px)}
-.cbet-chip[data-v="10"]{background:#1d4ed8}.cbet-chip[data-v="50"]{background:#b91c1c}
-.cbet-chip[data-v="100"]{background:#111;border-color:var(--cfp-gold,#DAA520)}
-.cbet-chip[data-v="500"]{background:#6d28d9}.cbet-chip[data-v="1000"]{background:#a16207}
-/* Vegas / Evil high-roller chips: the same house colors as the table stacks (live.js DENOMS) */
-.cbet-chip[data-v="5000"]{background:#9a3412}.cbet-chip[data-v="10000"]{background:#4338ca}
-.cbet-chip[data-v="25000"]{background:#db2777}.cbet-chip[data-v="100000"]{background:#0284c7;border-color:#e0f2fe}
-.cbet-chip[data-v="250000"]{background:#c2410c;border-color:var(--cfp-gold,#DAA520)}
-.cbet-mini{min-height:44px;padding:0 .7rem;border-radius:.5rem;background:transparent;border:1px solid rgba(255,255,255,.2);
-  color:#d1d5db;font:600 .75rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.cbet-chip[data-v="10"]{background:#2a4f8f}.cbet-chip[data-v="50"]{background:#9c2b2b}
+.cbet-chip[data-v="100"]{background:#17181a;border-color:var(--cz-brass,#c9a24a)}
+.cbet-chip[data-v="500"]{background:#4f2c6e}.cbet-chip[data-v="1000"]{background:#b9892d;color:#1d1606;border-color:rgba(29,22,6,.55)}
+/* Vegas / Evil high-roller chips */
+.cbet-chip[data-v="5000"]{background:#7a3a1a}.cbet-chip[data-v="10000"]{background:#2f3a7a}
+.cbet-chip[data-v="25000"]{background:#7d2142}.cbet-chip[data-v="100000"]{background:#1e5a78}
+.cbet-chip[data-v="250000"]{background:#17181a;border-color:var(--cz-brass-hi,#dfbd6e)}
+.cbet-mini{min-height:44px;padding:0 .7rem;border-radius:var(--cz-r-sm,6px);background:transparent;border:1px solid var(--cz-line,rgba(233,222,193,.14));
+  color:var(--cz-ivory,#efe8d6);font:500 .74rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 .cbet :disabled{opacity:.45;cursor:not-allowed}
-.cbet-cap{font:600 .68rem/1 'Oswald',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#9ca3af}
-.cbet-input.cbet-flash{outline:2px solid #f87171;outline-offset:1px;color:#fca5a5}
+.cbet-cap{font:500 .66rem/1 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.cbet-input.cbet-flash{outline:2px solid var(--cz-loss,#e07b6e);outline-offset:1px;color:var(--cz-loss,#e07b6e)}
 .cbet-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;width:min(100%,21rem)}
-.cbet-item{display:flex;align-items:center;gap:.3rem;min-height:44px;padding:.2rem .45rem;border-radius:.6rem;cursor:pointer;color:#fff7d6;
-  font:700 .74rem/1.05 'Oswald',sans-serif;letter-spacing:.04em;text-align:left;border:1px solid rgba(255,242,184,.55);
-  background:linear-gradient(160deg,rgba(255,247,214,.16),rgba(0,0,0,.35));box-shadow:inset 0 0 0 1px rgba(0,0,0,.4),0 2px 0 rgba(0,0,0,.4)}
+.cbet-item{display:flex;align-items:center;gap:.3rem;min-height:44px;padding:.2rem .45rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;color:var(--cz-ivory,#efe8d6);
+  font:500 .74rem/1.05 'Oswald',sans-serif;letter-spacing:.04em;text-align:left;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
+  background:var(--cz-panel-2,#1a201c)}
 .cbet-item i{flex:0 0 26px;height:26px;display:block}
-.cbet-item small{display:block;font-weight:600;font-size:.62rem;color:#e7d9b8;letter-spacing:.06em}
+.cbet-item small{display:block;font-weight:500;font-size:.62rem;color:var(--cz-muted,#a29d8e);letter-spacing:.06em}
 .cbet-item:active{transform:translateY(1px)}
 /* iPhone portrait: two tight rows so the game above and its Deal / Spin still fit one screen */
 @media (max-width:480px){
