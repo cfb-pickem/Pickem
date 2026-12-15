@@ -79,7 +79,8 @@ def test_member_reply_markup_only_gets_safe_fallback():
 def test_group_chat_send_points_use_reply():
     src = (Path(__file__).resolve().parent / "group_chat.py").read_text()
     assert "humanize.humanize(" not in src, "every member send point goes through humanize.reply"
-    assert src.count("humanize.reply(") == 3
+    assert src.count("humanize.reply(") == 1 and "out = humanize.reply(reply, where, q=q)" in src  # inside send_text
+    assert src.count('"reply": send_text(') == 3  # group/DM, beef, web
 
 
 if __name__ == "__main__":

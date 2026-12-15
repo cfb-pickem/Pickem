@@ -210,7 +210,7 @@ def test_humanize_reply_runs_the_rail():
 
 def test_group_chat_refreshes_before_every_send_point():
     src = (Path(__file__).resolve().parent / "group_chat.py").read_text()
-    assert src.count("await line_rail_ready()") == src.count("humanize.reply(") == 3
+    assert src.count("await line_rail_ready()") == src.count('"reply": send_text(') == 3  # send_text = humanize.reply + trivia hold
 
 
 if __name__ == "__main__":
