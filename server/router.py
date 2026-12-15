@@ -3550,7 +3550,8 @@ def nick_names(text: str, nicks: dict[str, str] | None) -> str:
     """Members by their league team name only (orchestrator, full exam 2026-11-16: 'You obviously did,
     Charlie' must be 'Chuck P'): a name from the private handle map that isn't the member's team name
     ('Charlie', 'Liam', 'Bub') becomes the team name. Team names already in the text are left alone;
-    capitalized matches only ('wedge' the golf club stays)."""
+    capitalized matches only ('wedge' the golf club stays). A first name with a surname after it is somebody else
+    ('Steve Young' went out as 'Steve Drolet Young', 12-15): left alone."""
     pairs = [(t, n) for t, n in (nicks or {}).items() if t and n and t != n]
     if not pairs:
         return text
@@ -3562,8 +3563,13 @@ def nick_names(text: str, nicks: dict[str, str] | None) -> str:
         return f"\x00{len(keep) - 1}\x00"
     for t in teams:
         text = re.sub(rf"(?<![\w']){re.escape(t)}(?!\w)", stash, text)
+    schools = {x.split()[0] for x in bowl_trivia.known_teams()}
+
+    def famous(m):
+        nxt = re.match(r" ([A-Z][a-z]+)\b", m.string[m.end():])
+        return bool(nxt) and nxt.group(1) not in schools and nxt.group(1).lower() not in bowl_trivia._STOP
     for t, n in sorted(pairs, key=lambda x: -len(x[1])):
-        text = re.sub(rf"(?<![\w']){re.escape(n)}(?!\w)", t, text)
+        text = re.sub(rf"(?<![\w']){re.escape(n)}(?!\w)", lambda m, t=t: m.group(0) if famous(m) else t, text)
     return re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], text)
 
 

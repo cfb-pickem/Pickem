@@ -67,6 +67,7 @@ OPEN_MIN = 15          # minutes to answer
 START_AFTER_MIN = 8    # a game's question goes out once it's live and this far past kickoff (1st quarter)
 GAP_MIN = 2            # after a reveal, before the next question
 SEEN_WAIT_MIN = 10     # a queued question not delivered by then is dropped (the lock frees)
+REVEAL_GRACE_MIN = 5   # past the deadline the hold stays on until the reveal is out, at most this long
 ROTATE_DAYS = 3        # a congrats / roast line doesn't repeat within this
 Q_KIND, R_KIND = "trivia_q", "trivia_reveal"   # group_outbox kinds (no daily cap, no coach rewrite)
 LETTERS = "ABCD"
@@ -400,6 +401,7 @@ EARLY = (
     "The vault opens at {t}. Send a letter or sweat it out.",
 )
 HELD = "Not touching the trivia till {t}. Ask me again after."
+CLOSED = "Pencils down. Answer's about to drop."  # past the deadline, the reveal is on its way
 _ASKS = re.compile(
     r"\b(?:what(?:'?s| is| was)|tell (?:me|us)|give (?:me|us)|gimme|reveal|spill|drop|need|know|show (?:me|us))\b.{0,25}"
     r"\b(?:the|that|correct|right|trivia|quiz) (?:\w+ )?answers?\b(?! (?:to|for|on|about) (?:my|this|the) (?!trivia|quiz))"
@@ -425,16 +427,25 @@ def hold_until(o: dict) -> float:
 
 def held(now: dt.datetime | None = None) -> dict | None:
     """The group's open question while its answer must stay quiet, else None (from the state file, so it survives a
-    restart)."""
+    restart): its 15 minutes, then until the reveal itself is out (12-15: TG texted between the two and got the
+    brain's take on his guess first)."""
     if not enabled():
         return None
     now = now or dt.datetime.now(CT)
     try:
-        o = load(now).get("open")
+        st = load(now)
+        o = st.get("open") or st.get("revealing")
+        if o and o.get("reveal_key") and delivered_at(o["reveal_key"]):
+            return None
     except Exception:  # noqa: BLE001  the hold never blocks a reply
         log.warning("bowl quiz hold: state unreadable", exc_info=True)
         return None
-    return o if o and now.timestamp() < hold_until(o) else None
+    return o if o and now.timestamp() < hold_until(o) + REVEAL_GRACE_MIN * 60 else None
+
+
+def _later(line: str, o: dict, now: dt.datetime | None) -> str:
+    ts = (now or dt.datetime.now(CT)).timestamp()
+    return line.format(t=_hm(hold_until(o))) if ts < hold_until(o) else CLOSED
 
 
 def _generic(opt: str) -> bool:
@@ -485,7 +496,7 @@ def early(q: str, now: dt.datetime | None = None) -> str | None:
     o = held(now)
     if not o or not about(q, o):
         return None
-    return EARLY[sum(map(ord, q)) % len(EARLY)].format(t=_hm(hold_until(o)))
+    return _later(EARLY[sum(map(ord, q)) % len(EARLY)], o, now)
 
 
 def _leaks(sent: str, o: dict, asked: bool, letters: bool = True) -> bool:
@@ -526,7 +537,7 @@ def hold(text, q: str = "", now: dt.datetime | None = None, fallback: bool = Tru
                     len(parts), o["qid"], _hm(hold_until(o)))
         if re.search(r"\w", out):
             return out
-        return HELD.format(t=_hm(hold_until(o))) if fallback else ""
+        return _later(HELD, o, now) if fallback else ""
     except Exception:  # noqa: BLE001  a bug here never blocks a reply
         log.warning("bowl quiz hold failed", exc_info=True)
         return text
@@ -669,6 +680,7 @@ def tick(now: dt.datetime | None = None, games: list[dict] | None = None, read=r
             if _claim(st, q["fact"], "group", f"tick:{q['qid']}", ts):
                 text = reveal_text(q, right, wrong, n, st, ts, rng, read_ok=msgs is not None)
                 r = post(R_KIND, text, f"bowlquiz-reveal:{q['qid']}", 30 * 60, now)
+                st["revealing"] = q | {"reveal_key": f"bowlquiz-reveal:{q['qid']}"}  # held() till it's delivered
             else:
                 r = "already-revealed"
             st["open"], st["last_reveal"] = None, ts

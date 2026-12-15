@@ -1572,20 +1572,20 @@
    "bowl": "Fenway Bowl",
    "teams": [],
    "tags": [],
-   "text": "The Fenway Bowl has never released its payout totals. It's one of three bowls played in a baseball park, with the Pinstripe and Rate bowls.",
+   "text": "The Fenway Bowl has never released its payout totals. It's played in a baseball park, Boston's Fenway Park, the way the Pinstripe Bowl is played at Yankee Stadium.",
    "sources": [
     "https://en.wikipedia.org/wiki/Fenway_Bowl"
    ],
    "quote": "The Fenway Bowl is one of three contemporary bowl games that have never released payout totals",
    "quiz": {
-    "question": "Three bowls are played in baseball parks, where football goes to get confused. One is Fenway. What are the other two?",
-    "answer": "The Pinstripe and Rate bowls",
+    "question": "Football visits Fenway Park once a year to get lost in the outfield. Which other bowl squeezes into a big league ballpark?",
+    "answer": "The Pinstripe Bowl",
     "wrong": [
-     "The Sun and Holiday bowls",
-     "The Gasparilla and Cure bowls",
-     "The Dugout and Infield Fly bowls"
+     "The Sun Bowl",
+     "The Music City Bowl",
+     "The Infield Fly Bowl"
     ],
-    "fun": "The Fenway Bowl is one of three bowls played in a baseball park, with the Pinstripe and Rate bowls."
+    "fun": "The Fenway Bowl is played in a baseball park, the way the Pinstripe Bowl is played at Yankee Stadium."
    }
   },
   {
@@ -1804,7 +1804,7 @@
    ],
    "quote": "The Myrtle Beach Bowl is one of three contemporary bowl games that have never released payout totals",
    "quiz": {
-    "question": "The Myrtle Beach Bowl has kept its payouts secret, which is always a great sign. Which school's 20,000-seat stadium hosts it?",
+    "question": "The Myrtle Beach Bowl is a rare chance to pack cleats and a beach towel. Which school's 20,000-seat stadium hosts it?",
     "answer": "Coastal Carolina",
     "wrong": [
      "South Carolina",

@@ -907,7 +907,8 @@ def test_hold_runs_the_full_15_minutes_then_stops():
     leak = f"The answer is {o['letter']}) {_right(o)}."
     for m in (0, 1, 7, 14.99):
         assert Q.hold(leak, "", mins(m)) == "Not touching the trivia till 4:53 pm. Ask me again after.", m
-    assert Q.hold(leak, "", mins(15)) == leak and Q.held(mins(15)) is None
+    assert Q.hold(leak, "", mins(15.5)) == Q.CLOSED  # the 15 minutes are up but the reveal isn't out yet
+    assert Q.hold(leak, "", mins(21)) == leak and Q.held(mins(21)) is None  # and it can't jam if the tick dies
     fresh()
     assert Q.hold(leak, "", mins(1)) == leak  # nothing open: every reply passes
 
@@ -915,7 +916,7 @@ def test_hold_runs_the_full_15_minutes_then_stops():
 def test_hold_covers_a_question_still_on_its_way():
     o = _hold_open(landed=False)  # queued, the watcher hasn't sent it yet
     assert _right(o) not in Q.hold(f"It's {_right(o)}.", "", mins(1))
-    assert Q.held(mins(24)) and not Q.held(mins(26))  # and can't jam forever if the tick dies
+    assert Q.held(mins(24)) and not Q.held(mins(31))  # and can't jam forever if the tick dies
 
 
 def test_hold_survives_a_restart():
@@ -966,7 +967,7 @@ def test_early_asks_get_a_code_answer_and_guesses_stay_guesses():
               "is it Bart Starr or Ken Stabler?", "did I get it right?", "who is the MVP award named after in Montgomery?"):
         r = Q.early(q, mins(3))
         assert r and "4:53 pm" in r and not any(x in r for x in o["options"]), (q, r)
-        assert Q.early(q, mins(15)) is None, q
+        assert Q.early(q, mins(16)) == Q.CLOSED and Q.early(q, mins(21)) is None, q
     for q in ("who wins tonight?", "What are the odds I pick only favorites?", "what's your answer to my trade?",
               "how do I get more funds?", "what's the line on the Salute to Veterans Bowl?", "is that right?"):
         assert Q.early(q, mins(3)) is None, q
@@ -979,11 +980,46 @@ def test_the_model_never_sees_the_open_question():
     rows = [{"from_me": 1, "text": o["text"]}, {"handle": "+1", "text": "B"}, {"handle": "+1", "text": "Ken Stabler"},
             {"handle": "+2", "text": "who you got tonight"}]
     assert Q.seal(rows, mins(2)) == rows[3:]
-    assert Q.seal(rows, mins(15)) == rows and Q.seal(None, mins(2)) is None
+    assert Q.seal(rows, mins(21)) == rows and Q.seal(None, mins(2)) is None
     turns = [{"role": "user", "content": "bowl trivia?"}, {"role": "assistant", "content": o["text"]}]
     sealed = Q.seal_turns(turns, mins(2))
     assert len(sealed) == 2 and not any(x in sealed[1]["content"] for x in o["options"])
-    assert turns[1]["content"] == o["text"] and Q.seal_turns(turns, mins(15)) == turns
+    assert turns[1]["content"] == o["text"] and Q.seal_turns(turns, mins(21)) == turns
+
+
+def test_hold_lasts_until_the_reveal_is_in_the_group():
+    """The real 12-15 minute: deadline 4:53:41, TG texts 4:53:56, the tick reveals 4:54:27, delivered 4:54:45."""
+    o = _hold_open()
+    rows = [{"from_me": 1, "text": o["text"]}, {"handle": "+1", "text": "A"}]
+    tg = "Picky Ken stabler is one of 2 Super Bowl winning QBs who was left handed. Can you name the other?"
+    young = "Steve Young, won it with the 49ers."
+    assert Q.early(tg, mins(15.2)) is None  # a real question about something else: the brain answers it
+    assert Q.seal(rows, mins(15.2)) == []  # without seeing the question or anyone's guess
+    assert Q.hold(young, tg, mins(15.2)) == young
+    out = []
+    with patch.object(Q, "delivered_at", lambda key: out and key == "bowlquiz-reveal:gx"):
+        assert Q.tick(mins(15.8), [], read=chat_with(o["text"], T0.timestamp()), post=Outbox()) == "revealed"
+        assert Q.load(T0)["open"] is None and Q.seal(rows, mins(16)) == []  # queued, not in the chat yet
+        out.append(1)
+        assert Q.seal(rows, mins(16.1)) == rows and Q.held(mins(16.1)) is None
+
+
+def test_a_famous_steve_is_not_our_steve():
+    """12-15: 'Steve Drolet Young, won it with the 49ers' (Steve: 'Keep me out of this picky')."""
+    import router
+    n = {"Steve Drolet": "Steve", "Chuck P": "Charlie", "Liam Bryson": "Liam"}
+    for s in ("Steve Young, won it with the 49ers.", "Steve Sarkisian's offense stalls", "ask Charlie Weis"):
+        assert router.nick_names(s, n) == s, s
+    assert router.nick_names("Steve, you missed. Nice one, Charlie", n) == "Steve Drolet, you missed. Nice one, Chuck P"
+    assert router.nick_names("Steve Texas is the play. Liam You lost", n) == "Steve Drolet Texas is the play. Liam Bryson You lost"
+    assert router.nick_names("Steve Drolet is 2-2", n) == "Steve Drolet is 2-2"
+
+
+def test_facts_members_caught_are_fixed():
+    f = B.facts_by_id()
+    assert "Johnny Williams" in f["veterans-camellia"]["quiz"]["fun"]  # TG, 12-15: renamed, Starr was the first name
+    assert "was first named after" in f["veterans-camellia"]["quiz"]["question"]
+    assert "one of three" not in f["fenway-payout"]["text"]  # the San Juan Bowl is in a ballpark too this year
 
 
 def test_hold_at_the_sidecar_send_points():
