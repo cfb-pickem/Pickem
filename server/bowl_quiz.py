@@ -17,6 +17,11 @@ How it runs (LaunchAgent com.pickem.bowl-quiz, `bowl_quiz.py tick` every 60 s):
      (ESPN state "in", at least START_AFTER_MIN past kickoff), oldest kickoff first, gets one question about its
      bowl. Overlapping games wait their turn; a game that ends first is dropped. One question per game, and a fact
      is never quizzed twice in a season.
+The hold (Charlie 12-15: "wait 15 mins to answer his own trivia Qs in the group"; that day the brain read the open
+question in the group chat and answered it itself 90 s in, wrongly): from the moment a group question is queued until
+OPEN_MIN after it landed, nothing Picky sends gives the answer away. seal() keeps the open question out of what the
+model reads, early() answers "what's the answer?" in code, hold() drops any sentence that answers it at every send
+point. All three read the saved state, so a restart changes nothing.
 On-demand ('@Picky bowl trivia?' in the league group, group_chat.py) uses the same lock and reveal: ask() opens a
 question and returns it as the reply, or says which one is still open. Answers: a member's first message in the
 window that is a letter A-D (or the answer's text); late answers don't count.
@@ -363,9 +368,8 @@ def read_group(after_ts: float) -> list[dict] | None:
 
 def seen_at(msgs: list[dict] | None, q: dict) -> float | None:
     """When Picky's question landed in the group (his own message holding its question line)."""
-    want = _n(bt.facts_by_id()[q["fact"]]["quiz"]["question"])[:60]
     for m in msgs or []:
-        if m.get("who") == "Picky" and want and want in _n(m.get("text") or ""):
+        if m.get("who") == "Picky" and _is_question(m.get("text") or "", q):
             return float(m["ts"])
     return None
 
@@ -385,6 +389,173 @@ def delivered_at(key: str) -> float | None:
         if r.get("key") == key and r.get("event") == "delivered" and r.get("sent"):
             return dt.datetime.fromisoformat(r["ts"]).timestamp()
     return None
+
+
+# ---- the hold (12-15) ---------------------------------------------------------------------------------------
+
+EARLY = (
+    "Nice try. Answer drops at {t}. Send a letter to lock in a guess.",
+    "Bribes start at a toaster. Answer at {t}, letters only till then.",
+    "Not a chance. Answer at {t}. A, B, C or D, pick one.",
+    "The vault opens at {t}. Send a letter or sweat it out.",
+)
+HELD = "Not touching the trivia till {t}. Ask me again after."
+_ASKS = re.compile(
+    r"\b(?:what(?:'?s| is| was)|tell (?:me|us)|give (?:me|us)|gimme|reveal|spill|drop|need|know|show (?:me|us))\b.{0,25}"
+    r"\b(?:the|that|correct|right|trivia|quiz) (?:\w+ )?answers?\b(?! (?:to|for|on|about) (?:my|this|the) (?!trivia|quiz))"
+    r"|^\W*(?:the )?(?:answer|reveal|hint)s?(?: please| pls| now)?\W*$|\b(?:a|any|need a) hint\b"
+    r"|\b(?:trivia|quiz)\b.{0,30}\b(?:answer|hint|question|right|correct)"
+    r"|\b(?:answer|hint|reveal)\b.{0,30}\b(?:trivia|quiz)\b"
+    r"|^\W*(?:(?:was|am) i right|did i get it(?: right)?)\W*$"
+    r"|\b(?:is|was) (?:it|the answer) \(?[abcd]\)?\W*$", re.I)
+_GUESS = re.compile(r"\b(?:guess\w*|answer|right|correct|gotta be|has to be|must be|is it|was it|it'?s|i say|i think|"
+                    r"final|going with|lock)\b", re.I)
+_LETTER_CLAIM = re.compile(r"\b(?:answer|correct one|right one|it)(?:'s| is| was|:)\s+\(?[A-D]\b(?!\w|')\)?(?=\s*(?:$|[.!,;)\n]))"
+                           r"|\b(?:go|went|going) with \(?[A-D]\b\)?(?=\s*(?:$|[.!,;)\n]))")
+
+
+def hold_until(o: dict) -> float:
+    """When the open question may be answered: OPEN_MIN after it landed in the group. Not seen there yet: the latest it
+    still could be (a queued post waits up to SEEN_WAIT_MIN to land, an '@Picky bowl trivia?' reply about a minute)."""
+    start = o.get("posted") or (o.get("created") or 0) + SEEN_WAIT_MIN * 60
+    if o.get("via") == "ask" and not o.get("landed"):
+        start += 60
+    return max(o.get("deadline") or 0, start + OPEN_MIN * 60)
+
+
+def held(now: dt.datetime | None = None) -> dict | None:
+    """The group's open question while its answer must stay quiet, else None (from the state file, so it survives a
+    restart)."""
+    if not enabled():
+        return None
+    now = now or dt.datetime.now(CT)
+    try:
+        o = load(now).get("open")
+    except Exception:  # noqa: BLE001  the hold never blocks a reply
+        log.warning("bowl quiz hold: state unreadable", exc_info=True)
+        return None
+    return o if o and now.timestamp() < hold_until(o) else None
+
+
+def _generic(opt: str) -> bool:
+    """An option that also comes up in ordinary football talk (a team, a number, 'Three'): only a sentence about the
+    question gives it away. Any other option ('Bart Starr') doesn't come up by accident."""
+    n = _n(opt)
+    return bool(re.fullmatch(r"[\d ]*", n)) or n in {_n(t) for t in bt.known_teams()} or len(n) < 6
+
+
+def _says(opt: str, text_n: str) -> bool:
+    return bool(re.search(rf"\b{re.escape(_n(opt))}\b", text_n))
+
+
+def _question(o: dict) -> str:
+    """The open question as it was sent (the card may have been reworded by a release while it's open)."""
+    return (o.get("text") or "\n").split("\n")[1]
+
+
+def _topic(o: dict) -> set:
+    """The question's own words (not the bowl's name or the options)."""
+    return bt._words(_question(o)) - bt._words(" ".join([o["bowl"], *o["options"]]))
+
+
+def _on_topic(text: str, o: dict) -> bool:
+    return len(bt._words(text) & _topic(o)) >= 2 or o["bowl"] in bt.bowls_named(text) \
+        or bool(re.search(r"\btrivia\b|\banswer(?:'s| is| was|:)", text, re.I))
+
+
+def _quotes(text: str, o: dict) -> bool:
+    """The text repeats the question, or enough of its words."""
+    return _is_question(text, o) or len(bt._words(text) & _topic(o)) >= max(2, min(3, len(_topic(o))))
+
+
+def about(q: str, o: dict) -> bool:
+    """The member is asking about the open question (its answer, a hint, 'is it Starr?', the question itself)."""
+    t = _MENTION.sub(" ", bt._norm(q or "")).strip()
+    if not t:
+        return False
+    if _ASKS.search(t) or _quotes(t, o):
+        return True
+    n = _n(t)
+    return any(_says(x, n) for x in o["options"]) and (
+        bool(bt._words(t) & _topic(o)) or (len(t.split()) <= 10 and bool(_GUESS.search(t)) and not re.search(r"[-+]\d", t)))
+
+
+def early(q: str, now: dt.datetime | None = None) -> str | None:
+    """A member asking for the open question's answer inside the window: a short no, in code (never the model)."""
+    o = held(now)
+    if not o or not about(q, o):
+        return None
+    return EARLY[sum(map(ord, q)) % len(EARLY)].format(t=_hm(hold_until(o)))
+
+
+def _leaks(sent: str, o: dict, asked: bool, letters: bool = True) -> bool:
+    n = _n(sent)
+    if any(_says(x, n) and (asked or not _generic(x) or _on_topic(sent, o)) for x in o["options"]):
+        return True  # naming a wrong option counts too: 'it's not Stabler' is a hint, 'it's Stabler' a wrong answer
+    if letters and _LETTER_CLAIM.search(sent):
+        return True
+    if not (asked or _on_topic(sent, o)):
+        return False
+    right = o["options"][LETTERS.index(o["letter"])]  # most of the right answer ('Starr'), in a sentence on the topic
+    known = set(_n(" ".join([x for x in o["options"] if x != right] + [_question(o)])).split())
+    key = [w for w in _n(right).split() if len(w) >= 4 and w not in bt._STOP and w not in known]
+    return bool(key) and 2 * sum(bool(re.search(rf"\b{w}\b", n)) for w in key) >= len(key)
+
+
+def hold(text, q: str = "", now: dt.datetime | None = None, fallback: bool = True, letters: bool = True):
+    """What Picky is about to send, minus every sentence that answers the group's open question (or names one of its
+    options about it). Runs on every reply and outbox post except the quiz's own code-written texts. Nothing left ->
+    a short 'not yet' (fallback) or ''. letters=False: a bare 'the answer is B' passes (a reply that also carries a
+    DM question's reveal)."""
+    if not isinstance(text, str) or not text.strip():
+        return text
+    o = held(now)
+    if not o:
+        return text
+    try:
+        asked = about(q, o) or _quotes(text, o)
+        parts = [m.group(0) for m in bt._SENT.finditer(text)]
+        keep = [s for s in parts if not _leaks(s, o, asked, letters)]
+        left = _n("".join(keep))
+        if any(_says(x, left) for x in o["options"] if not _generic(x)):  # an option split across sentences
+            keep = []
+        if len(keep) == len(parts):
+            return text
+        out = re.sub(r"[ \t]{2,}", " ", "".join(keep)).strip()
+        log.warning("bowl quiz hold: %d of %d sentences cut (question %s open till %s)", len(parts) - len(keep),
+                    len(parts), o["qid"], _hm(hold_until(o)))
+        if re.search(r"\w", out):
+            return out
+        return HELD.format(t=_hm(hold_until(o))) if fallback else ""
+    except Exception:  # noqa: BLE001  a bug here never blocks a reply
+        log.warning("bowl quiz hold failed", exc_info=True)
+        return text
+
+
+def seal(recent, now: dt.datetime | None = None):
+    """The group's recent messages (the watcher's rows) without the open question and the guesses at it: a model that
+    can't see the question can't answer it."""
+    if not isinstance(recent, list):
+        return recent
+    o = held(now)
+    if not o:
+        return recent
+    return [m for m in recent if not (isinstance(m, dict) and (
+        _is_question(str(m.get("text") or ""), o) or parse_answer(str(m.get("text") or ""), o["options"])))]
+
+
+def seal_turns(turns: list[dict], now: dt.datetime | None = None) -> list[dict]:
+    """Same for the member's own thread ('@Picky bowl trivia?' saved the question as Picky's reply)."""
+    o = held(now)
+    if not o:
+        return turns
+    return [dict(t, content="I put a bowl trivia question up in the group.")
+            if t.get("role") == "assistant" and _is_question(str(t.get("content") or ""), o) else t for t in turns]
+
+
+def _is_question(text: str, o: dict) -> bool:
+    want = _n(_question(o))[:60]
+    return bool(want) and want in _n(text)
 
 
 # ---- the reveal ---------------------------------------------------------------------------------------------
@@ -486,7 +657,12 @@ def tick(now: dt.datetime | None = None, games: list[dict] | None = None, read=r
                     log.warning("bowl quiz %s never showed up in the group: dropped", q["qid"])
                     return "dropped-undelivered"
                 return "waiting-delivery"
-            if ts < q["deadline"]:
+            if q.get("via") == "ask" and not q.get("landed"):  # its clock started when the reply was written, not sent
+                when = seen_at(read(q["created"]), q)
+                if when:
+                    q["landed"], q["deadline"] = when, max(q["deadline"], when + OPEN_MIN * 60)
+                    save(st)
+            if ts < hold_until(q):
                 return "open"
             msgs = read(q["posted"])
             right, wrong, n = grade(msgs or [], q)

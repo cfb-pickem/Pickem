@@ -1502,6 +1502,13 @@ def bracket_picture(reply: str, chat_id: str) -> str | None:
     return reply.split(d["text"], 1)[1].strip() or BRACKET_TAKE
 
 
+def send_text(reply: str | None, where: str, q: str, lane: str | None = None) -> str | None:
+    """A member reply's last pass: humanize.reply, then the open trivia question's 15-minute hold (bowl_quiz.hold,
+    12-15). The quiz's own code-written replies (the question, the receipt, a DM reveal) skip the hold."""
+    out = humanize.reply(reply, where, q=q)
+    return out if lane == "bowl_quiz" else bowl_quiz.hold(out, q, letters="bowl_quiz" not in (lane or ""))
+
+
 def fact_final(reply: str, q: str) -> str:
     """Last fact pass on the outgoing text, every lane that drafted on a league ctx (brain drafts, banter
     lines, burn-book picks): a sentence tying a member / the sender / Picky to a wrong W-L, place or gap,
@@ -1573,11 +1580,12 @@ def bowl_tail(reply: str, q: str, s: "Sender", mode: str, g: dict | None, chat_i
 def bowl_quiz_reply(q: str, route, mode: str, g: dict | None, chat_id: str) -> str | None:
     """Picky's Bowl Trivia on demand (12-09), the league group only (its reveal reads that chat): a trivia ask opens a
     multiple-choice question under the one-open lock (bowl_quiz.ask); a bare answer while one is open gets a short
-    receipt. DMs, the site, extra groups and test asks keep the plain fact lane. Fails open (None)."""
+    receipt, an ask for its answer gets a short "not yet" (bowl_quiz.early, 12-15).
+    DMs, the site, extra groups and test asks keep the plain fact lane. Fails open (None)."""
     if mode != "group" or g or TEST_REQ.get() or not chat_id or chat_id != (group_outbox.config().get("group_guid") or ""):
         return None
     try:
-        return bowl_quiz.ask(q) if route.kind == "bowl_trivia" else bowl_quiz.ack(q)
+        return bowl_quiz.ask(q) if route.kind == "bowl_trivia" else bowl_quiz.ack(q) or bowl_quiz.early(q)
     except Exception:  # noqa: BLE001  the quiz never blocks a reply
         log.warning("bowl quiz reply failed", exc_info=True)
         return None
@@ -1750,7 +1758,8 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                 await save_turn(key, q_hist, reply, who, lane=route.label())
                 return {"reply": reply, "image": None, "mode": mode, "lane": route.label()}
             route.lane, route.kind, route.why = "full", "", "recall: nothing callable in this chat"
-        messages = (web["history"] if web else load_history(key, sender=who)) + [{"role": "user", "content": q}]
+        messages = bowl_quiz.seal_turns(web["history"] if web else load_history(key, sender=who)) \
+            + [{"role": "user", "content": q}]
         tool_done = None
         if tool_brain.on() and tool_brain.in_scope(route):
             # agentic tool path (PICKY_ARCH=tools): shortlisted tools + gemma; None/error/budget -> classic below
@@ -1956,7 +1965,7 @@ async def group(req: Request):
         return {"reply": line}
     t0 = time.time()
     REQ_T0.set(t0)
-    recent = body.get("recent") if isinstance(body.get("recent"), list) else None
+    recent = bowl_quiz.seal(body.get("recent")) if isinstance(body.get("recent"), list) else None  # no open trivia Q
     # an extra group: no team here, so banter callbacks (league-group material) never ride its replies
     callbacks.CHAT.set((chat_id, None if extra else VIEWER.sender(handle).team, dm))  # + the exam rider (PICKY_CALLBACK_RIDER=1)
     texts = [str(x) for x in body.get("texts") or [] if str(x or "").strip()] if dm else []
@@ -1994,7 +2003,7 @@ async def group(req: Request):
              bool(VIEWER.sender(handle).team), time.time() - t0, len(out["reply"] or ""), bool(out["image"]),
              out.get("lane") or "-")
     await line_rail_ready()
-    res = {"reply": humanize.reply(out["reply"], "dm" if dm else "group", q=" ".join(texts) or text) or None, "image": out["image"],
+    res = {"reply": send_text(out["reply"], "dm" if dm else "group", " ".join(texts) or text, out.get("lane")) or None, "image": out["image"],
            "lane": out.get("lane")}
     if out.get("image_alt"):  # the watcher sends this text if the attachment fails
         res["image_alt"] = out["image_alt"]
@@ -2057,7 +2066,7 @@ async def beef_reply(handle: str, text: str, chat_id: str, body: dict, b: dict) 
     """The reply to a text from the beef target: Opus, else the normal pipeline with the egg-on rider, else a
     nemesis jab. A genuinely upset text gets one light line and pauses the beef."""
     texts = [strip_trigger(str(x)) for x in body.get("texts") or [] if str(x or "").strip()] or [strip_trigger(text)]
-    recent = body.get("recent") if isinstance(body.get("recent"), list) else None
+    recent = bowl_quiz.seal(body.get("recent")) if isinstance(body.get("recent"), list) else None  # no open trivia Q
     team = str(b.get("team") or nemesis.TEAM)
     t0 = time.time()
     if beef.upset(texts[-1]):
@@ -2094,7 +2103,7 @@ async def beef_reply(handle: str, text: str, chat_id: str, body: dict, b: dict) 
     log.info("beef reply sender=%s texts=%d %.1fs lane=%s chars=%d", handle[-4:], len(texts), time.time() - t0,
              lane, len(reply or ""))
     await line_rail_ready()
-    return {"reply": humanize.reply(reply, "beef", q=" ".join(texts)) or None, "image": None, "lane": lane}
+    return {"reply": send_text(reply, "beef", " ".join(texts)) or None, "image": None, "lane": lane}
 
 
 DB_DOWN_LINES = [
@@ -2195,7 +2204,7 @@ async def web(req: Request):
     log.info("web reply mapped=%s %.1fs chars=%d lane=%s test=%s", bool(s.team), time.time() - t0,
              len(out.get("reply") or ""), out.get("lane") or "-", bool(body.get("test")))
     await line_rail_ready()
-    return {"reply": humanize.reply(out.get("reply"), "web", q=text) or None, "lane": out.get("lane")}
+    return {"reply": send_text(out.get("reply"), "web", text) or None, "lane": out.get("lane")}
 
 
 FLAG_ACK = "Noted."  # DMs only; the group gets nothing back
@@ -2253,6 +2262,10 @@ async def outbox(req: Request):
                                   video_ok=ok and body.get("video_ok") is True)
     if item and item.get("texts"):
         item["texts"] = humanize.texts(item["texts"], "outbox:" + str(item.get("kind") or "-"))
+        if item.get("kind") not in group_outbox.QUIZ_KINDS + ("dm",):  # a group post can't give the open answer away
+            held = [t for t in (bowl_quiz.hold(x, fallback=False) for x in item["texts"]) if t]
+            if held != item["texts"]:  # the clip says the same words
+                item = {k: v for k, v in item.items() if k not in ("audio", "video")} | {"texts": held}
     return {"item": item,
             "beef_handles": beef.handles()}  # TEMP beef mode: the watcher forwards these handles' group texts
 

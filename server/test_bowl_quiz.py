@@ -481,8 +481,22 @@ def test_ask_opens_one_and_the_tick_reveals_it():
     assert st["open"]["via"] == "ask" and st["open"]["deadline"] == t0.timestamp() + 900
     assert Q.ask("another one", t0 + dt.timedelta(minutes=3), DAY).startswith("One at a time.")
     assert Q.tick(t0 + dt.timedelta(minutes=10), DAY, read=lambda a: [], post=ob) == "open"
-    assert Q.tick(t0 + dt.timedelta(minutes=15), DAY, read=lambda a: [], post=ob) == "revealed"
+    # never seen landing: a minute of slack, the clock starts when it was sent, not when it was written (12-15)
+    assert Q.tick(t0 + dt.timedelta(minutes=15), DAY, read=lambda a: [], post=ob) == "open"
+    assert Q.tick(t0 + dt.timedelta(minutes=16), DAY, read=lambda a: [], post=ob) == "revealed"
     assert ob.calls[0]["kind"] == "trivia_reveal" and ob.calls[0]["key"].startswith("bowlquiz-reveal:a")
+
+
+def test_ask_clock_starts_when_the_question_landed():
+    fresh()
+    ob = Outbox()
+    t0 = at("2026-12-13 20:00")
+    text = Q.ask("@Picky bowl trivia?", t0, DAY, rng=random.Random(2))
+    read = chat_with(text, t0.timestamp() + 240)  # the send was stuck for 4 minutes
+    assert Q.tick(t0 + dt.timedelta(minutes=5), DAY, read=read, post=ob) == "open"
+    for m in (15, 16, 18.9):
+        assert Q.tick(t0 + dt.timedelta(minutes=m), DAY, read=read, post=ob) == "open", m
+    assert Q.tick(t0 + dt.timedelta(minutes=19), DAY, read=read, post=ob) == "revealed" and len(ob.calls) == 1
 
 
 def test_ask_prefers_the_named_bowl_and_keeps_game_questions_in_reserve():
@@ -852,6 +866,171 @@ def test_two_reveal_paths_racing_for_one_recipient_send_exactly_one_answer():
         for _ in range(2):
             o, texts = _race(roles, at_min)
             assert len(_answer_texts(o, texts)) == 1, (roles, texts)
+
+
+# ---- the 15-minute hold (Charlie 12-15: "wait 15 mins to answer his own trivia Qs in the group") ---------------
+
+T0 = at("2026-12-15 16:38")
+INCIDENT = ("The Salute to Veterans Bowl MVP award is named after Ken Stabler, the Hall of Fame QB who grew up in "
+            "Montgomery, Alabama. So the answer is A) Ken Stabler. And Ackbar, picking only favorites? Picking against "
+            "Iowa has you 1-3. go back to hiding behind favorites")  # his real 4:40 reply, 83 s after the question
+
+
+def _hold_open(fid="veterans-camellia", t0=T0, landed=True, via="game", seed=3):
+    """A group question queued at t0 and (landed) seen in the chat right then, saved like the tick saves it."""
+    fresh()
+    b = Q.build(B.facts_by_id()[fid], random.Random(seed))
+    ts = t0.timestamp()
+    st = Q.load(t0)
+    st["open"] = b | {"qid": "gx", "game": "x", "via": via, "key": "bowlquiz:x", "created": ts,
+                      "posted": ts if landed else None, "deadline": ts + 900 if landed else None}
+    Q.save(st)
+    return st["open"]
+
+
+def mins(m, t0=T0):
+    return t0 + dt.timedelta(minutes=m)
+
+
+def _right(o):
+    return o["options"][Q.LETTERS.index(o["letter"])]
+
+
+def test_hold_cuts_the_real_early_answer():
+    _hold_open()
+    out = Q.hold(INCIDENT, ". What are the odds I pick only favorites?", mins(2))
+    assert out == "And Ackbar, picking only favorites? Picking against Iowa has you 1-3. go back to hiding behind favorites", out
+
+
+def test_hold_runs_the_full_15_minutes_then_stops():
+    o = _hold_open()
+    leak = f"The answer is {o['letter']}) {_right(o)}."
+    for m in (0, 1, 7, 14.99):
+        assert Q.hold(leak, "", mins(m)) == "Not touching the trivia till 4:53 pm. Ask me again after.", m
+    assert Q.hold(leak, "", mins(15)) == leak and Q.held(mins(15)) is None
+    fresh()
+    assert Q.hold(leak, "", mins(1)) == leak  # nothing open: every reply passes
+
+
+def test_hold_covers_a_question_still_on_its_way():
+    o = _hold_open(landed=False)  # queued, the watcher hasn't sent it yet
+    assert _right(o) not in Q.hold(f"It's {_right(o)}.", "", mins(1))
+    assert Q.held(mins(24)) and not Q.held(mins(26))  # and can't jam forever if the tick dies
+
+
+def test_hold_survives_a_restart():
+    import subprocess
+    o = _hold_open(t0=dt.datetime.now(CT))
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import bowl_quiz as Q; "
+            "print(Q.hold(sys.argv[2])); print(Q.early('whats the answer?')); print(Q.seal([{'text': Q.load()['open']['text']}]))")
+    p = subprocess.run([sys.executable, "-I", "-c", code, str(HERE), f"The answer is {_right(o)}."],
+                       capture_output=True, text=True, env=dict(os.environ))
+    assert p.returncode == 0, p.stderr
+    held, early, sealed = p.stdout.strip().split("\n")
+    assert held.startswith("Not touching the trivia till ") and _right(o) not in p.stdout and sealed == "[]", p.stdout
+    assert Q._hm(Q.hold_until(o)) in early
+    # and the reveal: every tick is a new process reading the same file, so it still waits
+    ob, now = Outbox(), dt.datetime.fromtimestamp(o["posted"], CT)
+    read = chat_with(o["text"], o["posted"])
+    assert Q.tick(now + dt.timedelta(minutes=14, seconds=59), [], read=read, post=ob) == "open" and not ob.calls
+    assert Q.tick(now + dt.timedelta(minutes=15), [], read=read, post=ob) == "revealed"
+
+
+def test_hold_every_card_answer_every_way_he_might_say_it():
+    for f in Q.quiz_facts():
+        o = _hold_open(f["id"])
+        ans, qz = _right(o), f["quiz"]
+        for said in (f"The answer is {o['letter']}) {ans}.", f"It's {o['letter']}.", f"Trivia answer: {ans}",
+                     f"{qz['question']} {ans}, easy."):
+            for q in ("", "what's the trivia answer?"):
+                out = Q.hold("Iowa is a 3 point dog. " + said, q, mins(5))
+                body = out.replace("Iowa is a 3 point dog.", "").strip()
+                assert not body or (ans not in body and not Q._LETTER_CLAIM.search(body)), (f["id"], said, q, out)
+        out = Q.hold(qz["fun"], "what's the trivia answer?", mins(5))
+        assert not Q._says(ans, Q._n(out)), (f["id"], out)
+
+
+def test_hold_leaves_ordinary_talk_alone():
+    talk = ["You're 30-30, sitting 10th all by yourself.", "Texas -8.5 is the play, Georgia covers too.",
+            "Picks lock Friday at 7pm.", "Three of you are tied at 41-27.", "That line is a lock. It's a trap game.",
+            "The answer is no, Kevin.", "Iowa won 24-21 and you still missed it.", "It's A lot of points."]
+    for f in Q.quiz_facts():
+        _hold_open(f["id"])
+        for t in talk:
+            assert Q.hold(t, "who covers tonight?", mins(5)) == t, (f["id"], t)
+
+
+def test_early_asks_get_a_code_answer_and_guesses_stay_guesses():
+    o = _hold_open()
+    for q in ("what's the answer?", "@Picky just tell us the answer", "answer?", "give me a hint", "is it B?",
+              "is it Bart Starr or Ken Stabler?", "did I get it right?", "who is the MVP award named after in Montgomery?"):
+        r = Q.early(q, mins(3))
+        assert r and "4:53 pm" in r and not any(x in r for x in o["options"]), (q, r)
+        assert Q.early(q, mins(15)) is None, q
+    for q in ("who wins tonight?", "What are the odds I pick only favorites?", "what's your answer to my trade?",
+              "how do I get more funds?", "what's the line on the Salute to Veterans Bowl?", "is that right?"):
+        assert Q.early(q, mins(3)) is None, q
+    assert Q.ack("B", mins(3)) == "Locked in. Answer at 4:53 pm."  # a guess still just gets its receipt
+    assert Q.ack("Bart Starr", mins(3)) == Q.ack("Ken Stabler", mins(3))  # right or wrong, the same receipt
+
+
+def test_the_model_never_sees_the_open_question():
+    o = _hold_open()
+    rows = [{"from_me": 1, "text": o["text"]}, {"handle": "+1", "text": "B"}, {"handle": "+1", "text": "Ken Stabler"},
+            {"handle": "+2", "text": "who you got tonight"}]
+    assert Q.seal(rows, mins(2)) == rows[3:]
+    assert Q.seal(rows, mins(15)) == rows and Q.seal(None, mins(2)) is None
+    turns = [{"role": "user", "content": "bowl trivia?"}, {"role": "assistant", "content": o["text"]}]
+    sealed = Q.seal_turns(turns, mins(2))
+    assert len(sealed) == 2 and not any(x in sealed[1]["content"] for x in o["options"])
+    assert turns[1]["content"] == o["text"] and Q.seal_turns(turns, mins(15)) == turns
+
+
+def test_hold_at_the_sidecar_send_points():
+    from fastapi.testclient import TestClient
+    import group_chat as gc
+    o = _hold_open(t0=dt.datetime.now(CT))
+    leak, seen, guid = f"So the answer is {o['letter']}) {_right(o)}. You're 1-3, Ackbar.", [], "any;+;league"
+    lane = {"lane": "fact:search"}
+
+    async def fake(handle, text, chat_id="", dm=False, allowlisted=False, recent=None, web=None):
+        seen.append(recent)
+        return {"reply": leak, "image": None, "mode": "dm" if dm else "group", **lane}
+
+    async def ready():
+        return None
+
+    item = {"id": "1", "kind": "announce", "texts": [leak], "audio": "x.m4a"}
+    c, h = TestClient(gc.app), {"x-picky-group-secret": "s"}
+    with patch.object(gc, "SECRET", "s"), patch.object(gc, "answer", fake), patch.object(gc, "line_rail_ready", ready), \
+            patch.object(gc.group_outbox, "config", lambda: {"group_guid": guid}), \
+            patch.object(gc.maintenance, "active", lambda: False), patch.object(gc.beef, "target", lambda x: None), \
+            patch.object(gc.callbacks, "hook", lambda *a, **k: None), patch.object(gc.VIEWER, "sender", lambda x: gc.Sender(handle=x)), \
+            patch.object(gc.group_outbox, "next_item", lambda **k: dict(item)):
+        body = {"handle": "+1", "text": "@Picky odds I pick favorites?", "chat": guid, "recent": [{"from_me": 1, "text": o["text"]}]}
+        assert c.post("/group", json=body, headers=h).json()["reply"] == "You're 1-3, Ackbar."
+        assert seen == [[]]  # and the brain wasn't shown the question
+        assert c.post("/group", json=dict(body, dm=True, chat="dm"), headers=h).json()["reply"] == "You're 1-3, Ackbar."
+        lane["lane"] = "bowl_quiz"  # the quiz's own code-written reply (a DM reveal, the question itself) goes as is
+        assert c.post("/group", json=dict(body, dm=True, chat="dm"), headers=h).json()["reply"] == leak
+        got = c.post("/outbox", json={}, headers=h).json()["item"]
+        assert got["texts"] == ["You're 1-3, Ackbar."] and "audio" not in got  # a scheduled group post
+        item.update(kind="trivia_q", texts=[o["text"]])
+        assert c.post("/outbox", json={}, headers=h).json()["item"]["texts"] == [o["text"]]
+
+
+def test_questions_only_state_numbers_from_the_card():
+    by_bowl: dict = {}
+    for f in B.facts():
+        by_bowl[f["bowl"]] = by_bowl.get(f["bowl"], "") + f" {f['text']} {f['quote']} {f['bowl']}"
+    for f in B.facts():
+        nums = set(re.findall(r"\d+", f["quiz"]["question"]))
+        assert nums <= set(re.findall(r"\d+", by_bowl[f["bowl"]])), (f["id"], f["quiz"]["question"])
+
+
+def test_a_question_never_gives_its_own_answer():
+    for f in B.facts():
+        assert not Q._says(f["quiz"]["answer"], Q._n(f["quiz"]["question"])), f["id"]
 
 
 if __name__ == "__main__":
