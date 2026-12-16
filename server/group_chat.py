@@ -1425,7 +1425,8 @@ async def answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         if not (dm and not allowlisted and not load_members().get(norm_handle(handle))):
             out = await _raw_answer(handle, strip_trigger(text, dm), dm, recent)
             if out:
-                return out
+                own = trivia_backstop(out["reply"], strip_trigger(text, dm), out["mode"], None, chat_id)
+                return out | {"reply": own[0], "lane": own[1]} if own else out
     q0 = strip_trigger(text, dm)
     zh = picky_zh.mode(q0)
     if not zh:
@@ -1577,12 +1578,52 @@ def bowl_tail(reply: str, q: str, s: "Sender", mode: str, g: dict | None, chat_i
     return bowl_trivia.tail(reply, q)
 
 
+def quiz_chat(mode: str, g: dict | None, chat_id: str) -> bool:
+    """The one chat with a live quiz (its reveal reads that chat): the league group, never a test ask."""
+    return mode == "group" and not g and not TEST_REQ.get() and bool(chat_id) \
+        and chat_id == (group_outbox.config().get("group_guid") or "")
+
+
+def trivia_again(q: str, mode: str, g: dict | None, chat_id: str, recent: list | None, turns: list[dict]) -> bool:
+    """'another one' right after trivia (bowl_trivia.again): the group's last Picky text, a DM's last reply. While a
+    question is open the group's recent texts don't show it (bowl_quiz.seal), so the open lock counts too."""
+    if mode == "group":
+        last = next((str(m.get("text") or "") for m in reversed(recent or []) if isinstance(m, dict) and m.get("from_me")), "")
+        if quiz_chat(mode, g, chat_id) and bowl_quiz.held():
+            last = "Picky's Bowl Trivia"
+    else:
+        last = next((str(m["content"]) for m in reversed(turns) if m["role"] == "assistant"), "")
+    return bowl_trivia.enabled() and bowl_trivia.again(q, last)
+
+
+def trivia_backstop(reply: str, q: str, mode: str, g: dict | None, chat_id: str) -> tuple[str, str] | None:
+    """(reply, lane) when a model wrote its own trivia question (12-16: a false one, and nobody ever got the answer),
+    else None. League group: the card's question under the one-open lock, with its reveal. Anywhere else: a card
+    fact. Neither: "No trivia right now." Code only."""
+    try:
+        head = bowl_quiz.loose(reply, q)
+    except Exception:  # noqa: BLE001  the check never blocks a reply
+        log.warning("trivia backstop failed", exc_info=True)
+        return None
+    if head is None:
+        return None
+    live = quiz_chat(mode, g, chat_id)
+    try:
+        new = (bowl_quiz.ask(q) if live else bowl_trivia.answer(None, q)) or bowl_quiz.NO_TRIVIA
+        head = bowl_quiz.hold(head, q, fallback=False) if live else head
+    except Exception:  # noqa: BLE001
+        log.warning("trivia backstop: no question", exc_info=True)
+        head, new = "", bowl_quiz.NO_TRIVIA
+    log.warning("trivia backstop: made-up question %r -> %r", reply[:200], new[:80])
+    return f"{head}\n{new}".strip(), "bowl_quiz" if live else "fact:bowl_trivia"
+
+
 def bowl_quiz_reply(q: str, route, mode: str, g: dict | None, chat_id: str) -> str | None:
     """Picky's Bowl Trivia on demand (12-09), the league group only (its reveal reads that chat): a trivia ask opens a
     multiple-choice question under the one-open lock (bowl_quiz.ask); a bare answer while one is open gets a short
     receipt, an ask for its answer gets a short "not yet" (bowl_quiz.early, 12-15).
     DMs, the site, extra groups and test asks keep the plain fact lane. Fails open (None)."""
-    if mode != "group" or g or TEST_REQ.get() or not chat_id or chat_id != (group_outbox.config().get("group_guid") or ""):
+    if not quiz_chat(mode, g, chat_id):
         return None
     try:
         return bowl_quiz.ask(q) if route.kind == "bowl_trivia" else bowl_quiz.ack(q) or bowl_quiz.early(q)
@@ -1700,6 +1741,9 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         if charlie and (route.lane == "ignore" or (route.lane == "banter" and route.kind == "spiral")):
             # Charlie's test texts always get a (warm) answer: no mute, no brush-off
             route.lane, route.kind, route.level, route.why = "banter", "insult", 1, f"charlie ({route.why})"
+        if route.lane != "jailbreak" and trivia_again(q, mode, g, chat_id, recent,
+                                                      web["history"] if web else load_history(key, sender=who)):
+            route = router.Route("fact", "bowl_trivia", why="TRIVIA_AGAIN")
         log.info("route: %s (%s)%s", route.label(), route.why, " mixed" if route.mixed else "")
         quiz = bowl_quiz_reply(q, route, mode, g, chat_id)
         if quiz:  # '@Picky bowl trivia?' = a live question (or which one is open); '@Picky B' while one is open = a receipt
@@ -1844,6 +1888,10 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         if coach and reply and not image:  # Opus coach mode: the draft, or the coach's checked fix
             reply = await _coach(reply, q=q, s=s, mode=mode, route=route, key=key or chat_id, charlie=charlie,
                                  facts_task=facts_task)
+        own = None if image else trivia_backstop(reply, q, mode, g, chat_id)
+        if own:  # the model's own trivia question never goes out
+            await save_turn(key, q_hist, own[0], who, lane=own[1])
+            return {"reply": own[0], "image": None, "mode": mode, "lane": own[1]}
         if not image:
             reply = armed_bit(reply, q, s, mode, g, chat_id)  # after the answer and every guard (one-shot)
             reply = bowl_tail(reply, q, s, mode, g, chat_id, route)  # a card fact on a bowl named in passing
@@ -2098,12 +2146,15 @@ async def beef_reply(handle: str, text: str, chat_id: str, body: dict, b: dict) 
                 reply, lane = (j or {}).get("text"), "beef:jab"
         if reply:
             beef.mark_sent()
+    own = trivia_backstop(reply, texts[-1], "group", None, chat_id) if reply and lane == "beef:opus" else None
+    if own:
+        reply = own[0]
     if reply and lane == "beef:opus":
         await save_turn(history_key(chat_id, handle, False), " / ".join(texts), reply, handle, lane=lane)
     log.info("beef reply sender=%s texts=%d %.1fs lane=%s chars=%d", handle[-4:], len(texts), time.time() - t0,
              lane, len(reply or ""))
     await line_rail_ready()
-    return {"reply": send_text(reply, "beef", " ".join(texts)) or None, "image": None, "lane": lane}
+    return {"reply": send_text(reply, "beef", " ".join(texts), own and own[1]) or None, "image": None, "lane": lane}
 
 
 DB_DOWN_LINES = [

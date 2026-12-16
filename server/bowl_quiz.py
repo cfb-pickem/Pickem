@@ -22,8 +22,8 @@ question in the group chat and answered it itself 90 s in, wrongly): from the mo
 OPEN_MIN after it landed, nothing Picky sends gives the answer away. seal() keeps the open question out of what the
 model reads, early() answers "what's the answer?" in code, hold() drops any sentence that answers it at every send
 point. All three read the saved state, so a restart changes nothing.
-On-demand ('@Picky bowl trivia?' in the league group, group_chat.py) uses the same lock and reveal: ask() opens a
-question and returns it as the reply, or says which one is still open. Answers: a member's first message in the
+On-demand ('@Picky bowl trivia?' / 'ask a trivia Q' in the league group, group_chat.py) uses the same lock and reveal:
+ask() opens a question and returns it as the reply, or says which one is still open. Answers: a member's first message in the
 window that is a letter A-D (or the answer's text); late answers don't count.
 
 Lines: CONGRATS / ROAST / NOBODY / SWEEP, fill-in templates, at most 10 words each (test-pinned), football and
@@ -801,6 +801,68 @@ def ack(q: str, now: dt.datetime | None = None) -> str | None:
     if (now or dt.datetime.now(CT)).timestamp() > o["deadline"]:
         return None
     return f"Locked in. Answer at {_hm(o['deadline'])}."
+
+
+# ---- the backstop (12-16: "ok trivia time: which member of this league doubled down on a hard 20 ..." - the brain's own
+# question: a false fact, and no reveal ever came) ------------------------------------------------------------
+# Every quiz question comes from the card. loose() spots one a model wrote; group_chat.trivia_backstop swaps it.
+
+NO_TRIVIA = "No trivia right now."
+_WH = (r"(?:(?:which|whose|who(?:'s)?|what(?:'s)?|where|when|how many|how much|in (?:what|which)|true or false"
+       r"|do you know|does any(?:one|body) know|can (?:you|any(?:one|body)|any of you) name|who can (?:name|tell)"
+       r"|name (?:the|that|an?|any|one|two|three|every|all))\b)")
+_POSED = re.compile(rf"(?:^|[:;,.!?\n(\u2013\u2014-]\s*|\b(?:so|ok|okay|and|now|alright|sure)\s+){_WH}", re.I)
+# he announces one: 'ok trivia time:', 'here's a trivia question for you, TG.', 'pop quiz:'
+_FRAME = re.compile(
+    rf"(?:^|[.!?\n:,]\s*|\b(?:ok|okay|alright|well|sure|yo|now|here'?s|here is|here comes|got|have|time for)\s+)"
+    rf"(?:(?:quick|pop|bonus|football|cfb|league|bowl|random|fun)\s+)*{bt.TRIVIA_THING}"
+    rf"(?:\s+(?:(?:time|round|break)\b(?=\s*(?:[:,.!\n\u2013\u2014-]|{_WH}))|(?:questions?|q|challenge)\b(?:\s+for\s+[\w' ]{{1,25}})?(?=\s*(?:[:.!\n\u2013\u2014-]|,[^?]*?{_WH}|{_WH})))"
+    rf"|\s*(?:[:.!\u2013\u2014-]|,(?=\s*{_WH})))", re.I)
+# ... or it only reads like one: no googling, first to answer, lettered options
+_RULES = re.compile(r"\bno (?:googling|google|looking (?:it|that|this) up)\b|\b(?:don'?t|without) googl\w+"
+                    r"|\bfirst (?:one|person|correct|right)(?: to)? (?:answer|get)|\banswers? (?:in|at) \d|\banswer (?:drops|later|tomorrow)\b"
+                    r"|(?:^|\s)A[).:]\s.+?\sB[).:]\s.+?\sC[).:]\s", re.I | re.S)
+_CHATTY = re.compile(r"\b(?:you|your|yours|u|ur|we|our|i|my|me|us)\b", re.I)   # asking the member, not quizzing him
+_WHICH_KIND = re.compile(r"\b(?:you|u|ya|y'?all) (?:ready|want|down|in|up for|prefer|feel\w*|sure|game)\b|\bready\b|\bcategor\w+"
+                         r"|\btopic\b|\bwhat (?:kind|type)\b", re.I)
+
+
+def _poses(text: str, framed: bool) -> int | None:
+    """Where a quiz question starts in the text, else None. framed: he called it trivia, so a '?' is enough."""
+    for m in bt._SENT.finditer(text):
+        s = m.group(0)
+        hit = _POSED.search(s)
+        if not hit and not (framed and "?" in s):
+            continue
+        body = s[hit.start():] if hit else s
+        if framed:
+            if not _WHICH_KIND.search(body):
+                return m.start()
+        elif not _CHATTY.search(re.sub(r"(?i)\bof (?:you|us)\b|\bdo you know\b|\bcan you name\b", "", body)) and len(body.split()) >= 5 \
+                and ("?" in body or re.search(r"\bname\b", body, re.I)):
+            return m.start()
+    return None
+
+
+def loose(text, q: str = "") -> str | None:
+    """A model-written reply that puts its own trivia question to the chat -> what came before the question ('' = nothing
+    worth keeping); None = no such question. `q`: the member's text; if they asked for trivia, any quiz-like question
+    counts. Picky's ordinary questions ('who you got Friday?', 'what kind of trivia do you want?') are None."""
+    if not isinstance(text, str) or not text.strip() or any(f["text"] in text for f in bt.facts()):  # a card fact
+        return None
+    t, asked = bt._norm(text), bt.asks_trivia(q)
+    f = _FRAME.search(t)
+    at = None
+    if f:
+        rest = _poses(t[f.start():], True)
+        at = f.start() if rest is not None else None
+    if at is None and (asked or _RULES.search(t)):
+        at = _poses(t, False)
+    if at is None:
+        return None
+    if asked:
+        return ""
+    return "".join(m.group(0) for m in bt._SENT.finditer(t) if m.end() <= at + 1).strip()
 
 
 # ---- DMs (Charlie 12-09: "if it's just one person he should reply w the right answer as soon as the one person has

@@ -11,7 +11,7 @@ fact was checked against a page that was actually fetched on 2026-12-09 (the res
 with its quote, verify, rebuild; test_bowl_trivia.py pins the card's shape (every fact sourced and quoted).
 
 Ways it reaches the group, all code, no model:
-  answer(ctx, q)   router fact lane "bowl_trivia" ('bowl trivia?', 'fun fact about the Rose Bowl', 'why is it
+  answer(ctx, q)   router fact lane "bowl_trivia" ('bowl trivia?', 'ask a trivia Q', 'fun fact about the Rose Bowl', 'why is it
                    called the Duke's Mayo Bowl'): one card fact, verbatim after a short opener. Any chat. No model
                    voice line (picky_brain.fact_reply skips it), so nothing can be added to it.
   tail(reply, q)   a member names one of this season's bowls in the league group: one card fact about that bowl
@@ -277,14 +277,66 @@ _HISTORY_ASK = re.compile(
 _STATS_ASK = re.compile(r"\b(record|records|stats?|how many|wins?|losses|lost|won|score|odds|line|spread|pick)\b", re.I)
 
 
-def wants(q: str) -> bool:
-    """An ask for bowl trivia ('bowl trivia?', 'fun fact about the Rose Bowl', 'Gator Bowl history')."""
+# a plain ask for trivia, no bowl named ('can you ask a Trivia Q', TG 12-16: it went to the brain, which made one up).
+# Anchored on a request: a verb or 'got any / another ...' opening a clause or after 'can you', then the thing itself.
+# Talk about trivia ('thanks for an accurate trivia question', 'did I get the trivia right?') never matches.
+TRIVIA_WORD = r"(?:triv(?:ia|a|ea|ias)|quiz(?:zes)?)"
+_ADJ = (r"(?:(?!(?:about|to|for|with|on|from|after|answers?|break|rest|reason|if|when|who|why|how|what|that|is|was|and|or"
+        r"|than)\b)[\w'-]+\s+){0,3}")
+TRIVIA_THING = rf"(?:(?:an?|some|any|one|two|three|\d|more|another|the|your|my|next|new|this|today'?s)\s+{_ADJ})?{TRIVIA_WORD}"
+_WHOM = r"(?:me|us|them|him|her|everybody|everyone|the (?:group|league|chat|boys|guys|fellas|room)|(?!you\b|if\b|about\b|wh|how\b|that\b)[\w'-]+)"
+_REQUEST = re.compile(
+    r"(?:^\W*|[.,;:!?\n]\s*|\b(?:and|then|please|pls|plz|let'?s|just|go|picky|hey|yo|ok|okay|alright|so|now|time to|bored)\s+"
+    r"|\b(?:(?:can|could|would|should|why don'?t|why not|wanna|want|need) (?:you|u|ya|we|picky|i)|(?:you|u|we) should)(?: (?:to|please|just|pls|maybe|also|now))*\s+)"
+    r"(?:(?:ask|give|gimme|send|drop|hit|throw|toss|shoot|fire|do|post|run|start|play|have|get|bring|serve|make|try|pull|tell)"
+    rf"\s+(?:{_WHOM}\s+(?:up\s+)?(?:with\s+)?)?{TRIVIA_THING}"
+    rf"|(?:(?:i|we) (?:want|need)|(?:do )?(?:you|u|ya) (?:got|have)|have you got|got|time for|how about|what about)\s+{TRIVIA_THING}"
+    rf"|(?:any|some|more|another|one more|next|new)\s+{_ADJ}{TRIVIA_WORD}"
+    r"|(?:quiz|stump) (?:me|us|the (?:group|league|chat|boys|guys)|everyone|everybody))\b"
+    r"(?!\W{0,3}(?:(?:questions?|qs?|game|thing)\s+)?(?:answers?|hints?|results?|scores?|standings|leaderboard|points?|reveal|right|wrong"
+    r"|correct|harder|easier|better|a rest|is|was|were|are|isn'?t|wasn'?t|sucks?|sucked|yesterday|counts?|work|matter)\b)", re.I)
+_BARE = re.compile(rf"^\W*(?:(?:ok|okay|alright|hey|yo|so|and|now|picky|pop|football|cfb|college|league|bowl)\W+)*{TRIVIA_WORD}"
+                   r"(?:\W+(?:time|questions?|qs?|round|game|please|pls|plz|now|for (?:me|us)|picky|bro|man|dude|lol))*\W*$", re.I)
+_NOT_NOW = re.compile(rf"\b(?:tomorrow|tonight|later|yesterday|every|during|next week|more often|stop|quit)\b"
+                      rf"|\b(?:drop|kill|cut|skip|lose) the {TRIVIA_WORD}\b", re.I)
+# with a bowl named: talk about the trivia he already sent, not an ask for more
+_ABOUT_TRIVIA = re.compile(r"\b(?:wrong|right|correct|incorrect|answers?|guess\w*|hints?|suck\w*|stop|quit|no more|enough|hate"
+                           r"|thanks?|thank you|was|were|for you)\b", re.I)
+
+
+def asks_trivia(q: str) -> bool:
+    """A request for a trivia question ('ask a trivia Q', 'trivia time', 'got any trivia?', 'quiz us')."""
     t = _norm(q)
+    return bool(_REQUEST.search(t) or _BARE.search(t)) and not _NOT_NOW.search(t)
+
+
+def wants(q: str) -> bool:
+    """An ask for trivia ('can you ask a trivia Q', 'bowl trivia?', 'fun fact about the Rose Bowl', 'Gator Bowl history')."""
+    t = _norm(q)
+    if asks_trivia(t):
+        return True
     if not _BOWLW.search(t):
         return False
-    if _TRIVIA.search(t):
+    if _TRIVIA.search(t) and not (re.search(rf"\b{TRIVIA_WORD}\b", t, re.I) and _ABOUT_TRIVIA.search(t)):
         return True
     return bool(_HISTORY_ASK.search(t)) and not (_STATS_ASK.search(t) and not re.search(r"\bcalled\b", t, re.I))
+
+
+_AGAIN = re.compile(
+    r"^\W*(?:(?:ok|okay|alright|hey|yo|now|picky|nice|lol|haha|too easy|easy|good one)\W+)*"
+    r"(?:(?:can|could) (?:you|u|we|i) )?(?:(?:give|hit|ask|send|drop|shoot|throw|do|get|got|have|any|let'?s do|how about)\s+)?(?:(?:me|us)\s+)?"
+    r"(?:with\s+)?(?:another(?: (?:one|question|q))?|one more(?: (?:question|q))?|(?:the )?next (?:one|question|q)|again|more"
+    r"|(?:an? )?(?:new|harder|easier|better) (?:one|question|q))"
+    r"(?:\W+(?:please|pls|plz|then|now|picky|bro|man|dude|lol|for (?:me|us)))*\W*$", re.I)
+
+
+def again(q: str, last: str | None) -> bool:
+    """'another one' / 'next question' when Picky's last text in this chat was trivia (a question, its reveal, a card
+    fact). `last` may be cut short (the watcher sends 300 characters)."""
+    last = _norm(last or "")
+    return bool(_AGAIN.match(_norm(q))) and (
+        "Picky's Bowl Trivia" in last or bool(re.search(r"^Answer: [A-D]\) ", last, re.M))
+        or any(_norm(f["text"])[:60] in last for f in facts()))
 
 
 _ANY_BOWL = re.compile(r"\b(?:the\s+)?((?:[A-Z][\w'’.&-]*\s+){1,3})Bowl\b")
