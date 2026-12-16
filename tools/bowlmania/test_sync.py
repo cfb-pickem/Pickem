@@ -34,5 +34,21 @@ def test_week_for_uses_the_nearest_postseason_row():
     assert sync.week_for("2027-01-01T10:00:00", []) == 16
 
 
+def test_missing_bowl_insert_leaves_out_the_generated_column():
+    """all_games.cfb_season is a generated column: sending it is a 400 (2026-12-15)."""
+    posts = {}
+    rows = sync.parse([ev(401874404, "2026-12-16T02:00Z", "Frisco Football Classic", "Buffalo", "North Texas")])
+    real = sync.fetch, sync._http
+    sync.fetch = lambda: rows
+    sync._http = lambda method, path, body=None, headers=None: posts.update({path.split("?")[0]: body}) if method == "POST" else []
+    try:
+        assert sync.main([]) == 0
+    finally:
+        sync.fetch, sync._http = real
+    assert posts["all_games"] == [{"GameId": 401874404, "week": 16, "Start (CT)": "2026-12-15T20:00:00",
+                                   "Away": "Buffalo", "Home": "North Texas"}]
+
+
 if __name__ == "__main__":
-    test_parse_bowls_cfp_and_tbd(); test_week_for_uses_the_nearest_postseason_row(); print("ok")
+    test_parse_bowls_cfp_and_tbd(); test_week_for_uses_the_nearest_postseason_row()
+    test_missing_bowl_insert_leaves_out_the_generated_column(); print("ok")

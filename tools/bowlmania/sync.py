@@ -152,7 +152,8 @@ def main(argv: list[str]) -> int:
     seasons = sorted({r["season"] for r in rows})
     known = _http("GET", 'all_games?select=week,"Start (CT)"&week=gt.15&"Start (CT)"=not.is.null'
                          f'&cfb_season=in.({",".join(map(str, seasons))})')
-    add = [{"GameId": r["game_id"], "cfb_season": r["season"], "week": week_for(r["start_ct"], known),
+    # No cfb_season: it's a generated column, Postgres refuses a value for it.
+    add = [{"GameId": r["game_id"], "week": week_for(r["start_ct"], known),
             "Start (CT)": r["start_ct"], "Away": r["away"], "Home": r["home"]}
            for r in rows if r["kind"] == "bowl" and r["game_id"] not in have and r["away"] and r["home"]]
     bowls = sum(r["kind"] == "bowl" for r in rows)
