@@ -460,20 +460,22 @@ function showCurb(v, casino, evil) {
       me.ui.querySelector('[data-act="rob"]')?.addEventListener('click', async ev => {
         ev.target.disabled = true;
         let r;
-        try { r = await casino.rpc('casino_rob'); } catch (e) {
+        const held = casino.hold();   // the header waits for the getaway or the jail cell
+        try { r = await casino.rpc('casino_rob'); held.land(r.balance); } catch (e) {
+          held.release();
           ev.target.disabled = false;
           casino.toast(/finish your hands/i.test(String(e?.message)) ? 'Finish your hands first. Even robbers have manners.'
             : /one heist/i.test(String(e?.message)) ? 'One try per throw-out. Security remembers your face.' : 'The getaway driver flaked. Try again.');
           return;
         }
         me.finish(true);
-        heist(r, v, casino);
+        heist(r, v, casino, held);
       });
     },
   });
 }
 
-function heist(r, v, casino) {
+function heist(r, v, casino, held) {
   const ctx = ctxOf(v);
   const scenes = [...HEIST_SCENES, ...(r.success ? [GETAWAY, ...EVIL_SCENES] : [BUSTED, JAIL])];
   const vip = r.diamond?.vip || {};
@@ -483,12 +485,12 @@ function heist(r, v, casino) {
     key: 'cz-cine-heist', scenes, ctx, theme: r.success ? 'evil' : '',
     onHold: (id, me) => {
       if (id === 'evil-table') {
-        casino.setBalance(r.balance);
+        held.release();
         gamePicker(me, g => { me.finish(true); enterRoom(g); });
         return;
       }
       // the jail cell
-      casino.setBalance(r.balance);
+      held.release();
       me.ui.innerHTML += `<div class="cv-choices" data-testid="casino-jail">
         <p class="cv-seized">Seized: ${fmt(r.seized)} Picky Bucks.</p>
         <button type="button" class="${auto ? 'cv-gold-btn' : 'cv-plain-btn'}" data-testid="casino-jail-bail">${auto ? esc(bailText(auto.club)) : 'Post bail'}</button></div>`;
@@ -498,7 +500,7 @@ function heist(r, v, casino) {
         else casino.roundOver();   // 0 and nothing riding: the normal reload, statement and all
       });
     },
-    onDone: () => (r.success ? enterRoom('blackjack') : casino.roundOver()),
+    onDone: () => { held.release(); if (r.success) enterRoom('blackjack'); else casino.roundOver(); },
   });
 }
 

@@ -466,20 +466,25 @@ export default function mount(el, casino) {
     setChase(true);
 
     let res;
+    const held = casino.hold(amount);   // the bet leaves the header now; the rest waits for the reels (hold.js)
     try {
       // casino_slot_spin('classic') = the same strips and paytable, plus the progressive slice
       res = await casino.rpc('casino_slot_spin', { p_machine: 'classic', p_bet: amount });
     } catch (err) {
+      held.release();
       casino.toast(err.message);
       [resultEl.className, resultEl.textContent] = prev;
       finish();
       return;
     }
 
-    // The bet left the wallet in Postgres already; show it while the reels run.
-    const jpWon = (res.jackpots || []).reduce((a, w) => a + Number(w.amount || 0), 0);
-    casino.setBalance(Number(res.balance) - Number(res.payout) - jpWon);
+    held.land(res.balance);
+    try { await perform(res, amount, held); }
+    finally { held.release(); finish(); }
+    casino.roundOver();
+  }
 
+  async function perform(res, amount, held) {
     const quick = reducedMotion();
     const plan = quick
       ? [{ turns: 3, ms: 260 }, { turns: 4, ms: 380 }, { turns: 5, ms: 500 }]
@@ -502,7 +507,7 @@ export default function mount(el, casino) {
     current = res.stops.slice();
 
     const jackpotParty = !!(res.jackpots && res.jackpots.length);
-    if (jackpotParty) celebrate(res.jackpots, casino);
+    const party = jackpotParty ? celebrate(res.jackpots, casino) : null;
     hist?.refresh();
     resultEl.textContent = resultText(res);
     const q = quipFor(res.win, losses + (res.win ? 0 : 1));
@@ -515,7 +520,7 @@ export default function mount(el, casino) {
       // with it; 10x and up takes over the cabinet (BIG / MEGA / EPIC).
       const tier = winTier(res.win.multiplier);
       const pay = Number(res.payout);
-      const credTo = Number(res.balance) - jpWon;
+      const credTo = casino.balance() + pay;
       setChase(true);
       if (res.win.name === 'Picky Jackpot') root.classList.add('csl-jackpot');
       if (q) casino.say(q);
@@ -535,9 +540,8 @@ export default function mount(el, casino) {
       resultEl.classList.add('is-loss');
       if (q) casino.say(q);
     }
-    await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
-    finish();
-    casino.roundOver();
+    await party;
+    await balanceAfterResult(held);   // the header moves after the result is up
   }
 
   function finish() {

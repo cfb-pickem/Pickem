@@ -53,6 +53,7 @@ try {
     await page.locator(`[data-testid="casino-cine"][data-scene="${id}"]`).waitFor({ timeout: 15000 });
     await wait(settle);
   };
+  const header = () => page.evaluate(() => Number(document.getElementById('cz-balance').textContent.replace(/\D/g, '')));   // what the player is shown
   const holdNext = async id => { await page.evaluate(h => { window.__czCineHold = h; window.__czCineNext(); }, id); };
   const settle = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
@@ -176,6 +177,7 @@ try {
   await step('the heist fails: undercover, vault, shootout, busted, jail; the Players Club posts bail', async () => {
     rigRoll(0.99);
     await page.evaluate(() => { window.__czCineHold = 'undercover'; });
+    const before = await header();
     await page.getByTestId('casino-curb-rob').click();
     await scene('undercover', 2200);
     must(/Blend in\. Don't get spotted\./.test(await page.getByTestId('casino-cine-mission').textContent()), 'mission text');
@@ -183,7 +185,9 @@ try {
     await holdNext('vault'); await scene('vault', 2400); await shot(page, 'vegas-15-vault');
     await holdNext('shootout'); await scene('shootout', 1500); await shot(page, 'vegas-16-shootout');
     await holdNext('busted'); await scene('busted', 1800); await shot(page, 'vegas-17-busted');
+    must(await header() === before, `the header gave the bust away before the cell: ${await header()} of ${before}`);
     await holdNext(''); await scene('jail', 900);
+    must(await header() === 1000, `the header in the cell: ${await header()}`);
     must(/All your Picky Bucks have been seized\./.test(await page.getByTestId('casino-cine-mission').textContent()), 'seized');
     const btn = await page.getByTestId('casino-jail-bail').textContent();
     must(btn.trim() === 'Players Club posted your bail: $1,000 added', btn);
@@ -214,8 +218,9 @@ try {
     await page.getByTestId('casino-curb-rob').waitFor();
     rigRoll(0.05);
     await page.evaluate(() => { window.__czCineHold = 'helicopter'; window.__czCineSpeed = 25; });
+    const before = await header();
     await page.getByTestId('casino-curb-rob').click();
-    await scene('helicopter', 2600); await shot(page, 'vegas-19-helicopter');
+    await scene('helicopter', 2600); must(await header() === before, `the header paid the heist before the getaway: ${await header()} of ${before}`); await shot(page, 'vegas-19-helicopter');
     await page.evaluate(() => { window.__czCineSpeed = 1; });
     await holdNext('evil-greet'); await scene('evil-lobby', 1500); await shot(page, 'vegas-20-evil-lobby');
     await page.evaluate(() => window.__czCineNext());
@@ -223,6 +228,7 @@ try {
     must(/Welcome to my casino, Mr\. Kowalski\. I knew you'd be back\. Everyone comes back\./.test(await page.getByTestId('casino-cine-bubble').textContent()), 'evil greeting');
     await shot(page, 'vegas-21-evil-handshake');
     await holdNext(''); await scene('evil-table', 600);
+    must(await header() === before + 150000, `the header after the getaway: ${await header()}`);
     must(/The house always wins\. Here it wins a little more\./.test(await page.getByTestId('casino-cine-caption').textContent()), 'evil sign');
     await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Blackjack' }).click();
     await page.locator('body.cz-evil').waitFor({ timeout: 15000 });

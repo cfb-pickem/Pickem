@@ -16,8 +16,9 @@ export const PACE = {
 export const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// The header balance catches up only after the result is on screen.
-export async function balanceAfterResult(casino, n) {
+// The header balance catches up only after the result is on screen: the round's hold
+// (hold.js) is released a beat after it.
+export async function balanceAfterResult(hold) {
   if (!reducedMotion()) await sleep(PACE.BALANCE_AFTER_MS);
-  casino.setBalance(n);
+  hold?.release();
 }

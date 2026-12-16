@@ -15,6 +15,7 @@
 // 4 s poll underneath) makes everyone pull what's new. No text ever rides the
 // broadcast, so only seated players can read the chat.
 import { supabase } from '../supabaseClient.js';
+import { afterReveal } from './hold.js';
 
 export const QUICK = ['Nice hand', 'Unreal', "Dealer's hot", 'Hit me', 'GG', '😂', '🔥'];
 export const MAX = 140;
@@ -221,23 +222,27 @@ export function openChat(tableId, poke = () => {}, game = '') {
     try {
       const { data, error } = await supabase.rpc('casino_chat', { p_table: tableId, p_after: last });
       if (error) throw error;
-      const fresh = (data || []).filter(m => m.id > last);
-      if (fresh.length) {
-        msgs = mergeMessages(msgs, fresh);
-        last = msgs[msgs.length - 1].id;
-        if (loaded) {
-          for (const m of fresh) {
-            if (!m.me) bubble(m);
-            if (!m.me && !isOpen()) unread++;
-          }
-          paintBadge();
-        }
-        if (isOpen()) { const end = log.scrollHeight - log.scrollTop - log.clientHeight < 24; paintLog(); if (end) log.scrollTop = log.scrollHeight; }
-      }
-      loaded = true;
+      afterReveal(`chat:${tableId}`, () => take(data));   // Picky calls a big win the moment it's paid
     } catch (_) { /* the next poll tries again */ }
     pulling = false;
     if (again) { again = false; pull(); }
+  }
+  function take(data) {
+    if (dead) return;
+    const fresh = (data || []).filter(m => m.id > last);
+    if (fresh.length) {
+      msgs = mergeMessages(msgs, fresh);
+      last = msgs[msgs.length - 1].id;
+      if (loaded) {
+        for (const m of fresh) {
+          if (!m.me) bubble(m);
+          if (!m.me && !isOpen()) unread++;
+        }
+        paintBadge();
+      }
+      if (isOpen()) { const end = log.scrollHeight - log.scrollTop - log.clientHeight < 24; paintLog(); if (end) log.scrollTop = log.scrollHeight; }
+    }
+    loaded = true;
   }
 
   async function send(text) {

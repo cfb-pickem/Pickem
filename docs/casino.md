@@ -172,6 +172,8 @@ casino.rpc(fn, args)   // -> Promise<data>. Throws Error whose .message is human
 casino.balance()       // -> current balance (number)
 casino.setBalance(n)   // every game RPC returns `balance`; pass it here right away
 casino.roundOver()     // call once each round is fully settled; the shell runs the broke check
+casino.hold(stake)     // open when a bet goes in: h.land(res.balance), then h.release() once the result is up.
+                       // The header, feed, jackpots and history wait for it (js/casino/hold.js)
 casino.say(text)       // Picky says a line in the header speech bubble
 casino.toast(text)     // small transient message
 casino.betInput(el, { min = 1, initial = 100 })

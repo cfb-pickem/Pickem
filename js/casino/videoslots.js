@@ -389,19 +389,31 @@ export default function mount(el, casino) {
     unlock();
     if (soundEnabled()) lever();
     let res;
+    const held = casino.hold(amount);   // the bet leaves the header now; the rest waits for the reels (hold.js)
     try {
       res = await casino.rpc('casino_slot_spin', { p_machine: id, p_bet: amount });
     } catch (err) {
+      held.release();
       casino.toast(err.message);
       msg.textContent = 'Pick a bet and spin';
       busy = false; spinBtn.disabled = false; bet.disable(false);
       return;
     }
     cab.classList.add('crx-hot');
-    const jpTotal = (res.jackpots || []).reduce((a, w) => a + Number(w.amount || 0), 0);
+    held.land(res.balance);
+    try { await perform(res, held); }
+    finally {
+      held.release();
+      cab.classList.remove('crx-hot');
+      busy = false; spinBtn.disabled = false; bet.disable(false);
+    }
+    hist.refresh();
+    casino.roundOver();
+  }
+
+  async function perform(res, held) {
     const pay = Number(res.payout);
-    const credBase = Number(res.balance) - pay - jpTotal;   // the wallet with the bet out, before the win
-    casino.setBalance(credBase);
+    const credBase = casino.balance();   // the wallet with the bet out, before the win
     const quick = reduced();
     const nreels = m.reels.length;
     const stops = (res.stops || []).slice(0, nreels);
@@ -471,12 +483,8 @@ export default function mount(el, casino) {
       msg.className = 'cvs-msg';
       msg.textContent = 'No win';
     }
-    if (res.jackpots && res.jackpots.length) celebrate(res.jackpots, casino);
-    await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
-    cab.classList.remove('crx-hot');
-    busy = false; spinBtn.disabled = false; bet.disable(false);
-    hist.refresh();
-    casino.roundOver();
+    if (res.jackpots && res.jackpots.length) await celebrate(res.jackpots, casino);
+    await balanceAfterResult(held);   // the header moves after the result is up
   }
 
   function paytable() {

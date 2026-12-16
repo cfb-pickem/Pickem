@@ -461,6 +461,8 @@ export default function mount(el, casino) {
   const fx = new Map();      // live.js anim() start times: chips, bubbles, payouts
   let clockOffset = 0;       // local clock minus the server's
   let link = null, linkId = null, again = false;
+  let rev = null;            // my hand is settled but not up yet: the header waits for it (hold.js)
+  let ride = null;           // my hand is out at a shared table, which settles on its own clock
 
   el.innerHTML = `
     <div class="cbj" data-testid="bj-root">
@@ -899,19 +901,35 @@ export default function mount(el, casino) {
   }
 
   // ---------- server ----------
-  async function call(fn, args, { quiet = false } = {}) {
+  // stake: what this move puts down. It leaves the header now; the rest waits for the answer.
+  async function call(fn, args, { quiet = false, stake = null } = {}) {
     const my = ++seq;
+    let bal = stake === null ? null : casino.hold(stake);
     try {
       const data = await casino.rpc(fn, args || {});
-      // a hand that just settled: the header moves after the reveal (render), not before
-      if (data && typeof data.balance === 'number' && !unrevealed(data)) casino.setBalance(data.balance);
+      if (data && typeof data.balance === 'number') {
+        // a hand that just settled: the header moves after the reveal (render), not before
+        if (unrevealed(data) && !rev) { rev = bal || casino.hold(); bal = null; rev.land(data.balance); }
+        else if (bal) bal.land(data.balance);
+        else if (my >= applied) casino.setBalance(data.balance);
+      }
       return { data, my };
     } catch (err) {
       if (!quiet) casino.toast(err.message);
       return { err, my };
+    } finally {
+      if (bal) bal.release();
     }
   }
-  function apply(data, my) {
+  function apply(data, my) { take(data, my); tidy(); }
+  // let go of a hold whose hand isn't on this felt any more, and keep one while mine is out
+  function tidy() {
+    if (rev && !(view && unrevealed(view))) { rev.release(); rev = null; }
+    const out = !!view && !view.solo && riding(mySeat());
+    if (out && !ride) ride = casino.hold(0, { soft: true });
+    else if (!out && ride) { ride.release(); ride = null; }
+  }
+  function take(data, my) {
     // Vegas security is walking over: the busted hand stays on the felt (the
     // server already took the seat) until the throw-out starts
     if (casino.held?.()) return;
@@ -955,10 +973,10 @@ export default function mount(el, casino) {
     if (r.data) apply(r.data, r.my);
     if (!loaded) { loaded = true; render(); }
   }
-  async function act(fn, args) {
+  async function act(fn, args, stake = 0) {
     if (busy) return;
     busy = true; render();
-    const r = await call(fn, args);
+    const r = await call(fn, args, { stake });
     busy = false;
     lastPoll = Date.now();
     if (r.data) { apply(r.data, r.my); poke(); }
@@ -968,7 +986,7 @@ export default function mount(el, casino) {
 
   // ---------- polling + clock (one timer) ----------
   const timer = setInterval(() => {
-    if (!el.isConnected) { clearInterval(timer); stage.close(); timers.forEach(clearTimeout); document.removeEventListener('casino:seated', onSeated); if (link) { link.close(); link = null; } return; }
+    if (!el.isConnected) { clearInterval(timer); view = null; tidy(); stage.close(); timers.forEach(clearTimeout); document.removeEventListener('casino:seated', onSeated); if (link) { link.close(); link = null; } return; }
     if (!view || document.hidden) return;
     // Over on another game's tab with nothing riding at a shared table: stop
     // polling so the seat goes idle and the 90 s sweep frees it, instead of a
@@ -993,6 +1011,9 @@ export default function mount(el, casino) {
     return s.hands.length === 0 || s.payout === null;
   }
   let landsAt = 0;           // when the last card on the felt lands (performance.now), this hand
+  let landing = false;       // cards are still on their way to the felt
+  const stacks = new Map();  // the other seats' stacks as last shown (a settled hand's wait for the cards)
+  let sidesUp = null;        // hand key whose side bet results have been shown
   let revealing = false;     // my settled hand is on its way up (until roundOver answers)
   let landTimer = 0;
   // only touch the DOM when the markup changed (polls mostly return the same table)
@@ -1064,6 +1085,10 @@ export default function mount(el, casino) {
     }
     geoRoot = null;
     const items = schedule(plan, hk, first, dc);
+    // The table is still dealing: the dealer's total, the result, every stack, the
+    // balance and Picky wait for the last card to land, then come up together.
+    landing = !firstView && performance.now() < landsAt;
+    for (const s of view.seats) if (!(landing && s.payout !== null && stacks.has(s.name))) stacks.set(s.name, s.stack);
 
     // other seats, on the rail around the felt: cards and betting circle toward the
     // dealer, the player (avatar, name, live stack) at the rail, a smile-shaped arc
@@ -1075,7 +1100,7 @@ export default function mount(el, casino) {
       let body = '';
       if (s.hands.length) {
         body = s.hands.map((h, i) => `<div class="cbj-shand"><span class="cbj-mcards" data-box="o${s.seat}:${i}"></span><span class="cbj-mtot">${totalText(h)}</span></div>` +
-          (h.result && s.hands.length > 1 ? `<div class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}${h.doubled ? ' (2x)' : ''}</div>` : '')).join('');
+          (h.result && !landing && s.hands.length > 1 ? `<div class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}${h.doubled ? ' (2x)' : ''}</div>` : '')).join('');
       }
       const old = view.phase === 'betting' && s.hands.length > 0;
       return `<div class="cbj-seat${on ? ' cbj-on' : ''}${old ? ' cbj-old' : ''}" data-testid="bj-seat" data-seat="${s.seat}" data-name="${esc(s.name)}"`
@@ -1083,14 +1108,15 @@ export default function mount(el, casino) {
         + `<div class="cbj-shands">${body}</div>`
         + spot(s, hk, `<div class="cbj-sst ${status(s).cls}" data-testid="bj-seat-status">${status(s).html}</div>`)
         + `<div class="cbj-shead">${avatar(s)}<div class="cbj-who"><b>${esc(s.name)}</b>`
-        + `<span class="cbj-stk" data-testid="bj-seat-stack" data-roll="s${s.seat}:${esc(s.name)}" data-v="${s.stack}">${fmt(s.stack)}</span></div></div>`
+        + `<span class="cbj-stk" data-testid="bj-seat-stack" data-roll="s${s.seat}:${esc(s.name)}" data-v="${stacks.get(s.name)}">${fmt(stacks.get(s.name))}</span></div></div>`
         + `${bubble(s, hk)}${seatDelta(s, hk)}</div>`;
     }).join(''));
 
     // my hands
     const myTurn = !!(me && view.phase === 'playing' && me.turn && !view.solo);
+    const myStack = me ? (landing ? casino.balance() : me.stack) : 0;
     setHTML(myLabel, me ? `${avatar(me)}<div class="cbj-who"><b>${esc(me.name)} (you)</b>`
-      + `<span class="cbj-stk" data-testid="bj-my-stack" data-roll="me" data-v="${me.stack}">${fmt(me.stack)}</span></div>${spot(me, hk)}${bubble(me, hk)}${seatDelta(me, hk)}` : 'You');
+      + `<span class="cbj-stk" data-testid="bj-my-stack" data-roll="me" data-v="${myStack}">${fmt(myStack)}</span></div>${spot(me, hk)}${bubble(me, hk)}${seatDelta(me, hk)}` : 'You');
     myLabel.classList.toggle('cbj-myturn', myTurn);
     const split = me && me.hands.length > 1;
     handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '') + (me && me.hands.length > 2 ? ' cbj-split4' : '');
@@ -1098,7 +1124,7 @@ export default function mount(el, casino) {
       setHTML(handsEl, me.hands.map((h, i) => {
         const on = view.phase === 'playing' && me.active === i && split;
         // a split hand's result rides on its bet line, so the felt doesn't grow a row when the hand settles
-        const res = h.result && split ? ` <span class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}</span>` : '';
+        const res = h.result && split && !landing ? ` <span class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}</span>` : '';
         const dbl = h.doubled ? (split ? ' (2x)' : ' (doubled)') : '';
         const ins = i === 0 && me.insurance > 0 ? ` &middot; insured ${fmt(me.insurance)}` : '';
         return `<div class="cbj-hand${on ? ' cbj-act' : ''}"><div class="cbj-cards" data-box="m:${i}"></div>` +
@@ -1122,9 +1148,6 @@ export default function mount(el, casino) {
       if (!first) gesture(a.a, felt.querySelector(`[data-seat="${s.seat}"] .cbj-shands`), true);
     }
 
-    // The table is still dealing: the dealer's total, the result, the balance
-    // and Picky wait for the last card to land, then come up together.
-    const landing = !firstView && performance.now() < landsAt;
     handsEl.classList.toggle('cbj-landing', landing);
     if (me && me.hands.length && me.payout !== null && !firstView && reported !== `${view.table_id}:${view.hand_no}`) revealing = true;
     clearTimeout(landTimer);
@@ -1141,12 +1164,13 @@ export default function mount(el, casino) {
       if (reported !== rk) {
         reported = rk;
         if (!firstView) quip(me, net);
-        const settle = view.balance;
+        const bal = rev;
+        rev = null;
         (async () => {
           try {
-            if (typeof settle === 'number') await balanceAfterResult(casino, settle);
+            if (bal) await balanceAfterResult(bal);
             await casino.roundOver();
-          } finally { revealing = false; }
+          } finally { if (bal) bal.release(); revealing = false; }
         })();
       }
     } else {
@@ -1166,7 +1190,7 @@ export default function mount(el, casino) {
       if (view.can.bet) m = view.solo ? 'Place your bet. The dealer is already bored.'
         : `Place your bets. ${inNow} of ${view.seats.length} locked in.`;
       else if (me && me.locked) m = still.length ? `Bet in. Waiting for ${names(still)}<span class="lv-dots"></span>` : 'Bet in. Dealing.';
-      else if (view.balance < 1) m = 'Out of Picky Bucks. Beg Picky for a refill.';
+      else if (view.balance < 1 && !landing) m = 'Out of Picky Bucks. Beg Picky for a refill.';
     } else if (view.phase === 'playing') {
       if (view.can.hit) m = split ? `Hand ${me.active + 1} of ${me.hands.length}. Your move.` : 'Your move.';
       else if (!me || !me.hands.length) m = 'Sitting this one out. Next hand soon.';
@@ -1191,7 +1215,8 @@ export default function mount(el, casino) {
     // side bet results come up with the deal
     const sr = me && me.side_res;
     const sideBits = [];
-    if (sr) for (const [k, nm] of [['pp', 'Perfect Pairs'], ['t3', '21+3']]) {
+    if (!landing) sidesUp = hk;
+    if (sr && sidesUp === hk) for (const [k, nm] of [['pp', 'Perfect Pairs'], ['t3', '21+3']]) {
       const x = sr[k];
       if (!x || !Number(x.amount)) continue;
       sideBits.push(x.key ? `${nm}: ${SIDE_KEY[x.key] || x.key}, pays ${fmt(x.payout)}` : `<span class="cbj-bad">${nm}: no</span>`);
@@ -1291,7 +1316,7 @@ export default function mount(el, casino) {
       stacks = s.hands.map(h => h.bet); side = s.side; ins = Number(s.insurance || 0);
       total = stacks.reduce((a, b) => a + b, 0);
     }
-    const settled = view.phase === 'done' && s.net !== null && s.net !== undefined;
+    const settled = view.phase === 'done' && !landing && s.net !== null && s.net !== undefined;
     const lost = settled && s.net < 0, won = settled && s.net > 0;
     let inner = stacks.map((b, i) => {
       const a = lost ? animAt(`${handKey}:take${s.seat}:${i}`, 'cbj-take', 700, settleAt(s), 'lv-gone', i ? null : SFX.chip)
@@ -1328,6 +1353,7 @@ export default function mount(el, casino) {
       if (s.active === null) return { cls: '', html: esc(actText(s.last_act)) || 'Done' };
       return { cls: 'cbj-dim', html: 'Waiting' };
     }
+    if (ph === 'done' && landing) return { cls: '', html: esc(actText(s.last_act)) || 'Done' };
     if (ph === 'done' && s.net !== null && s.net !== undefined) {   // the amount is right above it on the felt
       return s.net > 0 ? { cls: 'cbj-up', html: 'Won' } : s.net < 0 ? { cls: 'cbj-down', html: 'Lost' } : { cls: '', html: 'Push' };
     }
@@ -1378,14 +1404,16 @@ export default function mount(el, casino) {
     busy = true; render();
     const r = await call('casino_leave', { p_game: 'blackjack' });
     busy = false;
-    if (r.data) { poke(); view = null; applied = r.my; relink(); render(); } else render();
+    if (r.data) { poke(); view = null; applied = r.my; tidy(); relink(); render(); } else render();
   });
   actBtns.forEach(b => b.addEventListener('click', () => {
     unlock();
     // the hand signal goes on the felt the moment you make it (the server still decides what happens)
     const me = mySeat();
     if (me && view && view.can[b.dataset.act] && !busy) gesture(b.dataset.act, handsEl.querySelector(`[data-box="m:${me.active ?? 0}"]`));
-    act('casino_bj_act', { p_action: b.dataset.act });
+    const on = me && me.hands[me.active ?? 0];
+    const stake = !on ? 0 : { double: on.bet, split: on.bet, insurance: Math.floor(on.bet / 2) }[b.dataset.act] || 0;
+    act('casino_bj_act', { p_action: b.dataset.act }, stake);
   }));
   dealBtn.addEventListener('click', () => {
     const v = bet.value;
@@ -1395,8 +1423,8 @@ export default function mount(el, casino) {
     bet.placed(v);
     unlock();
     SFX.chip(0);
-    if (pp || t3) act('casino_bj_bet2', { p_bet: v, p_pp: pp, p_t3: t3 });
-    else act('casino_bj_bet', { p_bet: v });
+    if (pp || t3) act('casino_bj_bet2', { p_bet: v, p_pp: pp, p_t3: t3 }, v + pp + t3);
+    else act('casino_bj_bet', { p_bet: v }, v);
   });
 
   render();

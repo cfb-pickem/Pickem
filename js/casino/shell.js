@@ -19,6 +19,7 @@ import { startBowls } from './bowls.js';
 import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
+import { till, afterReveal } from './hold.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -78,7 +79,7 @@ export const RELOAD_TAIL = {
 
 const $ = (id) => document.getElementById(id);
 
-const state = { balance: 0, riding: 0, room: 'main', mounted: new Set(), brokeOpen: false, brokeChecking: false, rideGames: new Set(), lord: null,
+const state = { balance: 0, riding: 0, room: 'main', mounted: new Set(), brokeOpen: false, brokeChecking: false, statusDue: false, afterRound: false, rideGames: new Set(), lord: null,
   phrase: 'Chuck P is the smartest CFB Genius I have ever met' };
 
 // The reload statement: Chuck P's until a new Lord is crowned, then the Lord's (the server says which).
@@ -142,9 +143,16 @@ function say(text) {
   if (head) { head.classList.remove('is-talking'); void head.offsetWidth; head.classList.add('is-talking'); }
 }
 
-function setBalance(n) {
+// Every balance the server sends comes through here. While a round is still playing
+// out on screen it waits in the till (hold.js) until the result is up.
+// bg: a background read; with a hand in play it's dropped and read again after.
+function setBalance(n, { gain, bg = false } = {}) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return;
-  n = Number(n);
+  if (bg && till.busy()) { state.statusDue = true; return; }
+  till.set(Number(n), { gain: Number(gain) || 0 });
+}
+
+function showBalance(n) {
   const el = $('cz-balance');
   if (el && n !== state.balance) {
     el.classList.remove('up', 'down');
@@ -201,7 +209,7 @@ let ridingTimer = null;
 function refreshRidingSoon() {
   clearTimeout(ridingTimer);
   ridingTimer = setTimeout(async () => {
-    try { showRiding((await rpc('casino_status')).riding); } catch (e) { /* header decoration */ }
+    try { const r = (await rpc('casino_status')).riding; afterReveal('riding', () => showRiding(r)); } catch (e) { /* header decoration */ }
   }, 500);
 }
 
@@ -219,23 +227,37 @@ function showRiding(r) {
 // open hand; the server re-checks both before it pays.
 // afterRound: a game just finished a round on screen (casinoApi.roundOver), so a
 // Vegas throw-out or invite waits for the hand to play out (vegas.js).
+// A read that lands while a round is still on screen would give it away, and one
+// taken before a round started is out of date after it: both are asked again once
+// the last hold is released (hold.js).
 async function roundOver(afterRound) {
-  if (state.brokeChecking || state.brokeOpen) return;
+  if (state.brokeOpen) return;
+  const mine = afterRound === true;
+  if (mine) state.afterRound = true;
+  if (state.brokeChecking || (mine ? till.revealing() : till.busy())) { state.statusDue = true; return; }
   state.brokeChecking = true;
+  state.statusDue = false;
+  afterRound = state.afterRound;
+  state.afterRound = false;
+  const epoch = till.epoch();
   try {
     const st = await rpc('casino_status');
+    if (epoch !== till.epoch()) { state.statusDue = true; state.afterRound = state.afterRound || afterRound; return; }
     setBalance(st.balance);
     showRiding(st.riding);
     showLord(st.lord);
     applyPhrase(st.phrase);
-    tierUpdate(st.diamond, { settled: true, afterRound: afterRound === true });
+    tierUpdate(st.diamond, { settled: true, afterRound });
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
   } finally {
     state.brokeChecking = false;
+    if (state.statusDue && !(state.afterRound ? till.revealing() : till.busy())) roundOver(state.afterRound);
   }
 }
+// The last hold is gone. A beat later, so a game's own roundOver goes first.
+till.wire({ show: showBalance, onClear: () => { if (state.statusDue) setTimeout(() => { if (state.statusDue) roundOver(); }, 0); } });
 
 // THE LORD. The latest wallet to cross 1,000,000 takes the crown (Postgres:
 // casino_lord, one row per current reign; casino_lord_reigns keeps them all).
@@ -380,7 +402,9 @@ const casinoApi = {
   rpc, setBalance, say, toast, notify,
   roundOver: () => roundOver(true),
   held: () => vipHolding(),   // a Vegas throw-out is waiting on the hand: tables keep the last view up
-  balance: () => state.balance,
+  balance: () => till.balance(),
+  hold: (stake, opts) => till.hold(stake, opts),   // hold.js: a round is playing out on screen
+  afterReveal,
   room: () => state.room,
   maxBet: () => state.maxBet ?? 50000,
   minBet: () => state.minBet ?? 1,
@@ -488,10 +512,11 @@ async function refreshFeed() {
   if (document.hidden) return;
   try {
     const rows = await rpc('casino_feed');
-    const ul = $('cz-feed');
-    ul.innerHTML = (rows || []).slice(0, 8).map(r =>
-      `<li>${feedLine(r)} <span class="cz-ago">${relTime(r.at)}</span></li>`).join('')
-      || '<li>Quiet in here. Go lose something.</li>';
+    afterReveal('feed', () => {   // my own win is in it
+      $('cz-feed').innerHTML = (rows || []).slice(0, 8).map(r =>
+        `<li>${feedLine(r)} <span class="cz-ago">${relTime(r.at)}</span></li>`).join('')
+        || '<li>Quiet in here. Go lose something.</li>';
+    }, { hand: true });
   } catch (e) { /* the feed is decoration */ }
 }
 
@@ -575,12 +600,15 @@ export async function startCasino() {
   // Lord, Diamond and statement only: the balance stays with the games (a poll
   // must never show a win before the reels stop).
   setInterval(async () => {
-    if (document.hidden || state.brokeChecking) return;
+    if (document.hidden || state.brokeChecking || till.revealing()) return;
     try {
+      const epoch = till.epoch();
       const st = await rpc('casino_status');
-      showLord(st.lord, true);
+      if (epoch !== till.epoch() || till.revealing()) return;   // a round started meanwhile: it would show its bonus early
+      // with a hand in play, anything about me waits for roundOver: the table may have just settled it
+      if (!till.busy() || !st.lord?.is_me) showLord(st.lord, true);
       applyPhrase(st.phrase);
-      tierUpdate(st.diamond);
+      if (!till.busy()) tierUpdate(st.diamond);
     } catch (e) { /* decoration */ }
   }, 8000);
   if (!entered.first_visit) roundOver();

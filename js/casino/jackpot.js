@@ -9,6 +9,7 @@
 // when a spin comes back with jackpot wins in it.
 
 import { fmt } from './ui.js';
+import { afterReveal } from './hold.js';
 import { fanfare, soundEnabled } from '../slotsound.js';
 import { FX, celebrate as fxCelebrate, shake as fxShake, countUp } from './fx.js';
 
@@ -123,9 +124,12 @@ function animate() {
 export async function refreshJackpots() {
   if (!api) return null;
   try {
-    latest = await api.rpc('casino_jackpots_view', {});
-    for (const b of boards) paint(b);
-    animate();
+    const v = await api.rpc('casino_jackpots_view', {});
+    afterReveal('jackpots', () => {   // a meter that just reset is my own hit
+      latest = v;
+      for (const b of boards) paint(b);
+      animate();
+    });
   } catch { /* the meters are decoration; the next poll tries again */ }
   return latest;
 }
@@ -161,9 +165,10 @@ const QUIPS = {
   grand: 'THE GRAND. I am going to need to see some ID. And maybe a lawyer.',
 };
 
-/** Throw the party for wins [{tier, name, amount, how}] (biggest last). */
+/** Throw the party for wins [{tier, name, amount, how}] (biggest last). Resolves when
+ *  the amount has counted up (or the player closed it): the header moves after that. */
 export function celebrate(wins, casino) {
-  if (!Array.isArray(wins) || !wins.length) return;
+  if (!Array.isArray(wins) || !wins.length) return Promise.resolve();
   injectCss();
   const order = wins.slice().sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));
   const top = order[order.length - 1];
@@ -186,8 +191,10 @@ export function celebrate(wins, casino) {
   const amt = box.querySelector('.cjw-a');
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The count-up lands with a spring when it hits the total.
+  let counted;
+  const shownAll = new Promise(res => { counted = res; });
   countUp(amt, 0, total, { ms: reduce ? 0 : 2200, fmt: n => '+' + fmt(Math.round(n)) })
-    .then?.(() => box.isConnected && amt.classList.add('is-done'));
+    .then?.(() => { if (box.isConnected) amt.classList.add('is-done'); counted(); });
   let fx = null;
   if (!reduce) {
     // One canvas for the whole party: a burst off the title, then a coin and confetti rain sized to the tier.
@@ -212,11 +219,12 @@ export function celebrate(wins, casino) {
   }
   if (soundEnabled()) { fanfare(); setTimeout(fanfare, 900); }
   casino?.say?.(QUIPS[top.tier] || QUIPS.mini);
-  const close = () => { fx?.destroy(); box.remove(); refreshJackpots(); };
+  const close = () => { fx?.destroy(); box.remove(); counted(); refreshJackpots(); };
   box.querySelector('.cjw-ok').addEventListener('click', close);
   box.querySelector('.cjw-ok').focus();
   for (const b of boards) {
     const m = b.el.querySelector(`[data-tier="${top.tier}"]`);
     if (m) { m.classList.remove('cjp-hit'); void m.offsetWidth; m.classList.add('cjp-hit'); }
   }
+  return shownAll;
 }

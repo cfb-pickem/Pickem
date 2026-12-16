@@ -115,9 +115,14 @@ export function startOffers(casino, el) {
   const wanted = Number(new URLSearchParams(location.search).get('offer')) || null;
 
   async function load() {
+    let d;
     try {
-      st.data = await casino.rpc('casino_offers');
+      d = await casino.rpc('casino_offers');
     } catch (e) { return; }  // the box is extra: a failed read just leaves it as it was
+    casino.afterReveal('offers', () => take(d));   // a win boost or insurance that just paid is in it
+  }
+  function take(d) {
+    st.data = d;
     if (wanted && !st.hot) {
       st.hot = wanted;
       st.open = true;
@@ -185,7 +190,7 @@ export function startOffers(casino, el) {
     bar.dataset.settled = c.settled ? '1' : '0';
     if (c.settled && st.shown !== c.offer + ':done') {   // the result stays up a few seconds, once
       st.shown = c.offer + ':done';
-      if (Number(c.clawed) > 0 && st.clockSrvBal != null) casino.setBalance(st.clockSrvBal);   // the claw-back moved it
+      if (Number(c.clawed) > 0 && st.clockSrvBal != null) casino.setBalance(st.clockSrvBal, { bg: true });   // the claw-back moved it
       casino.toast(Number(c.clawed) > 0 ? `Time's up. You wagered ${fmt(got)} of ${fmt(need)}, so Picky took back ${fmt(c.clawed)}.`
         : `Bonus cleared: you put all ${fmt(need)} in play. It's yours.`);
       setTimeout(() => document.querySelector('.czo-clock[data-settled="1"]')?.remove(), 6000);
@@ -297,7 +302,7 @@ export function startOffers(casino, el) {
     try {
       if (a === 'claim') {
         const r = await casino.rpc('casino_offer_redeem', { p_id: Number(btn.dataset.id) });
-        casino.setBalance(r.balance);
+        casino.setBalance(r.balance, { gain: r.offer?.mech === 'chips' ? r.offer.paid : 0 });
         casino.toast(r.message);
         casino.say(r.offer.kind === 'diamond_gift' ? 'Welcome to the club. Try not to embarrass me.'
           : r.offer.kind === 'apology' ? 'My bad. It won\'t happen again. It will, but not like that.'
@@ -306,7 +311,7 @@ export function startOffers(casino, el) {
         casino.roundOver();   // an apology can carry the Vegas invitation, a Diamond gift its unlock: show it now
       } else if (a === 'spin') {
         const r = await casino.rpc('casino_promo_spin', { p_id: Number(btn.dataset.id) });
-        casino.setBalance(r.balance);
+        casino.setBalance(r.balance, { gain: r.won });
         const line = (r.line || []).join(' ');
         casino.toast(r.won > 0 ? `${line}: won ${fmt(r.won)} on Picky's dime.` : `${line}: nothing. Even free, you lose.`);
       } else if (a === 'optout') {

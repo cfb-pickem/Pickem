@@ -503,16 +503,25 @@ export default function mount(el, casino) {
     if (!reduce) { view.push(); call(''); camOn(); }
     if (soundEnabled()) scheduleClick(0, 0.5, 0.7);
     let res;
+    const held = casino.hold(sent.reduce((a, b) => a + b.amount, 0));   // the bets leave the header now; the rest waits for the ball (hold.js)
     try {
       res = await casino.rpc('casino_roulette_spin', { p_wheel: wheel, p_bets: sent });
     } catch (err) {
+      held.release();
       casino.toast(err.message);
       msg.textContent = 'Place your bets';
       view.cancel(); camOff();
       busy = false; spinBtn.disabled = false;
       return;
     }
-    casino.setBalance(Number(res.balance) - Number(res.payout));
+    held.land(res.balance);
+    try { await perform(res, sent, held); }
+    finally { held.release(); busy = false; spinBtn.disabled = false; }
+    hist.refresh();
+    casino.roundOver();
+  }
+
+  async function perform(res, sent, held) {
     const idx = WHEELS[wheel].order.indexOf(res.pocket);
     const plan = view.launch(idx);
     if (!reduce) {
@@ -550,10 +559,7 @@ export default function mount(el, casino) {
     bets = [];
     $('.crl-tot').textContent = pay > 0 ? `Paid ${fmt(pay)} on ${fmt(total)}` : `${fmt(total)} swept`;
     paintChips();
-    await balanceAfterResult(casino, Number(res.balance));   // the header moves after the result is up
-    busy = false; spinBtn.disabled = false;
-    hist.refresh();
-    casino.roundOver();
+    await balanceAfterResult(held);   // the header moves after the result is up
   }
 
   el.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => {

@@ -158,7 +158,7 @@ function openBanner() {
       try { r = await api.rpc('casino_daily_claim'); } catch (e) { h.update({ detail: e.message, expanded: true }); return false; }
       view = r;
       paintFlame();
-      api.setBalance(r.balance);
+      api.setBalance(r.balance, { gain: r.already ? 0 : r.paid });
       if (r.paused) h.update({ text: 'Empty. Picky is tapped out.', action: null, kind: 'info', detail: r.message || '', ttl: 5000 });
       else {
         h.update({ text: `Day ${r.streak} streak`, amount: r.already ? r.amount : r.paid, action: null, kind: 'reward',
@@ -224,7 +224,9 @@ function openCard(byTap = false) {
       countUp(amt, Number(r.paid || 0));
     }
     msg.textContent = r.message || '';
-    api.setBalance(r.balance);
+    const held = api.hold();   // the header moves after the count-up
+    held.land(r.balance);
+    setTimeout(held.release, r.paid && !r.already && !reduced() ? 700 : 0);
     if (!r.paused && !r.already) api.say(`Day ${r.streak} streak. Picky is paying you to come back. He'll get it back.`);
     ok.hidden = false;
     ok.focus();

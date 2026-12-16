@@ -18,6 +18,7 @@ import { fmt } from './ui.js';
 import { freshShell } from './fresh.js';
 import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
+import { afterReveal } from './hold.js';
 
 const RULE = "Everybody's Picky Bucks, live. Most Picky Bucks wears the crown.";
 const POLL_MS = 30000;   // casino_leaderboard is the priciest RPC; the tab click + tab focus refresh right away
@@ -211,22 +212,25 @@ export default function mount(el, casino) {
     try {
       const [b, badges] = await Promise.all([casino.rpc('casino_leaderboard'),
         casino.rpc('casino_badges').catch(() => [])]);
-      const byTeam = new Map((badges || []).map(x => [String(x.team_id), x]));
-      const ps = ordered(b && b.players).map(p => ({ ...p, badges: byTeam.get(String(p.team_id)) }));
-      house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
-      list.innerHTML = ps.length ? ps.map(p => rowHtml(p)).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
-      rule.textContent = b && b.lord
-        ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. Most Picky Bucks wears the crown.`
-        : RULE;
-      const boss = ps.find(p => p.is_me && p.commissioner);
-      admin.hidden = !boss;
-      stamp.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-      el.dataset.loaded = String(Date.now());
+      afterReveal('leaderboard', () => paint(b, badges));   // my own row has my balance in it
     } catch (e) {
       stamp.textContent = 'Could not refresh';
     } finally {
       busy = false;
     }
+  }
+  function paint(b, badges) {
+    const byTeam = new Map((badges || []).map(x => [String(x.team_id), x]));
+    const ps = ordered(b && b.players).map(p => ({ ...p, badges: byTeam.get(String(p.team_id)) }));
+    house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
+    list.innerHTML = ps.length ? ps.map(p => rowHtml(p)).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
+    rule.textContent = b && b.lord
+      ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. Most Picky Bucks wears the crown.`
+      : RULE;
+    const boss = ps.find(p => p.is_me && p.commissioner);
+    admin.hidden = !boss;
+    stamp.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    el.dataset.loaded = String(Date.now());
   }
 
   refresh();

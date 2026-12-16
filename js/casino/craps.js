@@ -827,12 +827,14 @@ export default function mount(el, casino) {
     const motion = !reduced();
     const fresh = newShooter;
     const sent = pending.slice();
+    const held = casino.hold(sent.reduce((a, w) => a + w.amount, 0));   // the new bets leave the header now; the rest waits for the dice (hold.js)
     const req = casino.rpc('casino_craps_roll', { p_bets: sent }).then(v => ({ v }), e => ({ e }));
     if (fresh) call('New shooter!', 'Five dice out. Shooter picks two.');
     else call(table.point ? 'Dice are out' : 'Coming out!', table.point ? `The point is ${table.point}. Hands up.` : 'Hands up, dice are out.');
     const prep = motion ? (fresh ? offerFive() : pushOut()) : Promise.resolve();
     const [{ v, e }] = await Promise.all([req, prep]);
     if (e) {
+      held.release();
       casino.toast(e.message);
       call('No roll', 'Try that again.');
       if (motion) lastPull = pullHome();
@@ -840,10 +842,17 @@ export default function mount(el, casino) {
       return;
     }
     pending = [];
+    held.land(v.balance);
+    try { await perform(v, motion, held); }
+    finally { held.release(); busy = false; rollBtn.disabled = false; }
+    hist.refresh();
+    casino.roundOver();
+  }
+
+  async function perform(v, motion, held) {
     const last = v.last || {};
     const d = (last.dice || [1, 1]).map(Number);
     const ret = Number(last.ret || 0);
-    casino.setBalance(Number(v.balance) - ret);
     if (motion) await throwDice(d);
     else {
       const plan = planThrow(7, d);
@@ -884,7 +893,7 @@ export default function mount(el, casino) {
     if (won.some(r => Number(r.ret) - Number(r.stake) >= 15 * Math.max(1, Number(r.stake))) && soundEnabled()) fanfare();
     if (sevenOut && res.some(r => r.result === 'lose') && Math.random() < 0.4) casino.say(quip(SEVEN_OUT));
     lastPull = motion ? sleep(900).then(pullHome) : Promise.resolve();
-    await Promise.all([balanceAfterResult(casino, Number(v.balance)), chipsDone]);   // the header moves after the result is up
+    await Promise.all([balanceAfterResult(held), chipsDone]);   // the header moves after the result is up
     // a stick change happens between rolls, for everyone at once
     const nowMan = dealerAt(STICK_TABLE, Date.now());
     if (nowMan !== man.id) {
@@ -892,9 +901,6 @@ export default function mount(el, casino) {
       man.set(nowMan, { handoff: true });
       setTimeout(() => call('Stick change', `${DEALERS[was] ? DEALERS[was].name : 'The stickman'} is on break. ${DEALERS[nowMan].name} has the stick.`), 1400);
     }
-    busy = false; rollBtn.disabled = false;
-    hist.refresh();
-    casino.roundOver();
   }
 
   $('[data-act="clear"]').addEventListener('click', () => { if (!busy) { pending = []; paint(); } });

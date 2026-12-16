@@ -11,7 +11,7 @@
 const KEY = 'cz-stale-reload';
 
 export function freshShell(casino) {
-  if (casino && casino.fresh) return true;
+  if (casino && casino.fresh && casino.hold) return true;   // hold: the games need it (2026-12-16)
   try {
     if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 600000) return true;
     sessionStorage.setItem(KEY, String(Date.now()));

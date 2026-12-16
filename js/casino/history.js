@@ -6,6 +6,7 @@
 // counting past 20 as long as the page refreshes the panel after each round.
 
 import { fmt } from './ui.js';
+import { afterReveal } from './hold.js';
 import { routineTotals } from './notice.js';
 
 const CSS = `
@@ -108,7 +109,9 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
   async function refresh() {
     let rows;
     try { rows = await casino.rpc('casino_history', { p_game: game }); } catch { return; }
-    rows = Array.isArray(rows) ? rows : [];
+    afterReveal(`history:${testid}`, () => take(Array.isArray(rows) ? rows : []));
+  }
+  function take(rows) {
     let t = readTally(game);
     // First look this session: start counting from the newest row already there.
     if (!t) t = { rounds: 0, wagered: 0, paid: 0, best: 0, lastId: rows.length ? Number(rows[0].id) : 0 };

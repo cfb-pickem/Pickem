@@ -468,6 +468,7 @@ export default function mount(el, casino) {
   let holdUntil = 0;          // don't ask for the next state before the show is done
   let showUntil = 0;          // a showdown on screen: a new hand waits for it
   let pending = null, pendT = null;
+  let leaving = null;         // all in and standing up: a hold till the hand is over (hold.js)
   let potHold = null;         // {hn, until, amt}: the pot before the bets land in it
   let stackHold = null;       // {hn, until, map}: winners' stacks before the push
   let shows = null;           // {hn, revealAt, hiAt, pushAt, resultAt, best, winners}
@@ -493,6 +494,7 @@ export default function mount(el, casino) {
     clearTimeout(pollTimer); pollTimer = null;
     clearInterval(ticker); ticker = null;
     clearTimeout(pendT);
+    leaving?.release(); leaving = null;
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('casino:seated', onSeated);
     if (link) { link.close(); link = null; linkId = null; }
@@ -560,6 +562,15 @@ export default function mount(el, casino) {
   function apply(v) {
     if (casino.held?.()) return;   // Vegas security is walking over: the last hand stays up
     if (!v) return;
+    const now = performance.now();
+    // the next hand came (or my seat is gone) while the last showdown is still on the felt: finish the show first
+    if (V && now < showUntil && (v.table_id !== V.table_id || v.hand_no !== V.hand_no)) {
+      pending = v;
+      clearTimeout(pendT);
+      pendT = setTimeout(() => { const p = pending; pending = null; if (p && alive()) { apply(p); schedule(); } }, showUntil - now + 20);
+      return;
+    }
+    if (!v.table_id) { leaving?.release(); leaving = null; }
     if (v.balance !== undefined && v.balance !== null) casino.setBalance(v.balance);
     if (!v.table_id) {
       const was = seated();
@@ -567,14 +578,6 @@ export default function mount(el, casino) {
       relink(); tellFloor();
       render();
       if (was) { casino.toast('You left the table'); casino.roundOver(); }   // a deferred stand-up finished
-      return;
-    }
-    // the next hand came while the last showdown is still on the felt: finish the show first
-    const now = performance.now();
-    if (V && v.table_id === V.table_id && v.hand_no !== V.hand_no && now < showUntil) {
-      pending = v;
-      clearTimeout(pendT);
-      pendT = setTimeout(() => { const p = pending; pending = null; if (p && alive()) { apply(p); schedule(); } }, showUntil - now + 20);
       return;
     }
     pending = null;
@@ -641,6 +644,7 @@ export default function mount(el, casino) {
     poke();
     if (r.table_id) {   // all in: we leave when this hand ends
       casino.toast('You will leave after this hand');
+      leaving ||= casino.hold(0, { soft: true });   // the cash-out lands when the hand ends: not before the show
       apply(r);
       return;
     }

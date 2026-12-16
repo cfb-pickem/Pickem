@@ -497,8 +497,9 @@ export default function mount(el, casino) {
 
   function jackpots(v) {
     const list = (v && v.jackpots) || [];
-    if (list.length > seenJp) celebrate(list.slice(seenJp), casino);
+    const fresh = list.slice(seenJp);
     seenJp = list.length;
+    return celebrate(fresh, casino);
   }
 
   // the flipped cards have all landed (one at a time, PACE.CARD_MS apart)
@@ -595,10 +596,10 @@ export default function mount(el, casino) {
     if (won) {
       // a win already counted up on the meter (collected after the double up screen) just banks into CREDIT
       const was = Number(String(winM.textContent).replace(/,/g, '')) || 0;
-      rollup(was, pay, { creditTo: Number(v.balance), coinValue: Number(v.bet) / Math.max(1, Number(v.coins) || 1) });
+      rollup(was, pay, { creditTo: casino.balance() + pay, coinValue: Number(v.bet) / Math.max(1, Number(v.coins) || 1) });
     } else {
       winM.textContent = '0';
-      credit = Number(v.balance) || credit; creditM.textContent = fmt(credit);
+      credit = casino.balance(); creditM.textContent = fmt(credit);
     }
     if (lostDouble) casino.say('Greedy. I respect it. I also keep it.');
     else if (BIG[k]) casino.say(pick(k === 'royal' ? QUIPS.royal : k === 'sf' ? QUIPS.sf : QUIPS.quads));
@@ -606,20 +607,26 @@ export default function mount(el, casino) {
     else if (!won && Math.random() < 0.3) casino.say(pick(QUIPS.none));
   }
 
-  async function call(fn, args, { holdBalance = false } = {}) {
+  // bal: the round's hold (hold.js). The server's balance stays off the header until it's released.
+  async function call(fn, args, bal) {
     const v = await casino.rpc(fn, args);
-    if (!holdBalance) casino.setBalance(v.balance);   // a finished round's balance waits for the reveal
-    jackpots(v);
+    bal.land(v.balance);
     return v;
   }
+  // the hand goes on: a jackpot it just hit shows once the cards are up, and the header after it
+  async function letGo(v, flip, bal) {
+    if (((v && v.jackpots) || []).length > seenJp) { await sleep(landMs(flip)); await jackpots(v); }
+    bal.release();
+  }
 
-  async function finishRound(v, flip) {
+  async function finishRound(v, flip, bal) {
     // no double up wanted: bank the win right away, like a real machine
-    if (v.status === 'open' && v.phase === 'won' && !doubleOn) v = await call('casino_vpx_collect', {}, { holdBalance: true });
-    if (v.status === 'open') { casino.setBalance(v.balance); show(v, flip); }
+    if (v.status === 'open' && v.phase === 'won' && !doubleOn) v = await call('casino_vpx_collect', {}, bal);
+    if (v.status === 'open') { show(v, flip); letGo(v, flip, bal); }
     else {
       await showDone(v, flip);
-      await balanceAfterResult(casino, Number(v.balance));
+      await jackpots(v);
+      await balanceAfterResult(bal);
       hist.refresh(); casino.roundOver();
     }
   }
@@ -637,13 +644,16 @@ export default function mount(el, casino) {
     winM.textContent = '0';
     resultEl.textContent = ''; resultEl.classList.remove('cpk-won'); handEl.textContent = ''; duMsg.textContent = '';
     faceDown([0, 1, 2, 3, 4]);
+    const bal = casino.hold(sp.coins * sp.coin);
     try {
       seenJp = 0;
-      const v = await call('casino_vpx_deal', { p_game: game, p_coins: sp.coins, p_coin: sp.coin });
-      credit = Number(v.balance) || credit;
+      const v = await call('casino_vpx_deal', { p_game: game, p_coins: sp.coins, p_coin: sp.coin }, bal);
+      credit = casino.balance();
       busy = false;
       show(v, [0, 1, 2, 3, 4]);
+      letGo(v, [0, 1, 2, 3, 4], bal);
     } catch (err) {
+      bal.release();
       casino.toast(err.message);
       await resume();
     } finally {
@@ -657,11 +667,13 @@ export default function mount(el, casino) {
     const before = cards.slice();
     handEl.textContent = '';
     faceDown([0, 1, 2, 3, 4].filter(i => !held.has(i)));
+    const bal = casino.hold();
     try {
-      const v = await call('casino_vpx_draw', { p_holds: [...held].sort() }, { holdBalance: true });
+      const v = await call('casino_vpx_draw', { p_holds: [...held].sort() }, bal);
       const after = v.cards || [];
-      await finishRound(v, [0, 1, 2, 3, 4].filter(i => !held.has(i) || before[i] !== after[i]));
+      await finishRound(v, [0, 1, 2, 3, 4].filter(i => !held.has(i) || before[i] !== after[i]), bal);
     } catch (err) {
+      bal.release();
       casino.toast(err.message);
       await resume();
     } finally {
@@ -672,7 +684,8 @@ export default function mount(el, casino) {
   async function collect() {
     if (busy || phase() !== 'won') return;
     busy = true; paintMode();
-    try { const v = await call('casino_vpx_collect', {}, { holdBalance: true }); await finishRound(v, []); } catch (err) { casino.toast(err.message); await resume(); }
+    const bal = casino.hold();
+    try { const v = await call('casino_vpx_collect', {}, bal); await finishRound(v, [], bal); } catch (err) { bal.release(); casino.toast(err.message); await resume(); }
     busy = false; paintMode();
   }
 
@@ -681,7 +694,8 @@ export default function mount(el, casino) {
     skipRoll();
     busy = true; paintMode();
     try {
-      const v = await call('casino_vpx_double', {});
+      const v = await casino.rpc('casino_vpx_double', {});
+      casino.setBalance(v.balance);
       busy = false; picked = -1;
       handEl.textContent = '';
       // the dealer's card turns over, the four face down cards slide in
@@ -694,12 +708,13 @@ export default function mount(el, casino) {
     if (busy || phase() !== 'double' || i < 1) return;
     busy = true; picked = i; paintMode(); paintCards();
     SND.hold(true);
+    const bal = casino.hold();
     try {
-      const v = await call('casino_vpx_pick', { p_idx: i - 1 }, { holdBalance: true });
+      const v = await call('casino_vpx_pick', { p_idx: i - 1 }, bal);
       await sleep(reducedMotion() ? 0 : 350);   // a beat of suspense on the lifted card
       // the card picked turns over first, then the rest
-      await finishRound(v, [i, ...[1, 2, 3, 4].filter(j => j !== i)]);
-    } catch (err) { casino.toast(err.message); await resume(); }
+      await finishRound(v, [i, ...[1, 2, 3, 4].filter(j => j !== i)], bal);
+    } catch (err) { bal.release(); casino.toast(err.message); await resume(); }
     busy = false; paintMode(); paintCards();
   }
 
@@ -715,7 +730,7 @@ export default function mount(el, casino) {
     try {
       const v = await casino.rpc('casino_vpx_state', {});
       casino.setBalance(v.balance);
-      credit = Number(v.balance) || credit;
+      credit = casino.balance() || credit;
       seenJp = ((v && v.jackpots) || []).length;
       if (v.status === 'open') {
         bet.value = v.bet;

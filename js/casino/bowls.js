@@ -14,6 +14,7 @@
 // Nothing shows when no bowl is live. prefers-reduced-motion: no rain.
 
 import { fmt } from './ui.js';
+import { afterReveal } from './hold.js';
 import { themeFor } from '../bowlmania/themes.js';
 import { pickyCostume, ITEMS } from '../bowlmania/art.js';
 
@@ -232,9 +233,8 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
-    data = await api.rpc('casino_bowls');
-    paint();
-    newBonuses();
+    const v = await api.rpc('casino_bowls');
+    afterReveal('bowls', () => { data = v; paint(); newBonuses(); }, { hand: true });   // a bonus rides a win: not before the win shows
   } catch (e) { /* decoration: the casino works without it */ }
   finally { busy = false; }
 }

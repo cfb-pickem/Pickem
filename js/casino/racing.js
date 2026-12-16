@@ -1372,6 +1372,13 @@ export default function mount(el, casino) {
   const introOf = v => (rich(v) ? INTRO : 0);
   // Only the visible tab writes the shell's balance: a hidden race table must not
   // overwrite a slot spin or a hand that is still being revealed.
+  // My tickets are in and the race isn't up and paid yet: the shell's own reads wait (hold.js).
+  let ride = null;
+  function tidyRide(v) {
+    const out = !dead && visible() && !!(v && v.table !== null && myResult(v)) && (!!anim || v.phase === 'betting' || v.settled === false);
+    if (out && !ride) ride = casino.hold(0, { soft: true });
+    else if (!out && ride) { ride.release(); ride = null; }
+  }
   const setBal = n => { if (visible() && n != null) casino.setBalance(n); };
 
   // ---------------- server calls ----------------
@@ -1477,7 +1484,8 @@ export default function mount(el, casino) {
   function myBets(v) { const m = v && v.phase === 'betting' ? myResult(v) : null; return m ? (m.bets || [{ type: 'win', horses: [m.horse], unit: m.bet, cost: m.bet }]) : []; }
   const myPayout = v => { const m = myResult(v); return m ? Number(m.payout || 0) : 0; };
 
-  function apply(v) {
+  function apply(v) { take(v); tidyRide(v); }
+  function take(v) {
     if (v.server_now) offset = Date.parse(v.server_now) - Date.now();
     relink(v.table === null ? null : v);
     tellFloor(v.table === null ? null : v);
@@ -1587,7 +1595,7 @@ export default function mount(el, casino) {
       if (latest.settled === false) roundOverDue = true; else casino.roundOver();
     }
     const p = pending; pending = null;
-    if (p) apply(p); else renderAll();
+    if (p) apply(p); else { tidyRide(v); renderAll(); }
   }
 
   function showResult(r, plan) {
@@ -1909,7 +1917,7 @@ export default function mount(el, casino) {
   function startPolling() { if (!pollTimer && !dead) pollTimer = setInterval(poll, POLL_MS); }
   function stopPolling() { clearInterval(pollTimer); pollTimer = 0; }
   function stop() {
-    dead = true; stopPolling(); cancelAnimationFrame(raf);
+    dead = true; tidyRide(null); stopPolling(); cancelAnimationFrame(raf);
     document.removeEventListener('casino:seated', onSeated);
     if (link) { link.close(); link = null; linkId = null; }
     raceSound.crowd(0); raceSound.stop();
