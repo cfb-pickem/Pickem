@@ -1075,6 +1075,17 @@ header.cfp-card {
 
 @media (max-width: 640px) {
   .table tbody td.sticky-col-1 + td { font-size: 1.3rem; }
+  /* Seed tag and name stay on one line; a long name ends in "..." instead of
+     dropping under the tag and doubling the row. Full name is in its title. */
+  .table tbody td.sticky-col-1 { white-space: nowrap; }
+  .table tbody td.sticky-col-1 .team-name,
+  .table tbody td.sticky-col-1 .scout-link {
+    display: inline-block; max-width: 6.5rem; vertical-align: bottom;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* The 44px button floor below made every linked row taller than the
+     plain-name rows (yours, Picky's). The whole row is the target here. */
+  .table tbody td.sticky-col-1 .scout-link { min-height: 0; }
 }
 
 /* --- Mobile input sizing & touch targets --------------------------------
@@ -1332,6 +1343,8 @@ header.cfp-card {
    for anyone arriving by keyboard - both of which are invisible until wanted. */
 .scout-link{
   background: none; border: none; padding: 0; font: inherit; color: inherit;
+  /* a button doesn't inherit these, so linked names lost the board's caps */
+  text-transform: inherit; letter-spacing: inherit;
   cursor: pointer; text-align: left;
   border-bottom: 1px dotted transparent;
 }
