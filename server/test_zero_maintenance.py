@@ -915,7 +915,9 @@ def test_no_hardcoded_season_year_in_date_math():
             if re.search(r"\b(?:dt|_dt|datetime)\.(?:date|datetime)\(2026,", ln) and "self_test" not in ln:
                 bad.append(f"{f.name}:{i}: {ln.strip()[:100]}")
     allowed = {b for b in bad if b.startswith("league_rules.py:")  # league_rules' own lock-time self checks
-               or b.startswith("factstore.py:") and "FIXTURE_FETCHED =" in b}  # the frozen test fixture's capture time
+               or b.startswith("factstore.py:") and "FIXTURE_FETCHED =" in b  # the frozen test fixture's capture time
+               # a one-night event (12-17 18:00 to 12-18 04:00 CT, Charlie's ask): the window IS the spec, not season math
+               or b.startswith("casino_bust_challenge.py:") and re.search(r": (START|END) = ", b)}
     assert not (set(bad) - allowed), sorted(set(bad) - allowed)
 
 

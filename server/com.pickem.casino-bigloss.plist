@@ -9,7 +9,7 @@
   offseason 14 days); one per player per 7 days; dropped if it can't go out within 24 h. casino_promo_stats is only
   called when someone crashed. Shares a lock with the runner (a scan skips while the runner works).
   Off: the same switches as com.pickem.casino-promos, or launchctl bootout gui/$UID/com.pickem.casino-bigloss.
-  Dry run: casino_promos.py bigloss --dry.
+  Dry run: casino_promos.py bigloss with the dry flag (see casino_promos.py).
   Install: cp to ~/Library/LaunchAgents, then launchctl bootstrap gui/$UID it.
 -->
 <plist version="1.0">

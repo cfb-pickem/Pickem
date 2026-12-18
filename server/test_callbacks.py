@@ -41,6 +41,11 @@ def ts(s: str) -> float:
     return dt.datetime.fromisoformat(s).replace(tzinfo=ZoneInfo("America/Chicago")).timestamp()
 
 
+# callbacks reads the wall clock (_save drops leans/shots older than KEEP_DAYS): run the whole file at the fixture
+# week's Monday, or the 11-12 leans age out on save and this goes red on its own (it did on 2026-12-17)
+cb.time = types.SimpleNamespace(time=lambda: ts("2026-11-16T12:00:00"))
+
+
 def reset():
     for p in (cb.state_path(), TMP / "no_repeat.json"):
         if p.exists():

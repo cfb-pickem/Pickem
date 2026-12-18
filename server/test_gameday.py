@@ -197,6 +197,15 @@ def test_pre_game_football_asks_keep_their_lanes():
     assert G.intent("what time does Iowa kick off?") == "gd_score"
     assert G.intent("if Iowa loses do they drop out of the cfp?") == "gd_whatif"
     assert G.intent("Can Texas stop LSU's run game?") is not None  # a live game keeps the game-day lanes
+    # bowl week 2026-12-13 genius asks: a 'why is X in' CFP question isn't a what-if; a conditional one still is
+    assert G.intent("How is Iowa in the playoff when USC is ranked 12th?") is None
+    assert G.intent("How does Iowa make the playoff if they lose to Purdue?") == "gd_whatif"
+    # an unnamed QB ask with nothing live has no box to read (a portal question); with a game live it still can
+    assert G.intent("Is Georgia Tech's QB leaving? Where's he going?") == "gd_stats"
+    L._write({"v": 1, "updated_ts": NOW, "games": {"4": GAMES["4"]}, "pool_ids": []}, Path(os.environ["PICKY_LIVE_CACHE"]))
+    L._overlay.clear()
+    assert G.intent("Is Georgia Tech's QB leaving? Where's he going?") is None
+    assert G.intent("if Iowa loses do they drop out of the cfp?") == "gd_whatif"
 
 
 def test_not_a_game_day():

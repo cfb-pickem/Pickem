@@ -269,6 +269,8 @@ def override(route, q: str, prev_q: str = "", gs: dict | None = None):
 _PRE_SCORE = re.compile(r"\bthe score\b|\bscores?\W*$|\bscore of\b|\bwinning\b|\bwho won\b|\bfinal\b|\bwhat time\b|"
                         r"\bstart time\b|\bwhen (is|does|do)\b|\bkick ?off\W*$|\bkicks? off\b", re.I)
 _PRE_WHATIF = re.compile(r"\bcfp\b|\bplayoffs?\b|\branked\b|\branking\b|\brank\b|\bpoll\b", re.I)
+_PRE_WHY = re.compile(r"^\W*(why|how come|how (is|are|did|does|do|was|were))\b", re.I)
+_IF_RESULT = re.compile(r"\bif\b[^?.!]{0,40}\b(lose|loses|lost|win|wins|beat|beats|drops?)\b", re.I)
 
 
 def _pre_game_ok(t: str, k: str | None, gs: dict) -> str | None:
@@ -279,12 +281,19 @@ def _pre_game_ok(t: str, k: str | None, gs: dict) -> str | None:
     if not k or k in ("gd_tv", "gd_upsets", "gd_recap", "gd_ended", "gd_week", "gd_why"):
         return k
     named = _named(t, gs)
-    if not named or any(g.get("state") in ("in", "post") for g in named):
+    if not named:
+        # a stats ask naming no game and no player on the boards, with no game live: there's no box to read ('Is
+        # Georgia Tech's QB leaving?' is a portal question; genius exam, bowl week 2026-12-13)
+        if k == "gd_stats" and not _player_games(t, gs) and not any(g.get("state") == "in" for g in gs.values()):
+            return None
+        return k
+    if any(g.get("state") in ("in", "post") for g in named):
         return k
     if k == "gd_score" and ((len(t.split()) <= 3 and not re.search(r"\b(why|how come|not|who|take|like)\b", t, re.I))
                             or (len(t.split()) <= 8 and _PRE_SCORE.search(t))):
         return k
-    if k == "gd_whatif" and _PRE_WHATIF.search(t):
+    # 'How is Boise State in the playoff when USC is ranked 12th?' asks why, not what-if (no 'if they lose')
+    if k == "gd_whatif" and _PRE_WHATIF.search(t) and not (_PRE_WHY.search(t) and not _IF_RESULT.search(t)):
         return k
     return None
 
