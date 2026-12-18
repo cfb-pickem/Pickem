@@ -45,7 +45,7 @@ def current_week(db) -> int:
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     upcoming = sorted((g["startDate"], g["week"]) for g in games
                       if g.get("seasonType") == "regular" and not g.get("completed") and g["startDate"] > now)
-    return upcoming[0][1] if upcoming else max(g["week"] for g in games)
+    return upcoming[0][1] if upcoming else 0  # 0 = regular season over (bowl season): nothing to refresh
 
 
 def pick_games(week: int, n: int) -> list[int]:
@@ -112,6 +112,9 @@ def main() -> int:
     ap.add_argument("--facts-only", action="store_true")
     a = ap.parse_args()
     week = a.week or current_week(sqlite3.connect(F.DB))
+    if not week:
+        print("no regular-season games left (bowl season); nothing to refresh, keeping the last questions file")
+        return 0
     ids = pick_games(week, a.games)
     pack = F.build(ids)
     pack["pool_games"] = [g for g, v in G.market_now(set(ids)).items() if v.get("pool_game")]
