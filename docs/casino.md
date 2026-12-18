@@ -446,6 +446,10 @@ Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automat
   has the same switch (`casino_offer_optout`).
 - **No Claude**: no LLM in the loop; `post_dm` never runs the Opus coach (only `post()` does). `test_casino_promos.py`
   fails if the coach runs on a promo DM or the runner imports any model module.
+- **Birthday offer** (12-18, Charlie's ask for TG): `server/casino_birthday.py send <team> [--dry]` issues ONE
+  `free_chips` 10,000 (segment `birthday`, `budget_exempt`, the normal 10-minute bet clock) through issue ->
+  validate -> a hand-written Picky DM (key `casino-promo:<id>`, so reconcile marks it) -> mark_sent. Skips the
+  runner's time window and caps; quiet hours and opt-out still hold. Test: `server/test_casino_birthday.py`.
 - **Switches**: `cfb-pickem-private/CASINO_PROMOS_PAUSE` (file), the Promo desk kill switch (`casino_promo_cfg`),
   per-kind pause (`casino_promo_paused`), `casino_promos.py dry|live`, `PICKY_GROUP_PAUSE` holds every DM too.
 - **Page**: `js/casino/offers.js`, the Offers box under Playing now (`offers-box`, `offer-card`
