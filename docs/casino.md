@@ -374,6 +374,10 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   Post bail (the statement reload).
 - `casino_room('tenm')`: the $10 Million Club, open while wallet + riding ≥ 10,000,000; no max bet, 100,000 min.
 - `casino_badges()` (anon + authenticated, like the leaderboard): vegas / evil / club / evil_club / tenm per team.
+- `casino_grant_club(uid)` (internal, migration 20261217190000): Players Club for life (`club_at`) with no gift,
+  no invite and no Vegas room, then a sync so a member sitting at 0 gets the 1,000 at once. First use: Brian's
+  bust challenge (`server/casino_bust_challenge.py`, LaunchAgent `com.pickem.bust-challenge`, 12-17: 10 reloads
+  between 18:00 and 04:00 CT = the card + one Picky DM). Test: `tools/casino/run.sh grant_club`.
 - Page: `js/casino/vegas.js` (invite, trip, throw-out, curb, heist, jail, Evil arrival, room looks, badges).
   Cinematics skip after the first viewing (localStorage) and show still frames under prefers-reduced-motion.
 - Tests: `tools/casino/run.sh vegas`, `node tools/casino/e2e/vegas.mjs local --shots DIR` (local only).

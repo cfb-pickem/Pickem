@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Brian's bust challenge (casino_bust_challenge.py tick, plain code: no Claude, no coach, no model). Every minute:
+  count his 'broke' reloads between 18:00 CT 12-17 and 04:00 CT 12-18. At 10: casino_grant_club (Players Club for
+  life, no gift, no Vegas room) and ONE "you earned it" DM (held until 08:00 if it's quiet hours). Under 10 at 04:00:
+  nothing happens. Either way it moves this plist to ~/Library/LaunchAgents/disabled/ and boots itself out.
+  Off by hand: launchctl bootout gui/$UID/com.pickem.bust-challenge.
+  Install: cp to ~/Library/LaunchAgents, then launchctl bootstrap gui/$UID it.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pickem.bust-challenge</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/Agent/cfb-pickem/server/.venv/bin/python3</string>
+        <string>-I</string>
+        <string>/Users/Agent/cfb-pickem/server/casino_bust_challenge.py</string>
+        <string>tick</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/Agent/cfb-pickem/server</string>
+    <key>StartInterval</key>
+    <integer>60</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/bust_challenge.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/Agent/cfb-pickem/server/logs/bust_challenge.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    </dict>
+</dict>
+</plist>
