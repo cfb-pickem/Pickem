@@ -36,7 +36,8 @@
 //   3) other bowl games (the playoff tiebreaker games, week 16 on)
 // Still level after that is the commissioner's coin flip, so the share is split.
 //
-// Deterministic: seeded from the inputs, so a refresh does not wobble the %.
+// Deterministic: seeded from the inputs (not the live cover chances), so a
+// refresh does not wobble the %.
 
 import { isLive, makeCoverOdds } from './coverOdds.js';
 import { kickoffMs } from './kickoff.js';
@@ -217,7 +218,10 @@ export function simulateTitleOdds(input, sims = 20000) {
   const bowlBase = ids.map(id => tb.bowls.get(id) || 0);
   const coinGames = hidden + future;
 
-  const rand = mulberry32(hashSeed([base, known, pHome, coinGames, agree, an, reg, bowlBase, bowlKnown, bowlP, tb.hiddenBowls, sims]));
+  // The seed leaves the cover chances out on purpose: every pass over a live
+  // game reuses the same draws, so the % moves only as far as the score does,
+  // and a score change in a game everyone picked the same way moves nothing.
+  const rand = mulberry32(hashSeed([base, known, coinGames, agree, an, reg, bowlBase, bowlKnown, tb.hiddenBowls, sims]));
   const win = new Float64Array(n), pts = new Float64Array(n), bw = new Float64Array(n);
 
   // Sides nobody can see yet: one "popular side" per game that covers half the

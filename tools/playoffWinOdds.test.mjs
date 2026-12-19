@@ -149,4 +149,16 @@ t('future CFP games are counted from the 11-game bracket', () => {
   assert.equal(input.future, CFP_GAMES - 4);
 });
 
+t('a live score change in a game everyone picked the same way does not move the odds', () => {
+  const g = (h, a) => game({ GameId: 777, Status: 'in_progress', HomePts: h, AwayPts: a, Period: 2, Clock: '9:00', 'Start (CT)': '2026-12-19 11:00:00' });
+  const run = (h, a) => {
+    const live = g(h, a);
+    const picks = [1, 2, 3, 4].map(id => pick(id, live, 'away'));
+    const reg = game({ week: 9, Status: 'final', 'Start (CT)': '2026-11-01 11:00:00' }); reg.winner = reg.Home;
+    picks.push(pick(1, reg, 'home'));
+    return titleOddsRows({ games: [reg, live], picks, seeds, now: NOW }, 4000).rows.map(r => [r.id, r.p]);
+  };
+  assert.deepEqual(run(7, 0), run(0, 14));
+});
+
 console.log(`${passed} passed`);
