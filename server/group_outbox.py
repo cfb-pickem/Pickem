@@ -90,7 +90,8 @@ PRIORITY_KINDS = ("recap", "remind", "saturday")   # may use the last slot under
 # Picky's Bowl Trivia (bowl_quiz.py, Charlie 2026-12-09): the live question and its reveal go out as written (card
 # text + the pre-written congrats/roast bank: no coach rewrite), as one text up to max_chars_long, and outside the
 # daily cap (one question + one reveal per bowl game is the schedule Charlie asked for; they don't use up its slots).
-QUIZ_KINDS = ("trivia_q", "trivia_reveal")
+# trivia_late: the one-shot late-answer line (bowl_quiz.late_tick, 12-19), hand-written, same rules.
+QUIZ_KINDS = ("trivia_q", "trivia_reveal", "trivia_late")
 # Holiday videos (holiday_posts.py, 2026-12-13: the NYE Aruba party at 10 PM CT, the New Year's Day hangover): a
 # pre-rendered video with a hand-written line at a set time. Written + checked ahead, so no coach rewrite, and
 # outside the daily cap (one post per holiday; a busy bowl day must not eat it).

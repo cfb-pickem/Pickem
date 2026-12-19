@@ -1745,6 +1745,9 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
                                                       web["history"] if web else load_history(key, sender=who)):
             route = router.Route("fact", "bowl_trivia", why="TRIVIA_AGAIN")
         log.info("route: %s (%s)%s", route.label(), route.why, " mixed" if route.mixed else "")
+        if quiz_chat(mode, g, chat_id) and bowl_quiz.late_pending(s.team, q):  # the armed late-answer line (12-19):
+            log.info("late trivia answer from %s: the quiz tick posts the line", s.team)  # the tick posts it, no reply
+            return {"reply": None, "image": None, "mode": mode, "lane": "trivia_late"}
         quiz = bowl_quiz_reply(q, route, mode, g, chat_id)
         if quiz:  # '@Picky bowl trivia?' = a live question (or which one is open); '@Picky B' while one is open = a receipt
             await save_turn(key, q_hist, quiz, who, lane="bowl_quiz")

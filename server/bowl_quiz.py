@@ -648,6 +648,10 @@ def tick(now: dt.datetime | None = None, games: list[dict] | None = None, read=r
         dm_tick(now)
     except Exception:  # noqa: BLE001  DM reveals never block the group's question
         log.warning("bowl quiz dm tick failed", exc_info=True)
+    try:
+        late_tick(now, read, post)
+    except Exception:  # noqa: BLE001  never blocks the quiz
+        log.warning("late bit tick failed", exc_info=True)
     games = bt.feed_games() if games is None else games
     with locked():
         st = load(now)
@@ -737,6 +741,95 @@ def _end(st: dict, q: dict, how: str, ts: float, right=(), wrong=()) -> None:
 
 def _hm(ts: float) -> str:
     return dt.datetime.fromtimestamp(ts, CT).strftime("%-I:%M %p").lower()
+
+
+# ---- the late-answer bit (Charlie 2026-12-19) --------------------------------------------------------------------
+# One member, armed by hand: the next time he answers the group's question AFTER its reveal landed (and before the
+# next question opens, at most LATE_MAX_H later), Picky posts the armed line as written, then it disarms for good.
+# The tick posts it (bare answers never reach the sidecar); an '@Picky B' late answer gets no normal reply on top
+# (group_chat asks late_pending first). Private state, it names a member: picky_late_trivia_bit.json next to the quiz
+# state, {"team", "line", "armed", "armed_at", "fired_at", "qid"}. Only answers sent after it was armed count. `bowl_quiz.py late [arm <team> <line> | disarm]`.
+
+LATE = Path(os.environ.get("PICKY_LATE_TRIVIA_BIT", str(STATE.parent / "picky_late_trivia_bit.json")))
+LATE_KIND = "trivia_late"   # group_outbox.QUIZ_KINDS: verbatim, outside the daily cap
+LATE_MAX_H = 6
+
+
+def late_bit() -> dict:
+    try:
+        d = json.loads(LATE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def late_arm(team: str, line: str) -> dict:
+    d = {"team": team, "line": line, "armed": True, "armed_at": time.time(), "fired_at": None, "qid": None}
+    rare_bits._write(LATE, d, 1)
+    return d
+
+
+def late_disarm(qid: str | None = None, ts: float | None = None) -> None:
+    d = late_bit()
+    if d:
+        d.update(armed=False, fired_at=ts, qid=qid)
+        rare_bits._write(LATE, d, 1)
+
+
+def _late_window(st: dict, ts: float) -> dict | None:
+    """The last revealed group question while a late answer to it counts: its reveal landed, no new one is open,
+    under LATE_MAX_H since. Needs q["reveal_at"] (late_tick fills it)."""
+    q = st.get("revealing")
+    if not q or st.get("open") or not q.get("reveal_at"):
+        return None
+    return q if q["reveal_at"] <= ts <= q["reveal_at"] + LATE_MAX_H * 3600 else None
+
+
+def late_pending(team: str | None, text: str, now: dt.datetime | None = None) -> bool:
+    """The sidecar's check: this group text from `team` is the late answer the armed bit waits for (the tick will
+    post the line, so the normal reply stays quiet). Fails closed (False)."""
+    try:
+        d = late_bit()
+        if not (d.get("armed") and team and team == d.get("team")):
+            return False
+        now = now or dt.datetime.now(CT)
+        q = _late_window(load(now), now.timestamp())
+        return bool(q and parse_answer(text, q["options"]))
+    except Exception:  # noqa: BLE001
+        log.warning("late bit check failed", exc_info=True)
+        return False
+
+
+def late_tick(now: dt.datetime, read=read_group, post=_post) -> str:
+    d = late_bit()
+    if not (d.get("armed") and d.get("team") and d.get("line")):
+        return "unarmed"
+    ts = now.timestamp()
+    with locked():
+        st = load(now)
+        q = st.get("revealing")
+        if q and not q.get("reveal_at"):
+            when = delivered_at(q.get("reveal_key") or "")
+            if not when:
+                return "no-reveal"
+            q["reveal_at"] = when
+            save(st)
+        q = _late_window(st, ts)
+    if not q:
+        return "no-window"
+    msgs = read(q["reveal_at"])
+    hit = next((m for m in sorted(msgs or [], key=lambda r: (r.get("ts") or 0, r.get("rowid") or 0))
+                if m.get("who") == d["team"] and not m.get("reaction")
+                and (m.get("ts") or 0) >= max(q["reveal_at"], d.get("armed_at") or 0)
+                and parse_answer(m.get("text") or "", q["options"])), None)
+    if not hit:
+        return "waiting"
+    r = post(LATE_KIND, d["line"], f"trivia-late:{q['qid']}:{d['team']}", 30 * 60, now)
+    if r in ("queued", "dup"):
+        late_disarm(q["qid"], ts)
+        log.info("late bit fired for %s on %s (%r) -> %s", d["team"], q["qid"], hit.get("text"), r)
+        return "fired"
+    return f"post-{r}"
 
 
 # ---- on demand (group_chat.py) ------------------------------------------------------------------------------
@@ -1060,6 +1153,13 @@ def main(argv: list[str]) -> int:
         return 0
     if cmd == "reveal" and len(argv) > 2:  # bowl_quiz.py reveal <team> [note]
         print(reveal_dm(argv[2], " ".join(argv[3:])))
+        return 0
+    if cmd == "late":  # bowl_quiz.py late [arm <team> <line> | disarm]
+        if argv[2:3] == ["arm"] and len(argv) > 4:
+            late_arm(argv[3], " ".join(argv[4:]))
+        elif argv[2:3] == ["disarm"]:
+            late_disarm()
+        print(json.dumps(late_bit()))
         return 0
     if cmd == "demo":
         at = None

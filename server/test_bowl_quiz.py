@@ -25,6 +25,7 @@ TMP = Path(tempfile.mkdtemp(prefix="bowlquiz-test-"))
 os.environ["PICKY_BITS_STATE"] = str(TMP / "bits.json")
 os.environ["PICKY_BOWL_TRIVIA_STATE"] = str(TMP / "bowl.json")
 os.environ["PICKY_BOWL_QUIZ_STATE"] = str(TMP / "quiz.json")
+os.environ["PICKY_LATE_TRIVIA_BIT"] = str(TMP / "late.json")
 os.environ["PICKY_PRIVATE_DIR"] = str(TMP / "private")
 os.environ.pop("PICKY_BOWL_TRIVIA", None)
 os.environ.pop("PICKY_BOWL_RAIL", None)
@@ -69,7 +70,7 @@ SCHEDULE = [
 
 
 def fresh():
-    for p in (TMP / "bits.json", TMP / "bowl.json", TMP / "quiz.json"):
+    for p in (TMP / "bits.json", TMP / "bowl.json", TMP / "quiz.json", TMP / "late.json"):
         p.unlink(missing_ok=True)
 
 
@@ -1068,6 +1069,74 @@ def test_a_question_never_gives_its_own_answer():
     for f in B.facts():
         assert not Q._says(f["quiz"]["answer"], Q._n(f["quiz"]["question"])), f["id"]
 
+
+def test_late_answer_bit_fires_once_after_the_reveal_then_disarms():
+    fresh()
+    line = "The armed line, as written, with a comma, an apostrophe's and a period."
+    Q.late_arm("DaddyFreeman", line)
+    Q.rare_bits._write(Q.LATE, Q.late_bit() | {"armed_at": 0}, 1)  # armed before these fake (2027) texts
+    ob = Outbox()
+    t0 = at("2027-01-01 15:20")
+    games = live(DAY, "rose")
+    with names():
+        Q.tick(t0, games, read=lambda a: [], post=ob)
+        st = Q.load(t0)
+        right_l, qid = st["open"]["letter"], st["open"]["qid"]
+        landed = t0.timestamp() + 45
+        rev_at = landed + 960
+        rows = [("DaddyFreeman", 100, right_l),              # on time: graded, no bit
+                ("DaddyFreeman", 930, right_l),              # after the deadline, before the reveal landed: no bit
+                ("Kevin", 1000, right_l),                    # someone else late: no bit
+                ("DaddyFreeman", 1010, "lol that was rigged"),  # not an answer: no bit
+                ("DaddyFreeman", 1100, f"@Picky {right_l}")]   # late answer after the reveal: the bit
+        read = chat_with(ob.calls[0]["text"], landed, rows[:2])
+        Q.tick(t0 + dt.timedelta(minutes=1), games, read=read, post=ob)
+        reveal = dt.datetime.fromtimestamp(landed + 900, CT)
+        with patch.object(Q, "delivered_at", lambda k: None):
+            assert Q.tick(reveal, games, read=read, post=ob) == "revealed"
+            assert Q.late_tick(reveal, read=read, post=ob) == "no-reveal"   # reveal not out yet
+        n = len(ob.calls)
+        with patch.object(Q, "delivered_at", lambda k: rev_at if k == f"bowlquiz-reveal:{qid}" else None):
+            read = chat_with(ob.calls[0]["text"], landed, rows[:4])
+            at_ = dt.datetime.fromtimestamp(landed + 1050, CT)
+            assert Q.late_tick(at_, read=read, post=ob) == "waiting" and len(ob.calls) == n
+            assert not Q.late_pending("DaddyFreeman", "lol that was rigged", at_)
+            assert not Q.late_pending("Kevin", right_l, at_)
+            assert Q.late_pending("DaddyFreeman", right_l, at_)   # the sidecar stays quiet on '@Picky B'
+            read = chat_with(ob.calls[0]["text"], landed, rows)
+            at_ = dt.datetime.fromtimestamp(landed + 1120, CT)
+            assert Q.late_tick(at_, read=read, post=ob) == "fired"
+            assert ob.calls[-1]["kind"] == "trivia_late" and ob.calls[-1]["text"] == line
+            assert len(ob.calls) == n + 1
+            assert Q.late_tick(at_, read=read, post=ob) == "unarmed" and len(ob.calls) == n + 1  # once only
+            assert not Q.late_pending("DaddyFreeman", right_l, at_)
+    b = Q.late_bit()
+    assert b["armed"] is False and b["qid"] == qid and b["fired_at"]
+
+
+def test_late_answer_bit_window_closes_on_the_next_question():
+    fresh()
+    Q.late_arm("DaddyFreeman", "x")
+    now = at("2027-01-01 16:00")
+    t = now.timestamp()
+    st = Q.load(now)
+    st["revealing"] = {"qid": "a", "options": ["Rose", "Sugar", "Orange", "Cotton"], "reveal_at": t}
+    assert Q._late_window(st, t + 500) and not Q._late_window(st, t - 1)
+    assert not Q._late_window(st, t + Q.LATE_MAX_H * 3600 + 1)
+    st["open"] = {"qid": "b"}
+    assert not Q._late_window(st, t + 500)
+    import group_outbox
+    assert Q.LATE_KIND in group_outbox.QUIZ_KINDS and Q.LATE_KIND in group_outbox.VERBATIM_KINDS
+    # a late answer sent before it was armed never counts ("next time")
+    Q.rare_bits._write(Q.LATE, Q.late_bit() | {"armed_at": t + 200}, 1)
+    st["open"] = None
+    Q.save(st)
+    ob = Outbox()
+    then = dt.datetime.fromtimestamp(t + 300, CT)
+    old = lambda after: [{"rowid": 9, "who": "DaddyFreeman", "ts": t + 100, "text": "B"}]  # noqa: E731
+    assert Q.late_tick(then, read=old, post=ob) == "waiting" and not ob.calls
+    new = lambda after: [{"rowid": 10, "who": "DaddyFreeman", "ts": t + 250, "text": "B"}]  # noqa: E731
+    assert Q.late_tick(then, read=new, post=ob) == "fired" and len(ob.calls) == 1
 
 if __name__ == "__main__":
     fails = 0
