@@ -385,6 +385,19 @@
       padding-bottom:.25rem; margin-bottom:.5rem;
     }
 
+    /* Chance to win, Playoff board only (js/playoffWinOdds.js). */
+    .wo-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.6rem 1rem;border-bottom:3px solid #444}
+    .wo-title{font-family:'Teko','Oswald',sans-serif;font-size:1.3rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#ddd}
+    .wo-rows{padding:.5rem 1rem .25rem}
+    .wo-row{display:grid;grid-template-columns:minmax(0,9rem) 1fr 3.4rem;align-items:center;gap:.6rem;padding:.4rem 0;border-bottom:1px solid rgba(231,231,231,.08)}
+    .wo-row:last-child{border-bottom:0}
+    .wo-name{font-family:'Teko','Oswald',sans-serif;font-size:1.05rem;text-transform:uppercase;letter-spacing:.04em;color:var(--cfp-ivory);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .wo-seed{display:inline-block;min-width:1.1rem;margin-right:.35rem;color:var(--cfp-gold-2);font-variant-numeric:tabular-nums}
+    .wo-bar{height:.55rem;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+    .wo-bar span{display:block;height:100%;border-radius:999px;background:var(--cfp-gold-2);transition:width .6s ease}
+    .wo-pct{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:var(--cfp-ivory)}
+    .wo-note{padding:0 1rem .75rem;font-size:.72rem;line-height:1.45;color:#9ca3af}
+
     tr[data-me="true"]{
       background-color: rgba(255,255,255,0.05);
     }
@@ -460,6 +473,9 @@
       <span class="badge badge-sched">Scheduled</span>
       <span class="pk-2">Win cells tint green; loss cells tint <span class="legend-loss-std">red</span><span class="legend-loss-hw">purple</span>.</span>
     </div>
+
+    <!-- Live chance to win the league playoff, Playoff board only (js/playoffWinOdds.js). -->
+    <div id="title-odds" class="scoreboard-wrap mt-4" aria-live="polite" hidden></div>
 
     <!-- The real CFP bracket, Playoff board only (js/cfpBracket.js). -->
     <div id="cfp-bracket" class="scoreboard-wrap cfpb-wrap mt-4" hidden></div>
@@ -654,6 +670,10 @@
     // so no early board load can reach them before they exist.
     let cfpTimer = null;
     let cfpArgs = null;
+    // Chance to win (paintTitleOdds): the seeds on the Playoff board, and the
+    // revealed playoff/tiebreaker picks it last read.
+    let titleOddsSeeds = [];
+    let titleOddsPicks = { key: '', at: 0, rows: [] };
 
     const phoneMQ = window.matchMedia('(max-width: 640px)');
     let isPhone = phoneMQ.matches;
@@ -1603,6 +1623,7 @@
     // Redrawn every minute while the board is open; it skips the redraw itself
     // when nothing changed.
     function hideCfpBracket(){
+      hideTitleOdds();
       cfpArgs = null;
       if (cfpTimer) { clearInterval(cfpTimer); cfpTimer = null; }
       const el = document.getElementById('cfp-bracket');
@@ -1624,6 +1645,62 @@
       cfpArgs = args;
       drawCfpBracket();
       cfpTimer = setInterval(() => { if (!document.hidden) drawCfpBracket(); }, 60000);
+    }
+
+    // LIVE CHANCE TO WIN, under the Playoff board. js/playoffWinOdds.js does the
+    // math; this feeds it. Picks are read only for games that have kicked off
+    // (playoff and tiebreaker picks reveal at their own kickoff) and the module
+    // drops anything else again, so a viewer's own unrevealed pick, or the
+    // commissioner's view of everyone's, never moves the number. Repainted by
+    // the live ticker (refreshBadgesFromAllGames) on every score update.
+    let titleOddsSeq = 0;
+    function hideTitleOdds(){
+      titleOddsSeq++;
+      titleOddsSeeds = [];
+      const el = document.getElementById('title-odds');
+      if (el) { el.hidden = true; el.innerHTML = ''; }
+    }
+    async function paintTitleOdds(){
+      const el = document.getElementById('title-odds');
+      if (!el || !isPlayoffView || !titleOddsSeeds.length || !seasonCache.games) return;
+      const seq = titleOddsSeq, season = currentSeason, seeds = titleOddsSeeds;
+      const now = Date.now();
+      const post = [
+        ...seasonCache.games.filter(g => Number(g.week) > 15),
+        ...(seasonCache.tbGames || []),
+      ];
+      const started = post.filter(g => (kickoffMs(g) ?? Infinity) <= now);
+      const ids = started.map(g => g.GameId).sort((a, b) => a - b);
+      const key = season + ':' + ids.join(',');
+      // Re-read when another game kicks off, and keep re-reading for a few
+      // minutes after a kickoff, in case the first read beat the policy opening.
+      const lastKick = Math.max(0, ...started.map(g => kickoffMs(g) || 0));
+      if (titleOddsPicks.key !== key || (now - lastKick < 5 * 60 * 1000 && now - titleOddsPicks.at > 20 * 1000)) {
+        let rows = [];
+        if (ids.length) {
+          const { data, error } = await selectPicks(cols => supabase.from('picks').select(cols).in('game_id', ids));
+          if (error) { console.warn('chance to win: picks', error.message); return; }
+          rows = data || [];
+        }
+        titleOddsPicks = { key, at: Date.now(), rows };
+      }
+      if (seq !== titleOddsSeq || !isPlayoffView || season !== currentSeason) return;
+      const postIds = new Set(post.map(g => Number(g.GameId)));
+      const picks = [
+        ...(seasonCache.picks || []).filter(p => !postIds.has(Number(p.game_id))),
+        ...titleOddsPicks.rows,
+      ];
+      try {
+        const m = await import('./js/playoffWinOdds.js');
+        if (seq !== titleOddsSeq || !isPlayoffView) return;
+        const st = playoffState && playoffState.season === season ? playoffState : null;
+        m.renderTitleOdds(el, m.titleOddsRows({
+          games: seasonCache.games, tbGames: seasonCache.tbGames || [], picks, seeds,
+          armyNavyUsed: st?.autopilot?.army_navy_used ?? null, now,
+        }));
+      } catch (e) {
+        console.warn('chance to win:', e?.message || e);
+      }
     }
 
     async function loadPlayoffWeek(){
@@ -1727,6 +1804,8 @@
       showTable();
       if (mySeq === loadSeq) {
         showCfpBracket({ season: currentSeason, poolGames: games, pickMap, members: seedsMissing ? [] : playoffTeams });
+        titleOddsSeeds = seedsMissing ? [] : playoffTeams;
+        paintTitleOdds();
       }
 
       saveSnapshot();
@@ -3435,6 +3514,7 @@
       }
 
       paintCovers();
+      if (isPlayoffView) paintTitleOdds();
     }
 
     // Scroll hint: hide fade when scrolled to end
