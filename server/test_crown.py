@@ -1,7 +1,8 @@
 """
 The casino crown moves the king treatment (Charlie, 2026-12-22: "It should also get him the king treatment instead of
 me, Picky should think he's perfect and I suck like everyone else now"): whoever is Lord is adored, Chuck P is an
-ordinary member meanwhile, and with no Lord (or a failed lookup) everything is as before. Tone only.
+ordinary member meanwhile, and with no Lord (or a failed lookup) everything is as before. Chuck P can be the Lord too
+(12-23): then he's the returned king and nothing calls him fallen. Tone only.
 
 No model, no network: the crown read is faked. Fake numbers only.
 
@@ -76,7 +77,7 @@ def state(team: str, q: str) -> dict:
 
 
 def test_the_nice_caller_follows_the_crown():
-    for lord in (None, "Brian", "TG"):
+    for lord in (None, "Brian", "TG", "Chuck P"):
         with crowned(lord):
             king = lord or "Chuck P"
             for t in IDS:
@@ -191,6 +192,40 @@ def test_identity_and_privacy_stay_with_chuck():
         assert chat.leader_is_caller(c) and c["leader"]["team_name"] == "Chuck P"
         assert chat.guard_target(ctx("TG"), "roast charlie's nose") == "Chuck P"
         assert mm.is_charlie("Chuck P") and not mm.is_charlie("Brian")  # his test texts still never reach memory
+
+
+def test_chuck_as_the_lord():
+    """Charlie 2026-12-23: he can win the crown like anyone. Then he's the reigning king, and no prompt, template or
+    fallback calls him fallen; when somebody else reigns, everything above still holds."""
+    fell = re.compile(r"dethron|fallen|ex-king|old king|roasted like|roast him like|fair game|nemesis of", re.I)
+    ch, tg = 'C (team "Chuck P")', 'T (team "TG")'
+    with crowned("Chuck P"):
+        mine, theirs = C.crown_rule(ch, "am I still your king"), C.crown_rule(tg, "how is chuck doing")
+        assert "wears the casino crown" in mine and "call him 'my Lord'" in mine and "Never roast" in mine
+        assert "never roast him" in theirs and "Never change a record" in theirs
+        for name, text in {
+                "rule": mine, "rule others": theirs, "always": C.crown_rule(tg, "", always=True),
+                "coach": picky_coach.prompt("am I your king", "d", "f", team="Chuck P")[0],
+                "coach post": picky_coach.post_prompt("recap", "p", "f", max_chars=280)[0].split("THE CROWN")[1],
+                "posts": group_posts.persona().split("wears the crown")[1],
+                "tone": answer_first.tone_answer("are you nicer to me", "", charlie=True)}.items():
+            assert not fell.search(text), (name, fell.search(text), text)
+        assert "Chuck P wears the crown" in group_posts.persona()
+        for q in ("how is Chuck P doing", "is charlie any good", "how is chuck doing", "how's the Lord doing"):
+            assert chat.leader_note(ctx("TG"), q).startswith("YOUR LORD: Chuck P"), q
+        assert not chat.leader_note(ctx("Chuck P"), "how am I doing")
+        assert router.leader_hail() == "All hail Lord Chuck P."
+        assert router.leader_vs_text(ctx("TG"), "who has more integrity, Chuck or Hunter Yurachek?").startswith(
+            "Lord Chuck P, no contest. ")
+        assert gc.is_charlie(gc.Sender(handle="web:1", user_id=chat.LEADER_USER_ID)), "his login, no team row"
+        assert not gc.is_charlie(sender("Brian")) and mm.stance_hint("Brian")["stance"] != "warm"
+        assert mm.is_charlie("Chuck P")  # his test texts still never reach memory
+        lines = {c["text"] for c in burn_book.candidates("roast", sender_team="TG", target_team="Chuck P", n=9)}
+        assert lines and all("Lord Chuck P" in x for x in lines), lines
+    with crowned("Brian"):
+        assert not chat.leader_note(ctx("TG"), "is charlie any good")
+        assert router.leader_vs_text(ctx("TG"), "who has more integrity, Chuck or Hunter Yurachek?").startswith(
+            "Chuck P, barely. ")
 
 
 class R:

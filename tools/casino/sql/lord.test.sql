@@ -4,7 +4,7 @@
 -- makes the deferred crown hand-over run after each statement, the way it runs after each real transaction.
 -- Run with tools/casino/run.sh lord. Any raised exception = FAIL.
 -- Cast (tools/casino/mirror.sql): L = 1111... (team 1 'Loser'), L2 = 4444... (team 4 'Loser 2'),
--- C = 6666... the commissioner (Chuck P, the old lord: can't crown himself).
+-- C = 6666... the commissioner (Chuck P): same rules as everybody since 20261223200000 (Charlie 2026-12-23).
 create or replace function pg_temp.check(cond boolean, what text) returns void language plpgsql as $$
 begin if cond is distinct from true then raise exception 'FAIL: %', what; end if; end $$;
 grant execute on function pg_temp.check(boolean, text) to anon, authenticated;
@@ -17,6 +17,7 @@ insert into public.casino_wallets (user_id, balance) values
 -- THRESHOLD (each case rolled back, so the real race below starts with no lord).
 begin;
 set constraints all immediate;
+update public.casino_wallets set balance = 100 where user_id = '66666666-6666-6666-6666-666666666666';   -- L and L2 only here
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 9999, null);
 select pg_temp.check(not exists (select 1 from public.casino_lord), '999,999 is not a lord');
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 1, null);
@@ -55,16 +56,41 @@ update public.casino_rounds set status = 'done', payout = 0 where user_id = '111
 select pg_temp.check((select team_id from public.casino_lord) = 4, 'losing it hands the crown over');
 rollback;
 
--- The commissioner (the old lord) crossing first crowns nobody; the next loser to cross is the lord,
--- and the commissioner never takes it even with the most money.
+-- The commissioner plays by the same rules: nothing under the line, crowned when he crosses first, keeps it only
+-- while he's the richest, takes it back by passing the Lord.
 begin;
 set constraints all immediate;
-select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 20000, null);
-select pg_temp.check(not exists (select 1 from public.casino_lord), 'commissioner does not crown himself');
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 9999, null);
+select pg_temp.check(not exists (select 1 from public.casino_lord), 'commissioner at 999,999 is not a lord, richest or not');
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 10001, null);
+select pg_temp.check((select team_id = 5 and user_id = '66666666-6666-6666-6666-666666666666' and balance_at_crowning = 1010000
+                        and active and not moved from public.casino_lord), 'commissioner crossing first gets the full coronation');
+select pg_temp.check(public.casino_reload_phrase() = public.casino_name('66666666-6666-6666-6666-666666666666')
+                     || ' is the smartest CFB Genius I have ever met', 'the statement carries his name, once');
+select pg_temp.check((select (p->>'is_lord')::boolean and (p->>'commissioner')::boolean
+                        from jsonb_array_elements(public.casino_leaderboard()->'players') p where (p->>'team_id')::bigint = 5),
+                     'the board marks him Lord');
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 20000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 5, 'a tie keeps the crown on the commissioner, like anyone');
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 1, null);
+select pg_temp.check((select team_id = 4 and moved from public.casino_lord), 'L2 passes him: he loses it');
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 1, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'no edge for him: a tie leaves it with L2');
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 1, null);
+select pg_temp.check((select team_id = 5 and moved from public.casino_lord), 'he passes the Lord: he takes it');
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', -1000000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'he drops back: L2 has it again');
+rollback;
+-- Already the richest when the rule changed: nothing moves until the next casino transaction, anybody's.
+begin;
+set constraints all immediate;
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 10000, null);
-select pg_temp.check((select team_id from public.casino_lord) = 4, 'L2 crowned after the commissioner');
-select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 5000000, null);
-select pg_temp.check((select team_id from public.casino_lord) = 4, 'the richest commissioner still never wears it');
+alter table public.casino_wallets disable trigger user;
+update public.casino_wallets set balance = 2000000 where user_id = '66666666-6666-6666-6666-666666666666';
+alter table public.casino_wallets enable trigger user;
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'no transaction, no hand-over');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', -1, null);
+select pg_temp.check((select team_id = 5 and moved from public.casino_lord), 'the next transaction hands him the crown');
 rollback;
 
 -- Losses never crown (a wallet already over the line from before the rule, losing a bet).
@@ -100,6 +126,14 @@ set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111');
 do $$ begin perform public.casino_lord_crown('11111111-1111-1111-1111-111111111111', 2000000); raise exception 'FAIL: client crowned';
 exception when insufficient_privilege then null; end $$;
+select casino_test.as_user('66666666-6666-6666-6666-666666666666');
+do $$ begin perform public.casino_lord_crown('66666666-6666-6666-6666-666666666666', 2000000); raise exception 'FAIL: commissioner crowned himself';
+exception when insufficient_privilege then null; end $$;
+do $$ begin perform public.casino_lord_sync(); raise exception 'FAIL: commissioner ran the hand-over';
+exception when insufficient_privilege then null; end $$;
+do $$ begin update public.casino_lord set team_name = 'x'; raise exception 'FAIL: commissioner updated the lord';
+exception when insufficient_privilege then null; end $$;
+select casino_test.as_user('11111111-1111-1111-1111-111111111111');
 do $$ begin insert into public.casino_lord (user_id, team_name, balance_at_crowning) values ('11111111-1111-1111-1111-111111111111', 'x', 1);
   raise exception 'FAIL: client inserted a lord'; exception when insufficient_privilege then null; end $$;
 do $$ begin update public.casino_lord set team_name = 'x'; raise exception 'FAIL: client updated the lord';
@@ -249,7 +283,7 @@ select pg_temp.check((select active and team_id = 4 and reign = (select max(reig
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test',
   -(select balance - 500 from public.casino_wallets where user_id = '44444444-4444-4444-4444-444444444444'), null);
 select pg_temp.check((select user_id from public.casino_lord where active) =
-  (select w.user_id from public.casino_wallets w where not exists (select 1 from public.teams t where t.user_id = w.user_id and t.commissioner)
-     and exists (select 1 from public.teams t where t.user_id = w.user_id and not t.is_exhibition) order by w.balance desc limit 1),
+  (select w.user_id from public.casino_wallets w where exists (select 1 from public.teams t where t.user_id = w.user_id and not t.is_exhibition) order by w.balance desc limit 1),
   'L2 went broke: the richest member is the Lord');
+select pg_temp.check((select team_id from public.casino_lord where active) = 5, 'and that is the commissioner');
 select pg_temp.check(public.casino_reload_phrase() like (select team_name from public.casino_lord) || ' is the smartest%', 'the statement follows the crown');

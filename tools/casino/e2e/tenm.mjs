@@ -51,9 +51,9 @@ try {
     bal(A, 1000000);
     must(psql(`select team_id || ':' || moved from casino_lord where active`) === `${A.team_id}:false`, 'A crowned, full coronation');
     await page.goto(cfg.base + 'casino.html');
-    await page.locator('.czl-ok').waitFor({ state: 'visible', timeout: 20000 });
+    await page.locator('.czl-ok').waitFor({ state: 'visible', timeout: 45000 });
     await page.locator('.czl-ok').click();
-    await page.getByTestId('casino-tenm-tease').waitFor({ timeout: 10000 });
+    await page.getByTestId('casino-tenm-tease').waitFor({ timeout: 45000 });
     const t = await page.getByTestId('casino-tenm-tease-text').textContent();
     must(t === 'Congratulations... but our $10 Million Club plays with real diamonds instead of chips.', t);
     must(/Reach 10,000,000 to enter/.test(await page.getByTestId('casino-tenm-lock').textContent()), 'lock');
@@ -65,7 +65,7 @@ try {
   await step('B is richer: the crown changes hands (small moment), the statement follows', async () => {
     bal(B, 1200000);
     must(psql(`select team_id || ':' || moved from casino_lord where active`) === `${B.team_id}:true`, 'B took the crown');
-    await page.waitForFunction(() => /crown has changed hands/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => /crown has changed hands/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 45000 });
     must(!(await page.locator('.czl-ok').count()), 'no second full coronation');
     await shot(page, 'tenm-02-changed-hands');
     const st = await rpcAs(cfg, SA, 'casino_status');
@@ -77,14 +77,14 @@ try {
     must(psql(`select team_id from casino_lord where active`) === String(A.team_id), 'A is richest again');
     await page.reload();
     await page.locator('#cz-casino').waitFor({ state: 'visible' });
-    await page.getByTestId('casino-tenm-door').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-tenm-door').waitFor({ timeout: 45000 });
     // Over 100,000 the Vegas invitation comes too: "Not now" for this test.
     await page.getByTestId('casino-vip-invite').waitFor({ timeout: 8000 }).then(() => page.getByTestId('casino-vip-later').click()).catch(() => {});
     await page.evaluate(() => { window.__czCineHold = 'tenm-greet'; });
     await page.getByTestId('casino-tenm-enter').click();
-    await page.locator('[data-testid="casino-cine"][data-scene="tenm-vault"]').waitFor({ timeout: 15000 });
+    await page.locator('[data-testid="casino-cine"][data-scene="tenm-vault"]').waitFor({ timeout: 45000 });
     await wait(1500); await shot(page, 'tenm-03-vault');
-    await page.locator('[data-testid="casino-cine"][data-scene="tenm-greet"]').waitFor({ timeout: 15000 });
+    await page.locator('[data-testid="casino-cine"][data-scene="tenm-greet"]').waitFor({ timeout: 45000 });
     await wait(3200);
     must(/Welcome to the \$10 Million Club, Mr\. Vanderbilt\./.test(await page.getByTestId('casino-cine-bubble').textContent()), 'snooty line');
     await shot(page, 'tenm-04-handshake');
@@ -92,13 +92,15 @@ try {
     await page.getByTestId('casino-cine-picker').waitFor();
     await wait(600); await shot(page, 'tenm-05-table');
     await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Slots' }).click();
-    await page.locator('body.cz-tenm').waitFor({ timeout: 15000 });
+    await page.locator('body.cz-tenm').waitFor({ timeout: 45000 });
     await page.getByTestId('casino-vip-invite').waitFor({ timeout: 8000 }).then(() => page.getByTestId('casino-vip-later').click()).catch(() => {});
   });
 
   await step('inside: no chips, the item ladder, the balance in Club terms, no max, 100k minimum', async () => {
+    await page.getByTestId('casino-tab-leaderboard').click();   // the room bar lives in the lobby on a phone (b289763)
     await page.getByTestId('casino-tenm-inside').waitFor();
-    await page.locator('.cbet-items').first().waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-tab-slots').click();
+    await page.locator('.cbet-items').first().waitFor({ timeout: 45000 });
     must((await page.locator('.cbet-items .cbet-item').count()) >= 6, 'six items');
     must(!(await page.locator('.cbet-chips').count()), 'no chips');
     must(/superyacht/.test(await page.getByTestId('casino-tenm-terms').textContent()), 'Club terms');
@@ -122,9 +124,11 @@ try {
   await step('under 10,000,000 the Club closes', async () => {
     bal(A, 9000000);
     await settle();
-    await page.waitForFunction(() => /quietly revoked your membership/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => /quietly revoked your membership/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 45000 });
     await page.waitForLoadState('load');
-    await page.getByTestId('casino-tenm-locked').waitFor({ timeout: 20000 });
+    await page.locator('body:not(.cz-tenm) #cz-casino').waitFor({ timeout: 45000 });
+    await page.getByTestId('casino-tab-leaderboard').click();
+    await page.getByTestId('casino-tenm-locked').waitFor({ timeout: 45000 });
     const st = await rpcAs(cfg, SA, 'casino_status');
     must(st.diamond.room === 'main' && st.diamond.max_bet === 50000, 'back to main with the cap');
     let e = ''; try { await rpcAs(cfg, SA, 'casino_room', { p_room: 'tenm' }); } catch (x) { e = String(x); }

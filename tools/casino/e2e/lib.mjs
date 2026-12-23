@@ -20,11 +20,11 @@ export const isWelcome = t => t === WELCOME
 
 export function config(target, base) {
   if (target === 'local') {
-    // CASINO_LOCAL_WORKDIR: a second local stack (two jobs testing at once)
+    // CASINO_LOCAL_WORKDIR: a second local stack (two jobs testing at once). BASE: the lite stack's env.sh sets it.
     const st = JSON.parse(execFileSync('supabase', ['status', '-o', 'json', '--workdir', process.env.CASINO_LOCAL_WORKDIR || '/tmp/casino-local'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
     return { target, api: st.API_URL, anon: st.ANON_KEY, service: st.SERVICE_ROLE_KEY,
-      base: base || 'http://127.0.0.1:8790/', teamBase: 100, storageKey: 'sb-127-auth-token' };
+      base: base || process.env.BASE || 'http://127.0.0.1:8790/', teamBase: 100, storageKey: 'sb-127-auth-token' };
   }
   const token = execFileSync('security', ['find-generic-password', '-s', 'CFB_PICKEM__SUPABASE_ACCESS_TOKEN', '-w'], { encoding: 'utf8' }).trim();
   const keys = JSON.parse(execFileSync('supabase', ['projects', 'api-keys', '--project-ref', 'vopdioszofwdkwnujtiq', '-o', 'json'],

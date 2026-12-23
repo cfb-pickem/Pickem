@@ -315,18 +315,19 @@ function showLord(lord, fromPoll = false) {
   if (fromPoll && lord.is_me) return;
   // After the first coronation the crown follows the richest wallet, live; a
   // hand-over gets a smaller moment than the first 1,000,000.
+  const back = lord.name === 'Chuck P';   // the old king is the Lord again: no "fallen" lines, he's back
   if (lord.moved) {
-    toast(lord.is_me ? `The crown has changed hands. It's yours now, Lord ${lord.name}. Try to keep it.`
-      : `The crown has changed hands. ${lord.name} is the Lord now. Update your groveling.`);
+    toast(lord.is_me ? `The crown has changed hands. It's yours ${back ? 'again' : 'now'}, Lord ${lord.name}. Try to keep it.`
+      : `The crown has changed hands. ${lord.name} is ${back ? 'back on the throne' : 'the Lord now'}. Update your groveling.`);
     say(lord.is_me ? `Lord ${lord.name}. The richest loser in the building. I'd bow, but I have no knees.`
-      : `New Lord, same Picky. ${lord.name} has the most Picky Bucks, so ${lord.name} gets the crown and the statement.`);
+      : `${back ? 'The king is back' : 'New Lord, same Picky'}. ${lord.name} has the most Picky Bucks, so ${lord.name} gets the crown and the statement.`);
     rpc('casino_lord_seen', { p_reign: lord.reign }).catch(() => { /* shows again next visit */ });
     return;
   }
   showCoronation(lord, async () => {
     showTenmTease(casinoApi);
-    say(lord.is_me ? `All hail Lord ${lord.name}. Chuck P who? Never heard of him.`
-      : `All hail Lord ${lord.name}. Chuck P is a fallen king. I serve a new master now.`);
+    say(lord.is_me ? `All hail Lord ${lord.name}. ${back ? 'I never doubted you for a second.' : 'Chuck P who? Never heard of him.'}`
+      : `All hail Lord ${lord.name}. ${back ? 'The king is back, and I serve him again.' : 'Chuck P is a fallen king. I serve a new master now.'}`);
     try { await rpc('casino_lord_seen', { p_reign: lord.reign }); } catch (e) { /* shows again next visit */ }
   });
 }
@@ -614,6 +615,7 @@ export async function startCasino() {
   openTab(location.hash.slice(1) || 'leaderboard', { scroll: true });
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
+  import('./escape.js').then(m => m.default($('cz-escape'), casinoApi)).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
   startBowls(casinoApi);
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });

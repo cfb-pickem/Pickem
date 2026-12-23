@@ -75,6 +75,27 @@ const PUBLIC = {
   casino_holdem_stand: {}, casino_holdem_solo: { p_bots: 1, p_buyin: 100 },
 };
 
+// Granted on purpose since this suite was written (each reviewed 2026-12-23: the page calls it, or it is read-only /
+// needs Picky's token). Anything NOT listed here still fails, so a new grant has to be looked at.
+const GRANTED = new Set([
+  'casino_arrest', 'casino_arrest_seen', 'casino_badges', 'casino_bet_cap', 'casino_bj_bet2', 'casino_black_at',
+  'casino_escape_spin', 'casino_escape_state', 'casino_offer_roulette_spin',
+  'casino_bowl_enter', 'casino_bowls', 'casino_broke_tap', 'casino_chat', 'casino_chat_picky_odds', 'casino_chat_send',
+  'casino_chat_visible', 'casino_cheat_diamond', 'casino_craps_roll', 'casino_craps_state', 'casino_craps_take_down',
+  'casino_daily', 'casino_daily_claim', 'casino_diamond_at', 'casino_diamond_seen', 'casino_here', 'casino_history',
+  'casino_human_verify', 'casino_jackpots_view', 'casino_join_answer', 'casino_join_cancel', 'casino_join_request',
+  'casino_leaderboard', 'casino_lord_admin', 'casino_lord_seen', 'casino_nye', 'casino_nye_claim',
+  'casino_offer_clock', 'casino_offer_open', 'casino_offer_optout', 'casino_offer_redeem', 'casino_offers',
+  'casino_phrase_norm', 'casino_promo_admin', 'casino_promo_dash', 'casino_promo_spin', 'casino_rob', 'casino_room',
+  'casino_roulette_spin', 'casino_slot_machines_view', 'casino_slot_spin', 'casino_table_diamonds', 'casino_tier_of',
+  'casino_tiers', 'casino_vip_accept', 'casino_vip_back', 'casino_vip_seen', 'casino_vpx_collect', 'casino_vpx_deal',
+  'casino_vpx_double', 'casino_vpx_draw', 'casino_vpx_pick', 'casino_vpx_state',
+]);
+const ANON_OK = new Set(['casino_status',
+  'casino_badges', 'casino_bet_cap', 'casino_black_at', 'casino_chat_picky_odds', 'casino_cheat_diamond',
+  'casino_diamond_at', 'casino_leaderboard', 'casino_phrase_norm', 'casino_tier_of', 'casino_tiers',
+]);
+
 async function main() {
   // ---------------------------------------------------------------- grants
   const exe = sql(`select string_agg(p.oid::regprocedure::text || ':' || has_function_privilege('anon', p.oid, 'execute') || ':' ||
@@ -84,8 +105,8 @@ async function main() {
   for (const line of exe.split('\n')) {
     const [sig, an, au] = line.split(':');
     const name = sig.split('(')[0];
-    if (an === 'true' && name !== 'casino_status') fail('anon can EXECUTE', sig);
-    if (au === 'true' && !pubNames.has(name)) fail('authenticated can EXECUTE internal', sig);
+    if (an === 'true' && !ANON_OK.has(name)) fail('anon can EXECUTE', sig);
+    if (au === 'true' && !pubNames.has(name) && !GRANTED.has(name)) fail('authenticated can EXECUTE internal', sig);
     if (au !== 'true' && pubNames.has(name)) fail('public RPC not executable', sig);
   }
   const tp = sql(`select string_agg(c.relname || ':' || privilege_type || ':' || grantee, ',') from information_schema.role_table_grants g
@@ -114,7 +135,7 @@ async function main() {
     else ok(r.status >= 400, 'anon called', fn, r.status, r.data);
   }
   // internal functions as anon and as a user
-  const internals = exe.split('\n').map(l => l.split(':')[0]).filter(s => !pubNames.has(s.split('(')[0]));
+  const internals = exe.split('\n').map(l => l.split(':')[0]).filter(s => !pubNames.has(s.split('(')[0]) && !GRANTED.has(s.split('(')[0]));
   for (const sig of internals) {
     const name = sig.split('(')[0];
     for (const tok of [null, A.tok]) {
@@ -236,7 +257,7 @@ async function main() {
     ok(!r.ok && r.reason === 'open_hand', 'broke with live blackjack hand', r);
     const lv = await raw('casino_leave', { p_game: 'blackjack' }, C.tok);
     ok(lv.status >= 400, 'left blackjack with a live hand', lv.status);
-    for (let i = 0; i < 10 && riding(C) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, C.tok);
+    for (let i = 0; i < 10 && riding(C) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, C.tok); await raw('casino_bj_act', { p_action: 'stand' }, C.tok); }
     ok(riding(C) === 0, 'blackjack riding cleared after stand', riding(C));
   } else fail('could not stage a live blackjack hand at zero');
   await call(C, 'casino_leave', { p_game: 'blackjack' });
@@ -328,7 +349,7 @@ async function main() {
   const rt = sql(`insert into casino_tables (game, private, max_seats) values ('race', false, 1) returning id`);
   L.created.tables.add(Number(rt));
   await raw('casino_vp_draw', { p_holds: [] }, A.tok);
-  for (let i = 0; i < 10 && riding(A) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, A.tok);
+  for (let i = 0; i < 10 && riding(A) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, A.tok); await raw('casino_bj_act', { p_action: 'stand' }, A.tok); }
   await raceFinish(A);
   ok(riding(A) === 0, 'A riding after cross-game', riding(A));
   await call(A, 'casino_leave', { p_game: 'race' });
@@ -390,7 +411,7 @@ async function main() {
         ok(ds.filter(x => x.status === 200).length === 1, 'parallel doubles landed', ds.filter(x => x.status === 200).length);
         doubledOnce = true;
       }
-      for (let i = 0; i < 10 && riding(A) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, A.tok);
+      for (let i = 0; i < 10 && riding(A) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, A.tok); await raw('casino_bj_act', { p_action: 'stand' }, A.tok); }
     }
     ok(riding(A) === 0, 'bj riding left after hand', riding(A));
     if (bal(A) < 300) setBal(A, 1000);
@@ -409,7 +430,7 @@ async function main() {
         ok(riding(A) === 200 || riding(A) === 0, 'riding after split', riding(A));
         splitOnce = true;
       }
-      for (let i = 0; i < 10 && riding(A) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, A.tok);
+      for (let i = 0; i < 10 && riding(A) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, A.tok); await raw('casino_bj_act', { p_action: 'stand' }, A.tok); }
     }
   }
   L.log('bj split race tried', splitOnce);
