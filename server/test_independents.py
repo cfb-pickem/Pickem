@@ -47,10 +47,10 @@ def _reset_budget():
     rare_bits.STATE.unlink(missing_ok=True)
 
 
-def _fake_db(path: Path, records, games, coaches):
+def _fake_db(path: Path, records, games, coaches, lines=()):
     con = sqlite3.connect(path)
     con.execute("create table datasets (name TEXT PRIMARY KEY, year INTEGER, fetched_at REAL, json TEXT)")
-    for n, v in (("records", records), ("games", games), ("coaches", coaches)):
+    for n, v in (("records", records), ("games", games), ("coaches", coaches), ("lines", list(lines))):
         con.execute("insert into datasets values (?, 2026, 0, ?)", (n, json.dumps(v)))
     con.commit()
     con.close()
@@ -101,6 +101,45 @@ def test_card_from_fixture_data_only():
         independents._memo.update(key=None, data=None)
 
 
+def _line(gid, date, away, ap, home, hp, kind="regular"):
+    """A CFBD /lines row: every game with a market, bowls included, with its score once it's final."""
+    return {"id": gid, "seasonType": kind, "startDate": date, "homeTeam": home, "homeScore": hp,
+            "awayTeam": away, "awayScore": ap}
+
+
+def test_bowl_games_are_in_the_results():
+    """UConn's real 2026 rows as CFBD had them on 12-20 (test_live_list went red then): /records counted the Boca Raton
+    Bowl win (8-5), but "games" is the regular season only and up to 6 days old, so the card said 8-5 and listed
+    12 games with no bowl. "lines" comes in the same pull as the records and has the bowls."""
+    uconn = [("2026-09-05", "Lafayette", 7, "UConn", 56), ("2026-09-12", "Maryland", 38, "UConn", 14),
+             ("2026-09-19", "UConn", 48, "Southern Miss", 20), ("2026-09-26", "UConn", 21, "Miami (OH)", 24),
+             ("2026-10-03", "Syracuse", 42, "UConn", 41), ("2026-10-10", "UConn", 34, "Temple", 20),
+             ("2026-10-23", "Massachusetts", 16, "UConn", 35), ("2026-10-31", "UConn", 26, "Air Force", 35),
+             ("2026-11-07", "North Carolina", 38, "UConn", 21), ("2026-11-14", "James Madison", 22, "UConn", 46),
+             ("2026-11-21", "Old Dominion", 21, "UConn", 29), ("2026-11-28", "UConn", 17, "Wyoming", 10)]
+    games = [{**_game(*g), "id": i} for i, g in enumerate(uconn)]
+    # one game the 6-day-old schedule still has as unplayed: its score comes from the lines too, and only once
+    games[-1].update(completed=False, homePoints=None, awayPoints=None)
+    lines = [_line(i, *g) for i, g in enumerate(uconn)]
+    lines += [_line(100, "2026-12-18", "UConn", 42, "Florida Atlantic", 17, "postseason"),
+              _line(101, "2026-12-30", "UConn", None, "Nobody Yet", None, "postseason")]
+    db = _TMP / "bowl.sqlite"
+    _fake_db(db, [_rec("UConn", "FBS Independents", 8, 5), _rec("Florida Atlantic", "American Athletic", 8, 5)],
+             games, [], lines)
+    old_db, old_polls = independents.DB, independents.POLLS
+    independents.DB, independents.POLLS = db, _TMP / "no-polls.json"
+    independents._memo.update(key=None, data=None)
+    try:
+        t = independents.current()[0]
+        assert len(t["results"]) == t["w"] + t["l"] == 13, t  # every decided game, no extras
+        assert sum(r.startswith("W ") for r in t["results"]) == t["w"], t
+        assert t["results"][-2:] == ["W 17-10 at Wyoming", "W 42-17 vs Florida Atlantic"], t  # by date; a bowl is "vs"
+        assert t["best_wins"] == ["Florida Atlantic (8-5) 42-17"], t
+    finally:
+        independents.DB, independents.POLLS = old_db, old_polls
+        independents._memo.update(key=None, data=None)
+
+
 def test_live_list_matches_cfbd():
     """The hard-coded INDEPENDENTS tuple (regexes, homer rider) must match this season's CFBD data."""
     if not LIVE_DB.exists():
@@ -109,12 +148,17 @@ def test_live_list_matches_cfbd():
     cur = independents.current()
     assert {t["team"] for t in cur} == set(chat.INDEPENDENTS), cur
     con = sqlite3.connect(LIVE_DB)
-    recs = {r["team"]: r for r in json.loads(con.execute("select json from datasets where name='records'").fetchone()[0])}
+    data = {n: json.loads(j) for n, j in con.execute(
+        "select name, json from datasets where name in ('records', 'games', 'lines')")}
+    recs = {r["team"]: r for r in data["records"]}
     for t in cur:
         tot = recs[t["team"]]["total"]
         assert (t["w"], t["l"]) == (tot["wins"], tot["losses"]), t
-        assert len(t["results"]) == tot["wins"] + tot["losses"], t  # every decided game, no extras
-        assert sum(r.startswith("W ") for r in t["results"]) == t["w"]
+        # every decided game in the cache, bowls included, no extras. (Results == wins + losses is checked on the pinned
+        # season above: here it would compare two CFBD endpoints that can update hours apart after a game.)
+        played = {g["id"] for g in data["games"] if g["completed"] and t["team"] in (g["homeTeam"], g["awayTeam"])} \
+            | {g["id"] for g in data["lines"] if g["homeScore"] is not None and t["team"] in (g["homeTeam"], g["awayTeam"])}
+        assert len(t["results"]) == len(played), t
 
 
 def test_history_facts_are_the_checked_ones():

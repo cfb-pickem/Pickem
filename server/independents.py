@@ -9,7 +9,7 @@ helpful or accurate.
                             ones with their history), plus results / the CFP path / former independents and recent
                             conference moves only when the question goes there
 
-Live data: server/cache/cfbd.sqlite (records, games, coaches; com.pickem.cfbd-refresh, daily) and
+Live data: server/cache/cfbd.sqlite (records, games, lines, coaches; com.pickem.cfbd-refresh, daily) and
 cache/polls.json (polls.py). Nothing is computed by a model and nothing is assumed: the independents list is
 whatever CFBD says this season, and a missing dataset just leaves that part out.
 
@@ -104,6 +104,19 @@ def _wl(rec: dict) -> tuple[int, int]:
     return int(t.get("wins") or 0), int(t.get("losses") or 0)
 
 
+def _finals(d: dict) -> list[dict]:
+    """Every decided game in the cache, by date. "games" is the regular season only and up to 6 days old; "lines"
+    is pulled together with the records and has the bowls too, so it adds what "games" doesn't have yet
+    (12-20: UConn's card said 8-5 but left out the bowl win)."""
+    done = [g for g in d.get("games") or [] if g.get("completed")]
+    ids = {g.get("id") for g in done}
+    done += [{**g, "homePoints": g["homeScore"], "awayPoints": g["awayScore"],
+              "neutralSite": g.get("seasonType") == "postseason"}
+             for g in d.get("lines") or [] if g.get("id") not in ids and g.get("homeScore") is not None
+             and g.get("awayScore") is not None]
+    return sorted(done, key=lambda g: g.get("startDate") or "")
+
+
 def current() -> list[dict]:
     """This season's FBS independents, straight from the CFBD cache ([] if it's missing)."""
     try:
@@ -112,15 +125,15 @@ def current() -> list[dict]:
         return []
     if _memo["key"] == key:
         return _memo["data"]
-    d = _datasets(("records", "games", "coaches"))
+    d = _datasets(("records", "games", "lines", "coaches"))
+    finals = _finals(d)
     recs = {r.get("team"): r for r in d.get("records") or []}
     out = []
     for team, r in recs.items():
         if r.get("conference") != CONF or r.get("classification") != "fbs":
             continue
         year = r.get("year")
-        games = sorted((g for g in d.get("games") or [] if g.get("completed")
-                        and team in (g.get("homeTeam"), g.get("awayTeam"))), key=lambda g: g.get("startDate") or "")
+        games = [g for g in finals if team in (g.get("homeTeam"), g.get("awayTeam"))]
         results, wins = [], []
         for g in games:
             home = g.get("homeTeam") == team

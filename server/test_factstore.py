@@ -331,6 +331,25 @@ def test_sitfacts_reads_the_store():
         FS.use(None)
 
 
+def test_two_teams_without_a_game_is_no_game():
+    """'Can Army stop Navy's run game?' after Army-Navy was played: Army's next game (a bowl) isn't the answer
+    (12-20: every Army-Navy ask came back about Army at Virginia Tech, and test_lane_table went red on it)."""
+    import sitfacts
+    FS.use(built()["path"], inputs(), now=NOW)
+    try:
+        for q in ("Can Georgia stop Tennessee's run game?", "Was weather a reason to play the Georgia-Tennessee under?"):
+            assert set(FS.teams_named(q)) == {"Georgia", "Tennessee"}, q
+            assert FS.find_game(q, {}) == (None, None), q
+            assert sitfacts.live().find_game(q) is None, q
+        for q in ("LSU at Tennessee, any weather?", "Can Tennessee run it this week?"):  # its game, or one team named
+            assert FS.find_game(q, {})[0]["awayTeam"] == "LSU" and sitfacts.live().find_game(q)["away"] == "LSU", q
+        # 'looking ahead to' names next week's opponent: still the first team's game this week
+        g, _ = FS.find_game("Is Tennessee looking ahead to Georgia?", {}, first=True)
+        assert g and g["homeTeam"] == "Tennessee", g
+    finally:
+        FS.use(None)
+
+
 # --- the store rides existing ticks (no new LaunchAgent) ---------------------------------------------------
 
 def test_news_refresh_tick_rebuilds_the_store():

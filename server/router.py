@@ -2056,7 +2056,7 @@ def _la_side(bit: str) -> tuple[str, str]:
 def lookahead_game_text(ctx: dict, q: str) -> str | None:
     """One game's lookahead / letdown read (slate_cards.lookahead_line via the store): the asked team's spot said
     as yes or no with the game behind it, the other side's spot, and the honest weight (B12: a tiebreaker)."""
-    g, _pool = factstore.find_game(q, ctx)
+    g, _pool = factstore.find_game(q, ctx, first=True)
     if not g:
         return None
     ln = factstore.lookahead(g) or ""

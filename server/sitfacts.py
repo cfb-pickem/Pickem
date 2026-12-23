@@ -26,13 +26,15 @@ class Live:
         return factstore.teams_named(q)
 
     def find_game(self, q: str) -> dict | None:
-        """This week's not-yet-played game for the team(s) a text names (both named teams first)."""
+        """This week's not-yet-played game for the team(s) a text names. Two or more teams: only a game between two
+        of them, never one team's other game (factstore.find_game's rule)."""
         import factstore
         named = {factstore.norm(t) for t in self.teams_named(q)}
         if not named:
             return None
-        hits = [g for g in factstore.upcoming() if named & {factstore.norm(g["awayTeam"]), factstore.norm(g["homeTeam"])}]
-        hits.sort(key=lambda g: -len(named & {factstore.norm(g["awayTeam"]), factstore.norm(g["homeTeam"])}))
+        need = min(len(named), 2)
+        hits = [g for g in factstore.upcoming()
+                if len(named & {factstore.norm(g["awayTeam"]), factstore.norm(g["homeTeam"])}) == need]
         if not hits:
             return None
         g = hits[0]

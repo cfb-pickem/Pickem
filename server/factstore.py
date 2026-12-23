@@ -1101,9 +1101,12 @@ def notable(rows: list[dict], n: int = 12) -> list[dict]:
     return sorted(rows, key=lambda g: sp(g["homeTeam"]) + sp(g["awayTeam"]), reverse=True)[:n]
 
 
-def find_game(q: str, ctx: dict) -> tuple[dict | None, dict | None]:
+def find_game(q: str, ctx: dict, first: bool = False) -> tuple[dict | None, dict | None]:
     """(game row, pool game or None) for the game a text is about: a pool game named the way chat names them,
-    else a game between two teams it names, else the first named team's game."""
+    else a game between two teams it names, else the one named team's game. Two teams with no game between them
+    coming up is no game: once Army-Navy was played, every 'Army or Navy' ask was answered about Army's bowl
+    against Virginia Tech (2026-12-20). first=True takes the first named team's game anyway ('is Iowa looking ahead
+    to Nebraska?' is about Iowa's game this week)."""
     import chat
     import slate_cards
     rows = upcoming()
@@ -1117,7 +1120,9 @@ def find_game(q: str, ctx: dict) -> tuple[dict | None, dict | None]:
             "id": gid, "awayTeam": pg["away"], "homeTeam": pg["home"], "startDate": None, "lines": []}
         return row, pg
     named = teams_named(q)
-    ms = slate_cards.match_games(named, rows, set()) or (slate_cards.match_games(named[:1], rows, set()) if named else [])
+    ms = slate_cards.match_games(named, rows, set())
+    if not ms and (len(named) == 1 or first and named):
+        ms = slate_cards.match_games(named[:1], rows, set())
     return (ms[0], pool.get(ms[0]["id"])) if ms else (None, None)
 
 
