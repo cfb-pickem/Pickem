@@ -1,11 +1,11 @@
-// tools/casino/e2e/chat-kit.mjs: a real local blackjack table for the chat tests, with
+// tools/casino/e2e/chat-kit.mjs: a real local table (blackjack, hold'em, race) for the chat tests, with
 // the two chat RPCs answered here (made-up members and lines), so a test can hold a send,
 // fail it, or land a message at an exact moment. Nothing leaves this Mac.
-import { webkit } from 'playwright';
+import { webkit, chromium } from 'playwright';
 import { config, makeUser, cleanup, session, rpcAs, signInFast, log } from './lib.mjs';
 
 export { cleanup, log };
-export const launch = () => webkit.launch({ headless: true });
+export const launch = (engine = 'webkit') => (engine === 'chromium' ? chromium : webkit).launch({ headless: true });
 export const NAMES = ['Sideline Sal', 'Tuscaloosa Tim', 'Fourth and Long'];
 export const TALK = [
   ['Sideline Sal', 'ok who sat down at my lucky table'],
@@ -19,21 +19,50 @@ export const TALK = [
   ['me', 'One more shoe then I have to go to bed'],
 ];
 
-export async function table(teamBase = 5200) {
+const GAMES = {
+  blackjack: { hash: 'blackjack', state: 'casino_bj_state', ready: '[data-testid="bj-seat"]' },
+  holdem: { hash: 'poker/holdem', state: 'casino_holdem_state', ready: '[data-testid="holdem-seat"]' },
+  race: { hash: 'racing', state: 'casino_race_state', ready: '[data-testid="race-seat"]' },
+};
+/** Two players at one shared table. `n`: the first of their two user numbers (another table, other numbers). */
+export async function table(teamBase = 5200, game = 'blackjack', n = 1) {
   const cfg = config('local', process.argv.includes('--base') ? process.argv[process.argv.indexOf('--base') + 1] : undefined);
   cfg.teamBase = teamBase;
-  const A = await makeUser(cfg, 1), B = await makeUser(cfg, 2);
+  const A = await makeUser(cfg, n), B = await makeUser(cfg, n + 1);
   const sa = await session(cfg, A), sb = await session(cfg, B);
-  for (const s of [sa, sb]) await rpcAs(cfg, s, 'casino_enter');
-  await rpcAs(cfg, sa, 'casino_sit', { p_game: 'blackjack', p_solo: true });
-  await rpcAs(cfg, sa, 'casino_here', { p_game: 'blackjack' });
-  const row = (await rpcAs(cfg, sb, 'casino_here', { p_game: 'lobby' })).playing.find(p => p.name === A.name);
-  await rpcAs(cfg, sb, 'casino_join_request', { p_presence: row.id });
-  const inc = (await rpcAs(cfg, sa, 'casino_here', { p_game: 'blackjack' })).incoming;
-  await rpcAs(cfg, sa, 'casino_join_answer', { p_id: inc[0].id, p_accept: true });
+  const a = (fn, args) => rpcAs(cfg, sa, fn, args), b = (fn, args) => rpcAs(cfg, sb, fn, args);
+  for (const go of [a, b]) await go('casino_enter');
+  if (game === 'blackjack') {
+    await a('casino_sit', { p_game: 'blackjack', p_solo: true });
+    await a('casino_here', { p_game: 'blackjack' });
+    const row = (await b('casino_here', { p_game: 'lobby' })).playing.find(p => p.name === A.name);
+    await b('casino_join_request', { p_presence: row.id });
+    const inc = (await a('casino_here', { p_game: 'blackjack' })).incoming;
+    await a('casino_join_answer', { p_id: inc[0].id, p_accept: true });
+  } else {
+    const p_table = (await a('casino_sit', { p_game: game, p_solo: false })).table_id;
+    await b('casino_sit', { p_game: game, p_solo: false, p_table });
+    if (game === 'holdem') for (const go of [a, b]) await go('casino_holdem_buyin', { p_amount: 2000 });
+  }
   // B has no browser: keep that seat awake, or the table stands it up mid-test
-  setInterval(() => rpcAs(cfg, sb, 'casino_bj_state').catch(() => {}), 5000).unref();
-  return { cfg, A, B };
+  setInterval(() => b(GAMES[game].state).catch(() => {}), 5000).unref();
+  return { cfg, A, B, a, b, game };
+}
+
+/** Play the table along until it waits for A (a natural or a fold means another hand). */
+export async function turnOfA(t) {
+  for (const end = Date.now() + 90000; Date.now() < end; await wait(700)) {
+    const v = await t.a(GAMES[t.game].state);
+    if (t.game === 'holdem') {
+      if (v.me?.can?.fold) return;
+      if (v.to_act) await t.b('casino_holdem_act', { p_action: 'call', p_amount: null }).catch(() => t.b('casino_holdem_act', { p_action: 'check', p_amount: null }).catch(() => {}));
+    } else {
+      if (v.phase === 'playing' && v.can.hit) return;
+      if (v.phase === 'betting') for (const go of [t.b, t.a]) await go('casino_bj_bet', { p_bet: 10 }).catch(() => {});
+      else if (v.phase === 'playing') await t.b('casino_bj_act', { p_action: 'stand' }).catch(() => {});
+    }
+  }
+  throw new Error('the turn never came to A');
 }
 
 /** The chat server, here: say() lands a message, `mode` / `delay` steer the sends. */
@@ -67,8 +96,8 @@ function fakeKeyboard() {
 }
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
-export async function open(browser, { cfg }, user, chat, { width = 390, height = 844, phone = true, ...more } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: phone ? 3 : 1, isMobile: phone, hasTouch: phone, ...more });
+export async function open(browser, { cfg, game }, user, chat, { width = 390, height = 844, phone = true, ...more } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone, ...more });
   const page = await ctx.newPage();
   page._errors = [];
   page.on('pageerror', e => page._errors.push(String(e)));
@@ -91,11 +120,11 @@ export async function open(browser, { cfg }, user, chat, { width = 390, height =
   if (phone) await page.addInitScript(fakeKeyboard);
   await page.addInitScript(() => { for (const k of ['cz-cine-vegas', 'cz-cine-kick']) localStorage.setItem(k, '1'); });
   await signInFast(cfg, page, user);
-  await page.goto(cfg.base + 'casino.html#blackjack');
-  await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 20000 });
+  await page.goto(cfg.base + `casino.html#${GAMES[game].hash}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 60000 });
   for (let i = 0; i < 4; i++) { const w = page.getByTestId('casino-welcome-ok'); if (await w.isVisible().catch(() => false)) await w.click(); await wait(250); }
   await page.getByTestId('chat-open').waitFor({ state: 'visible', timeout: 15000 });
-  await page.waitForFunction(() => !!document.querySelector('[data-testid="bj-seat"]'), null, { timeout: 15000 });
+  await page.waitForFunction(s => !!document.querySelector(s), GAMES[game].ready, { timeout: 15000 });
   // the daily chest: a modal on desktop, a line in the bar on a phone
   await wait(1200);
   const x = page.locator('[data-testid="casino-daily-later"], .czn-x').first();

@@ -3,11 +3,13 @@
 //
 // openChat(tableId, poke, game): a small chat button (with an unread badge) in
 // the game's own top bar, next to Leave, so it never floats over the cards or
-// the bet controls. On a phone it opens a full-width sheet from the bottom that
+// the bet controls. Scrolled away on a phone, an unread line brings a copy of it up
+// on the room bar, over Picky's face. On a phone it opens a full-width sheet from the bottom that
 // follows visualViewport, so the message box sits on top of the iPhone keyboard;
 // the page behind is held still, and a tap above the sheet, a swipe down on its
-// header, X or Esc closes it. The header repeats the table's own clock line, so
-// a turn can't slip by. On a wide screen it is a small drawer at the top right
+// header, X or Esc closes it. The header repeats the table's own clock line, and
+// when it's your turn a bar over the message box says so: one tap on it and you're
+// back at the buttons. On a wide screen it is a small drawer at the top right
 // that leaves the table clickable. Every new message also pops as a speech bubble
 // over the sender's seat for a few seconds, so you can watch the table without
 // opening anything. live.js tableLink() opens it for every shared blackjack /
@@ -42,13 +44,15 @@ const STYLE = `
   align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .czc-btn svg{width:18px;height:18px}
 .czc-btn.czc-float{position:fixed;float:none;right:max(.5rem,env(safe-area-inset-right));top:max(4rem,env(safe-area-inset-top));z-index:56;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
+.czc-btn.czc-peek{position:fixed;float:none;margin:0;z-index:56;transform:translate(-50%,-50%)}
+.chr-top .czc-btn{margin:0 .5rem 0 auto}                   /* next to Leave, not adrift mid-bar */
 .czc-btn[aria-expanded="true"]{background:var(--cz-brass,#c9a24a);border-color:var(--cz-brass,#c9a24a);color:#17130a}
 .czc-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:var(--cz-brass,#c9a24a);color:#17130a;
   font:600 .7rem/18px 'Oswald',sans-serif;text-align:center;font-variant-numeric:tabular-nums}
 .czc-badge.is-failed{background:var(--cz-loss,#e07b6e)}
-.czc-badge[hidden],.czc-panel[hidden],.czc-scrim[hidden],.czc-new[hidden]{display:none}
+.czc-badge[hidden],.czc-peek[hidden],.czc-panel[hidden],.czc-scrim[hidden],.czc-new[hidden],.czc-turn[hidden]{display:none}
 .czc-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.czc-scrim{position:fixed;inset:0;z-index:210;background:rgba(0,0,0,.55);touch-action:none}
+.czc-scrim{position:fixed;inset:0;z-index:210;background:rgba(0,0,0,.4);touch-action:none}
 .czc-panel{position:fixed;right:max(.5rem,env(safe-area-inset-right));top:max(.5rem,env(safe-area-inset-top));z-index:211;box-sizing:border-box;
   width:22rem;height:min(24rem,50vh);display:flex;flex-direction:column;border-radius:var(--cz-r,10px);outline:0;
   background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));color:var(--cz-ivory,#efe8d6)}
@@ -59,7 +63,7 @@ const STYLE = `
 .czc-x{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;background:none;border:0;color:var(--cz-muted,#a29d8e)}
 .czc-x svg{width:18px;height:18px}
 .czc-body{position:relative;flex:1 1 0;min-height:0}
-.czc-log{position:absolute;inset:0;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+.czc-log{position:absolute;inset:0;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;-webkit-overflow-scrolling:touch;
   display:flex;flex-direction:column;padding:.5rem .75rem .75rem;font-size:.9rem;line-height:1.35;outline-offset:-2px;scrollbar-width:thin;scrollbar-color:var(--cz-line,rgba(233,222,193,.14)) transparent}
 .czc-note{margin:auto;max-width:17rem;text-align:center;color:var(--cz-muted,#a29d8e)}
 .czc-row{position:relative;flex:none;display:flex;flex-direction:column;align-items:flex-start;padding-left:36px;margin-top:3px}
@@ -86,6 +90,10 @@ const STYLE = `
 .czc-new{position:absolute;left:50%;bottom:.5rem;transform:translateX(-50%);display:flex;align-items:center;gap:.4rem;min-height:44px;padding:0 1rem;border:0;border-radius:var(--cz-r-sm,6px);
   background:var(--cz-brass,#c9a24a);color:#17130a;font:600 .85rem/1 'Oswald',sans-serif;letter-spacing:.03em;white-space:nowrap;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
 .czc-new svg{width:14px;height:14px}
+.czc-turn{flex:none;display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:48px;padding:.25rem .75rem;border:0;text-align:left;
+  background:var(--cz-brass,#c9a24a);color:#17130a;font:600 1.05rem/1.2 'Oswald',sans-serif;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.czc-turn b{flex:none;font-weight:500;font-size:.9rem;text-decoration:underline;text-underline-offset:3px}
+.czc-turn:active{background:var(--cz-brass-lo,#a8863a)}
 .czc-quick{flex:none;display:flex;gap:.4rem;overflow-x:auto;overscroll-behavior-x:contain;padding:.5rem .75rem 0;border-top:1px solid var(--cz-line,rgba(233,222,193,.14));scrollbar-width:none}
 .czc-quick::-webkit-scrollbar{display:none}
 .czc-q{flex:none;min-width:44px;min-height:36px;border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;color:var(--cz-ivory,#efe8d6);border-radius:var(--cz-r-sm,6px);padding:0 .7rem;
@@ -102,14 +110,17 @@ const STYLE = `
 .czc-q:active,.czc-x:active{background:var(--cz-panel-2,#1a201c)}
 @media ${SHEET}{
   .czc-btn{width:44px;height:44px;margin-left:0}
+  .czc-badge{right:0}
   html.czc-lock,html.czc-lock body{overscroll-behavior:none}
   html.czc-lock{overflow:hidden}
   /* top and height come from layout(): the part of the screen the keyboard leaves */
-  .czc-panel{left:0;right:0;width:auto;top:22%;height:78%;border-width:1px 0 0;border-radius:var(--cz-r,10px) var(--cz-r,10px) 0 0;animation:czc-up .24s cubic-bezier(.2,.8,.2,1)}
+  .czc-panel{left:0;right:0;width:auto;top:30%;height:70%;border-width:1px 0 0;border-radius:var(--cz-r,10px) var(--cz-r,10px) 0 0;animation:czc-up .24s cubic-bezier(.2,.8,.2,1);transition:transform .18s ease-out}
   .czc-panel::after{content:"";position:absolute;left:0;right:0;top:100%;height:60vh;background:inherit}   /* behind Safari's bar and the keyboard's corners */
-  .czc-panel.is-out{transform:translateY(100%);transition:transform .18s ease-in}
+  .czc-panel.is-drag{transition:none}
+  .czc-panel.is-out{transform:translateY(100%)!important}     /* from wherever the finger let go */
   .czc-scrim{animation:czc-in .2s ease-out}
-  .czc-head{touch-action:none;padding-left:max(.75rem,env(safe-area-inset-left))}
+  .czc-head{position:relative;touch-action:none;min-height:52px;padding-top:8px;box-sizing:border-box;padding-left:max(.75rem,env(safe-area-inset-left))}
+  .czc-head::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--cz-muted,#a29d8e);opacity:.6}   /* swipe me down */
   .czc-log{font-size:1rem}
   .czc-text{max-width:84%}
   .czc-q{min-height:44px;font-size:.95rem}
@@ -119,14 +130,14 @@ const STYLE = `
 }
 @keyframes czc-up{from{transform:translateY(100%)}}
 @keyframes czc-in{from{opacity:0}}
-.czc-say{position:fixed;z-index:56;max-width:min(13rem,60vw);transform:translate(-50%,-100%);pointer-events:none;padding:.25rem .5rem;border-radius:var(--cz-r,10px);
+.czc-say{position:fixed;z-index:56;width:max-content;max-width:min(13rem,60vw);transform:translate(-50%,-100%);pointer-events:none;padding:.25rem .5rem;border-radius:var(--cz-r,10px);
   background:var(--cz-ivory,#efe8d6);color:#17130a;font-size:.82rem;font-weight:500;line-height:1.2;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));overflow-wrap:anywhere;
   animation:czc-say ${BUBBLE_MS}ms ease-out both}
 .czc-say::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:var(--cz-ivory,#efe8d6)}
 .czc-say.czc-picky{background:var(--cz-brass-hi,#dfbd6e)}
 .czc-say.czc-picky::after{border-top-color:var(--cz-brass-hi,#dfbd6e)}
 @keyframes czc-say{0%{opacity:0;margin-top:8px}8%{opacity:1;margin-top:0}85%{opacity:1}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.czc-say,.czc-panel,.czc-scrim{animation:none}.czc-panel.is-out{transition:none}}
+@media (prefers-reduced-motion:reduce){.czc-say,.czc-panel,.czc-scrim{animation:none}.czc-panel{transition:none}}
 `;
 
 function injectCss() {
@@ -168,8 +179,11 @@ const HOSTS = {
 const CLOCKS = {
   bj: () => document.querySelector('.cbj-clock')?.textContent,
   race: () => document.querySelector('.chr-status')?.textContent,
-  holdem: () => (document.querySelector('[data-testid="holdem-fold"]:not(:disabled)') ? 'Your turn' : ''),
+  holdem: () => (TURNS.holdem() ? (document.querySelector('.che-seat.turn .che-ring.low') ? 'Your turn, clock is running out' : 'Your turn') : ''),
 };
+// The button the table is waiting on me to press, if it is.
+const enabled = ids => () => ids.map(t => document.querySelector(`[data-testid="${t}"]:not(:disabled)`)).find(b => b && b.offsetParent);
+const TURNS = { bj: enabled(['bj-hit', 'bj-stand', 'bj-insurance', 'bj-even-money']), holdem: enabled(['holdem-fold']) };
 
 const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const timeOf = m => Date.parse(m.at) || 0;
@@ -195,6 +209,11 @@ export function openChat(tableId, poke = () => {}, game = '') {
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>'
     + '<span class="czc-badge" data-testid="chat-unread" aria-hidden="true" hidden></span>';
   const badge = btn.querySelector('.czc-badge');
+  const peek = btn.cloneNode(true);
+  peek.className = 'czc-btn czc-peek';
+  peek.dataset.testid = 'chat-peek';
+  peek.hidden = true;
+  delete peek.lastElementChild.dataset.testid;
 
   const scrim = document.createElement('div');
   scrim.className = 'czc-scrim';
@@ -215,12 +234,13 @@ export function openChat(tableId, poke = () => {}, game = '') {
       <button type="button" class="czc-new" data-testid="chat-new" hidden><span></span>${icon('M12 5v14M6 13l6 6 6-6')}</button>
     </div>
     <div class="czc-sr" role="alert"></div>
+    <button type="button" class="czc-turn" data-testid="chat-turn" hidden><span></span><b>Back to the table</b></button>
     <div class="czc-quick" role="group" aria-label="Quick lines">${QUICK.map(q => `<button type="button" class="czc-q" data-testid="chat-quick" data-q="${q.replace(/"/g, '&quot;')}">${q}</button>`).join('')}</div>
     <form class="czc-form"><textarea rows="1" maxlength="${MAX}" placeholder="Say something" enterkeyhint="send" autocomplete="off" data-testid="chat-input" aria-label="Chat message"></textarea><button type="submit" class="czc-send" aria-label="Send" aria-disabled="true" data-testid="chat-send">${icon('M12 20V5M5 12l7-7 7 7')}</button></form>`;
   const $ = s => panel.querySelector(s);
-  const head = $('.czc-head'), clock = $('.czc-clock'), log = $('.czc-log'), more = $('.czc-new'), alertEl = $('[role="alert"]');
+  const head = $('.czc-head'), clock = $('.czc-clock'), log = $('.czc-log'), more = $('.czc-new'), turn = $('.czc-turn'), alertEl = $('[role="alert"]');
   const input = $('textarea'), form = $('form'), sendBtn = $('.czc-send');
-  document.body.append(scrim, panel);
+  document.body.append(peek, scrim, panel);
   // (re)attach the button to the game's top bar; games redraw, so this runs on a timer
   function mount() {
     const [barSel, beforeSel] = HOSTS[game] || [];
@@ -235,25 +255,39 @@ export function openChat(tableId, poke = () => {}, game = '') {
     }
     btn.classList.toggle('czc-float', btn.parentNode === document.body);
     paintClock();
+    paintPeek();
+  }
+  // unread, and the button itself is under the sticky tabs: a copy where nothing is tapped
+  function paintPeek() {
+    if (badge.hidden) { peek.hidden = true; return; }
+    const home = btn.getBoundingClientRect(), at = document.querySelector('.cz-hero .cz-picky')?.getBoundingClientRect();
+    const under = document.querySelector('.cz-tabs')?.getBoundingClientRect().bottom || 0;
+    peek.hidden = !sheet.matches || !home.width || !at?.width || at.top < 0 || home.top + home.height / 2 > under;
+    if (peek.hidden) return;
+    peek.style.left = `${at.left + at.width / 2}px`;
+    peek.style.top = `${Math.max(24, at.top + at.height / 2)}px`;
   }
   function paintClock() {
-    const t = (shown && CLOCKS[game]?.()) || '';
-    if (clock.textContent !== t) clock.textContent = t;
+    const t = (shown && CLOCKS[game]?.()) || '', mine = !!(shown && TURNS[game]?.());
+    const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+    set(clock, mine ? '' : t);
+    set(turn.firstElementChild, mine ? t || 'Your turn' : '');
+    if (turn.hidden === mine) { turn.hidden = !mine; alertEl.textContent = mine ? 'Your turn at the table.' : ''; settle(); }
   }
   mount();
   paintBadge();
 
   // ---------- open, close, and where the sheet sits
-  const isOpen = () => shown;
+  const put = () => { panel.hidden = true; panel.classList.remove('is-out'); panel.style.transform = ''; };
   const isSheet = () => shown && sheet.matches;
   function setOpen(on) {
     if (on === shown) return;
     shown = on;
     btn.setAttribute('aria-expanded', String(on));
     clearTimeout(outTimer);
-    panel.classList.remove('is-out');
-    panel.style.transform = '';
+    panel.classList.remove('is-out', 'is-drag');
     if (on) {
+      panel.style.transform = '';
       unread = 0; below = 0; stick = true; full = 0;
       pageY = window.scrollY;
       panel.hidden = false;
@@ -272,8 +306,8 @@ export function openChat(tableId, poke = () => {}, game = '') {
       if (mine) btn.focus({ preventScroll: true });
       if (wasSheet && !calm.matches) {
         panel.classList.add('is-out');
-        outTimer = setTimeout(() => { panel.hidden = true; panel.classList.remove('is-out'); }, 180);
-      } else panel.hidden = true;
+        outTimer = setTimeout(put, 180);
+      } else put();
     }
   }
   // On a phone the sheet is exactly the bottom of what can be seen: visualViewport shrinks
@@ -292,7 +326,7 @@ export function openChat(tableId, poke = () => {}, game = '') {
     if (fullW !== window.innerWidth) { fullW = window.innerWidth; full = 0; }
     full = Math.max(full, h);
     const typing = document.activeElement === input && full - h > 120;
-    const gap = typing || h < 480 ? 6 : Math.round(h * 0.22);       // the dealer and the table's clock stay in sight
+    const gap = typing || h < 480 ? 6 : Math.round(h * 0.3);       // the dealer and the table's clock stay in sight
     panel.classList.toggle('is-typing', typing);
     panel.style.top = `${Math.round(y + gap)}px`;
     panel.style.height = `${Math.round(h - gap)}px`;
@@ -310,6 +344,12 @@ export function openChat(tableId, poke = () => {}, game = '') {
     badge.classList.toggle('is-failed', failed);
     badge.textContent = failed ? '!' : unread > 9 ? '9+' : String(unread);
     btn.setAttribute('aria-label', failed ? 'Table chat, message not sent' : unread ? `Table chat, ${unread} unread` : 'Table chat');
+    peek.setAttribute('aria-label', btn.getAttribute('aria-label'));
+    const copy = peek.lastElementChild;
+    copy.hidden = false;
+    copy.className = badge.className;
+    copy.textContent = badge.textContent;
+    paintPeek();
   }
   function paintNew() {
     more.hidden = !below;
@@ -341,7 +381,6 @@ export function openChat(tableId, poke = () => {}, game = '') {
     const el = document.createElement('button');
     el.type = 'button';
     el.dataset.testid = 'chat-retry';
-    el.addEventListener('mousedown', e => e.preventDefault());       // the keyboard stays up
     el.addEventListener('click', () => retry(p));
     row.append(el);
     return el;
@@ -488,9 +527,11 @@ export function openChat(tableId, poke = () => {}, game = '') {
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
     if (dead) return;
     let data = null, error = null;
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), SEND_TIMEOUT_MS);
     try {
-      ({ data, error } = await supabase.rpc('casino_chat_send', { p_table: tableId, p_body: p.body }).abortSignal(AbortSignal.timeout(SEND_TIMEOUT_MS)));
+      ({ data, error } = await supabase.rpc('casino_chat_send', { p_table: tableId, p_body: p.body }).abortSignal(stop.signal));
     } catch (e) { error = e; }
+    clearTimeout(late);
     if (dead) return;
     nextSend = Date.now() + SEND_GAP_MS;
     if (!error && data && data.id) {
@@ -517,25 +558,29 @@ export function openChat(tableId, poke = () => {}, game = '') {
     sendBtn.setAttribute('aria-disabled', String(!input.value.trim()));
   }
   btn.addEventListener('click', () => setOpen(!shown));
+  peek.addEventListener('click', () => setOpen(true));
+  // no button here takes the focus: the keyboard stays up for the next line, and the
+  // sheet can't drop out from under the finger halfway through a tap
+  panel.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
   $('.czc-x').addEventListener('click', () => setOpen(false));
   scrim.addEventListener('click', () => setOpen(false));
+  turn.addEventListener('click', () => { setOpen(false); TURNS[game]?.()?.scrollIntoView({ block: 'nearest' }); });
   panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } });
   panel.querySelectorAll('.czc-q').forEach(q => q.addEventListener('click', () => {
     send(q.dataset.q);
     setOpen(false);                                        // one tap and back to the game
   }));
-  form.addEventListener('submit', e => {
+  function submit(e) {
     e.preventDefault();
     send(input.value);
     input.value = '';
     grow();
     input.focus({ preventScroll: true });
-  });
-  sendBtn.addEventListener('mousedown', e => e.preventDefault());   // sending never puts the keyboard away
+  }
+  form.addEventListener('submit', submit);
+  // Return on any keyboard, on screen or not (a half-typed Japanese word's Return doesn't count)
+  input.addEventListener('beforeinput', e => { if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) submit(e); });
   input.addEventListener('input', grow);
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
-  });
   input.addEventListener('focus', layout);
   input.addEventListener('blur', layout);
   log.addEventListener('scroll', () => {
@@ -543,7 +588,6 @@ export function openChat(tableId, poke = () => {}, game = '') {
     stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     if (stick && below) { below = 0; paintNew(); }
   }, { passive: true });
-  more.addEventListener('mousedown', e => e.preventDefault());
   more.addEventListener('click', () => toEnd(true));
   // the page behind the sheet stays where it is: only the messages and the quick lines scroll
   const hold = e => {
@@ -553,25 +597,28 @@ export function openChat(tableId, poke = () => {}, game = '') {
   };
   for (const el of [panel, scrim]) el.addEventListener('touchmove', hold, { passive: false });
   // swipe the header down to close
-  let from = null;
+  let from = null, since = 0;
   head.addEventListener('pointerdown', e => {
     if (!isSheet() || e.target.closest('button')) return;
-    from = e.clientY;
+    from = e.clientY; since = e.timeStamp;
+    panel.classList.add('is-drag');
     head.setPointerCapture(e.pointerId);
   });
   head.addEventListener('pointermove', e => { if (from !== null) panel.style.transform = `translateY(${Math.max(0, e.clientY - from)}px)`; });
   const drop = e => {
     if (from === null) return;
-    const far = e.type === 'pointerup' && e.clientY - from > 70;
+    const dy = e.clientY - from, flick = dy > 24 && dy / (e.timeStamp - since) > 0.5;
     from = null;
-    panel.style.transform = '';
-    if (far) setOpen(false);
+    panel.classList.remove('is-drag');
+    if (e.type === 'pointerup' && (dy > 70 || flick)) setOpen(false);
+    else panel.style.transform = '';
   };
   head.addEventListener('pointerup', drop);
   head.addEventListener('pointercancel', drop);
   // wide screens: a click anywhere outside the drawer closes it, and still lands on the game
   const outside = e => { if (shown && !sheet.matches && !panel.contains(e.target) && !btn.contains(e.target)) setOpen(false); };
   document.addEventListener('pointerdown', outside, true);
+  window.addEventListener('scroll', paintPeek, { passive: true });
   window.addEventListener('resize', layout);
   vv?.addEventListener('resize', layout);
   vv?.addEventListener('scroll', layout);
@@ -591,12 +638,14 @@ export function openChat(tableId, poke = () => {}, game = '') {
       cancelAnimationFrame(raf);
       sized.disconnect();
       document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('scroll', paintPeek);
       window.removeEventListener('resize', layout);
       vv?.removeEventListener('resize', layout);
       vv?.removeEventListener('scroll', layout);
       bubbles.forEach(b => b.el.remove());
       bubbles.clear();
       btn.remove();
+      peek.remove();
       scrim.remove();
       panel.remove();
     },
