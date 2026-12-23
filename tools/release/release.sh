@@ -200,8 +200,10 @@ if [ $DRY = 1 ]; then say "[dry-run] suite: $HERE/alltests.sh on a worktree of $
     BASE=$(git -C $LIVE rev-parse HEAD 2>/dev/null)
     if [ ${#BAD} = 0 ] && [ -n "$BASE" ]; then
       BWT=/private/tmp/picky-release-base
-      say "baseline: the same suite on live ${BASE:0:10}"
-      $HERE/mkwt.sh $BWT $BASE >/dev/null && BOUT=$(/bin/zsh $BWT/tools/release/alltests.sh $BWT 2>&1 | tail -1)
+      # only the names that failed: the verdict is FAILS minus what live fails too, so the rest can't change it. A name
+      # live doesn't have never runs there, so it isn't in BFAILS and blocks as new.
+      say "baseline: ${FAILS[*]} on live ${BASE:0:10}"
+      $HERE/mkwt.sh $BWT $BASE >/dev/null && BOUT=$(/bin/zsh $BWT/tools/release/alltests.sh $BWT $FAILS 2>&1 | tail -1)
       git -C $REPO worktree remove --force $BWT 2>/dev/null
       say "baseline $BOUT"
       if [[ $BOUT == "FAILS: "* ]]; then
