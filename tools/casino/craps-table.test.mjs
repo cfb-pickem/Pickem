@@ -34,6 +34,8 @@ test('craps calls: the stickman says the right thing, with no em dashes', () => 
   assert.match(callFor([3, 3], null).sub, /point is six/);
   assert.match(callFor([2, 4], 6).big, /Winner/);
   assert.match(callFor([6, 6], null).sub, /Bar the don'ts/);
+  assert.match(callFor([1, 1], 6).sub, /field pays double/);   // 2 to 1
+  assert.match(callFor([6, 6], 6).sub, /field pays double/);   // same as aces
   for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (const pt of [null, 4, 5, 6, 8, 9, 10]) {
     const c = callFor([a, b], pt);
     assert.ok(c.big && c.sub !== undefined);

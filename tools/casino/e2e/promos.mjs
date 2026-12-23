@@ -7,8 +7,8 @@
 // offer, Claim pays it on screen, Spin works; and the commissioner's Promo desk + kill switch.
 // Local only: it writes wallets and offers.
 import { execFileSync } from 'node:child_process';
-import { chromium } from 'playwright';
-import { config, makeUser, session, rpcAs, cleanup, newContext, signInUI, PHRASE } from './lib.mjs';
+import { mkdtempSync } from 'node:fs';
+import { config, makeUser, session, rpcAs, cleanup, newContext, signInUI, launch, PHRASE } from './lib.mjs';
 
 const target = process.argv[2] || 'local';
 if (target !== 'local') { console.error('promos.mjs is local only'); process.exit(2); }
@@ -41,11 +41,12 @@ const bal = async s => (await rpcAs(cfg, s, 'casino_status')).balance;
 const issue = (u, kind, params, hours = 72) => svc('casino_promo_issue', { p_uid: u.id, p_kind: kind, p_params: params,
   p_segment: 'e2e', p_why: 'e2e', p_pick: null, p_hours: hours, p_source: 'promo' });
 
+const PRIV = mkdtempSync('/tmp/promo-e2e-');   // new each run: a fresh stack reuses offer ids, and the outbox remembers sent keys
 function dmTest(id) {
   const out = execFileSync(`${ROOT}server/.venv/bin/python3`, ['-I', `${ROOT}server/casino_promos.py`, 'dm-test', String(id)], {
     encoding: 'utf8', cwd: `${ROOT}server`,
     env: { ...process.env, PICKY_PROMO_REST: `${cfg.api}/rest/v1`, PICKY_PROMO_KEY: cfg.service,
-           PICKY_PRIVATE_DIR: '/tmp/promo-e2e-private', PICKY_PROMO_URL: cfg.base + 'casino.html' } });
+           PICKY_PRIVATE_DIR: PRIV, PICKY_PROMO_URL: cfg.base + 'casino.html' } });
   return JSON.parse(out);
 }
 
@@ -133,6 +134,7 @@ async function main() {
     let o;
     for (let i = 0; i < 40; i++) {
       await rpcAs(cfg, s, 'casino_bj_bet', { p_bet: 400 });
+      try { await rpcAs(cfg, s, 'casino_bj_act', { p_action: 'no_insurance' }); } catch (e) { /* no ace up */ }
       for (let k = 0; k < 4; k++) { try { await rpcAs(cfg, s, 'casino_bj_act', { p_action: 'stand' }); } catch (e) { break; } }
       o = (await rpcAs(cfg, s, 'casino_offers')).offers.find(x => x.id === id);
       if (o.status === 'used') break;
@@ -145,12 +147,13 @@ async function main() {
     await redeemChecks(p, s, 'insurance', { cap: 150 }, id);
   }
 
-  // ---- the canary on this stack
+  // ---- the canary on this stack: every kind the desk can send (bounce_back came with the bounce-back offers)
+  const KINDS = 'bounce_back,comeback,free_chips,free_spins,insurance,reload_match,streak,tier_push,vegas_teaser';
   const can = await svc('casino_promo_canary');
-  ok(can.ok && Object.keys(can.kinds).length === 8, `canary: all 8 kinds pass ${JSON.stringify(can.kinds)}`);
+  ok(can.ok && Object.keys(can.kinds).sort().join() === KINDS, `canary: all 9 kinds pass ${JSON.stringify(can.kinds)}`);
 
   // ---- the page: deep link -> Offers box -> Claim; free spins; opt-out; the commissioner's Promo desk
-  const browser = await chromium.launch();
+  const browser = await launch();
   try {
     await setBal(1000);
     const id = await issue(p, 'comeback', { amount: 5000 });
@@ -196,7 +199,8 @@ async function main() {
     await cc.page.getByTestId('offers-toggle').click();
     await cc.page.getByTestId('promo-dash-toggle').click();
     await cc.page.getByTestId('promo-dash').locator('[data-testid="promo-kind-row"]').first().waitFor({ timeout: 10000 });
-    ok((await cc.page.getByTestId('promo-kind-row').count()) === 8, 'promo desk lists the 8 offer types');
+    const kinds = await cc.page.getByTestId('promo-kind-row').evaluateAll(rs => rs.map(x => x.dataset.kind).sort().join());
+    ok(kinds === KINDS, `promo desk lists the 9 offer types (${kinds})`);
     ok(/passed/.test(await cc.page.getByTestId('promo-canary').textContent()), 'promo desk shows the canary passed');
     cc.page.once('dialog', d => d.accept());
     await cc.page.getByTestId('promo-kill').click();

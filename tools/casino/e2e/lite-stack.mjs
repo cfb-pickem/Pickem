@@ -49,7 +49,9 @@ sql(`create or replace function auth.uid() returns uuid language sql stable as $
   select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub')::uuid $$;
   create role authenticator login noinherit; grant anon, authenticated, service_role to authenticator;
   create table auth.lite_pw (id uuid primary key, email text unique, pw text);
-  alter table public.playoffs add foreign key (team_id) references public.teams;`);
+  alter table public.playoffs add foreign key (team_id) references public.teams;
+  -- js/nav.js asks for this on every page; Bowl Mania itself isn't on this stack
+  create function public.bowlmania_status() returns jsonb language sql stable as 'select null::jsonb';`);
 for (const f of files) sh(`${PGBIN}/psql`, [...P, '-f', `${mig}/${f}`], { stdio: ['ignore', 'ignore', 'pipe'] });
 sql('grant all on all tables in schema public to service_role');
 
@@ -104,6 +106,8 @@ const server = http.createServer((req, res) => {
     } catch (e) { send(res, 500, { message: String(e) }); }
   });
 });
+
+server.keepAliveTimeout = 120000;   // the suites' blocking psql calls outlast Node's 5 s, then fetch reuses a dead socket
 
 // Phoenix channels, the two parts the page uses: broadcast and presence.
 const topics = new Map();   // topic -> Map(ws -> { join, key, meta })

@@ -78,8 +78,11 @@ export const CHIP_SETS = {
 };
 export const roomChips = room => CHIP_SETS[room] || CHIP_SETS.main;
 export const chipLabel = v => `+${v >= 1000 ? `${v / 1000}K` : v}`;
-const chipButtons = room => roomChips(room).map(v =>
-  `<button type="button" class="cbet-chip" data-v="${v}" aria-label="Add ${fmt(v)}">${chipLabel(v)}</button>`).join('');
+/** Pure: what a chip adds where bets go in steps (so much a line on a slot): whole steps, at least one,
+ *  so every tap moves the bet and the label is what it adds. */
+export const chipStep = (v, step = 1) => Math.max(1, Math.floor(v / step)) * step;
+const chipButtons = (room, step) => roomChips(room).map(v => [v, chipStep(v, step)]).map(([v, add]) =>
+  `<button type="button" class="cbet-chip" data-v="${v}" data-add="${add}" aria-label="Add ${fmt(add)}">${chipLabel(add)}</button>`).join('');
 
 /** Pure: what the bet box shows after the balance moves. The chosen bet, cut to
  *  what's affordable (balance and the room's max, down to a multiple of step);
@@ -102,6 +105,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     return capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`;
   };
   let chipRoom = casino.room ? casino.room() : 'main';
+  const chipBy = typeof step === 'number' ? step : 1;   // video poker's step moves with the coins: plain chips there
   if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
   initial = Math.max(initial, casino.minBet ? casino.minBet() : 1);   // Vegas / Evil: the table minimum
   injectOnce();
@@ -119,7 +123,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
       ${club ? `<div class="cbet-items" data-testid="${testid}-items">
         ${ITEMS.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add a ${it.one} (${fmt(it.value)})"><i>${ITEM_SVG[it.key]}</i><span>${it.one}<small>${it.short}</small></span></button>`).join('')}
       </div>` : `<div class="cbet-chips">
-        ${chipButtons(chipRoom)}
+        ${chipButtons(chipRoom, chipBy)}
         ${rebet ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
       </div>`}
       ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capText()}</div>`}
@@ -162,7 +166,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   document.addEventListener('casino:balance', fit);
   fit();
   const wireChips = () => el.querySelectorAll('.cbet-chip').forEach(b => b.addEventListener('click', () => {
-    choose(clamp((cleared ? 0 : Number(input.value || 0)) + Number(b.dataset.v)));
+    choose(clamp((cleared ? 0 : Number(input.value || 0)) + Number(b.dataset.add || b.dataset.v)));
   }));
   wireChips();
   // the room is known (or changes) after the box is drawn: swap in that room's chips
@@ -172,7 +176,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     if (!row || !el.isConnected || roomChips(room) === roomChips(chipRoom)) return;
     chipRoom = room;
     row.querySelectorAll('.cbet-chip').forEach(b => b.remove());
-    row.insertAdjacentHTML('afterbegin', chipButtons(room));
+    row.insertAdjacentHTML('afterbegin', chipButtons(room, chipBy));
     row.querySelectorAll('.cbet-chip').forEach(b => { b.disabled = input.disabled; });
     wireChips();
   });

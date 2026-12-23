@@ -129,7 +129,7 @@ test('craps: place, field, hardways and one-roll props', () => {
   r = C.roll(t, 4, 5);
   assert.equal(r.results.find(x => x.k === 'place').ret, 14, 'place 9 pays 7:5');
   assert.throws(() => C.addBet(C.newTable(), { kind: 'place', num: 6, amount: 5 }), undefined, 'place 6 in sixes');
-  for (const [d, ret] of [[[1, 1], 30], [[6, 6], 40], [[1, 2], 20], [[2, 2], 20], [[4, 5], 20], [[5, 5], 20], [[5, 6], 20], [[3, 2], 0], [[3, 3], 0], [[3, 4], 0], [[4, 4], 0]]) {
+  for (const [d, ret] of [[[1, 1], 30], [[6, 6], 30], [[1, 2], 20], [[2, 2], 20], [[4, 5], 20], [[5, 5], 20], [[5, 6], 20], [[3, 2], 0], [[3, 3], 0], [[3, 4], 0], [[4, 4], 0]]) {
     assert.equal(rollAll([{ kind: 'field', amount: 10 }], [d]).last.ret, ret, `field ${d}`);
   }
   for (const [k, d, ret] of [['any7', [3, 4], 50], ['anycraps', [6, 6], 80], ['yo', [5, 6], 160], ['aces', [1, 1], 310], ['boxcars', [6, 6], 310], ['acedeuce', [1, 2], 160], ['any7', [3, 3], 0]]) {

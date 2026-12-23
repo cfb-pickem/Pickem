@@ -20,7 +20,7 @@ import { historyPanel } from './history.js';
 import { quip } from './standing.js';
 import { balanceAfterResult } from './pace.js';
 import { FX } from './fx.js';
-import { injectReelCss, spinColumn, smear, anticipate, meters as makeMeters, winTier, bigWin, smallWin, windowY } from './reelfx.js';
+import { injectReelCss, spinColumn, smear, anticipate, meters as makeMeters, winTier, bigWin, smallWin, windowY, paidOut } from './reelfx.js';
 
 // --- symbols ---------------------------------------------------------------
 
@@ -385,7 +385,8 @@ export default function mount(el, casino) {
     muteBtn.setAttribute('aria-label', on ? 'Sound on, tap to mute' : 'Sound off, tap to unmute');
   };
   paintMute();
-  muteBtn.addEventListener('click', () => { setSoundEnabled(!soundEnabled()); paintMute(); });
+  muteBtn.addEventListener('click', () => { setSoundEnabled(!soundEnabled()); });
+  document.addEventListener('casino:sound', paintMute);   // Video Slots has the same switch
 
   /** Spin reel r from `from` to `to`, landing after ms. */
   function spinReel(r, from, to, minTurns, ms) {
@@ -430,6 +431,7 @@ export default function mount(el, casino) {
 
   let spinning = false;
   let losses = 0;
+  let keys = false;
 
   // Same guard for the button and the lever: not while the reels run, not
   // broke, not without a bet. The server still refuses anything bad.
@@ -450,6 +452,7 @@ export default function mount(el, casino) {
     if (!ready()) { paintReady(); return; }
     const amount = bet.value;
     bet.placed(amount);
+    keys = document.activeElement === spinBtn;   // Space or Enter spins again without a new click
     spinning = true;
     spinBtn.disabled = true;
     bet.disable(true);
@@ -474,6 +477,7 @@ export default function mount(el, casino) {
       held.release();
       casino.toast(err.message);
       [resultEl.className, resultEl.textContent] = prev;
+      if (!err.code) hist.lost('spin');   // no answer: it may have gone through
       finish();
       return;
     }
@@ -509,7 +513,7 @@ export default function mount(el, casino) {
     const jackpotParty = !!(res.jackpots && res.jackpots.length);
     const party = jackpotParty ? celebrate(res.jackpots, casino) : null;
     hist?.refresh();
-    resultEl.textContent = resultText(res);
+    resultEl.textContent = resultText({ ...res, payout: paidOut(res) });
     const q = quipFor(res.win, losses + (res.win ? 0 : 1));
     if (res.win) {
       losses = 0;
@@ -519,7 +523,7 @@ export default function mount(el, casino) {
       // The win plays at its size: the WIN meter counts it up, the credits
       // with it; 10x and up takes over the cabinet (BIG / MEGA / EPIC).
       const tier = winTier(res.win.multiplier);
-      const pay = Number(res.payout);
+      const pay = paidOut(res);
       const credTo = casino.balance() + pay;
       setChase(true);
       if (res.win.name === 'Picky Jackpot') root.classList.add('csl-jackpot');
@@ -551,6 +555,7 @@ export default function mount(el, casino) {
     root.dataset.state = 'idle';
     setChase(false);
     paintReady();
+    if (keys && document.activeElement === document.body) spinBtn.focus({ preventScroll: true });
   }
 
   spinBtn.addEventListener('click', doSpin);

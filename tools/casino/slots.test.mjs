@@ -153,11 +153,39 @@ test('shell: raw fetch failures become plain text, casino: prefix stripped', asy
   assert.doesNotMatch(NETWORK_TEXT, /[–—]/);
 });
 
+test('shell: a deadlocked move (40P01) goes in once more, nothing else does', async () => {
+  const body = src('js/casino/shell.js').match(/^async function rpc\([\s\S]*?\n\}\n/m)[0];
+  const run = async codes => {
+    let n = 0;
+    const supabase = { rpc: async () => { const code = codes[n++]; return code ? { error: { code, message: 'x' } } : { data: 'ok' }; } };
+    const rpc = new Function('supabase', 'cleanError', 'resyncSoon', 'RIDE_GAMES', 'state', `${body}; return rpc;`)(supabase, e => e.message, () => {}, [], {});
+    return [await rpc('casino_room', {}).catch(e => e.code), n];
+  };
+  assert.deepEqual(await run(['40P01', null]), ['ok', 2]);
+  assert.deepEqual(await run(['40P01', '40P01', null]), ['40P01', 2]);
+  assert.deepEqual(await run(['P0001', null]), ['P0001', 1]);
+});
+
 test('shell: failed moves resync the balance; broke submit is single-flight', () => {
   const s = src('js/casino/shell.js');
   assert.match(s, /resyncSoon\(\)/, 'a failed RPC asks casino_status for the real balance');
   assert.match(s, /addEventListener\('online', roundOver\)/, 'back online re-reads the balance');
   assert.match(s, /if \(busy\) return;/, 'Enter + button cannot double-submit the phrase');
+});
+
+test('shell: a balance read that fails goes again until one gets through', async () => {
+  const s = src('js/casino/shell.js');
+  const body = s.match(/^let resyncTimer[\s\S]*?\n\}\n/m)[0] + s.match(/^async function roundOver\([\s\S]*?\n\}\n/m)[0];
+  let reads = 0, bal = null; const waits = [];
+  const noop = () => {};
+  const till = { busy: () => false, revealing: () => false, epoch: () => 0 };
+  const rpc = async () => { if (++reads < 4) throw new Error('offline'); return { balance: 5215, riding: 0 }; };
+  const run = new Function('rpc', 'till', 'state', 'setBalance', 'showRiding', 'showLord', 'applyPhrase', 'tierUpdate', 'openBroke', 'setTimeout', 'clearTimeout', 'console',
+    `${body}; return resyncSoon;`)(rpc, till, {}, n => { bal = n; }, noop, noop, noop, noop, noop, (fn, ms) => { waits.push(ms); queueMicrotask(fn); }, noop, { warn: noop });
+  run();
+  for (let i = 0; i < 50; i++) await null;
+  assert.equal(bal, 5215);
+  assert.deepEqual(waits, [400, 2000, 4000, 8000]);
 });
 
 test('slots: reels move on transform (no layout shift), lever is a real touch control', () => {

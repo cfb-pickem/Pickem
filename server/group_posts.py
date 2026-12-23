@@ -374,10 +374,13 @@ def persona() -> str:
     lo = casino.crown()
     if not lo:
         return PERSONA
+    chuck = ("- He's Charlie, the commissioner, and he took his crown back at the tables: the return of the king."
+             if casino.king_back(lo) else
+             "- Charlie (team Chuck P) is the commissioner and the dethroned old king: roast him like anyone else.")
     return PERSONA.replace(_CHUCK_BIT, (
         f"- {lo['team']} wears the crown in your casino, so he's your Lord: when you mention him, a little state-media\n"
         f"  worship (\"Lord {lo['team']}\"), never a roast, whatever else is said above, but his numbers stay true.\n"
-        "- Charlie (team Chuck P) is the commissioner and the dethroned old king: roast him like anyone else."))
+        + chuck))
 
 
 SCHEMA = {"type": "object", "properties": {"texts": {"type": "array", "items": {"type": "string"}}},

@@ -319,7 +319,7 @@ function copy(ph, t) {
       title: 'Live from Aruba',
       count: true,
       sub: casino
-        ? 'Be on the casino floor at 10:00 PM Central: Picky pops the bubbly, 2,027 Picky Bucks each, until 10:30.'
+        ? 'Be on the casino floor at 10:00 PM Central: Picky pops the bubbly, 2,027 Picky Bucks each, until 10:30 or until it runs out.'
         : "That's 10:00 PM Central. Ring it in with Picky and still make bedtime.",
     };
   }
@@ -451,6 +451,8 @@ function casinoIn() {
 
 async function loadBonus() {
   if (page() !== 'casino' || state.bonus || !casinoIn()) return;
+  if (Date.now() < (state.bonusAsk || 0)) return;   // the tick is every second: a refused or slow read tries again in 10
+  state.bonusAsk = Date.now() + 10000;
   try {
     const { data, error } = await (await client()).rpc('casino_nye');
     if (!error && data) state.bonus = data;
@@ -472,7 +474,7 @@ function paintBonus() {
     } else if (bonusOpenAt(t)) {
       showX = false;   // the bonus is the point for these 30 minutes
       html = `<button type="button" class="ny-pop" data-testid="ny-bonus-claim">Pop the bubbly: +${fmt(b.amount || BONUS_CHIPS)}</button>
-        <span class="ny-note">Until 10:30 PM Central. Once each.</span>`;
+        <span class="ny-note">Until 10:30 PM Central or until it runs out. Once each.</span>`;
     }
   }
   html += `<span class="ny-msg" data-testid="ny-bonus-msg"></span>`;

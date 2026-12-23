@@ -332,7 +332,7 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', skippable = false
 
 // ---------- the room look and the bar ----------
 
-const GAMES = [['blackjack', 'Blackjack'], ['slots', 'Slots'], ['vp', 'Video poker'], ['holdem', "Hold'em"], ['racing', 'Racing']];
+const GAMES = [['blackjack', 'Blackjack'], ['slots', 'Slots'], ['poker/vp', 'Video poker'], ['poker/holdem', "Hold'em"], ['racing', 'Racing']];
 
 function gamePicker(me, onPick) {
   me.ui.innerHTML += `<div class="cv-picker" data-testid="casino-cine-picker">${GAMES.map(([k, n]) =>
@@ -389,13 +389,14 @@ async function go(room, btn, casino) {
 // ---------- the flows ----------
 
 const ctxOf = v => ({ name: v.last_name || v.name || 'Loser' });
-let inviteShown = 0;      // the invite number already shown on this page
+let inviteShown = '';     // the invite already shown on this page (an escape spin, escape.js, turns a black one gold)
+const inviteKey = v => `${v.invite_no}${v.evil_only ? 'e' : ''}`;
 let kickBusy = false;
 let curbShownFor = 0;
 let lastAuto = null;
 
 function showInvite(v, casino) {
-  inviteShown = v.invite_no;
+  inviteShown = inviteKey(v);
   injectOnce();
   const m = document.createElement('div');
   m.className = 'cv-modal';
@@ -597,7 +598,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
   if (holding) { heldView = d; return; }
   if (settled && afterRound && !active && !kickBusy) {
     const kick = v.status === 'out' && v.kick.unseen;
-    const invite = v.status === 'invited' && inviteShown !== v.invite_no && !document.querySelector('.cv-modal');
+    const invite = v.status === 'invited' && inviteShown !== inviteKey(v) && !document.querySelector('.cv-modal');
     if (kick || invite) { afterTheHand(d, casino, kick); return; }
   }
   const room = VEGAS_ROOMS.includes(d.room) ? d.room : '';
@@ -645,7 +646,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
   if (active || kickBusy || !settled) return;
   if (v.status === 'out' && v.kick.unseen) { showKick(v, casino, v.kick.from === 'evil'); return; }
   if (v.status === 'out' && v.kick.curb && curbShownFor !== v.kick.no) { showCurb(v, casino, v.kick.from === 'evil'); return; }
-  if (v.status === 'invited' && inviteShown !== v.invite_no && !document.querySelector('.cv-modal')) showInvite(v, casino);
+  if (v.status === 'invited' && inviteShown !== inviteKey(v) && !document.querySelector('.cv-modal')) showInvite(v, casino);
 }
 
 // ---------- styles ----------

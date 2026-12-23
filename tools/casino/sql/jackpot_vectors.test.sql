@@ -80,8 +80,8 @@ begin
     w := public.casino_jp_contribute(uid, case when i % 2 = 0 then 'slots' else 'poker' end, bet);
     for x in select y from jsonb_array_elements(w) y loop
       perform pg_temp.check(x->>'how' = 'mystery' and x->>'tier' in ('mini', 'minor'), 'only mystery tiers fire on a plain bet');
-      -- never far past the cap: at most this bet's slice over it
-      perform pg_temp.check((x->>'amount')::bigint <= (select j.must_hit_by + ceil(bet * j.rate) from public.casino_jackpots j where j.tier = x->>'tier'),
+      -- never past the cap: the rest of this bet's slice starts the next meter
+      perform pg_temp.check((x->>'amount')::bigint <= (select j.must_hit_by from public.casino_jackpots j where j.tier = x->>'tier'),
         format('%s paid %s, past must-hit-by', x->>'tier', x->>'amount'));
       if x->>'tier' = 'mini' then mini := mini + 1; else minor := minor + 1; end if;
     end loop;

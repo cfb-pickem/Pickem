@@ -22,7 +22,7 @@ import { config, makeUser, cleanup, newContext, signInFast, launch, log } from '
 
 const argv = process.argv.slice(2);
 const vps = argv.filter(a => a === 'iphone' || a === 'desktop');
-const cfg = config('local');
+const cfg = config('local', argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : undefined);
 cfg.teamBase = argv.includes('--team-base') ? Number(argv[argv.indexOf('--team-base') + 1]) : 2100;
 const DB = 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
 const psql = sql => execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-tAq', '-c', sql], { encoding: 'utf8' }).trim();
@@ -61,14 +61,15 @@ const st = page => page.evaluate(() => {
 });
 const netOf = t => { const m = t.match(/([+-])([\d,]+)/); return m ? (m[1] === '+' ? 1 : -1) * Number(m[2].replace(/,/g, '')) : 0; };
 
+// a dealer ace opens insurance (docs/casino.md): the player answers it before the hand goes on
 const SC = [
   { name: 'odd-bet blackjack floors 3:2', bet: 25, deck: [0, 9, 12, 6], moves: [], want: 'Blackjack! +37' },
-  { name: 'blackjack vs dealer blackjack', bet: 100, deck: [0, 26, 9, 22], moves: [], want: 'Push' },
-  { name: 'dealer peek blackjack', bet: 100, deck: [9, 0, 7, 12], moves: [], want: 'Dealer wins -100' },
+  { name: 'blackjack vs dealer blackjack', bet: 100, deck: [0, 26, 9, 22], moves: ['no-insurance'], want: 'Push' },
+  { name: 'dealer peek blackjack', bet: 100, deck: [9, 0, 7, 12], moves: ['no-insurance'], want: 'Dealer wins -100' },
   { name: 'split aces one card, A+K is 1:1', bet: 100, deck: [0, 9, 13, 6, 12, 4], moves: ['split'], want: 'Win / Lose, even', after: { hit: false, dbl: false, spl: false } },
   { name: 'K+K split, double after split', bet: 100, deck: [12, 9, 25, 7, 6, 0, 13], moves: ['split', 'double'], want: 'Push / Win +100' },
   { name: 'double a soft 17', bet: 100, deck: [0, 4, 5, 9, 3, 9], moves: ['double'], want: 'You win +200', before: { dbl: true } },
-  { name: 'dealer stands on soft 17', bet: 100, deck: [9, 0, 7, 5], moves: ['stand'], want: 'You win +100' },
+  { name: 'dealer stands on soft 17', bet: 100, deck: [9, 0, 7, 5], moves: ['no-insurance', 'stand'], want: 'You win +100' },
   { name: 'short for a double or split', drainTo: 150, bet: 100, deck: [7, 9, 20, 7], moves: ['stand'], want: 'Dealer wins -100', before: { dbl: false, spl: false, hit: true } },
   { name: 'going broke', bet: 50, deck: [9, 9, 5, 7], moves: ['stand'], want: 'Dealer wins -50', broke: true },
 ];
@@ -88,6 +89,8 @@ async function stacked(browser, vp, n) {
     psql(`select casino_bj_place('${user.id}', ${sc.bet}, array[${sc.deck}])`);
     await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 6000 });
     await sleep(1000);   // let the deal animation land, as a person would (a re-render mid-flight is counted as a cut)
+    // no buttons until the last card lands (cebe730): look at them then
+    if (sc.before) await page.waitForFunction(() => !document.querySelector('[data-testid="bj-hit"]').disabled, null, { timeout: 8000 }).catch(() => {});
     const s0 = await st(page);
     if (i === 0 && s0.hitY !== empty.hitY) fail(`[${vp}] controls moved on the first deal: ${empty.hitY} -> ${s0.hitY}`);
     for (const [k, v] of Object.entries(sc.before || {})) if (s0[k] !== v) fail(`[${vp}] ${sc.name}: ${k}=${s0[k]} before moving, want ${v}`);

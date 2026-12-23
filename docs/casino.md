@@ -63,7 +63,7 @@ Public rule (Charlie, 2026-12-10): the first player whose wallet reaches
   calls `casino_lord_crown(uid, balance)` (internal, EXECUTE revoked), which
   inserts `on conflict (id) do nothing`. Two players crossing at once: the
   second insert waits on the first's key and does nothing; a rolled-back win
-  crowns nobody. The commissioner (Chuck P, the old lord) can't crown himself.
+  crowns nobody. The commissioner (Chuck P) was left out until 2026-12-23; now the same rules cover him.
 - `casino_status()` / `casino_enter()` return `lord`: null or
   `{team_id, name, balance, crowned_at, is_me}`.
 - Page: the banner under the header states the rule, then names the lord
@@ -194,6 +194,13 @@ thinks everyone here is a loser (that's the joke).
 
 Every module gives each primary control a stable `data-testid` (listed per game
 in its section below) so the Playwright run can drive it.
+
+### Racing results (migration 20261223165000)
+- Each result row has `bonus` next to `payout`: what the tier / room adds (or Evil takes). The page shows and nets
+  payout + bonus, which is what the ledger pays. A race without it (dealt before the migration) counts as 0.
+- `casino_race_state()` with no seat returns `last_result` (my latest race, for 10 minutes): somebody stood up while
+  their tab was hidden, or moved off the room's list, still sees how the race ended ("Your last race", in the lobby).
+- One ticket's size is up to the room (`casino_take_bet`). Tests: `tools/casino/run.sh race_fixes`.
 
 ## Texas Hold'em (`casino_holdem_*`, migrations 150500 + 170700)
 
@@ -378,6 +385,11 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   no invite and no Vegas room, then a sync so a member sitting at 0 gets the 1,000 at once. First use: Brian's
   bust challenge (`server/casino_bust_challenge.py`, LaunchAgent `com.pickem.bust-challenge`, 12-17: 10 reloads
   between 18:00 and 04:00 CT = the card + one Picky DM). Test: `tools/casino/run.sh grant_club`.
+- Picky's Christmas present (Charlie, 12-23): `server/casino_xmas_club.py plan | grant | dm [--dry]` gave the card to
+  every real team that had a wallet and no club, checked each against the ledger, then sent one DM each (key
+  `casino-xmas-club:<team_id>`, once ever). Teams that never opened the casino are skipped (no wallet, so
+  `casino_grant_club` refuses); run `grant` then `dm` again after they open it. At 0 with chips still on a table the
+  1,000 waits until those are lost.
 - Page: `js/casino/vegas.js` (invite, trip, throw-out, curb, heist, jail, Evil arrival, room looks, badges).
   Cinematics skip after the first viewing (localStorage) and show still frames under prefers-reduced-motion.
 - Tests: `tools/casino/run.sh vegas`, `node tools/casino/e2e/vegas.mjs local --shots DIR` (local only).
@@ -389,13 +401,21 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
 - After that, `casino_lord_sync()` (called by the deferred `casino_vip_trg` after every wallet / seat / round
   change) gives the crown to whoever holds the most (wallet + felt, ties keep it where it is), live, even under
   1,000,000. Every hand-over is a reign with `moved = true`: the page shows a toast ("the crown has changed hands")
-  instead of the coronation. The commissioner never wears it; view / reset unchanged.
+  instead of the coronation.
+- The commissioner is eligible like anyone (Charlie, 2026-12-23: "if I have the most points I should be eligible to be
+  the lord like anyone else"; migration 20261223200000, which only drops the two exclusions from `casino_lord_crown`
+  and `casino_lord_sync`). He's crowned, keeps it and loses it by the rules above, no edge either way; the reset tool
+  (`casino_lord_admin`) stays and isn't needed for it. While HE is the Lord the site and Picky treat him as the king who
+  took his crown back, and nothing calls him fallen (`casino.king_back()`, the `back` flags in shell.js and
+  coronation.js). When anybody else reigns he's the dethroned ex-king, as before.
 - The reload statement (`casino_reload_phrase`) and Picky read `casino_lord`, so they always name the current Lord.
 - After the full coronation the page shows the $10M tease (`tenm.js`). Millionaires see the locked Club door on
   the main floor; at 10,000,000 it opens (`casino_room('tenm')`), with Picky's snooty welcome. Inside: no chips,
   bets are built from items (`tenmItems.js`: diamond 100K, gold bar 250K, gold watch 500K, supercar key 1M,
   island deed 5M, superyacht 10M), the balance shows in Club terms, wins pour gold bars and diamonds, no max,
   100,000 minimum. Under 10,000,000 the room closes (toast + reload).
+  Since 20261223165000 `casino_vip_sync` also empties the Club seat and sets the room back to main, so climbing
+  back over 10M means the door again. No hold'em in the Club (its biggest buy-in is 10,000), so the welcome doesn't offer it.
 - Tests: `tools/casino/run.sh lord`, `node tools/casino/e2e/tenm.mjs local --shots DIR` (LOCAL ONLY: it crowns a
   Lord, which would show a coronation to the whole league on prod).
 - Fixed on the way: `body.cz-lord` (the Lord's flair) also matched the banner's `.cz-lord` rule in casino.html,
@@ -439,6 +459,10 @@ Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automat
   validate -> `group_outbox.post_dm` (key `casino-promo:<id>`, a Picky-voice template with the deep link
   `casino.html?offer=<id>`) -> `casino_promo_mark_sent`. Why each offer was picked (features, every draw)
   is in the offer's `why` / `pick` and in `cfb-pickem-private/casino_promos.jsonl`.
+- **Bonus clock**: only chips really put in play count. A cancelled race bet or a craps bet taken down comes off
+  the total (after the buzzer too: that part goes back to Picky). Bonus chips sitting in hold'em at the buzzer are
+  owed when they are cashed out; lost at the table, they are never chased. Free spins play by the main floor's
+  rules in every room. Test: `tools/casino/run.sh wager_takeback`.
 - **Not spammy**: 2 per player per rolling week, 48 h apart, no open offer, not within 3 h of their last bet,
   only in their usual part of the day (unless lapsed), at most 5 DMs a run, group_outbox quiet hours, DMs only
   (`PICKY_CASINO_GROUP_POSTS` stays off). "stop promos" / "no more offers" DMed to Picky opts out
@@ -450,6 +474,19 @@ Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automat
   `free_chips` 10,000 (segment `birthday`, `budget_exempt`, the normal 10-minute bet clock) through issue ->
   validate -> a hand-written Picky DM (key `casino-promo:<id>`, so reconcile marks it) -> mark_sent. Skips the
   runner's time window and caps; quiet hours and opt-out still hold. Test: `server/test_casino_birthday.py`.
+- **The underground casino** (12-23, Charlie's ask for Ackbar, migration 20261223190000): one free 75,000 roulette spin for
+  one player. Kind `free_roulette`, mech chips, params `{"game": "roulette", "stake": 75000, "budget_exempt": true}`. Not in
+  `casino_promo_kinds()`, so the runner, the bandit and the canary never touch it; validate knows it.
+  - Send another: `server/casino_underground.py send <team> [--dry] [--again]` (issue -> validate -> DM -> mark_sent;
+    quiet hours and opt-out hold; `--again` if that player already had one). Test: `server/test_casino_underground.py`.
+  - Any ONE bet the European table takes, a straight number included (35 to 1 = 2,625,000; Charlie said yes), the table's own draw, coverage and pay
+    functions (`casino_rand_int`, `casino_roulette_cover`, `casino_roulette_pays`). A win credits the winnings only
+    (75,000 x what the bet pays) in one `promo` ledger row; a loss moves nothing. The stake never enters the wallet, so no
+    room limit, room odds, Diamond bonus or bonus clock touches it. No bet clock on the winnings.
+  - `casino_offer_roulette_spin(id, bet)`: single use under the row locks; asked again it returns the same result and pays
+    nothing. A bet to the door (human pass). This offer is outside the giveaway budget; the caps are unchanged.
+  - Page: `js/casino/offerRoulette.js` in the offer card (`free-roulette`, `-red`..`-column3`, `-mode-*`, `-n-0`..`-n-36`, `-spin`, `-wheel`, `-result`).
+  - Tests: `tools/casino/run.sh underground`, `node tools/casino/e2e/underground.mjs local`.
 - **Switches**: `cfb-pickem-private/CASINO_PROMOS_PAUSE` (file), the Promo desk kill switch (`casino_promo_cfg`),
   per-kind pause (`casino_promo_paused`), `casino_promos.py dry|live`, `PICKY_GROUP_PAUSE` holds every DM too.
 - **Page**: `js/casino/offers.js`, the Offers box under Playing now (`offers-box`, `offer-card`
@@ -473,19 +510,23 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   meter can't be timed. Major: a line of 4 Picky Crowns on Tailgate Inferno / Prospector's Gold (3 on Neon 7s),
   Grand: 5 crowns (3 on Neon's middle line) or a royal flush on 5 coins of 1,000+; jackpot lines need a bet of
   `casino_jp_cfg().min_bet` (100). `casino_jp_pay` locks the tier row (`for update`), pays it, resets it to the
-  seed and logs `casino_jackpot_wins`, so two simultaneous winners can never take the same pot (the second gets
+  seed and logs `casino_jackpot_wins` (Mini and Minor pay at most their cap: whatever the last bet pushed past
+  it starts the next meter on top of the seed, `20261223163000`), so two simultaneous winners can never take the same pot (the second gets
   the reset meter). The lobby and machines show `casino_jackpots_view()` (polled every 12 s). Minor / Major / Grand
   hits become Picky group posts (`casino_jackpot_unposted`, key `casino-jackpot:<id>`), only with
   `PICKY_CASINO_GROUP_POSTS=1` (OFF).
 - **History**: `casino_results` + `casino_history(game)` (the caller's last 20); the page adds a session tally
-  (sessionStorage) under each game.
+  (sessionStorage) under each game. Classic and Video Slots share one. A spin whose answer is lost is looked up there
+  until it is found (`lost()` in history.js) and the player is told "That spin went through: bet X, paid Y".
 - **Slots** (`160100`): `casino_slot_spin(machine, bet)`. Picky's Classic (the old 3-reel strips) plus
   Tailgate Inferno (5x3, 20 lines, grill wild, cooler scatter: 10 free spins at 2x), Prospector's Gold (5x3,
   25 lines, dynamite wild that doubles, money bag scatter: 8 free spins at 3x) and Neon 7s (3x3, 5 lines, 2X / 3X
   multiplying wilds, any-bar, cherries). The server draws one stop per reel and the window is cut straight from
   the strip (no near-miss logic); the reels the page shows are those strips. Exact RTPs (every stop combination,
-  `tools/casino/rtp/slots-exact.mjs`): Tailgate 94.34%, Prospector's 95.03%, Neon 94.24%, Classic 95.7%.
+  `tools/casino/rtp/slots-exact.mjs`): Tailgate 94.34%, Prospector's 95.03%, Neon 94.24%, Classic 95.7%;
+  at bets of 100 or more, where the crown lines pay the progressive instead, 94.32%, 95.01% and 93.86% plus the jackpots.
   Machine data lives in `js/casino/machines.js` and is generated into the SQL (`tools/casino/gen-machines.mjs`).
+  In Evil Picky's room the WIN shown is what was paid (2% less). Screen checks: `tools/casino/e2e/slots-ui.mjs`.
 - **Video poker** (`160200`): `casino_vpx_deal(game, coins, coin)` / `_draw(holds)` / `_collect` / `_double` /
   `_pick(idx)`. Jacks or Better 9/6 (99.54%), Deuces Wild (98.91%), Double Double Bonus (98.98%), exact with
   perfect play (`rtp/vp-exact.mjs`). Double up: the dealer shows a card, you pick one of four, higher wins
@@ -494,12 +535,21 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   top line is 92.11%), every inside and outside bet, validated server side (legal number sets only).
 - **Craps** (`160400`): `casino_craps_state / _roll(bets) / _take_down(kind, num)`. Pass / don't pass, come /
   don't come, odds (3-4-5x, lay up to 6x), place 4-10, field (2 and 12 double), hardways, any seven, any craps,
-  2 / 3 / 11 / 12. Contract bets can't be taken down once a point is on.
+  2 / 3 / 11 / 12. Contract bets can't be taken down once a point is on. `rolls` (last 20) and `hand` (this shooter's
+  rolls, 0 after a seven-out) carry on from round to round. When an answer is lost, the page reads the state (craps) or
+  the history (roulette) before the next bet, so a roll or spin that went in is shown, not bet again.
 - **Blackjack rules** (`160500`): 6-deck shoe with a cut card at about 75% (reshuffle after the hand), dealer
   stands on soft 17 (configurable in `casino_bj_rules()`), double after split, re-split to 4 hands (same rank
   only), split aces get one card, late surrender, insurance and even money, Perfect Pairs (6 / 12 / 25 to 1)
   and 21+3 (5 / 10 / 30 / 40 / 100 to 1) via `casino_bj_bet2(bet, pp, t3)`. The page shows the shoe and the
   discard tray.
+- **Blackjack clocks** (`20261223161000`): the page deals one card at a time, up to 9 s at a full table with a
+  fresh shoe, so the server's clocks wait for it: insurance (10 s) and the first turn (20 s) start once the
+  deal has landed (`casino_bj_deal_secs`), and a settled shared hand stays up 4 s or longer when the dealer
+  drew more cards or the hand ended on the deal (`casino_bj_done_secs`). These follow `PACE` in `pace.js` and
+  `SCOOP_MS` / `SHUFFLE_MS` / `PEEK_MS` in `blackjack.js`: change them together. In Vegas, Evil Picky's and
+  the $10 Million Club the minimum is for the bet that opens the hand; doubles, splits, insurance and side
+  bets ride on it. Test: `tools/casino/run.sh bj_clock`.
 - Odds modifiers (Diamond, Black Diamond, Vegas, Evil) apply to every new game through `casino_diamond_bonus`
   (net win only, never jackpots). Bet caps and rooms are unchanged.
 
@@ -588,7 +638,7 @@ Charlie, 2026-12-13: Picky rings in 2027 on a beach in Aruba (UTC-4), where midn
 - The bonus: `casino_nye()` (window + claimed) and `casino_nye_claim()` (authenticated, `casino_require_loser()`).
   Once per player per year (`casino_nye_claims`), only 22:00-22:30 CT on Dec 31 of cfg `nye_year` (2026), pays
   cfg `nye_bonus` (2,027) as ledger game `promo`, note `{kind: 'nye'}`: never exempt, so the giveaway budget
-  (day / week / player caps and the ledger guard) covers it; over budget = "Picky's tapped out" and nothing is used
+  (day / week / player caps and the ledger guard) covers it; over budget = "The bubbly is gone" and nothing is used
   up. `casino_feed()` rows carry `kind` ('nye' on these, null otherwise) for the floor line. The page tells the
   shell to re-read the balance with a `casino:resync` event.
 - Tests: `node --test tools/newyear.test.mjs` (window edges, DST, preview clock), `tools/casino/run.sh nye`
@@ -695,7 +745,7 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
 ## The Lord gets the king treatment (2026-12-22, Charlie)
 
 - While a Lord is crowned he gets what Chuck P gets otherwise: always-warm when he texts, state-media reverence when
-  others bring him up, no roasts. Chuck P is roasted like any other member meanwhile. No Lord (a reset, a failed
+  others bring him up, no roasts. Chuck P is roasted like any other member meanwhile, unless he's the Lord himself. No Lord (a reset, a failed
   lookup, `PICKY_CROWN=0`) = Chuck P's treatment, as before.
 - `casino.load_crown()` / `pin_crown()` read `casino_lord` (15 s cache) once per reply or tick; `casino.crown()` is the
   pinned row, `casino.crown_rule()` the prompt text (tool path, fact pack, classic path, banter, the coach).
@@ -740,6 +790,19 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
   Picks, standings, entry and login are never touched. The crown moves by its own rule.
 - `evil_only` (on the arrest row, default true, no end date): over 100,000 the only room is Evil Picky's, no gift. Off:
   `update casino_arrests set evil_only = false where key = '<key>'`.
+- **The escape spin** (12-23, Charlie: "give him 1 spin a day that if he hits he gets out of Picky's casino", "he can put it on
+  red or black"; migration 20261223193000, `js/casino/escape.js`). For an arrested player on `evil_only` with `escape_on`:
+  - Once per Chicago calendar day (unique `user_id, day` in `casino_escape_spins`) he calls red or black on the single-zero
+    wheel: 18 in 37 (48.6%), green loses, the table's own draw. No stake, no payout, no ledger row. A second tap, tab or
+    refresh gets the same answer. The door treats it as a bet. Not the free 75,000 offer spin; neither uses up the other.
+  - A hit, in the same transaction: `evil_only` false, `freed_at` set, out of the evil room, and his invitation is the gold
+    one again (with the usual gift if that invitation wasn't used). The arrest, the seizure and his balance stay. No more spins.
+  - Evil Picky's texts: `casino_arrest.py escaped()` in the 5-minute `com.pickem.casino-bigloss` job takes his team off
+    `picky_evil.json` once per escape (`casino_escape_done.json`) and texts Charlie one line. Nothing to the group.
+  - Off: `tools/casino/door.sh escape-off <key>` (`escape-on` to restore). Undo a hit: `door.sh back <key>`, then
+    `tools/picky_evil.py on "<team>"`. `door.sh status` shows where he stands.
+  - Picky's one DM: `server/casino_arrest.py offer "<team>" [--dry]`, once ever, after the 75,000 spin's DM is delivered.
+  - Tests: `tools/casino/run.sh escape`, `server/test_casino_arrest.py`, `node tools/casino/e2e/escape.mjs local`.
 - The scene: a mob-movie cartoon on the cinematic player, once per person (`casino_arrest_views`), for two weeks,
   skippable, numbers from the play log. The stock guest, never a likeness.
 - The player in it (12-23, migration 20261223140000: "block his bot first"): `casino_arrest()` answers `human_check` until

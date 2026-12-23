@@ -14,6 +14,7 @@ import asyncio
 import json
 import os
 import random
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -387,7 +388,7 @@ def test_lord_snapshot_and_threshold():
     f = C.lord_fact(snap())
     assert "the Lord is whoever holds the MOST Picky Bucks right now, live" in f and "FIRST player" not in f, f
     assert "changes hands the moment somebody passes the Lord" in f, f
-    assert "Nobody wears the crown yet (the first coronation needs a player at 1,000,000 (1M)): the closest is Brian with 14,200." in f, f
+    assert "Nobody wears the crown yet (the first coronation needs a player at 1,000,000 (1M)): the closest is Chuck P with 25,000." in f, f  # he counts since 12-23
     assert C.lord_fact(C.build(2026, TEAMS, PLAYOFFS, [], [], [])).endswith("Nobody wears the crown yet (the first coronation needs a player at 1,000,000 (1M)).")
     f = C.lord_fact(s)
     assert "Kevin Culligan wears the crown now (1,003,500 when it took it)" in f and LORD_PHRASE in f and "fallen" in f, f
@@ -460,6 +461,33 @@ def test_lord_lore():
     angles = {C.lore_facts(c, rng=random.Random(i)).rsplit("Angle for this answer: ", 1)[1] for i in range(40)}
     assert angles <= {a + "." for a in C.ANGLES_LORD} and not any("commissioner's generosity" in a for a in angles)
     assert "—" not in post and "—" not in pre, "no em dashes"
+
+
+def test_chuck_p_can_be_the_lord():
+    """Charlie 2026-12-23: the commissioner can win the crown like anyone. The rule no longer says he can't, he counts
+    as the closest before the first coronation, and as the Lord nothing calls him fallen."""
+    fell = re.compile(r"fallen|dethron|ex-king|exile|retired|can'?t win|king again|old boss|escorted", re.I)
+    assert "can't win it" not in C.lord_fact(snap()) and "anyone in the league can win it" in C.lord_fact(snap())
+    rich = C.build(2026, TEAMS, PLAYOFFS, [{"user_id": "u6", "balance": 427000, "broke_grants": 0}], [], [])
+    assert "the closest is Chuck P with 427,000." in C.lord_fact(rich)
+    row = {**LORD_ROW, "team_id": 6, "team_name": "Chuck P"}
+    s = C.build(2026, TEAMS, PLAYOFFS, WALLETS, [], [], [row])
+    assert C.phrase(s) == C.PHRASE and C.phrase(s).count("Chuck P") == 1
+    assert C.fix_phrase('"Chuck P is the smartest genius I ever met"', s) == f'"{C.PHRASE}"'
+    for asker in ("Brian", "Chuck P"):
+        for i in range(30):
+            t = C.lore_facts({"casino": s, "you": {"team_name": asker}}, "who is the lord", rng=random.Random(i))
+            assert not fell.search(t), (asker, fell.search(t), t)
+        assert "Worship Chuck P like state media" in t and "Never roast Chuck P" in t and "—" not in t
+        assert "Chuck P wears the crown now" in t
+        assert ("The person asking is Chuck P: THE LORD" in t) is (asker == "Chuck P")
+        assert ("Roast the asker" in t) is (asker != "Chuck P")
+    task, facts, fallback = C.lord_post("Chuck P", 1000500)
+    for t in (task, *facts, *fallback):
+        assert not fell.search(t), (fell.search(t), t)
+    assert "Chuck P" in fallback[0] and C.PHRASE in fallback[0]
+    task, facts, fallback = C.lord_post("Brian", 1000500)  # anybody else: as before, minus "never win it back"
+    assert "fallen, dethroned ex-king" in task and "fallen king" in fallback[0] and "never win" not in " ".join(facts)
 
 
 def test_diamond_tiers_lore():

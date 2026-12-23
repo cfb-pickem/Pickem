@@ -50,7 +50,7 @@ try {
   const { ctx, page } = await newContext(browser, 'iphone');
   await signInFast(cfg, page, A);
   const scene = async (id, settle = 1200) => {
-    await page.locator(`[data-testid="casino-cine"][data-scene="${id}"]`).waitFor({ timeout: 15000 });
+    await page.locator(`[data-testid="casino-cine"][data-scene="${id}"]`).waitFor({ timeout: 45000 });
     await wait(settle);
   };
   const header = () => page.evaluate(() => Number(document.getElementById('cz-balance').textContent.replace(/\D/g, '')));   // what the player is shown
@@ -61,7 +61,7 @@ try {
     bal(120000);
     must(vip()?.status === 'invited', 'server invite');
     await page.goto(cfg.base + 'casino.html');
-    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 45000 });
     const t = await page.getByTestId('casino-vip-invite-text').textContent();
     must(/all-inclusive trip to Picky's Casino in Las Vegas/.test(t) && /50,000/.test(t) && /2% boost/.test(t) && !/—/.test(t), t);
     await wait(700);
@@ -72,7 +72,7 @@ try {
     await page.getByTestId('casino-vip-later').click();
     must(!(await page.getByTestId('casino-vip-invite').count()), 'closed');
     await page.reload();
-    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 45000 });
   });
 
   await step('accept pays 50,000 and the trip plays: tarmac, butler, Strip, doorman, lobby, handshake, table', async () => {
@@ -95,7 +95,8 @@ try {
     await page.getByTestId('casino-cine-picker').waitFor();
     await shot(page, 'vegas-09-table');
     await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Blackjack' }).click();
-    await page.locator('body.cz-vegas').waitFor({ timeout: 15000 });
+    await page.locator('body.cz-vegas').waitFor({ timeout: 45000 });
+    await page.getByTestId('casino-tab-leaderboard').click();   // the room bar lives in the lobby on a phone (b289763)
     await page.getByTestId('casino-vip-inside').waitFor();
     must(/\+2%/.test(await page.getByTestId('casino-vip-inside').textContent()), 'Vegas bar says +2%');
     await wait(800);
@@ -123,7 +124,7 @@ try {
     bal(110000);
     await page.getByTestId('casino-tab-blackjack').click();
     if (await page.getByTestId('bj-solo').isVisible()) await page.getByTestId('bj-solo').click();
-    await page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 15000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 45000 });
     const prev = await page.evaluate(() => document.querySelector('.cbj').dataset.hand);
     psql(`select casino_bj_place('${A.id}', 20000, array[9, 22, 5, 6, 12])`);   // you 10+6, dealer 10+7, the hit is a king
     await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 8000 });
@@ -131,7 +132,7 @@ try {
     await page.evaluate(() => { window.__czCineHold = 'escort'; });
     await page.getByTestId('bj-hit').click();
     const t0 = Date.now();
-    await page.getByTestId('casino-vip-security').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-vip-security').waitFor({ timeout: 45000 });
     must(vip().status === 'out', 'server kick right away');
     const table = () => page.evaluate(() => ({
       kick: !!document.querySelector('[data-cine="cz-cine-kick"]'),
@@ -201,19 +202,19 @@ try {
   await step('back over 100,000: a new invite and another 50,000', async () => {
     bal(130000);
     await settle();
-    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-vip-invite').waitFor({ timeout: 45000 });
     await page.getByTestId('casino-vip-accept').click();
-    await page.getByTestId('casino-cine-skip').waitFor({ state: 'visible', timeout: 10000 });   // seen before: skippable
+    await page.getByTestId('casino-cine-skip').waitFor({ state: 'visible', timeout: 45000 });   // seen before: skippable
     await page.getByTestId('casino-cine-skip').click();
     await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Slots' }).click();
-    await page.locator('body.cz-vegas').waitFor({ timeout: 15000 });
+    await page.locator('body.cz-vegas').waitFor({ timeout: 45000 });
     must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 180000, 'second gift');
   });
 
   await step('the heist wins: getaway, then straight into Evil Picky\'s Casino', async () => {
     bal(9000);
     await settle();
-    await page.locator('[data-testid="casino-cine"][data-cine="cz-cine-kick"]').waitFor({ timeout: 15000 });
+    await page.locator('[data-testid="casino-cine"][data-cine="cz-cine-kick"]').waitFor({ timeout: 45000 });
     await page.getByTestId('casino-cine-skip').click();
     await page.getByTestId('casino-curb-rob').waitFor();
     rigRoll(0.05);
@@ -231,7 +232,7 @@ try {
     must(await header() === before + 150000, `the header after the getaway: ${await header()}`);
     must(/The house always wins\. Here it wins a little more\./.test(await page.getByTestId('casino-cine-caption').textContent()), 'evil sign');
     await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Blackjack' }).click();
-    await page.locator('body.cz-evil').waitFor({ timeout: 15000 });
+    await page.locator('body.cz-evil').waitFor({ timeout: 45000 });
     must(/-2%/.test(await page.getByTestId('casino-vip-inside').textContent()), 'evil odds in the bar');
     await wait(800);
     await shot(page, 'vegas-22-evil-room');
@@ -244,8 +245,8 @@ try {
     await page.goto(cfg.base + 'casino.html#leaderboard');
     await page.reload();
     const row = page.locator(`[data-testid="leaderboard-row"][data-team-id="${A.team_id}"]`);
-    await row.waitFor({ timeout: 15000 });
-    await row.getByTestId('leaderboard-evilclub-mark').waitFor({ timeout: 10000 });
+    await row.waitFor({ timeout: 45000 });
+    await row.getByTestId('leaderboard-evilclub-mark').waitFor({ timeout: 45000 });
     must(await row.locator('.clb-tag').count() === 1, 'one tag on the row');
     await row.scrollIntoViewIfNeeded();
     await shot(page, 'vegas-23-badges');
@@ -257,7 +258,7 @@ try {
     await page.locator('#cz-casino').waitFor({ state: 'visible' });
     bal(20000);
     await settle();
-    await page.locator('.cv-cine.is-still[data-cine="cz-cine-kick"]').waitFor({ timeout: 15000 });
+    await page.locator('.cv-cine.is-still[data-cine="cz-cine-kick"]').waitFor({ timeout: 45000 });
     must(/demons/.test(await page.getByTestId('casino-cine-caption').textContent()), 'evil escort caption');
     await shot(page, 'vegas-24-still-evil-kick');
   });

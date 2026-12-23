@@ -157,6 +157,15 @@ export function anticipate(reelEl, ms) {
 
 // ---------- the meters ----------
 
+/** Pure: what the reels really paid. In Evil Picky's room the house keeps 2% of a win, so `paid`
+ *  (which has any jackpot in it) comes in under `payout`; a bonus on top is not the reels' win. */
+export function paidOut(res) {
+  const pay = Number(res.payout || 0);
+  if (res.paid == null) return pay;
+  const jackpots = (res.jackpots || []).reduce((a, j) => a + Number(j.amount || 0), 0);
+  return Math.max(0, Math.min(pay, Number(res.paid) - jackpots));
+}
+
 /**
  * Count el's number from `from` to `to` over ms, a rising tick under it.
  * Returns { done, skip() }. A hidden tab (no frames) still finishes on time.

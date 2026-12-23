@@ -113,16 +113,20 @@ export function cleanError(err) {
 // whose response was lost (signal drop mid-bet) may still have moved money, and
 // the header must never show a balance the server doesn't have. State polls and
 // the feed are left out (they fail every tick while offline).
+// The read itself can fail too (still no signal): it goes again, slower each time, for about two minutes.
 let resyncTimer = null;
-function resyncSoon() {
+function resyncSoon(ms = 0) {
+  if (!ms) state.statusFails = 0;   // a new failed move: start over
   clearTimeout(resyncTimer);
-  resyncTimer = setTimeout(roundOver, 400);
+  resyncTimer = setTimeout(roundOver, ms || 400);
 }
 
 async function rpc(fn, args, again = false) {
   let res;
   try {
     res = await supabase.rpc(fn, args || {});
+    // Two tabs in each other's way (deadlock): the server undid this move completely, so it goes in once more.
+    if (res.error && res.error.code === '40P01') res = await supabase.rpc(fn, args || {});
   } catch (e) {
     res = { error: e };
   }
@@ -263,6 +267,7 @@ async function roundOver(afterRound) {
   const epoch = till.epoch();
   try {
     const st = await rpc('casino_status');
+    state.statusFails = 0;
     if (epoch !== till.epoch()) { state.statusDue = true; state.afterRound = state.afterRound || afterRound; return; }
     setBalance(st.balance);
     showRiding(st.riding);
@@ -272,6 +277,8 @@ async function roundOver(afterRound) {
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
+    state.statusFails = (state.statusFails || 0) + 1;
+    if (state.statusFails <= 6) resyncSoon(1000 * 2 ** state.statusFails);
   } finally {
     state.brokeChecking = false;
     if (state.statusDue && !(state.afterRound ? till.revealing() : till.busy())) roundOver(state.afterRound);
@@ -313,18 +320,19 @@ function showLord(lord, fromPoll = false) {
   if (fromPoll && lord.is_me) return;
   // After the first coronation the crown follows the richest wallet, live; a
   // hand-over gets a smaller moment than the first 1,000,000.
+  const back = lord.name === 'Chuck P';   // the old king is the Lord again: no "fallen" lines, he's back
   if (lord.moved) {
-    toast(lord.is_me ? `The crown has changed hands. It's yours now, Lord ${lord.name}. Try to keep it.`
-      : `The crown has changed hands. ${lord.name} is the Lord now. Update your groveling.`);
+    toast(lord.is_me ? `The crown has changed hands. It's yours ${back ? 'again' : 'now'}, Lord ${lord.name}. Try to keep it.`
+      : `The crown has changed hands. ${lord.name} is ${back ? 'back on the throne' : 'the Lord now'}. Update your groveling.`);
     say(lord.is_me ? `Lord ${lord.name}. The richest loser in the building. I'd bow, but I have no knees.`
-      : `New Lord, same Picky. ${lord.name} has the most Picky Bucks, so ${lord.name} gets the crown and the statement.`);
+      : `${back ? 'The king is back' : 'New Lord, same Picky'}. ${lord.name} has the most Picky Bucks, so ${lord.name} gets the crown and the statement.`);
     rpc('casino_lord_seen', { p_reign: lord.reign }).catch(() => { /* shows again next visit */ });
     return;
   }
   showCoronation(lord, async () => {
     showTenmTease(casinoApi);
-    say(lord.is_me ? `All hail Lord ${lord.name}. Chuck P who? Never heard of him.`
-      : `All hail Lord ${lord.name}. Chuck P is a fallen king. I serve a new master now.`);
+    say(lord.is_me ? `All hail Lord ${lord.name}. ${back ? 'I never doubted you for a second.' : 'Chuck P who? Never heard of him.'}`
+      : `All hail Lord ${lord.name}. ${back ? 'The king is back, and I serve him again.' : 'Chuck P is a fallen king. I serve a new master now.'}`);
     try { await rpc('casino_lord_seen', { p_reign: lord.reign }); } catch (e) { /* shows again next visit */ }
   });
 }
@@ -612,6 +620,7 @@ export async function startCasino() {
   openTab(location.hash.slice(1) || 'leaderboard', { scroll: true });
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
+  import('./escape.js').then(m => m.default($('cz-escape'), casinoApi)).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
   startBowls(casinoApi);
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });

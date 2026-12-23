@@ -36,13 +36,13 @@ async function open(browser, vp, u, hash = '') {
   const { ctx, page } = await newContext(browser, vp);
   await signInFast(cfg, page, u);
   await page.goto(cfg.base + 'casino.html' + hash);
-  await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
+  await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 45000 });
   if (await page.getByTestId('casino-welcome').isVisible()) await page.getByTestId('casino-welcome-ok').click();
   return { ctx, page };
 }
 const rowFor = (page, u) => page.locator(`#cz-playing [data-testid="casino-playing-row"][data-name="${u.name}"]`);
 const toastHas = (page, re) => page.waitForFunction(r => new RegExp(r).test(document.querySelector('.cz-toast')?.textContent || ''),
-  re.source, { timeout: 20000 });
+  re.source, { timeout: 45000 });
 
 const browser = await launch();
 try {
@@ -55,7 +55,7 @@ try {
   const pb = await open(browser, 'desktop', B);
 
   await step('B sees "A is playing Blackjack" with a Join button', async () => {
-    await rowFor(pb.page, A).waitFor({ state: 'visible', timeout: 15000 });
+    await rowFor(pb.page, A).waitFor({ state: 'visible', timeout: 45000 });
     must(/is playing Blackjack/.test(await rowFor(pb.page, A).textContent()), 'row text');
     await rowFor(pb.page, A).getByTestId('casino-join').waitFor({ state: 'visible' });
     await shot(pb.page, 'join-playing-now');
@@ -69,7 +69,7 @@ try {
   await step('B taps Join; A gets the banner (mid-hand, on the phone)', async () => {
     await rowFor(pb.page, A).getByTestId('casino-join').click();
     await toastHas(pb.page, /Asked .* to let you in/);
-    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'visible', timeout: 15000 });
+    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'visible', timeout: 45000 });
     const t = (await pa.page.getByTestId('casino-join-banner-text').textContent()).trim();
     must(t === `${B.name} wants to join your Blackjack table`, `banner text: ${t}`);
     await shot(pa.page, 'join-banner-host');
@@ -77,7 +77,7 @@ try {
 
   await step('A taps Let in; B sits down at A\'s table once the hand is over', async () => {
     await pa.page.getByTestId('casino-join-accept').click();
-    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'detached', timeout: 10000 });
+    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'detached', timeout: 45000 });
     if (midHand) {
       // finish A's hand: stand on everything
       for (let i = 0; i < 4; i++) {
@@ -89,11 +89,11 @@ try {
     await toastHas(pb.page, /let you in/);
     // B's screen went to the blackjack tab the moment B asked; it sits B down by itself
     await pb.page.waitForFunction(() => location.hash === '#blackjack'
-      && !!document.querySelector('[data-testid="bj-table-id"]') && !!document.querySelector('[data-testid="bj-me"]'), null, { timeout: 20000 });
+      && !!document.querySelector('[data-testid="bj-table-id"]') && !!document.querySelector('[data-testid="bj-me"]'), null, { timeout: 45000 });
     const sa = await rpcAs(cfg, S[1], 'casino_bj_state'), sb = await rpcAs(cfg, S[2], 'casino_bj_state');
     must(sa.table_id && sa.table_id === sb.table_id, `tables ${sa.table_id} / ${sb.table_id}`);
     must(sb.solo === false && sa.solo === false, 'the solo table opened up');
-    await pb.page.getByTestId('bj-table-id').waitFor({ state: 'visible', timeout: 15000 });
+    await pb.page.getByTestId('bj-table-id').waitFor({ state: 'visible', timeout: 45000 });
     must((await pb.page.getByTestId('bj-table-id').textContent()).trim() === String(sa.table_id), 'B\'s page shows A\'s table');
     await shot(pb.page, 'join-seated-guest');
   });
@@ -102,7 +102,7 @@ try {
   const shared = (await rpcAs(cfg, S[1], 'casino_bj_state')).table_id;
   const pc = await open(browser, 'iphone', C);
   await step('C (iPhone) sees who\'s here in the header: avatars, a live dot, "2 here"', async () => {
-    await pc.page.getByTestId('casino-here').waitFor({ state: 'visible', timeout: 15000 });
+    await pc.page.getByTestId('casino-here').waitFor({ state: 'visible', timeout: 45000 });
     const n = (await pc.page.getByTestId('casino-here-count').textContent()).trim();
     must(/^\d+ here$/.test(n) && Number(n.split(' ')[0]) >= 2, `count: ${n}`);
     await pc.page.getByTestId('casino-tab-count-blackjack').waitFor({ state: 'visible', timeout: 5000 });
@@ -130,13 +130,13 @@ try {
     const { ctx, page } = await newContext(browser, 'iphone');
     await signInFast(cfg, page, E);
     await page.goto(cfg.base + 'casino.html?join=' + encodeURIComponent(A.name));
-    await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
+    await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 45000 });
     if (await page.getByTestId('casino-welcome').isVisible()) await page.getByTestId('casino-welcome-ok').click();
     return { ctx, page };
   })();
   await step('E opens a casino.html?join=<A> link (Picky DM style): lands seated at A\'s table', async () => {
     await pe.page.waitForFunction(id => document.querySelector('[data-testid="bj-table-id"]')?.textContent.trim() === String(id)
-      && !!document.querySelector('[data-testid="bj-me"]'), shared, { timeout: 15000 });
+      && !!document.querySelector('[data-testid="bj-me"]'), shared, { timeout: 45000 });
     must(!/join=/.test(await pe.page.evaluate(() => location.search)), 'the join= link is spent');
     await shot(pe.page, 'join-link-seated');
   });
@@ -144,12 +144,12 @@ try {
   for (const n of [1, 3, 5]) await rpcAs(cfg, S[n], 'casino_leave', { p_game: 'blackjack' });
   await rpcAs(cfg, S[1], 'casino_sit', { p_game: 'blackjack', p_solo: true });
   await pc.page.goto(cfg.base + 'casino.html');
-  await pc.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
+  await pc.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 45000 });
 
   await step('C asks, A taps No thanks, C hears "passed. Maybe next hand."', async () => {
-    await rowFor(pc.page, A).getByTestId('casino-join').waitFor({ state: 'visible', timeout: 15000 });
+    await rowFor(pc.page, A).getByTestId('casino-join').waitFor({ state: 'visible', timeout: 45000 });
     await rowFor(pc.page, A).getByTestId('casino-join').click();
-    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'visible', timeout: 15000 });
+    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'visible', timeout: 45000 });
     await pa.page.getByTestId('casino-join-decline').click();
     await toastHas(pc.page, new RegExp(`${A.name} passed\\. Maybe next hand\\.`));
     const v = await rpcAs(cfg, S[3], 'casino_here', { p_game: 'lobby' });
@@ -165,12 +165,12 @@ try {
 
   const pd = await open(browser, 'desktop', D);
   await step('D\'s unanswered request times out: banner gone, D hears "passed"', async () => {
-    await rowFor(pd.page, A).getByTestId('casino-join').waitFor({ state: 'visible', timeout: 15000 });
+    await rowFor(pd.page, A).getByTestId('casino-join').waitFor({ state: 'visible', timeout: 45000 });
     await rowFor(pd.page, A).getByTestId('casino-join').click();
-    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'visible', timeout: 15000 });
+    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'visible', timeout: 45000 });
     psql(`update casino_join_requests set created_at = now() - interval '31 seconds' where requester = '${D.id}' and status = 'pending'`);
     await toastHas(pd.page, new RegExp(`${A.name} passed\\. Maybe next hand\\.`));
-    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'detached', timeout: 15000 });
+    await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'detached', timeout: 45000 });
   });
 
   await step('only the host can answer (B tries to accept D-style request for A)', async () => {

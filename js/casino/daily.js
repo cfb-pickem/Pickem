@@ -9,6 +9,7 @@
 // (welcome gift, Vegas invite, coronation...), so only one shows at a time.
 
 import { fmt } from './ui.js';
+import { till } from './hold.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -74,6 +75,7 @@ let view = null;      // last casino_daily answer
 let flame = null;
 let modal = null;
 let dismissedDay = null;
+let entering = true;
 
 // .czs-long: left out on a phone, where the tag shares one row with the room name and the balance.
 function flameHtml(v) {
@@ -241,7 +243,10 @@ async function refresh() {
     view = await api.rpc('casino_daily');
   } catch (e) { return; }   // decoration: the casino works without it
   paintFlame();
-  maybeOffer();
+  // on the way in, a race or a hand that's still running gets a moment to come back up first
+  clearTimeout(waitTimer);
+  waitTimer = setTimeout(maybeOffer, entering ? 2500 : 0);
+  entering = false;
 }
 
 // Offer the chest once the screen is free (the welcome gift and other notices go first).
@@ -249,7 +254,8 @@ let waitTimer = null;
 function maybeOffer() {
   clearTimeout(waitTimer);
   if (!view || view.claimed || modal || banner?.open || dismissedDay === view.day) return;
-  if (screenBusy() || document.hidden) { waitTimer = setTimeout(maybeOffer, 2000); return; }
+  // (nor over a race or a hand still in play)
+  if (screenBusy() || till.busy() || document.hidden) { waitTimer = setTimeout(maybeOffer, 2000); return; }
   openCard();
 }
 

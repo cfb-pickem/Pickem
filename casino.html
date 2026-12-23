@@ -181,7 +181,7 @@
        Picky's latest line; the tabs stick under it. The Lord banner, jackpots, who's
        playing, the room doors and the offers live in the Lobby tab. */
     @media (max-width: 480px) {
-      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-offers, #cz-room, #cz-vip-door, #cz-tenm-door, .czd-banner, .czb-night) { display: none !important; }
+      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-escape, #cz-offers, #cz-room, #cz-vip-door, #cz-tenm-door, .czd-banner, .czb-night) { display: none !important; }
       body[data-cz-tab] .cz-hero { position: sticky; top: 0; z-index: 31; height: 66px; margin: 0 -.25rem .3rem;
         padding: .3rem .6rem; row-gap: .1rem; border-radius: 0 0 .7rem .7rem; grid-template-rows: 28px 1fr;
         grid-template-areas: "picky title bal" "says says says" !important; }   /* Diamond / Lord chips hide here */
@@ -217,7 +217,7 @@
          tabs with the leaderboard instead of stacking above them. */
       #cz-casino:not([hidden]) { display: flex; flex-direction: column; }
       #cz-casino > .cz-hero { order: 0; } #cz-casino > .cz-tabs { order: 1; } #cz-casino > #cz-room { order: 2; }
-      #cz-casino > :is(#cz-offers, .czb-night) { order: 3; } #cz-casino > #cz-lord { order: 4; } #cz-casino > #cz-jackpots { order: 5; }
+      #cz-casino > :is(#cz-escape, #cz-offers, .czb-night) { order: 3; } #cz-casino > #cz-lord { order: 4; } #cz-casino > #cz-jackpots { order: 5; }
       #cz-casino > #cz-playing { order: 6; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, .czd-banner) { order: 7; }
       #cz-casino > .cz-panel { order: 8; } #cz-casino > * { order: 9; }   /* the floor feed and the rest stay below the game */
       /* Santa's card (js/holidayVideo.js) hangs in the lobby, under the tabs */
@@ -278,6 +278,7 @@
 
         <div id="cz-playing" class="czj-strip" data-testid="casino-playing" aria-label="Playing now" aria-live="polite"></div>
 
+        <div id="cz-escape" hidden></div>
         <div id="cz-offers" data-testid="casino-offers" hidden></div>
 
         <nav class="cz-tabs" role="tablist" aria-label="Games">
@@ -365,9 +366,9 @@
         'js/supabaseClient.js', 'js/utils.js', 'js/vendor/supabase.js', 'js/bowlmania/art.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js',
         'js/bowlmania/themes.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js', 'js/casino/bowls.js',
         'js/casino/chat.js', 'js/casino/coronation.js', 'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/daily.js', 'js/casino/dealer.js',
-        'js/casino/diamond.js', 'js/casino/fresh.js', 'js/casino/fx.js', 'js/casino/highroller.js', 'js/casino/history.js', 'js/casino/hold.js', 'js/casino/notice.js',
+        'js/casino/diamond.js', 'js/casino/escape.js', 'js/casino/fresh.js', 'js/casino/fx.js', 'js/casino/highroller.js', 'js/casino/history.js', 'js/casino/hold.js', 'js/casino/notice.js',
         'js/casino/holdem.js', 'js/casino/holdemLogic.js', 'js/casino/jackpot.js', 'js/casino/leaderboard.js', 'js/casino/live.js',
-        'js/casino/machines.js', 'js/casino/offers.js', 'js/casino/pace.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js',
+        'js/casino/machines.js', 'js/casino/offers.js', 'js/casino/offerRoulette.js', 'js/casino/pace.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js',
         'js/casino/presence.js', 'js/casino/racing.js', 'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/racingLogic.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js',
         'js/casino/rouletteLogic.js', 'js/casino/shell.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/standing.js',
         'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/ui.js', 'js/casino/vegas.js',

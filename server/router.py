@@ -1139,7 +1139,8 @@ def pit_send_text(ctx: dict, q: str) -> str | None:
               if re.search(r"The Pit \d{4}: [\d,]+ chips", ln)), None)
     if not m:
         return None
-    chuck = name == (ctx.get("leader") or {}).get("team_name") and not casino.crown()  # dethroned = no title
+    chuck = name == (ctx.get("leader") or {}).get("team_name") and (
+        not casino.crown() or casino.crown_is(name))  # dethroned = no title
     who = f"The Supreme Commissioner, {name}," if chuck else name
     if "BUSTED OUT" in next(ln for ln in lines if m.group(0) in ln):
         head = f"{who} busted out of the Pit ({m.group(2)} hands, 0 chips left), so there's nothing to send."
@@ -1175,7 +1176,9 @@ def leader_vs_text(ctx: dict, q: str) -> str | None:
     other = leader_vs_other(ctx, q)
     if not other or not row or chat.leader_is_caller(ctx):  # Chuck asking gets roasted like anyone: the full brain
         return None
-    return (f"{ld + ', barely' if casino.crown() else 'The Supreme Commissioner, no contest'}. {ld} sits {chat._ordinal(row['rank'])} at {row['w']}-{row['l']}, "
+    who = (f"Lord {ld}, no contest" if casino.crown_is(ld) else f"{ld}, barely" if casino.crown() else
+           "The Supreme Commissioner, no contest")
+    return (f"{who}. {ld} sits {chat._ordinal(row['rank'])} at {row['w']}-{row['l']}, "
             f"every pick on the board for the whole league to see. {other} isn't even in this league: zero picks on "
             "the record.")
 
