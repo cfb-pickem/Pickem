@@ -123,6 +123,8 @@ async function rpc(fn, args, again = false) {
   let res;
   try {
     res = await supabase.rpc(fn, args || {});
+    // Two tabs in each other's way (deadlock): the server undid this move completely, so it goes in once more.
+    if (res.error && res.error.code === '40P01') res = await supabase.rpc(fn, args || {});
   } catch (e) {
     res = { error: e };
   }

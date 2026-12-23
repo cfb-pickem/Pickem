@@ -153,6 +153,19 @@ test('shell: raw fetch failures become plain text, casino: prefix stripped', asy
   assert.doesNotMatch(NETWORK_TEXT, /[–—]/);
 });
 
+test('shell: a deadlocked move (40P01) goes in once more, nothing else does', async () => {
+  const body = src('js/casino/shell.js').match(/^async function rpc\([\s\S]*?\n\}\n/m)[0];
+  const run = async codes => {
+    let n = 0;
+    const supabase = { rpc: async () => { const code = codes[n++]; return code ? { error: { code, message: 'x' } } : { data: 'ok' }; } };
+    const rpc = new Function('supabase', 'cleanError', 'resyncSoon', 'RIDE_GAMES', 'state', `${body}; return rpc;`)(supabase, e => e.message, () => {}, [], {});
+    return [await rpc('casino_room', {}).catch(e => e.code), n];
+  };
+  assert.deepEqual(await run(['40P01', null]), ['ok', 2]);
+  assert.deepEqual(await run(['40P01', '40P01', null]), ['40P01', 2]);
+  assert.deepEqual(await run(['P0001', null]), ['P0001', 1]);
+});
+
 test('shell: failed moves resync the balance; broke submit is single-flight', () => {
   const s = src('js/casino/shell.js');
   assert.match(s, /resyncSoon\(\)/, 'a failed RPC asks casino_status for the real balance');
