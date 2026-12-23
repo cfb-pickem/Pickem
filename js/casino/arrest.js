@@ -7,7 +7,8 @@
 // The server holds the case (casino_arrests, migration 20261223040100): who, how much
 // was seized, and the numbers counted from the play log. Everyone in the casino sees
 // it once (casino_arrest().seen; watching it to the end calls casino_arrest_seen), the
-// player in it sees it as "you". Always skippable; the skip lands on the last card. An
+// player in it sees it as "you", after the door's human check and before he can bet
+// (20261223140000: no pass, no scene, and no view recorded). Always skippable; the skip lands on the last card. An
 // undone seizure takes the scene down with it.
 // Play money, a cartoon, the house's stock guest: no likeness, no blood, nothing about
 // anybody's real life. No em dashes.
@@ -253,6 +254,7 @@ export function playArrest(a, casino) {
     document.head.appendChild(s);
   }
   return new Promise(resolve => {
+    let told = null;   // the server knows he's watched it: his next bet waits on that
     cinematic({
       key: `cz-cine-arrest-${a.id}`, scenes: scenes(a), ctx: { name: a.name }, skippable: true,
       onHold: (id, me) => {
@@ -261,7 +263,7 @@ export function playArrest(a, casino) {
           me.ui.querySelector('button').addEventListener('click', () => me.next(), { once: true });
           return;
         }
-        casino.rpc('casino_arrest_seen', { p_id: a.id }).catch(() => { /* plays again next visit */ });
+        told = casino.rpc('casino_arrest_seen', { p_id: a.id }).catch(() => { /* plays again next visit */ });
         me.el.querySelector('.cv-skip').hidden = true;
         me.ui.innerHTML = `<p class="cza-out" data-testid="arrest-out">${a.is_me
           ? `The house kept your ${fmt(a.seized)} Picky Bucks. Your picks and your spot in the pool are safe. So are your fingers. Start over the usual way: certify the statement, get 1,000.`
@@ -271,7 +273,7 @@ export function playArrest(a, casino) {
       },
       onDone: () => {
         casino.say(a.is_me ? 'No hard feelings. The robot tipped better.' : `${a.name} sent a robot to lose for him. The robot went first.`);
-        resolve(true);
+        if (a.is_me && told) told.then(() => resolve(true)); else resolve(true);
       },
     });
   });

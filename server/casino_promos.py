@@ -912,6 +912,13 @@ def main(argv: list[str]) -> int:
             if not got:
                 print("busy: the runner has the lock")
                 return 0
+            try:  # Ackbar watched his scene -> one line to the group, once ever (this job's 5-minute look is handy)
+                import casino_arrest
+                said = casino_arrest.tick(dry="--dry" in argv)
+                if not said.startswith(("waiting", "already", "off")):
+                    print("arrest:", said)
+            except Exception as e:  # noqa: BLE001  never stops the scan
+                print(f"arrest: {type(e).__name__}: {e}"[:300])
             res = bigloss(dry=True if "--dry" in argv else None)
         if res["found"] or res["sent"] or res["dropped"]:
             print(json.dumps(res, indent=1, default=str))

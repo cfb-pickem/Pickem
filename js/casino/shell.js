@@ -129,9 +129,15 @@ async function rpc(fn, args, again = false) {
   const { data, error } = res;
   // The door (human.js): this login has to show it's a person first; then the same move goes in.
   if (error && error.hint === 'human_check' && !again) {
-    const pass = await humanCheck(error.details, token => rpc('casino_human_verify', { p_token: token }, true));
+    const pass = await humanCheck(error.details, token => rpc('casino_human_verify', { p_token: token }, true),
+      fn === 'casino_arrest' ? "Prove you're a person and come on in." : undefined);
     if (pass) return rpc(fn, args, true);
     throw new Error("No ID, no chips. Play again when you're ready to prove you're a person.");
+  }
+  // Caught with a bot (arrest.js): he watches his own scene before any chips; then the same move goes in.
+  if (error && error.hint === 'arrest' && again !== 'scene') {
+    await backRoom();
+    return rpc(fn, args, 'scene');
   }
   if (error) {
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
@@ -139,6 +145,13 @@ async function rpc(fn, args, again = false) {
   }
   if (!/_state$/.test(fn)) for (const [re, name] of RIDE_GAMES) if (re.test(fn)) state.rideGames.add(name);
   return data;
+}
+
+// The scene, once, however many moves are waiting on it.
+let inBackRoom = null;
+function backRoom() {
+  inBackRoom = inBackRoom || rpc('casino_arrest').then(a => playArrest(a, casinoApi)).finally(() => { inBackRoom = null; });
+  return inBackRoom;
 }
 
 // Every message is the one thin banner at the bottom (js/casino/notice.js).

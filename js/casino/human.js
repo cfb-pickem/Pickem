@@ -42,12 +42,12 @@ function turnstile() {
 let open = null;
 // verify(token) -> Promise (rejects with a sentence for the player). Resolves true with a
 // pass, false if they closed it. Moves refused at the same moment share one card.
-export function humanCheck(sitekey, verify) {
-  open = open || ask(sitekey, verify).finally(() => { open = null; });
+export function humanCheck(sitekey, verify, why = "Prove you're a person and your bet goes right in.") {
+  open = open || ask(sitekey, verify, why).finally(() => { open = null; });
   return open;
 }
 
-function ask(sitekey, verify) {
+function ask(sitekey, verify, why) {
   if (!document.getElementById('casino-human-css')) {
     const s = document.createElement('style');
     s.id = 'casino-human-css';
@@ -60,7 +60,7 @@ function ask(sitekey, verify) {
     el.dataset.testid = 'casino-human';
     el.innerHTML = `<div class="czh-card" role="dialog" aria-modal="true" aria-labelledby="czh-h">
       <h2 class="czh-h" id="czh-h">ID check</h2>
-      <p class="czh-p">Picky had a robot problem. Prove you're a person and your bet goes right in.</p>
+      <p class="czh-p">Picky had a robot problem. ${why}</p>
       <div class="czh-w" data-testid="casino-human-widget">One second...</div>
       <p class="czh-e" aria-live="polite" data-testid="casino-human-error"></p>
       <div class="czh-b"><button type="button" class="czh-again" data-testid="casino-human-again" hidden>Try again</button>

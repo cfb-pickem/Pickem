@@ -708,7 +708,7 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
   are refused ("One bet at a time"). All knobs: `casino_door_cfg`.
 - The page: an RPC refused with the hint `human_check` opens a small card, and the same move goes in when it passes.
 - Switch: `tools/casino/door.sh on | off | status`. Takes effect on the next bet.
-- Tests: `tools/casino/run.sh door`, `node tools/casino/e2e/door.mjs local --part guard|scene` (local stack with
+- Tests: `tools/casino/run.sh door`, `node tools/casino/e2e/door.mjs local --part guard|scene|own` (local stack with
   `create extension http schema extensions`, Vault secret `1x0000000000000000000000000000000AA`, door on, and sitekey
   `1x00000000000000000000AA`: Turnstile's public test keys). Production smoke tests mark their throwaway user in
   `casino_human` with session `*` (`lib.mjs` does it).
@@ -724,3 +724,12 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
   `update casino_arrests set evil_only = false where key = '<key>'`.
 - The scene: a mob-movie cartoon on the cinematic player, once per person (`casino_arrest_views`), for two weeks,
   skippable, numbers from the play log. The stock guest, never a likeness.
+- The player in it (12-23, migration 20261223140000: "block his bot first"): `casino_arrest()` answers `human_check` until
+  this login and browser has a pass from the last 120 minutes, so the page shows the check at the door, then the scene.
+  `casino_arrest_seen` refuses his own view without that pass, and until it's recorded every bet is refused (hint `arrest`;
+  the page plays the scene, then the same bet goes in). "Not now" = he can look around, no scene, no bets, still waiting,
+  with no end date. Door off = no check, no scene, he plays, and it keeps waiting. Everybody else: as before.
+- Picky's line to the group (`server/casino_arrest.py`, fixed text, no model): once his own view is recorded, ONE post,
+  once ever (outbox key + `cfb-pickem-private/casino_arrest_post.json`), from the 5-minute `com.pickem.casino-bigloss` job.
+  Never after an undo. See it: `casino_arrest.py status`. Off: `touch cfb-pickem-private/CASINO_ARREST_PAUSE`.
+- Off switches for the rest: `tools/casino/door.sh off` (nobody is checked), `door.sh undo <key>` (no scene, no post).

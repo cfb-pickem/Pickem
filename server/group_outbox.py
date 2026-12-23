@@ -96,7 +96,9 @@ QUIZ_KINDS = ("trivia_q", "trivia_reveal", "trivia_late")
 # pre-rendered video with a hand-written line at a set time. Written + checked ahead, so no coach rewrite, and
 # outside the daily cap (one post per holiday; a busy bowl day must not eat it).
 HOLIDAY_KINDS = ("holiday",)
-VERBATIM_KINDS = QUIZ_KINDS + HOLIDAY_KINDS
+# The casino arrest line (casino_arrest.py, Charlie 2026-12-23): one fixed line, once ever, whenever he watches it.
+ARREST_KINDS = ("arrest",)
+VERBATIM_KINDS = QUIZ_KINDS + HOLIDAY_KINDS + ARREST_KINDS
 
 
 # -----------------------------------------------------------------------------
@@ -429,7 +431,7 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
         mark(key, "capped")  # same as the daily cap: no backlog
         return "capped"
     room = int(cfg["daily_cap"]) - (0 if kind in PRIORITY_KINDS else 1)
-    if kind not in QUIZ_KINDS + HOLIDAY_KINDS and _posts_last_day() >= room:
+    if kind not in VERBATIM_KINDS and _posts_last_day() >= room:
         log_event("skipped", why="daily-cap", **base)
         mark(key, "capped")  # skipped for good: no backlog posting it hours late
         return "capped"

@@ -1,6 +1,6 @@
 // tools/casino/e2e/door.mjs: the door and the arrest, on the local stack with real requests and a phone.
 //
-//   CASINO_LOCAL_WORKDIR=... node tools/casino/e2e/door.mjs local [--base URL] [--shots DIR]
+//   CASINO_LOCAL_WORKDIR=... node tools/casino/e2e/door.mjs local [--part guard|scene|own] [--base URL] [--shots DIR]
 //
 // Needs casino_door_cfg on with Turnstile's public test keys (docs/casino.md, "The door"): the
 // always-pass key stands in for a person, the always-block key for a browser Cloudflare won't clear.
@@ -12,9 +12,9 @@ const argv = process.argv.slice(2);
 if (argv[0] !== 'local') throw new Error('door.mjs is local-only');
 const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const cfg = config('local', arg('--base'));
-const PART = arg('--part', 'all');   // guard | scene: separate players, so the two can run side by side
-if (!['all', 'guard', 'scene'].includes(PART)) throw new Error('--part guard|scene');
-cfg.teamBase = PART === 'scene' ? 7350 : 7300;
+const PART = arg('--part', 'all');   // guard | scene | own: separate players (all three share the door's settings)
+if (!['all', 'guard', 'scene', 'own'].includes(PART)) throw new Error('--part guard|scene|own');
+cfg.teamBase = { scene: 7350, own: 7380 }[PART] || 7300;
 const SHOTS = arg('--shots', '/tmp/door-shots');
 mkdirSync(SHOTS, { recursive: true });
 const PG = process.env.CASINO_PG || 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
@@ -179,10 +179,97 @@ async function scene() {
   ok((await call(s, 'casino_arrest', {}, IPHONE)).body === null, 'the scene is gone');
 }
 
+// The arrested player's own scene (migration 20261223140000): a person first, then the scene, then the chips.
+async function own() {
+  const me = await makeUser(cfg, 4);
+  const s = await session(cfg, me);   // the bot: signed in as him, no pass
+  await call(s, 'casino_enter', {}, IPHONE);
+  const seize = key => psql(`select casino_arrest_seize('${key}', '${me.id}', '{"hands": 14, "spins": 12, "minutes": 9, "start": "10:18 PM", "day": "Tuesday night"}');
+    update casino_wallets set balance = 10000 where user_id = '${me.id}'`);
+  const key = `e2e-own-${Date.now()}`;
+  seize(key);
+  const id = Number(psql(`select id from casino_arrests where key = '${key}'`));
+  const views = () => psql(`select count(*) from casino_arrest_views where arrest_id = ${id}`);
+  const bets = () => psql(`select count(*) from casino_ledger where user_id = '${me.id}' and game = 'slots' and delta < 0`);
+  // ---- the bot, straight at the API
+  let r = await call(s, 'casino_arrest', {}, IPHONE);
+  ok(r.body?.hint === 'human_check' && !r.body.charges, "a bot signed in as him gets the check, not the scene", JSON.stringify(r));
+  for (const ua of [IPHONE, AGENT]) r = await call(s, 'casino_arrest_seen', { p_id: id }, ua);
+  ok(r.status === 400 && views() === '0', "and can't use up his viewing", JSON.stringify(r));
+  // ---- his phone, with a browser Cloudflare won't clear: no scene, no bet, still waiting
+  const { ctx, page } = await newContext(browser, 'iphone');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signInFast(cfg, page, me);
+  const spin = page.locator('[data-testid="slots-spin"]:visible').first();
+  const card = page.getByTestId('casino-human'), cine = page.getByTestId('casino-cine');
+  psql(`update casino_door_cfg set sitekey = '${BLOCK}' where id`);
+  await page.goto(cfg.base + 'casino.html#slots');
+  await page.getByTestId('casino-human-again').waitFor({ timeout: 20000 }).catch(async e => {
+    await page.screenshot({ path: `${SHOTS}/own-stuck.png` });
+    log(await page.evaluate(() => document.body.innerText.slice(0, 600)), page.url(), page._errors.join(' | '));
+    throw e;
+  });
+  ok(await cine.count() === 0, 'he opens the casino: the check comes up before any scene');
+  await noHorizontalScroll(page, 'his check');
+  await page.screenshot({ path: `${SHOTS}/own-check.png` });
+  await page.getByTestId('casino-human-cancel').click();
+  await spin.waitFor();
+  await page.waitForTimeout(800);
+  ok(await cine.count() === 0 && views() === '0', "he doesn't pass: no scene, nothing recorded");
+  await spin.click();
+  await card.waitFor();
+  await page.getByTestId('casino-human-cancel').click();
+  await page.waitForTimeout(800);
+  ok(bets() === '0', 'and no bet');
+  // ---- he passes on that same bet: the scene, then the spin goes in
+  psql(`update casino_door_cfg set sitekey = '${PASS}' where id`);
+  await page.waitForTimeout(2500);
+  await spin.click();
+  await cine.waitFor({ timeout: 20000 });
+  ok(bets() === '0' && views() === '0', 'he passes: the scene comes before the bet');
+  await page.screenshot({ path: `${SHOTS}/own-scene.png` });
+  await page.getByTestId('casino-cine-skip').click();
+  await page.getByTestId('arrest-done').click();
+  for (let i = 0; i < 40 && bets() === '0'; i++) await page.waitForTimeout(250);
+  ok(views() === '1' && bets() === '1', 'his view is recorded and the same spin goes in');
+  ok(pageErrors(page).length === 0, 'no page errors', pageErrors(page).slice(0, 4).join(' | '));
+  // ---- the usual way in: the check at the door, straight into the scene, once
+  seize(key + '-2');
+  psql(`delete from casino_human where user_id = '${me.id}'`);
+  await page.reload();
+  await cine.waitFor({ timeout: 25000 });
+  ok(await card.count() === 0, 'next arrest: check at the door, then straight into the scene');
+  await page.getByTestId('casino-cine-skip').click();
+  await page.getByTestId('arrest-done').click();
+  await page.reload();
+  await page.locator('#cz-casino').waitFor();
+  await page.waitForTimeout(3000);
+  ok(await cine.count() === 0 && await card.count() === 0, 'once');
+  // ---- a page still running the old code: its bet is refused with a sentence, and a refresh plays the scene
+  seize(key + '-3');
+  await call(s, 'casino_human_verify', { p_token: 'XXXX.DUMMY.TOKEN.XXXX' }, IPHONE);
+  r = await call(s, 'casino_slot_spin', { p_machine: 'classic', p_bet: 10 }, IPHONE);
+  ok(r.body?.hint === 'arrest' && /Refresh the page/.test(r.body.message), 'an old page: passed, still no bet before the scene', JSON.stringify(r));
+  // ---- the door off: straight in, plays, the scene keeps waiting
+  psql(`delete from casino_human where user_id = '${me.id}'; update casino_door_cfg set enabled = false where id`);
+  await page.reload();
+  await spin.waitFor();
+  await page.waitForTimeout(1500);
+  const before = Number(bets());
+  await spin.click();
+  for (let i = 0; i < 40 && Number(bets()) === before; i++) await page.waitForTimeout(250);
+  ok(Number(bets()) === before + 1 && await cine.count() === 0 && await card.count() === 0, 'door off: not locked out, no check, no scene');
+  ok(psql(`select casino_arrest_due('${me.id}') is not null`) === 't', 'and it still waits for him');
+  psql('update casino_door_cfg set enabled = true where id');
+  await ctx.close();
+  psql(`select casino_arrest_undo(key) from casino_arrests where user_id = '${me.id}'`);
+}
+
 try {
   psql(`update casino_door_cfg set enabled = true, sitekey = '${PASS}' where id`);
-  if (PART !== 'scene') await guard();
-  if (PART !== 'guard') await scene();
+  if (['all', 'guard'].includes(PART)) await guard();
+  if (['all', 'scene'].includes(PART)) await scene();
+  if (['all', 'own'].includes(PART)) await own();
 } finally {
   await browser.close();
   log(await cleanup(cfg));
