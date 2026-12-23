@@ -378,6 +378,11 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   no invite and no Vegas room, then a sync so a member sitting at 0 gets the 1,000 at once. First use: Brian's
   bust challenge (`server/casino_bust_challenge.py`, LaunchAgent `com.pickem.bust-challenge`, 12-17: 10 reloads
   between 18:00 and 04:00 CT = the card + one Picky DM). Test: `tools/casino/run.sh grant_club`.
+- Picky's Christmas present (Charlie, 12-23): `server/casino_xmas_club.py plan | grant | dm [--dry]` gave the card to
+  every real team that had a wallet and no club, checked each against the ledger, then sent one DM each (key
+  `casino-xmas-club:<team_id>`, once ever). Teams that never opened the casino are skipped (no wallet, so
+  `casino_grant_club` refuses); run `grant` then `dm` again after they open it. At 0 with chips still on a table the
+  1,000 waits until those are lost.
 - Page: `js/casino/vegas.js` (invite, trip, throw-out, curb, heist, jail, Evil arrival, room looks, badges).
   Cinematics skip after the first viewing (localStorage) and show still frames under prefers-reduced-motion.
 - Tests: `tools/casino/run.sh vegas`, `node tools/casino/e2e/vegas.mjs local --shots DIR` (local only).
