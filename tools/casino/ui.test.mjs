@@ -8,7 +8,7 @@ import { meterNote, recentLine } from '../../js/casino/jackpot.js';
 import { describe, foldSession } from '../../js/casino/history.js';
 import { winCells, chipsFor, paytableRows } from '../../js/casino/videoslots.js';
 import { againBets, betForTap, betName, findSpin, sameBet } from '../../js/casino/roulette.js';
-import { fitAmount, mergeWager, oddsRoom, resultLine } from '../../js/casino/craps.js';
+import { fitAmount, mergeWager, oddsRoom, rebetWagers, resultLine } from '../../js/casino/craps.js';
 import { rowPay, splitBet } from '../../js/casino/poker.js';
 import { MACHINES, MACHINE_IDS, validBet } from '../../js/casino/machines.js';
 import { coverage, DZ } from '../../js/casino/rouletteLogic.js';
@@ -146,6 +146,17 @@ test('craps felt: one table-minimum chip is never rounded down to a bet the room
   assert.equal(fitAmount('odds', { lay: true, pt: 6 }, 5000, 5000), 5004);
   assert.equal(fitAmount('place', 6, 25000, 5000), 24996, 'over the minimum it still rounds down');
   assert.equal(fitAmount('place', 6, 5, 1), 0, 'main floor: 5 on the 6 is still refused by name');
+});
+
+test('craps felt: Rebet repeats only what fits, and leaves standing bets alone', () => {
+  const out = [{ kind: 'pass', amount: 30 }, { kind: 'field', amount: 10 }];
+  assert.deepEqual(rebetWagers({ point: null, bets: [] }, out), out);
+  const on = [{ kind: 'odds', target: 'pass', amount: 60 }, { kind: 'place', num: 8, amount: 12 }, { kind: 'come', amount: 10 }];
+  const pass = o => ({ k: 'pass', n: null, a: 30, o });
+  assert.deepEqual(rebetWagers({ point: 6, bets: [pass(0)] }, on).map(w => w.kind), ['odds', 'place', 'come']);
+  assert.deepEqual(rebetWagers({ point: 6, bets: [pass(60), { k: 'place', n: 8, a: 12, o: 0 }] }, on).map(w => w.kind), ['come']);
+  assert.deepEqual(rebetWagers({ point: 6, bets: [] }, on.slice(0, 1)), [], 'no line bet, no odds');
+  assert.deepEqual(rebetWagers({ point: null, bets: [] }, []), []);
 });
 
 test('craps felt: chips on the same spot are one wager', () => {

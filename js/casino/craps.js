@@ -208,6 +208,20 @@ export function oddsRoom(bet, pt) {
   return room - (room % m);
 }
 
+/** Pure: the wagers Rebet puts down: the last ones made in this phase (coming out, or with a point on) that fit
+ *  the table now. Place bets, hardways and odds already up are left alone. */
+export function rebetWagers(table, last) {
+  let t = table;
+  const out = [];
+  for (const w of last || []) {
+    const k = w.kind === 'odds' ? w.target : w.kind;
+    const up = table.bets.find(b => b.k === k && (b.n ?? null) === (w.num ?? null));
+    if (up && (['place', 'hard'].includes(k) || (w.kind === 'odds' && up.o))) continue;
+    try { t = addBet(t, w); out.push({ ...w }); } catch { /* doesn't fit now */ }
+  }
+  return out;
+}
+
 /** Pure: one line for a settled bet result {k, n, result, stake, ret}. */
 export function resultLine(r) {
   const name = r.k === 'place' ? `Place ${r.n}` : r.k === 'hard' ? `Hard ${r.n}` : (r.k === 'come' || r.k === 'dcome') && r.n ? `${NAMES[r.k]} ${r.n}` : NAMES[r.k] || r.k;
@@ -259,6 +273,7 @@ const CSS = `
 .ccr-props .ccr-chip{position:absolute;right:-2px;bottom:-3px;min-width:15px;height:12px;padding:0 2px;font-size:7px;line-height:9px;border-width:1px}
 .ccr-props .ccr-chip.new{right:auto;left:-2px}
 .ccr-props .ccr-x{position:absolute;right:-5px;top:-6px;margin:0;min-width:16px;min-height:16px;font-size:8px;padding:0;z-index:2}
+.ccr-props .ccr-x::after{content:"";position:absolute;inset:-7px}   /* a thumb-sized target: a near miss used to add chips */
 .ccr-rack{left:337px;top:72px;width:44px;height:64px}
 .ccr-rackpt{left:359px;top:104px;width:1px;height:1px}
 .ccr-msg{left:14px;top:142px;width:188px;height:76px;display:flex;flex-direction:column;justify-content:flex-start;text-align:left;
@@ -440,6 +455,7 @@ export default function mount(el, casino) {
   injectLiveCss();
   let table = { point: null, bets: [] };    // what the server says is on the felt
   let pending = [];                          // new wagers waiting for the next roll
+  const lastBets = { out: [], on: [] };      // what Rebet repeats: the last new bets coming out, and with a point on
   let rolls = [];
   let hand = 0;                              // how many rolls this shooter has made
   let busy = false;
@@ -474,6 +490,7 @@ export default function mount(el, casino) {
     <div class="ccr-tot" data-testid="craps-total"></div>
     <div class="ccr-row">
       <button type="button" class="ccr-sm" data-act="clear" data-testid="craps-clear">Clear new bets</button>
+      <button type="button" class="ccr-sm" data-act="rebet" data-testid="craps-rebet">Rebet</button>
       <button type="button" class="ccr-go" data-testid="craps-roll">Roll</button>
     </div>
     <details class="ccr-help"><summary>How it pays</summary>
@@ -897,6 +914,7 @@ export default function mount(el, casino) {
       busy = false; rollBtn.disabled = false;
       return;
     }
+    if (sent.length) lastBets[table.point ? 'on' : 'out'] = sent;
     pending = [];
     held.land(v.balance);
     try { await perform(v, motion, held); }
@@ -928,7 +946,7 @@ export default function mount(el, casino) {
     const won = res.filter(r => r.result === 'win');
     const head = `${d[0]} + ${d[1]} = ${sum}${d[0] === d[1] && [4, 6, 8, 10].includes(sum) ? ' (hard)' : ''}${sevenOut ? '. Seven out' : table.point ? `. Point is ${table.point}` : ''}`;
     msg.className = won.length ? 'ccr-msg won' : 'ccr-msg';
-    msg.innerHTML = `${head}<small>${res.length ? res.map(resultLine).join(' &middot; ') : 'No decision'}${ret ? ` &middot; paid ${fmt(ret)}` : ''}</small>`;
+    msg.innerHTML = `${head}<small>${ret ? `Paid ${fmt(ret)} &middot; ` : ''}${res.length ? [...won, ...res.filter(r => r.result !== 'win')].map(resultLine).join(' &middot; ') : 'No decision'}</small>`;
     const c = callFor(d, hadPoint);
     if (sevenOut && handLen >= 8) call('Seven out!', `Give the shooter a hand. ${handLen} rolls.`, 'out');
     else if (!sevenOut && hand === 8 && c.tone !== 'win') call(c.big, "Shooter's on fire. Keep 'em coming.", 'win');
@@ -960,6 +978,13 @@ export default function mount(el, casino) {
   }
 
   $('[data-act="clear"]').addEventListener('click', () => { if (!busy) { pending = []; paint(); } });
+  $('[data-act="rebet"]').addEventListener('click', () => {
+    if (busy) return;
+    const next = rebetWagers(table, lastBets[table.point ? 'on' : 'out']);
+    if (!next.length) { casino.toast(table.point ? 'No bets to repeat with a point on.' : 'Nothing to rebet yet.'); return; }
+    pending = next;
+    paint();
+  });
   rollBtn.addEventListener('click', roll);
   paint();
   casino.rpc('casino_craps_state', {}).then(v => {
