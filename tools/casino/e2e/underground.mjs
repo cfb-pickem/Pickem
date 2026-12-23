@@ -19,6 +19,9 @@ async function svc(fn, args) {
   return t ? JSON.parse(t) : null;
 }
 
+// The link scrolls to the card once; tap only when the page has stopped moving.
+const settled = pg => pg.waitForFunction(() => { const y = scrollY, w = window; const same = w.__y === y; w.__n = same ? (w.__n || 0) + 1 : 0; w.__y = y; return w.__n >= 5; }, null, { polling: 100, timeout: 10000 });
+
 const browser = await launch();
 try {
   const p = await makeUser(cfg, 1), s = await session(cfg, p);
@@ -33,6 +36,8 @@ try {
   await page.goto(`${cfg.base}casino.html?offer=${id}`);
   const card = page.locator(`[data-offer-id="${id}"]`), spin = card.getByTestId('free-roulette-spin');
   await spin.waitFor({ timeout: 20000 });
+  await settled(page);
+  const y0 = await page.evaluate(() => scrollY);
   const text = await card.innerText();
   ok(/underground casino/i.test(text) && /75,000/.test(text) && /any one bet/.test(text) && /2,625,000/.test(text), 'the card says what it is');
   ok(await spin.isDisabled(), 'no spin without a pick');
@@ -42,19 +47,31 @@ try {
   await noHorizontalScroll(page, 'card');
   await card.getByTestId('free-roulette-dozen2').click();
   const tap = async (mode, ...ns) => { await card.getByTestId(`free-roulette-mode-${mode}`).click(); for (const n of ns) await card.getByTestId(`free-roulette-n-${n}`).click(); return spin.innerText(); };
-  ok(/on number 17/.test(await tap('straight', 17)) && /2,625,000/.test(await card.getByTestId('free-roulette-hint').innerText()), 'a single number');
+  ok(/on number 17/i.test(await tap('straight', 17)) && /2,625,000/.test(await card.getByTestId('free-roulette-hint').innerText()), 'a single number');
   if (shots) { await spin.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/ug-number.png` }); }
-  ok(/Split 17-20/.test(await tap('split', 17, 20)) && /Corner 1-2-4-5/.test(await tap('corner', 1, 2, 4, 5)) && /Street 16-17-18/.test(await tap('street', 17))
-    && /Six line 31-32-33-34-35-36/.test(await tap('sixline', 36)) && /Trio 0-2-3/.test(await tap('trio', 0, 2, 3)) && /0 to 3/.test(await tap('first_four')), 'every inside bet');
+  for (const [mode, ns, want] of [['split', [17, 20], 'Split 17-20'], ['corner', [1, 2, 4, 5], 'Corner 1-2-4-5'], ['street', [17], 'Street 16-17-18'],
+    ['sixline', [36], 'Six line 31-32-33-34-35-36'], ['trio', [0, 2, 3], 'Trio 0-2-3'], ['first_four', [], '0 to 3']]) {
+    const got = await tap(mode, ...ns);
+    ok(got.toLowerCase() === `spin 75,000 on ${want}`.toLowerCase(), `${mode}: ${got}`);
+  }
   await tap('split', 1, 9);
   ok(await spin.isDisabled(), 'an impossible split is no bet');
   await card.getByTestId('free-roulette-red').click();
-  ok(/75,000 on Red/.test(await spin.innerText()), 'the button says the bet');
+  ok(/75,000 on Red/i.test(await spin.innerText()), 'the button says the bet');
   if (shots) { await spin.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/ug-pick.png` }); }
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // the box reads its offers again
+  await page.waitForTimeout(1500);
+  ok(y0 > 0 && await page.evaluate(() => scrollY) === 0 && /on Red/i.test(await spin.innerText()), 'a later refresh of the box never moves the page or loses the pick');
 
   const two = await ctx.newPage();   // a second tab, card still open
   await two.goto(`${cfg.base}casino.html?offer=${id}`);
-  await two.locator(`[data-offer-id="${id}"]`).getByTestId('free-roulette-n-17').click();
+  const c2 = two.locator(`[data-offer-id="${id}"]`), go2 = c2.getByTestId('free-roulette-spin');
+  await go2.waitFor({ timeout: 20000 });
+  await settled(two);
+  await c2.getByTestId('free-roulette-n-17').click();
+  ok(/number 17/i.test(await go2.innerText()), 'a second tab picks its own bet');
   await page.bringToFront();
 
   const head = () => page.evaluate(() => document.querySelector('[data-testid="casino-balance"], #cz-balance')?.textContent.replace(/\D/g, ''));
@@ -75,7 +92,6 @@ try {
   if (shots) await page.screenshot({ path: `${shots}/ug-result.png` });
 
   await two.bringToFront();
-  const c2 = two.locator(`[data-offer-id="${id}"]`), go2 = c2.getByTestId('free-roulette-spin');
   if (await go2.count() && await go2.isEnabled()) await go2.click();
   await c2.getByTestId('free-roulette-result').waitFor({ timeout: 25000 });
   ok(await c2.getByTestId('free-roulette-result').innerText() === said, 'the second tab shows the same spin');

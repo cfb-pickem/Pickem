@@ -32,7 +32,7 @@ const CSS = `
 .czo-body{padding:0 1rem .75rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .czo-card{display:flex;align-items:center;gap:.75rem;padding:.75rem 0;border-bottom:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .czo-card:last-child{border-bottom:0}
-.czo-card.is-fr{display:block}
+.czo-card.is-fr{display:block;scroll-margin-top:7.5rem}
 .czo-card.is-hot{margin:0 -.5rem;padding:.75rem .5rem;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));border-radius:var(--cz-r-sm,6px)}
 .czo-txt{flex:1;min-width:0}
 .czo-title{font:500 1rem 'Oswald',sans-serif;color:var(--cz-ivory,#efe8d6)}
@@ -113,7 +113,7 @@ const CLOCK_POLL_MS = 5000;
 export function startOffers(casino, el) {
   if (!el) return;
   injectOnce();
-  const st = { data: null, open: false, dash: null, dashOpen: false, hot: null, busy: false,
+  const st = { data: null, open: false, dash: null, dashOpen: false, hot: null, scrolled: false, busy: false,
     clock: null, clockAt: 0, clockBal: null, clockBusy: false, shown: null, popped: new Set(), fr: new Map() };
   const wanted = Number(new URLSearchParams(location.search).get('offer')) || null;
 
@@ -125,6 +125,8 @@ export function startOffers(casino, el) {
     casino.afterReveal('offers', () => take(d));   // a win boost or insurance that just paid is in it
   }
   function take(d) {
+    // a refresh after the free roulette spin (or in the middle of it) opens on the result
+    if (!st.data && (d.offers || []).some(o => o.kind === 'free_roulette')) st.open = true;
     st.data = d;
     if (wanted && !st.hot) {
       st.hot = wanted;
@@ -138,7 +140,8 @@ export function startOffers(casino, el) {
     render();
     setClock(st.data.clock, st.data.balance);
     popUp();
-    if (st.hot) el.querySelector(`[data-offer-id="${st.hot}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const hot = st.hot && !st.scrolled && el.querySelector(`[data-offer-id="${st.hot}"]`);   // once: a later poll must not pull the page away
+    if (hot) { st.scrolled = true; hot.scrollIntoView({ block: hot.classList.contains('is-fr') ? 'start' : 'center', behavior: 'smooth' }); }
   }
 
   function card(o) {
