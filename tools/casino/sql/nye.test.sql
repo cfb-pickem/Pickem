@@ -114,7 +114,7 @@ begin
   b0 := pg_temp.bal(P);
   r := pg_temp.claim(P, '2026-12-31 22:05');
   perform pg_temp.check(not (r->>'ok')::boolean and r->>'reason' = 'tapped_out', 'player cap: tapped out: ' || r::text);
-  perform pg_temp.check(r->>'message' = 'Picky''s tapped out on free chips today. They''re back tomorrow.', 'the casino''s usual line');
+  perform pg_temp.check(r->>'message' = 'Picky''s out of free chips for tonight. The bubbly is gone. Happy New Year anyway.', 'no "back tomorrow": the window is tonight only');
   perform pg_temp.check(pg_temp.bal(P) = b0 and not (r->>'claimed')::boolean, 'no chips, claim not used up');
   -- it counts against the house budget (player cap lifted so the house day cap is what binds)
   update public.casino_giveaway_cfg set value = 1000000 where key = 'player_day_cap';
