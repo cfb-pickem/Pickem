@@ -114,7 +114,7 @@ try {
     must(JSON.stringify(onPage) === JSON.stringify(want.map(p => p.team_id)), `order ${onPage} vs ${want.map(p => p.team_id)}`);
     // one progress format everywhere: one decimal, "<0.1%" tiny, "0%" none
     const pcts = await page.$$eval('.clb-pct', es => es.map(e => e.textContent.trim()));
-    must(pcts.every(t => /^(\d{1,2}\.\d%|<0\.1%|0%|100%) to the crown$|^Crowned$|^Can't be crowned$/.test(t)), `progress formats ${pcts}`);
+    must(pcts.every(t => /^(\d{1,2}\.\d%|<0\.1%|0%|100%) to the crown$|^Crowned$/.test(t)), `progress formats ${pcts}`);
     for (const u of [A, B]) {
       const p = board.players.find(x => x.team_id === u.team_id);
       must(p && (await rowText(page, u, 'leaderboard-balance')) === fmt(p.balance), `${u.n} balance`);

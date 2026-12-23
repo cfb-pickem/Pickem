@@ -6,6 +6,7 @@
 // wheel. casino_escape_state is null for everybody else, and then nothing here is ever drawn.
 import { WHEELS, color, label } from './rouletteLogic.js';
 import { fmt } from './ui.js';
+import { freshShell } from './fresh.js';
 import { reducedMotion } from './pace.js';
 import { soundEnabled, unlock, sfx } from '../slotsound.js';
 
@@ -33,8 +34,8 @@ export function resultText(r, free) {
   return `${cap(at)}. You called ${r.pick}.${r.hit ? '' : ' Not today.'}`;
 }
 
-export function startEscape(casino, el) {
-  if (!el) return;
+export default function mount(el, casino) {
+  if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
   const st = { data: null, busy: false, timer: 0, jump: new URLSearchParams(location.search).has('escape') };   // ?escape: Picky's text
 
   async function load() {

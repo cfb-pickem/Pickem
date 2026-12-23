@@ -151,19 +151,20 @@ function party(el, stage) {
 
 export function coronationHtml(lord) {
   const me = !!(lord && lord.is_me);
+  const back = !!lord && lord.name === 'Chuck P';   // the old king himself: he's back, nobody has fallen
   return `<div class="czl" role="dialog" aria-modal="true" aria-labelledby="czl-h" data-testid="casino-coronation">
     <div class="czl-flash" aria-hidden="true"></div>
     <div class="czl-stage">
       <h2 class="czl-jackpot" id="czl-h">Jackpot</h2>
-      <div class="czl-kicker" data-testid="casino-coronation-kicker">${me ? 'You are the new Lord' : 'A new Lord has risen'}</div>
+      <div class="czl-kicker" data-testid="casino-coronation-kicker">${back ? (me ? 'You are the Lord again' : 'The king is back') : me ? 'You are the new Lord' : 'A new Lord has risen'}</div>
       <div class="czl-plate">
         <div class="czl-crown" aria-hidden="true"><svg viewBox="0 0 48 34"><path d="M3 9l10 10L24 3l11 16 10-10-4 21H7z" fill="currentColor"/></svg></div>
         <div class="czl-name" data-testid="casino-coronation-name">${esc(lord && lord.name)}</div>
         <div class="czl-title">Lord of the Losers Casino</div>
       </div>
       <p class="czl-text">${me
-        ? `You hit <b>${fmt(lord.balance)}</b> Picky Bucks. Chuck P has fallen. Picky serves you now, and every broke loser in here has to certify that <b>you</b> are the smartest CFB Genius they have ever met.`
-        : `<b>${esc(lord && lord.name)}</b> hit <b>${fmt(lord && lord.balance)}</b> Picky Bucks and took the crown. Chuck P is a fallen king. From now on the reload statement is about the new Lord.`}</p>
+        ? `You hit <b>${fmt(lord.balance)}</b> Picky Bucks${back ? ' and took your crown back. Picky serves you again,' : '. Chuck P has fallen. Picky serves you now,'} and every broke loser in here has to certify that <b>you</b> are the smartest CFB Genius they have ever met.`
+        : `<b>${esc(lord && lord.name)}</b> hit <b>${fmt(lord && lord.balance)}</b> Picky Bucks and took ${back ? 'his crown back. The king has returned, and the reload statement is about him again.' : 'the crown. Chuck P is a fallen king. From now on the reload statement is about the new Lord.'}`}</p>
       <button type="button" class="czl-ok" data-testid="casino-coronation-ok" hidden>${me ? 'Take the throne' : 'Long live the Lord'}</button>
     </div>
   </div>`;
