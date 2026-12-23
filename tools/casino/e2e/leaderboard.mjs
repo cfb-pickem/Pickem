@@ -30,6 +30,8 @@ async function step(what, fn) {
   catch (e) { results.push(['FAIL', what, String(e?.stack || e)]); log('FAIL', what, String(e?.message || e).split('\n')[0]); }
 }
 const must = (ok, msg) => { if (!ok) throw new Error(msg); };
+// Everything the public board may say about a player (diamond, tier and plays since the Diamond tiers), and nothing else.
+const PUBLIC = 'balance,biggest_win,broke,commissioner,diamond,is_lord,is_me,name,peak,plays,progress,rank,team_id,tier';
 const row = (page, u) => page.locator(`[data-testid="leaderboard-row"][data-team-id="${u.team_id}"]`);
 const rowText = async (page, u, id) => (await row(page, u).getByTestId(id).textContent()).trim();
 
@@ -72,7 +74,7 @@ try {
         const r = t.getBoundingClientRect(); const cs = getComputedStyle(t);
         return { tab: t.dataset.tab, top: Math.round(r.top), h: Math.round(r.height), right: r.right, font: cs.fontFamily, sel: t.getAttribute('aria-selected'), fits: t.scrollWidth <= t.clientWidth + 1 };
       }));
-      must(tabs.length === 5 && tabs[0].tab === 'leaderboard', `Leaderboard must be the first tab: ${JSON.stringify(tabs.map(t => t.tab))}`);
+      must(tabs.length === 6 && tabs[0].tab === 'leaderboard', `Leaderboard must be the first tab: ${JSON.stringify(tabs.map(t => t.tab))}`);
       must(tabs.every(t => t.top === tabs[0].top && t.h === tabs[0].h && t.font === tabs[0].font), `tab row ${JSON.stringify(tabs)}`);
       must(tabs.every(t => t.fits), `a tab label overflows ${JSON.stringify(tabs)}`);
       must(tabs[0].sel === 'true' && new URL(page.url()).hash === '#leaderboard', 'leaderboard is the default tab (selected + hash)');
@@ -105,7 +107,7 @@ try {
   await step('rows match the RPC: rank order, balance, peak, broke, best win, progress (public fields only)', async () => {
     const { ctx, page } = await openBoard(browser, 'iphone', B);
     const board = await rpcAs(cfg, await session(cfg, B), 'casino_leaderboard');
-    for (const p of board.players) must(!('user_id' in p) && Object.keys(p).length === 11, `fields ${Object.keys(p)}`);
+    for (const p of board.players) must(Object.keys(p).sort().join() === PUBLIC, `fields ${Object.keys(p).sort()}`);
     // ranked by balance; ties share a rank and sit in a stable order: higher peak, then name
     const want = [...board.players].sort((a, b) => (a.rank - b.rank) || (b.peak - a.peak) || a.name.localeCompare(b.name) || (a.team_id - b.team_id));
     const onPage = await page.$$eval('[data-testid="leaderboard-row"]', rs => rs.map(r => Number(r.dataset.teamId)));
@@ -140,10 +142,10 @@ try {
     await step('live refresh: a balance change shows up without a reload, and the new Lord gets the crown mark', async () => {
       const { ctx, page } = await openBoard(browser, 'desktop', B);
       setBal(A, 400000);
-      await page.waitForFunction(id => document.querySelector(`[data-testid="leaderboard-row"][data-team-id="${id}"] [data-testid="leaderboard-balance"]`)?.textContent.trim() === '400,000', A.team_id, { timeout: 15000 });
+      await page.waitForFunction(id => document.querySelector(`[data-testid="leaderboard-row"][data-team-id="${id}"] [data-testid="leaderboard-balance"]`)?.textContent.trim() === '400,000', A.team_id, { timeout: 40000 });   // the board polls every 30 s (1fee808)
       setBal(A, 1000000);
       crowned = true;
-      await row(page, A).getByTestId('leaderboard-lord-mark').waitFor({ state: 'visible', timeout: 15000 });
+      await row(page, A).getByTestId('leaderboard-lord-mark').waitFor({ state: 'visible', timeout: 40000 });
       must((await row(page, A).getByTestId('leaderboard-progress').textContent()).includes('Crowned'), 'Crowned');
       must((await page.getByTestId('leaderboard-rule').textContent()).includes(`${A.name} is the Lord with`), 'rule line names the lord');
       must(await row(page, B).getByTestId('leaderboard-lord-mark').count() === 0, 'only the lord is marked');

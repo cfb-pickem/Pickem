@@ -96,6 +96,7 @@ try {
     await shot(page, 'vegas-09-table');
     await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Blackjack' }).click();
     await page.locator('body.cz-vegas').waitFor({ timeout: 15000 });
+    await page.getByTestId('casino-tab-leaderboard').click();   // the room bar lives in the lobby on a phone (b289763)
     await page.getByTestId('casino-vip-inside').waitFor();
     must(/\+2%/.test(await page.getByTestId('casino-vip-inside').textContent()), 'Vegas bar says +2%');
     await wait(800);

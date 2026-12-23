@@ -97,7 +97,9 @@ try {
   });
 
   await step('inside: no chips, the item ladder, the balance in Club terms, no max, 100k minimum', async () => {
+    await page.getByTestId('casino-tab-leaderboard').click();   // the room bar lives in the lobby on a phone (b289763)
     await page.getByTestId('casino-tenm-inside').waitFor();
+    await page.getByTestId('casino-tab-slots').click();
     await page.locator('.cbet-items').first().waitFor({ timeout: 15000 });
     must((await page.locator('.cbet-items .cbet-item').count()) >= 6, 'six items');
     must(!(await page.locator('.cbet-chips').count()), 'no chips');
@@ -124,6 +126,8 @@ try {
     await settle();
     await page.waitForFunction(() => /quietly revoked your membership/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 20000 });
     await page.waitForLoadState('load');
+    await page.locator('body:not(.cz-tenm) #cz-casino').waitFor({ timeout: 20000 });
+    await page.getByTestId('casino-tab-leaderboard').click();
     await page.getByTestId('casino-tenm-locked').waitFor({ timeout: 20000 });
     const st = await rpcAs(cfg, SA, 'casino_status');
     must(st.diamond.room === 'main' && st.diamond.max_bet === 50000, 'back to main with the cap');
