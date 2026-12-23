@@ -44,8 +44,7 @@ test('casino.html loads its modules only through the stamped loader', () => {
 
 test('every lazy-loaded game checks for an old cached shell first', () => {
   const shell = read('js/casino/shell.js');
-  const games = [...new Set([...shell.matchAll(/import\('\.\/(\w+)\.js'\)/g)].map(m => m[1]))]
-    .filter(g => !['escape'].includes(g));   // a card on the page, not a game: only a shell that knows it loads it
+  const games = [...new Set([...shell.matchAll(/import\('\.\/(\w+)\.js'\)/g)].map(m => m[1]))];
   assert.ok(games.length >= 9, games.join(','));
   for (const g of games) {
     const src = read(`js/casino/${g}.js`);
