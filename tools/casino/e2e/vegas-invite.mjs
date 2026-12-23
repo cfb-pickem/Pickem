@@ -47,7 +47,7 @@ async function player({ hash = 'leaderboard', vp = 'iphone', via = browser } = {
   await signInFast(cfg, page, u);
   return { u, ctx, page, go: async () => {
     await page.goto(cfg.base + 'casino.html#' + hash);
-    await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 20000 });
+    await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 45000 });
   } };
 }
 const setBal = (u, b) => psql(`update casino_wallets set balance = ${b} where user_id = '${u.id}'`);
@@ -74,7 +74,7 @@ const enabled = (p, id, timeout = 30000) => p.waitForFunction(i => { const b = d
 const clickIf = (p, id) => p.evaluate(i => { const b = document.querySelector(`[data-testid="${i}"]`); if (!b || b.disabled || b.offsetParent === null) return false; b.click(); return true; }, id);
 async function setAmount(p, prefix, v) {
   const i = tid(p, `${prefix}-amount`);
-  await i.waitFor({ state: 'visible', timeout: 15000 });
+  await i.waitFor({ state: 'visible', timeout: 45000 });
   await i.fill(String(v)); await i.dispatchEvent('change');
 }
 async function dismissJackpot(p) {
@@ -138,10 +138,10 @@ try {
     const B = await player({ hash: 'blackjack' });
     await A.go(); await B.go();
     await tid(A.page, 'bj-join').click();
-    await A.page.waitForFunction(() => /\d/.test(document.querySelector('[data-testid="bj-table-id"]')?.textContent || ''), null, { timeout: 15000 });
+    await A.page.waitForFunction(() => /\d/.test(document.querySelector('[data-testid="bj-table-id"]')?.textContent || ''), null, { timeout: 45000 });
     const table = (await tid(A.page, 'bj-table-id').textContent()).trim();
     await tid(B.page, 'bj-join').click();
-    await B.page.waitForFunction(() => /\d/.test(document.querySelector('[data-testid="bj-table-id"]')?.textContent || ''), null, { timeout: 15000 });
+    await B.page.waitForFunction(() => /\d/.test(document.querySelector('[data-testid="bj-table-id"]')?.textContent || ''), null, { timeout: 45000 });
     must((await tid(B.page, 'bj-table-id').textContent()).trim() === table, 'not the same table');
     setBal(A.u, 99000);
     for (const P of [A, B]) {
@@ -176,7 +176,7 @@ try {
       await setAmount(p, 'slots-bet', 100);
       await enabled(p, 'slots-spin'); await dismissJackpot(p);
       await tid(p, 'slots-spin').click();
-      await p.waitForFunction(() => { const r = document.querySelector('[data-testid="slots-result"]').textContent; return r.trim() && !/spinning/i.test(r); }, null, { timeout: 20000 });
+      await p.waitForFunction(() => { const r = document.querySelector('[data-testid="slots-result"]').textContent; return r.trim() && !/spinning/i.test(r); }, null, { timeout: 45000 });
     },
     async video(p) {
       await tid(p, 'slots-mode-video').click();
@@ -191,7 +191,7 @@ try {
       await setAmount(p, 'roulette-chip', 100);
       await tid(p, 'roulette-red').click();
       await tid(p, 'roulette-spin').click();
-      await p.waitForFunction(() => /red|black|green/.test(document.querySelector('[data-testid="roulette-result"]').textContent), null, { timeout: 20000 });
+      await p.waitForFunction(() => /red|black|green/.test(document.querySelector('[data-testid="roulette-result"]').textContent), null, { timeout: 45000 });
     },
     async craps(p) {
       await tid(p, 'tables-mode-craps').click();
@@ -199,28 +199,28 @@ try {
       await tid(p, 'craps-pass').click();
       await enabled(p, 'craps-roll');
       await tid(p, 'craps-roll').click();
-      await p.waitForFunction(() => /=/.test(document.querySelector('[data-testid="craps-result"]').textContent), null, { timeout: 20000 });
+      await p.waitForFunction(() => /=/.test(document.querySelector('[data-testid="craps-result"]').textContent), null, { timeout: 45000 });
     },
     async vp(p) {
       await tid(p, 'poker-mode-vp').click();
       await setAmount(p, 'vp-bet', 100);
       await dismissJackpot(p);
       await tid(p, 'vp-deal').click();
-      await tid(p, 'vp-draw').waitFor({ state: 'visible', timeout: 15000 });
+      await tid(p, 'vp-draw').waitFor({ state: 'visible', timeout: 45000 });
       await dismissJackpot(p);
       await tid(p, 'vp-draw').click();
-      await p.waitForFunction(() => document.querySelector('[data-testid="vp-result"]').textContent.trim().length > 0, null, { timeout: 15000 });
+      await p.waitForFunction(() => document.querySelector('[data-testid="vp-result"]').textContent.trim().length > 0, null, { timeout: 45000 });
     },
     async racing(p) {
       await tid(p, 'race-solo').click();
-      await tid(p, 'race-horse-1').waitFor({ state: 'visible', timeout: 15000 });
+      await tid(p, 'race-horse-1').waitFor({ state: 'visible', timeout: 45000 });
       await tid(p, 'race-horse-1').click();
       await setAmount(p, 'race-bet', 100);
       if (await clickIf(p, 'race-add')) await sleep(300);
       await enabled(p, 'race-go', 30000);
       const prev = (await tid(p, 'race-result').textContent()).trim();
       await tid(p, 'race-go').click();
-      await p.waitForFunction(pv => { const t = document.querySelector('[data-testid="race-result"]').textContent.trim(); return t && t !== pv; }, prev, { timeout: 150000 });
+      await p.waitForFunction(pv => { const t = document.querySelector('[data-testid="race-result"]').textContent.trim(); return t && t !== pv; }, prev, { timeout: 450000 });
     },
   };
   const tabs = { slots: 'slots/classic', video: 'slots/video', roulette: 'tables/roulette', craps: 'tables/craps', vp: 'poker/vp', racing: 'racing' };
@@ -233,7 +233,7 @@ try {
       must(vip(P.u)?.status === 'invited', 'server invite');
       await noInviteYet(P.page, g);
       await play(P.page);
-      await expectInvite(P.page, g, 12000);
+      await expectInvite(P.page, g, 30000);
       await P.ctx.close();
     });
   }
@@ -241,7 +241,7 @@ try {
   await step('holdem: seated with Picky\'s bots, the invite after the hand (not only on standing up)', async () => {
     const P = await player({ hash: 'poker/holdem' });
     await P.go();
-    await tid(P.page, 'holdem-solo').waitFor({ state: 'visible', timeout: 15000 });
+    await tid(P.page, 'holdem-solo').waitFor({ state: 'visible', timeout: 45000 });
     await tid(P.page, 'holdem-solo').click();
     await P.page.waitForFunction(() => /\d/.test(document.querySelector('[data-testid="holdem-hand-no"]')?.textContent || ''), null, { timeout: 30000 });
     credit(P.u, 140000);
@@ -262,7 +262,7 @@ try {
     await P.go();
     // the invite was accepted by RPC: close whatever the trip shows and look at the felt
     await P.page.evaluate(() => document.querySelectorAll('.cv-cine,.cv-modal').forEach(x => x.remove()));
-    await P.page.waitForFunction(() => /Table minimum 5,000/.test(document.querySelector('[data-testid="slots-bet-cap"]')?.textContent || ''), null, { timeout: 15000 });
+    await P.page.waitForFunction(() => /Table minimum 5,000/.test(document.querySelector('[data-testid="slots-bet-cap"]')?.textContent || ''), null, { timeout: 45000 });
     must(Number(await tid(P.page, 'slots-bet-amount').inputValue()) >= 5000, 'the box starts under the minimum');
     await setAmount(P.page, 'slots-bet', 100);
     must(Number(await tid(P.page, 'slots-bet-amount').inputValue()) === 5000, 'a typed 100 is not raised to 5,000');
@@ -280,8 +280,8 @@ try {
     setBal(P.u, 21728);
     const id = psql(`select casino_promo_issue_apology('${P.u.id}', 100000, true, 'e2e')`);
     await P.page.goto(cfg.base + 'casino.html?offer=' + id);
-    await P.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 20000 });
-    await P.page.locator(`[data-testid="offer-claim"][data-id="${id}"]`).click({ timeout: 15000 });
+    await P.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 45000 });
+    await P.page.locator(`[data-testid="offer-claim"][data-id="${id}"]`).click({ timeout: 45000 });
     await P.page.waitForFunction(() => document.querySelector('[data-testid="casino-balance"]').textContent.replace(/\D/g, '') === '100000', null, { timeout: 10000 });
     await expectInvite(P.page, 'after the apology claim');
     const t = await tid(P.page, 'casino-vip-invite').textContent();

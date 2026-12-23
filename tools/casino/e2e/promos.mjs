@@ -7,6 +7,7 @@
 // offer, Claim pays it on screen, Spin works; and the commissioner's Promo desk + kill switch.
 // Local only: it writes wallets and offers.
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
 import { config, makeUser, session, rpcAs, cleanup, newContext, signInUI, launch, PHRASE } from './lib.mjs';
 
 const target = process.argv[2] || 'local';
@@ -40,11 +41,12 @@ const bal = async s => (await rpcAs(cfg, s, 'casino_status')).balance;
 const issue = (u, kind, params, hours = 72) => svc('casino_promo_issue', { p_uid: u.id, p_kind: kind, p_params: params,
   p_segment: 'e2e', p_why: 'e2e', p_pick: null, p_hours: hours, p_source: 'promo' });
 
+const PRIV = mkdtempSync('/tmp/promo-e2e-');   // new each run: a fresh stack reuses offer ids, and the outbox remembers sent keys
 function dmTest(id) {
   const out = execFileSync(`${ROOT}server/.venv/bin/python3`, ['-I', `${ROOT}server/casino_promos.py`, 'dm-test', String(id)], {
     encoding: 'utf8', cwd: `${ROOT}server`,
     env: { ...process.env, PICKY_PROMO_REST: `${cfg.api}/rest/v1`, PICKY_PROMO_KEY: cfg.service,
-           PICKY_PRIVATE_DIR: '/tmp/promo-e2e-private', PICKY_PROMO_URL: cfg.base + 'casino.html' } });
+           PICKY_PRIVATE_DIR: PRIV, PICKY_PROMO_URL: cfg.base + 'casino.html' } });
   return JSON.parse(out);
 }
 
