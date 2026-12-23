@@ -427,7 +427,7 @@ begin
   exception when raise_exception then if sqlerrm <> 'casino: finish your hand first' then raise; end if; end;
   perform public.casino_bj_tick(tid);
   perform pg_temp.check((select phase from public.casino_tables where id = tid) = 'playing', 'no auto-stand inside 20 s');
-  perform pg_temp.age(tid, 21);
+  perform pg_temp.age(tid, 30);   -- the deal (8 s with three seats and a fresh shoe), then 20
   perform casino_test.as_user(L);
   v := public.casino_bj_state();                                            -- L's poll ticks the table
   perform pg_temp.check(v->>'phase' = 'done', 'L2 auto-stood, hand settled: ' || (v->>'phase'));
@@ -477,7 +477,7 @@ begin
   perform pg_temp.check((v->>'turn_seat')::int = 2 and pg_temp.seat_of(v, 1)->'last_act'->>'a' = 'stand'
     and (pg_temp.seat_of(v, 1)->'last_act'->>'n')::int = 1, 'L stood, L2 up: ' || v::text);
   -- L2 walks away: after 20 s the clock stands L2 and M gets a fresh 20 s
-  perform pg_temp.age(tid, 21);
+  perform pg_temp.age(tid, 30);   -- the deal (8 s with three seats and a fresh shoe), then 20
   perform public.casino_bj_tick(tid);
   v := public.casino_bj_view(tid, M);
   perform pg_temp.check(v->>'phase' = 'playing' and (v->>'turn_seat')::int = 3, 'M up after L2 timed out: ' || v::text);
