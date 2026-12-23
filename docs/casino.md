@@ -485,7 +485,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   25 lines, dynamite wild that doubles, money bag scatter: 8 free spins at 3x) and Neon 7s (3x3, 5 lines, 2X / 3X
   multiplying wilds, any-bar, cherries). The server draws one stop per reel and the window is cut straight from
   the strip (no near-miss logic); the reels the page shows are those strips. Exact RTPs (every stop combination,
-  `tools/casino/rtp/slots-exact.mjs`): Tailgate 94.34%, Prospector's 95.03%, Neon 94.24%, Classic 95.7%.
+  `tools/casino/rtp/slots-exact.mjs`): Tailgate 94.34%, Prospector's 95.03%, Neon 94.24%, Classic 95.7%;
+  at bets of 100 or more, where the crown lines pay the progressive instead, 94.32%, 95.01% and 93.86% plus the jackpots.
   Machine data lives in `js/casino/machines.js` and is generated into the SQL (`tools/casino/gen-machines.mjs`).
 - **Video poker** (`160200`): `casino_vpx_deal(game, coins, coin)` / `_draw(holds)` / `_collect` / `_double` /
   `_pick(idx)`. Jacks or Better 9/6 (99.54%), Deuces Wild (98.91%), Double Double Bonus (98.98%), exact with

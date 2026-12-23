@@ -33,6 +33,7 @@ export function setSoundEnabled(on) {
   enabled = !!on;
   try { localStorage.setItem(KEY, enabled ? '1' : '0'); } catch {}
   if (enabled) unlock();
+  try { document.dispatchEvent(new CustomEvent('casino:sound')); } catch {}   // every sound button repaints
   return enabled;
 }
 

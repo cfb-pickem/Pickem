@@ -113,10 +113,11 @@ export function cleanError(err) {
 // whose response was lost (signal drop mid-bet) may still have moved money, and
 // the header must never show a balance the server doesn't have. State polls and
 // the feed are left out (they fail every tick while offline).
+// The read itself can fail too (still no signal): it goes again, slower each time, for about two minutes.
 let resyncTimer = null;
-function resyncSoon() {
+function resyncSoon(ms = 400) {
   clearTimeout(resyncTimer);
-  resyncTimer = setTimeout(roundOver, 400);
+  resyncTimer = setTimeout(roundOver, ms);
 }
 
 async function rpc(fn, args, again = false) {
@@ -263,6 +264,7 @@ async function roundOver(afterRound) {
   const epoch = till.epoch();
   try {
     const st = await rpc('casino_status');
+    state.statusFails = 0;
     if (epoch !== till.epoch()) { state.statusDue = true; state.afterRound = state.afterRound || afterRound; return; }
     setBalance(st.balance);
     showRiding(st.riding);
@@ -272,6 +274,8 @@ async function roundOver(afterRound) {
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
+    state.statusFails = (state.statusFails || 0) + 1;
+    if (state.statusFails <= 6) resyncSoon(1000 * 2 ** state.statusFails);
   } finally {
     state.brokeChecking = false;
     if (state.statusDue && !(state.afterRound ? till.revealing() : till.busy())) roundOver(state.afterRound);

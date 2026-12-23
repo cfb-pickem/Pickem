@@ -6,7 +6,7 @@
 // counting past 20 as long as the page refreshes the panel after each round.
 
 import { fmt } from './ui.js';
-import { afterReveal } from './hold.js';
+import { afterReveal, till } from './hold.js';
 import { routineTotals } from './notice.js';
 
 const CSS = `
@@ -65,6 +65,16 @@ export function foldSession(tally, rows) {
   return t;
 }
 
+/** Pure: rounds the server settled without the page hearing about it. rows = newest first, sinceId =
+ *  the newest row before the lost answer, heard = rounds since then that did answer. null = none. */
+export function lostRounds(rows, sinceId, heard = 0) {
+  const fresh = (rows || []).filter(r => Number(r.id) > sinceId).sort((a, b) => a.id - b.id);
+  const mine = fresh.slice(0, Math.max(0, fresh.length - heard));
+  if (!mine.length) return null;
+  const add = k => mine.reduce((a, r) => a + Number(r[k] || 0), 0);
+  return { n: mine.length, bet: add('bet'), paid: add('payout') };
+}
+
 function readTally(game) {
   try { return JSON.parse(sessionStorage.getItem(KEY(game)) || 'null'); } catch { return null; }
 }
@@ -72,7 +82,8 @@ function writeTally(game, t) {
   try { sessionStorage.setItem(KEY(game), JSON.stringify(t)); } catch { /* private mode: stats reset on reload */ }
 }
 
-/** Mount the panel. Returns {refresh()}. */
+/** Mount the panel. Returns {refresh(), lost(what)}: refresh after a round, lost when a round's
+ *  answer never came (the panel looks until it gets through and says what happened). */
 export function historyPanel(el, casino, game, { testid = `${game}-history`, onRows = null } = {}) {
   injectCss();
   el.innerHTML = `<div class="chi" data-testid="${testid}">
@@ -106,12 +117,47 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
   let last = null;
   document.addEventListener('casino:routine', () => { if (last) paint(...last); });
 
-  async function refresh() {
-    let rows;
-    try { rows = await casino.rpc('casino_history', { p_game: game }); } catch { return; }
-    afterReveal(`history:${testid}`, () => take(Array.isArray(rows) ? rows : []));
+  // another panel of the same game (Classic and Video share one) just got the new rows
+  document.addEventListener('casino:history', ({ detail: d }) => {
+    if (d.game !== game || d.testid === testid) return;
+    if (d.round && missed) missed.heard++;
+    tellLost(d.rows);
+    last = [d.rows, d.tally];
+    paint(...last);
+  });
+
+  async function load() {
+    try { const rows = await casino.rpc('casino_history', { p_game: game }); return Array.isArray(rows) ? rows : []; } catch { return null; }
   }
-  function take(rows) {
+  /** round: a round that did answer just ended (not the first look). */
+  async function refresh(round = true) {
+    if (round && missed) missed.heard++;
+    const rows = await load();
+    if (rows) afterReveal(`history:${testid}`, () => take(rows, round));
+  }
+
+  let missed = null;   // {what, sinceId, heard: rounds since then that did answer} while a lost answer is being looked up
+  async function lost(what) {
+    const t = readTally(game);
+    if (missed || !t) return;
+    const m = missed = { what, sinceId: t.lastId, heard: 0 };
+    for (let ms = 1000; ms < 60000; ms *= 2) {
+      await new Promise(r => setTimeout(r, ms));
+      if (missed !== m) return;
+      if (till.revealing()) continue;   // the next round's own refresh will tell
+      const epoch = till.epoch(), rows = await load();
+      if (rows && epoch === till.epoch() && missed === m) return take(rows, false);
+    }
+  }
+  function tellLost(rows) {
+    if (!missed) return;
+    const m = missed, l = lostRounds(rows, m.sinceId, m.heard);
+    missed = null;
+    if (l) casino.toast(`${l.n > 1 ? `Those ${l.n} ${m.what}s` : `That ${m.what}`} went through: bet ${fmt(l.bet)}, paid ${fmt(l.paid)}.`);
+  }
+
+  function take(rows, round) {
+    tellLost(rows);
     let t = readTally(game);
     // First look this session: start counting from the newest row already there.
     if (!t) t = { rounds: 0, wagered: 0, paid: 0, best: 0, lastId: rows.length ? Number(rows[0].id) : 0 };
@@ -119,8 +165,9 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
     writeTally(game, t);
     last = [rows, t];
     paint(rows, t);
+    document.dispatchEvent(new CustomEvent('casino:history', { detail: { game, testid, rows, tally: t, round } }));
     if (onRows) onRows(rows);
   }
-  refresh();
-  return { refresh };
+  refresh(false);
+  return { refresh: () => refresh(), lost };
 }
