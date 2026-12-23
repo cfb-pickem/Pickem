@@ -53,7 +53,8 @@ const LINES_3x3 = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
 export const MACHINES = {
   tailgate: {
     id: 'tailgate',
-    rtp: 0.94342,   // exact, tools/casino/rtp (every stop combination)
+    rtp: 0.94342,   // exact, tools/casino/rtp (every stop combination), bets under 100
+    rtpJp: 0.94322, // the same at 100 or more, where crown lines pay the progressive instead (not counted here)
     name: 'Tailgate Inferno',
     blurb: 'Fire up the grill. Grill Master wilds on reels 2 to 4, three coolers start 10 free spins at double pay.',
     rows: 3,
@@ -92,7 +93,8 @@ export const MACHINES = {
   },
   goldrush: {
     id: 'goldrush',
-    rtp: 0.95027,   // exact, tools/casino/rtp (every stop combination)
+    rtp: 0.95027,   // exact, tools/casino/rtp (every stop combination), bets under 100
+    rtpJp: 0.95007, // at 100 or more
     name: "Prospector's Gold",
     blurb: 'Dynamite wilds double every win they touch. Three money bags start 8 free spins at triple pay.',
     rows: 3,
@@ -131,9 +133,10 @@ export const MACHINES = {
   },
   neon: {
     id: 'neon',
-    rtp: 0.94236,   // exact, tools/casino/rtp (every stop combination)
+    rtp: 0.94236,   // exact, tools/casino/rtp (every stop combination), bets under 100
+    rtpJp: 0.93855, // at 100 or more
     name: 'Neon 7s',
-    blurb: 'Three reels, five lines. 2X and 3X wilds multiply together, any three bars pay, cherries always pay.',
+    blurb: 'Three reels, five lines. 2X and 3X wilds multiply together, any three bars pay, cherries pay from the left reel.',
     rows: 3,
     lines: LINES_3x3,
     symbols: {

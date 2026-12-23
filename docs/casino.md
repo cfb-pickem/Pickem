@@ -510,19 +510,23 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   meter can't be timed. Major: a line of 4 Picky Crowns on Tailgate Inferno / Prospector's Gold (3 on Neon 7s),
   Grand: 5 crowns (3 on Neon's middle line) or a royal flush on 5 coins of 1,000+; jackpot lines need a bet of
   `casino_jp_cfg().min_bet` (100). `casino_jp_pay` locks the tier row (`for update`), pays it, resets it to the
-  seed and logs `casino_jackpot_wins`, so two simultaneous winners can never take the same pot (the second gets
+  seed and logs `casino_jackpot_wins` (Mini and Minor pay at most their cap: whatever the last bet pushed past
+  it starts the next meter on top of the seed, `20261223163000`), so two simultaneous winners can never take the same pot (the second gets
   the reset meter). The lobby and machines show `casino_jackpots_view()` (polled every 12 s). Minor / Major / Grand
   hits become Picky group posts (`casino_jackpot_unposted`, key `casino-jackpot:<id>`), only with
   `PICKY_CASINO_GROUP_POSTS=1` (OFF).
 - **History**: `casino_results` + `casino_history(game)` (the caller's last 20); the page adds a session tally
-  (sessionStorage) under each game.
+  (sessionStorage) under each game. Classic and Video Slots share one. A spin whose answer is lost is looked up there
+  until it is found (`lost()` in history.js) and the player is told "That spin went through: bet X, paid Y".
 - **Slots** (`160100`): `casino_slot_spin(machine, bet)`. Picky's Classic (the old 3-reel strips) plus
   Tailgate Inferno (5x3, 20 lines, grill wild, cooler scatter: 10 free spins at 2x), Prospector's Gold (5x3,
   25 lines, dynamite wild that doubles, money bag scatter: 8 free spins at 3x) and Neon 7s (3x3, 5 lines, 2X / 3X
   multiplying wilds, any-bar, cherries). The server draws one stop per reel and the window is cut straight from
   the strip (no near-miss logic); the reels the page shows are those strips. Exact RTPs (every stop combination,
-  `tools/casino/rtp/slots-exact.mjs`): Tailgate 94.34%, Prospector's 95.03%, Neon 94.24%, Classic 95.7%.
+  `tools/casino/rtp/slots-exact.mjs`): Tailgate 94.34%, Prospector's 95.03%, Neon 94.24%, Classic 95.7%;
+  at bets of 100 or more, where the crown lines pay the progressive instead, 94.32%, 95.01% and 93.86% plus the jackpots.
   Machine data lives in `js/casino/machines.js` and is generated into the SQL (`tools/casino/gen-machines.mjs`).
+  In Evil Picky's room the WIN shown is what was paid (2% less). Screen checks: `tools/casino/e2e/slots-ui.mjs`.
 - **Video poker** (`160200`): `casino_vpx_deal(game, coins, coin)` / `_draw(holds)` / `_collect` / `_double` /
   `_pick(idx)`. Jacks or Better 9/6 (99.54%), Deuces Wild (98.91%), Double Double Bonus (98.98%), exact with
   perfect play (`rtp/vp-exact.mjs`). Double up: the dealer shows a card, you pick one of four, higher wins
