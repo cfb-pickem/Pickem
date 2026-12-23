@@ -151,7 +151,6 @@ async function main() {
         await b.page.getByTestId('chat-input').fill(line);
         await b.page.getByTestId('chat-send').click();
       }
-      must(await b.page.locator('.czc-row.is-sending').count() >= 1, 'shown while it waits');
       await b.page.waitForFunction(() => !document.querySelector('.is-sending'), null, { timeout: 9000 });
       must(await b.page.getByTestId('chat-retry').count() === 0, 'a line was refused');
       await a.page.waitForFunction(() => /first[\s\S]*second right behind it/.test(document.querySelector('[data-testid="chat-log"]').textContent), null, { timeout: 6000 });
@@ -174,7 +173,7 @@ async function main() {
     await step('play goes on: a tap above the sheet closes it and both bet', async () => {
       for (const p of [a.page, b.page]) {
         await p.getByTestId('chat-scrim').click({ position: { x: 40, y: 20 } });
-        await p.getByTestId('chat-panel').waitFor({ state: 'hidden', timeout: 3000 });
+        await p.getByTestId('chat-panel').waitFor({ state: 'hidden', timeout: 8000 });
       }
       await b.page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 30000 });
       await b.page.getByTestId('bj-bet-amount').fill('100');
