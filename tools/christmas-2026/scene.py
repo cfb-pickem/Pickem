@@ -295,11 +295,11 @@ def bray_js(brays: list) -> str:
 
 def placeholder() -> dict:
     lines = [("L1", .45, 3.3, "Ho ho ho! Santa Picky, cleared for takeoff!"), ("L2", 5.6, 6.6, "Paris, check!"),
-             ("L3", 8.6, 9.6, "London, check!"), ("L4", 11.5, 13.2, "Cairo... sand in my beard."),
+             ("L3", 8.6, 9.6, "London, check!"), ("L4", 11.5, 13.2, "Cairo, check! Sand in my beard!"),
              ("L5", 16.2, 19.6, "Italy! Last stop, Nonna's house. Top of that hill."), ("L6", 20.5, 22.0, "Come on, boys! Pull!"),
-             ("L7", 25.0, 27.6, "Okay. Reindeer can't climb Italian hills."),
+             ("L7", 25.0, 27.6, "Uh oh, the reindeer can't climb the hills of Italy."),
              ("L8", 30.0, 33.1, "No problem. Dominick will help me climb the hills!"),
-             ("L10", 34.6, 38.8, "Fourth and a mile, uphill. Give that donkey a scholarship!"), ("L10b", 40.1, 41.0, "First down!"),
+             ("L10", 34.6, 38.8, "Fourth and a mile, all uphill. Somebody give this donkey a scholarship!"), ("L10b", 40.1, 41.0, "First down!"),
              ("L11", 42.9, 46.0, "Merry Christmas, everybody! Buon Natale!")]
     words = []
     for _, a, b, t in lines:

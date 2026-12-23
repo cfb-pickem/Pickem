@@ -8,8 +8,9 @@
 // Any failure leaves the page untouched.
 
 export const HOLIDAY_VIDEO = {
-  src: './media/santa-picky-2026.mp4',
-  poster: './media/santa-picky-2026.jpg',
+  // ?v= is bumped with each new cut, so nobody gets the old one from cache
+  src: './media/santa-picky-2026.mp4?v=2',
+  poster: './media/santa-picky-2026.jpg?v=2',
   // inclusive Chicago calendar days
   from: '2026-12-23',
   to: '2026-12-25',

@@ -1,7 +1,7 @@
 """Santa Picky's Christmas video to the league group, Christmas morning 2026-12-25 8:00 AM CT, once.
 
-Charlie 2026-12-13: Picky posts it on his own, no approval gate. Runs every minute from LaunchAgent
-com.pickem.xmas-2026 (this folder's plist; survives restarts and reboots; it runs the installed copy
+Charlie 2026-12-13: Picky posts it on his own, no approval gate. Runs every minute from the Go ticker
+(com.charlie.ticker, job xmas-2026; it replaced this folder's LaunchAgent plist on 12-13; it runs the installed copy
 cfb-pickem-private/xmas-2026/post_xmas.py so it never depends on the main checkout being current) and exits at once until
 8:00 CT on Dec 25. Then it queues the pre-rendered video through Picky's normal group outbox
 (group_outbox.post: pause switch, once-only key, dry run, coach, send log; the watcher sends it and
@@ -31,7 +31,7 @@ GIVE_UP = dt.datetime(2026, 12, 25, 12, 0, tzinfo=CT)
 LABEL = "com.pickem.xmas-2026"
 KEY = "holiday:christmas:2026"
 KIND = "holiday"
-TEXT = "Merry Christmas from Santa Picky! The reindeer couldn't handle the hills of Italy, so Dominick stepped in. Buon Natale! 🎄"
+TEXT = "Merry Christmas, a little early, from Santa Picky! The reindeer couldn't handle the hills of Italy, so Dominick stepped in. Buon Natale! 🎄"
 PRIVATE = Path(os.environ.get("PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private"))
 VIDEO = PRIVATE / "xmas-2026" / "santa-picky-2026.mp4"         # stable copy (the site has its own in media/)
 LOG = PRIVATE / "xmas-2026" / "post.log"
