@@ -728,7 +728,7 @@ def no_model() -> int:
         print(f"{'ok  ' if p.returncode == 0 else 'FAIL'} {f}", flush=True)
         if p.returncode:
             failed.append(f)
-            print((p.stdout + p.stderr)[-1500:])
+            print(p.stdout[-1500:] + p.stderr[-1500:])  # both ends: the log lines on stderr pushed the FAIL line out
 
     async def build():
         t = await Truth().load()
