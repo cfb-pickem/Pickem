@@ -57,13 +57,17 @@ try {
   await two.getByTestId('escape-black').waitFor({ timeout: 20000 });
   await page.bringToFront();
 
+  // timed in the page, so a slow machine can't blur it
+  await page.evaluate(() => { const seen = window._esc = {}; new MutationObserver(() => {
+    for (const k of ['wheel', 'result']) if (!seen[k] && document.querySelector(`[data-testid="escape-${k}"]`)) seen[k] = performance.now();
+  }).observe(document.getElementById('cz-escape'), { childList: true, subtree: true }); });
   await red.dblclick();
   await card.getByTestId('escape-wheel').waitFor();
-  await page.waitForTimeout(2000);
-  ok(await card.getByTestId('escape-result').count() === 0, 'nothing tells before the ball lands');
   if (shots) await page.screenshot({ path: `${shots}/esc-wheel.png` });
   await card.getByTestId('escape-result').waitFor({ timeout: 25000 });
   const said = await card.getByTestId('escape-result').innerText();
+  const gap = await page.evaluate(() => window._esc.result - window._esc.wheel);
+  ok(gap > 3000, `nothing tells before the ball lands (${Math.round(gap)} ms of wheel)`);
   const rows = await svc('GET', `casino_escape_spins?user_id=eq.${p.id}&select=*`);
   const hit = rows[0].hit;
   ok(rows.length === 1 && rows[0].pick === 'red' && said.includes('You called red'), `one spin: ${said}`);
@@ -90,7 +94,7 @@ try {
   await noHorizontalScroll(page, 'result');
   if (shots) { await card.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/esc-flip.png` }); }
   ok(await bal() === b0, 'no money moved');
-  const errs = page._errors.filter(e => !/:57621\//.test(e));   // the small local stack has no realtime, playoffs or bowls
+  const errs = page._errors.filter(e => !/:57621\/|bowlmania_status/.test(e));   // the small local stack has no realtime, playoffs or bowls
   ok(errs.length === 0, `no page errors ${errs.join(' | ')}`);
 } catch (e) { ok(false, String(e)); } finally {
   await browser.close();

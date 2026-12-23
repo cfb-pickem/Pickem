@@ -40,7 +40,7 @@ export function startEscape(casino, el) {
   async function load() {
     if (st.busy) return;
     let d;
-    try { d = await casino.rpc('casino_escape_state'); } catch { return; }   // decoration: the card just isn't refreshed
+    try { d = await casino.rpc('casino_escape_state'); } catch { clearTimeout(st.timer); st.timer = setTimeout(load, 10000); return; }
     if (st.busy) return;
     st.data = d;
     draw();
@@ -63,7 +63,7 @@ export function startEscape(casino, el) {
       ${d.free ? '' : `<p>Call red or black. Get it right and you're out of Evil Picky's for good. 18 in 37, green loses.</p>
       <p>One spin a day, no chips on it. Any free ${fmt(75000)} spin in your offers is separate.</p>`}
       ${r ? `<p class="cze-out" role="status" data-testid="escape-result">${resultText(r, d.free)}</p>
-        ${d.free ? '<p>Las Vegas will take your calls again. Your balance doesn't change.</p>'
+        ${d.free ? "<p>Las Vegas will take your calls again. Your balance doesn't change.</p>"
     : `<p data-testid="escape-next">Today's spin is used. The next one opens at midnight Central.</p>`}`
     : `<div class="cze-picks" role="group" aria-label="Call a color">
         <button type="button" class="red" data-pick="red" data-testid="escape-red">Spin on red</button>

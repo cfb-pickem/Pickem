@@ -22,7 +22,6 @@ import { loadStanding, quip } from './standing.js';
 import { till, afterReveal } from './hold.js';
 import { humanCheck } from './human.js';
 import { playArrest } from './arrest.js';
-import { startEscape } from './escape.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -613,7 +612,7 @@ export async function startCasino() {
   openTab(location.hash.slice(1) || 'leaderboard', { scroll: true });
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
-  startEscape(casinoApi, $('cz-escape'));
+  import('./escape.js').then(m => m.startEscape(casinoApi, $('cz-escape'))).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
   startBowls(casinoApi);
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
