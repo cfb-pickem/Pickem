@@ -6,6 +6,7 @@
 // under the nav: the video starts muted and looping (unless the visitor prefers reduced motion,
 // then it waits for a tap on its poster), and tapping it plays it from the top with sound.
 // Any failure leaves the page untouched.
+// after: where the card goes instead of under the nav (the casino on a phone puts it under its tabs).
 
 export const HOLIDAY_VIDEO = {
   // ?v= is bumped with each new cut, so nobody gets the old one from cache
@@ -47,7 +48,7 @@ const CSS = `
 @media (min-width: 640px) { .hv-vid { width: 160px; } }
 `;
 
-export function initHolidayVideo({ now = new Date(), force = false } = {}) {
+export function initHolidayVideo({ now = new Date(), force = false, after = null } = {}) {
   try {
     if (!force && !holidayActive(now)) return null;
     const nav = document.getElementById('site-nav');
@@ -72,7 +73,9 @@ export function initHolidayVideo({ now = new Date(), force = false } = {}) {
         <p>The reindeer couldn't handle the hills of Italy, so Dominick stepped in. Buon Natale!</p>
         <p class="hv-tap">Tap the video to watch with sound.</p>
       </div>`;
-    nav.insertAdjacentElement('afterend', card);
+    (after || nav).insertAdjacentElement('afterend', card);
+    // off to a game: a card that isn't on the page any more doesn't keep talking
+    if (after) new IntersectionObserver(() => { if (!card.offsetParent && !v.muted) v.pause(); }).observe(card);
 
     const box = card.querySelector('.hv-vid');
     const v = card.querySelector('video');

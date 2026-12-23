@@ -257,7 +257,13 @@ export function startBowls(casinoApi) {
   addCss();
   refresh();
   // a win just settled: a bowl bonus may have landed with it
-  document.addEventListener('casino:balance', () => { clearTimeout(balTimer); balTimer = setTimeout(refresh, 1200); });
+  // (tables announce the balance on every poll, so only a number that moved counts)
+  let bal = null;
+  document.addEventListener('casino:balance', e => {
+    if (e.detail === bal) return;
+    bal = e.detail;
+    clearTimeout(balTimer); balTimer = setTimeout(refresh, 1200);
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   setInterval(() => { if (!document.hidden) refresh(); }, 30000);
 }

@@ -16,6 +16,7 @@ const CSS = `
 .czs-flame{display:inline-flex;align-items:center;margin-top:.25rem;padding:.1rem .35rem;border-radius:4px;
   border:1px solid var(--cz-line,rgba(233,222,193,.14));background:none;color:var(--cz-muted,#a29d8e);font:500 .62rem/1.3 'Oswald',sans-serif;
   letter-spacing:.08em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.czs-long{white-space:pre}
 .czs-flame.is-ready{border-color:var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-brass-hi,#dfbd6e)}
 .czs-card{max-width:22rem}
 .czs-card h2{font:600 1.25rem/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);margin:0 0 .25rem}
@@ -74,8 +75,9 @@ let flame = null;
 let modal = null;
 let dismissedDay = null;
 
-function flameText(v) {
-  return v.claimed ? `Day ${v.streak} streak` : 'Daily chest';
+// .czs-long: left out on a phone, where the tag shares one row with the room name and the balance.
+function flameHtml(v) {
+  return v.claimed ? `Day ${Number(v.streak)}<span class="czs-long"> streak</span>` : '<span class="czs-long">Daily </span>chest';
 }
 
 function paintFlame() {
@@ -93,7 +95,7 @@ function paintFlame() {
     if (!bal) return;
     bal.appendChild(flame);
   }
-  flame.textContent = flameText(view);
+  flame.innerHTML = flameHtml(view);
   flame.dataset.streak = String(view.streak);
   flame.classList.toggle('is-ready', !view.claimed);
   flame.setAttribute('aria-label', view.claimed

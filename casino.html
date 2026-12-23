@@ -114,6 +114,12 @@
     @media (min-width: 481px) { .cz-says { height: calc(1.3em * 2); -webkit-line-clamp: 2; } }
     /* The nav renders after a round trip; hold its space so the page doesn't drop. */
     #site-nav:empty { min-height: 69px; }
+    /* base.css floats the site bar over everything (200); here the closed bar goes under
+       the casino's pop-ups. With its menu open it's back on top. */
+    body[data-page="casino"] #site-nav { z-index: 40; }
+    body[data-page="casino"]:has(#nav-mobile-menu:not([hidden])) #site-nav { z-index: 200; }
+    /* the page behind an open card stays put */
+    body:has(> .cz-modal:not([hidden])) { overflow: hidden; }
     @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
 
     .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0;
@@ -188,9 +194,14 @@
       body[data-cz-tab] .cz-bal-riding { font-size: .62rem; }
       /* the balance, what's riding and the daily-chest flame share one line */
       body[data-cz-tab] .cz-bal { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 0; }
-      body[data-cz-tab] .cz-bal .czs-flame { order: -1; margin: 0; padding: 0 .35rem; font-size: .66rem; }
-      /* two short lines, so the room name keeps its space */
-      body[data-cz-tab] .cz-bal .czs-flame { max-width: 3.6rem; white-space: normal; text-align: center; line-height: 1.1; font-size: .56rem; padding: .1rem .3rem; }
+      /* one short line ("Chest", "Day 3") inside the row; the tap area is bigger than it looks */
+      body[data-cz-tab] .cz-bal .czs-flame { order: -1; position: relative; min-height: 0; height: 24px; margin: 0; padding: 0 .4rem; font-size: .7rem; letter-spacing: .05em; }
+      .cz-bal .czs-flame::after { content: ""; position: absolute; inset: -10px -8px; }
+      .czs-flame .czs-long { display: none; }
+      .cz-here { position: relative; }
+      .cz-here::after { content: ""; position: absolute; inset: -8px -10px; }
+      /* a long room name ("Picky's Casino Las Vegas") next to a long balance: two lines at most */
+      body[data-cz-tab] .cz-hero:not(.has-here) .cz-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
       /* Bowl Night dresses the bar; it still sticks */
       body[data-cz-tab] #cz-casino .cz-hero { position: sticky; }
       body[data-cz-tab] :is(.czd-title-chip, .czl-chip) { display: none !important; }
@@ -209,10 +220,24 @@
       #cz-casino > :is(#cz-offers, .czb-night) { order: 3; } #cz-casino > #cz-lord { order: 4; } #cz-casino > #cz-jackpots { order: 5; }
       #cz-casino > #cz-playing { order: 6; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, .czd-banner) { order: 7; }
       #cz-casino > .cz-panel { order: 8; } #cz-casino > * { order: 9; }   /* the floor feed and the rest stay below the game */
+      /* Santa's card (js/holidayVideo.js) hangs in the lobby, under the tabs */
+      #cz-casino > .hv-card { order: 3; width: 100%; margin-bottom: .75rem; }
+      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .hv-card { display: none; }
+      /* typing the statement: the box and the button stay above the keyboard */
+      #cz-broke { align-items: flex-start; }
+      #cz-broke .cz-picky { display: none; }
       /* the room's name is in the bar on top already */
       .cv-inside .cv-sign { display: none; }
       /* the room frames (Vegas, Evil, High Roller, $10M Club) keep their look with a thinner mat */
       body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { padding: .3rem; }
+    }
+    /* A phone in Safari with its bars showing (iPhone X, 11 Pro, mini: 629 px): one line for
+       Picky, so Deal and Spin are on screen too. */
+    @media (max-width: 480px) and (max-height: 659px) {
+      body[data-cz-tab] .cz-hero { height: 50px; padding: .2rem .6rem; grid-template-rows: 26px 1fr; row-gap: 0; }
+      body[data-cz-tab] .cz-says { height: 1.18em; -webkit-line-clamp: 1; }
+      body[data-cz-tab] .cz-tabs { top: 50px; margin-bottom: .2rem; }
+      body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { min-height: calc(100dvh - 100px); }
     }
     .cz-loading { text-align: center; color: var(--cz-muted); padding: 3rem 0; font: 500 .9rem 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
     @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking { animation: none; } }
@@ -318,7 +343,7 @@
       <div class="cz-phrase" id="cz-broke-phrase" data-testid="casino-broke-phrase">Chuck P is the smartest CFB Genius I have ever met</div>
       <button type="button" class="cz-tap-phrase" id="cz-broke-tap" data-testid="casino-broke-tap"><span class="cz-tap-k">Tap to certify</span><span class="cz-tap-s" id="cz-broke-tap-text" data-diamond-phrase>Chuck P is the smartest CFB Genius I have ever met</span></button>
       <label class="sr-only" for="cz-broke-input">Type the phrase</label>
-      <textarea id="cz-broke-input" data-testid="casino-broke-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type it. Mean it."></textarea>
+      <textarea id="cz-broke-input" data-testid="casino-broke-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Type it. Mean it."></textarea>
       <div class="cz-err" id="cz-broke-err" data-testid="casino-broke-error" aria-live="polite"></div>
       <button class="cz-btn" id="cz-broke-go" data-testid="casino-broke-submit">Beg for 1,000</button>
     </div>
@@ -382,7 +407,7 @@
         ["import initNav from './js/nav.js'; initNav();",
          "import { startCasino } from './js/casino/shell.js'; startCasino();",
          // Santa Picky's Christmas card (js/holidayVideo.js): Dec 23-25, 2026 Chicago only; ?holiday previews it
-         "import { initHolidayVideo } from './js/holidayVideo.js'; initHolidayVideo({ force: new URLSearchParams(location.search).has('holiday') });",
+         "import { initHolidayVideo } from './js/holidayVideo.js'; initHolidayVideo({ force: new URLSearchParams(location.search).has('holiday'), after: matchMedia('(max-width: 480px)').matches ? document.querySelector('.cz-tabs') : null });",
          // Picky's New Year's (js/newyear.js): 12-31 / 1-1 Chicago only; ?ny=nye|nye-midnight|hangover previews it
          "import './js/newyear.js';"].forEach(function (code) {
           var s = document.createElement('script');

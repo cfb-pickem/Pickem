@@ -721,7 +721,7 @@ const CSS = `
 .cv-hold .cv-gold-btn:disabled{cursor:default;opacity:.45}
 /* the invitation */
 .cv-modal{position:fixed;inset:0;z-index:390;display:grid;place-items:center;padding:1rem;background:rgba(5,6,5,.8)}
-.cv-card{position:relative;width:min(100%,27rem);max-height:calc(100vh - 2rem);overflow:auto;padding:1.5rem 1.25rem 1.25rem;border-radius:var(--cz-r,10px);text-align:center;
+.cv-card{position:relative;width:min(100%,27rem);max-height:calc(100dvh - 2rem);overflow:auto;padding:1.5rem 1.25rem 1.25rem;border-radius:var(--cz-r,10px);text-align:center;
   background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
 .cv-card-kicker{margin:0;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
 .cv-card-h{margin:.25rem 0 .75rem;font:600 clamp(1.3rem,6vw,1.6rem)/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
