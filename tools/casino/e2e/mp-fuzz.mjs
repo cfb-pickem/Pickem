@@ -16,6 +16,10 @@
 // player, seats in order, at most 6, a move only for whoever is up, and everybody sees the
 // same dealer hand / payouts / finish / pots. At the end: every wallet equals its ledger,
 // nothing is left on the felt, each hand / race paid once, hold'em is zero-sum.
+// Everybody is in a different room (main, High Roller, Vegas, Evil Picky's, the $10M Club; the
+// sixth keeps changing rooms) and plays at the same tables. --rooms off: all on the main floor.
+// Also at the end: nobody's room moved, no bet under or over the player's own room's limits,
+// no other room's odds on a payout, no hold'em buy-in over 10,000.
 // LOCAL ONLY. Every test user is removed.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -28,6 +32,7 @@ const cfg = config('local', arg('--base'));
 cfg.teamBase = Number(arg('--team-base', 10000 + (process.pid % 50000) * 10));
 const GAME = arg('--game', 'blackjack'), GAMES = GAME === 'mix' ? ['blackjack', 'race', 'holdem'] : [GAME];
 const SIZES = String(arg('--players', '2,4,6')).split(',').map(Number), SECS = Number(arg('--secs', 45)) / SIZES.length;
+const MIXED = arg('--rooms', 'on') !== 'off', ROOMS = ['main', 'vegas', 'evil', 'high', 'tenm', 'hop'];
 const PG = process.env.CASINO_PG;
 if (!/@127\.0\.0\.1:/.test(PG || '')) throw new Error('CASINO_PG must point at a local stack (source its env.sh)');
 const psql = async s => (await promisify(execFile)('psql', [PG, '-Atqc', s])).stdout.trim();   // async: the players keep playing
@@ -101,11 +106,28 @@ async function call(p, game, fn, args) {
 // the same tap twice at once, or once
 const tap = (p, g, fn, a) => (rnd() < 0.2 ? Promise.all([call(p, g, fn, a), call(p, g, fn, a)]).then(r => r[0] || r[1]) : call(p, g, fn, a));
 
+// ---- the rooms: a bet that fits the player's own room, now and then one that doesn't
+const BET = { main: [1, 200], high: [1, 200], vegas: [5000, 5200], evil: [5000, 5200], tenm: [100000, 100200], hop: [100000, 100200] };
+const OFF = { main: 50001, high: 0, vegas: 4999, evil: 4999, tenm: 99999, hop: 99999 };
+const amount = p => (OFF[p.room] && rnd() < 0.08 ? OFF[p.room] : int(...BET[p.room]));
+async function enterRooms(P) {
+  for (const [i, p] of P.entries()) {
+    p.room = MIXED ? ROOMS[i % 6] : 'main';
+    if (p.room === 'main') continue;
+    const to = { high: 90000, vegas: 9000000, evil: 9000000 }[p.room] || 90000000, id = `'${p.id}'`;
+    await psql(`select casino_apply(${id}, 'test', ${to} - balance, null) from casino_wallets where user_id = ${id}; select casino_vip_sync(${id})`);
+    if (p.room === 'high') await psql(`update casino_wallets set broke_grants = 500 where user_id = ${id}`);
+    if (['vegas', 'evil'].includes(p.room)) await psql(`update casino_vip set status = '${p.room}' where user_id = ${id}`);
+    const v = await call(p, 'room', 'casino_room', { p_room: p.room === 'hop' ? 'tenm' : p.room });
+    if (!v) problem(`${p.name} could not enter ${p.room}`);
+  }
+}
+
 // ---- how each game is played
 const STATE = { blackjack: 'casino_bj_state', race: 'casino_race_state', holdem: 'casino_holdem_state' };
 const PLAY = {
   async blackjack(p, v) {
-    if (v.can.bet && rnd() < 0.8) return tap(p, 'blackjack', 'casino_bj_bet2', { p_bet: int(1, 200), p_pp: rnd() < 0.3 ? 1 : 0, p_t3: rnd() < 0.3 ? 1 : 0 });
+    if (v.can.bet && rnd() < 0.8) return tap(p, 'blackjack', 'casino_bj_bet2', { p_bet: amount(p), p_pp: rnd() < 0.3 ? 1 : 0, p_t3: rnd() < 0.3 ? 1 : 0 });
     const on = Object.keys(v.can).filter(k => v.can[k] && k !== 'bet');
     if (on.length) return tap(p, 'blackjack', 'casino_bj_act', { p_action: pick(on) });
     if (rnd() < 0.2) return call(p, 'blackjack', 'casino_bj_act', { p_action: pick(['hit', 'stand', 'double', 'split', 'surrender', 'insurance']) });
@@ -113,13 +135,13 @@ const PLAY = {
   async race(p, v) {
     if (v.phase !== 'betting') return rnd() < 0.3 ? call(p, 'race', 'casino_race_add_bet', { p_type: 'win', p_horses: [1], p_unit: 5 }) : null;
     const r = rnd();
-    if (r < 0.5) return tap(p, 'race', 'casino_race_add_bet', pick([{ p_type: 'win', p_horses: [int(1, 6)], p_unit: int(1, 90) }, { p_type: 'exacta', p_horses: [2, 5], p_unit: 7 }, { p_type: 'show', p_horses: [3], p_unit: 40 }]));
+    if (r < 0.5) return tap(p, 'race', 'casino_race_add_bet', { p_unit: amount(p), ...pick([{ p_type: 'win', p_horses: [int(1, 6)] }, { p_type: 'exacta', p_horses: [2, 5] }, { p_type: 'show', p_horses: [3] }]) });
     if (r < 0.65) return tap(p, 'race', 'casino_race_cancel', { p_idx: 0 });
     if (r < 0.95) return tap(p, 'race', 'casino_race_ready', {});
   },
   async holdem(p, v) {
     if (rnd() < 0.03) return tap(p, 'holdem', 'casino_holdem_stand', {});
-    if (v.me.riding === 0) return tap(p, 'holdem', 'casino_holdem_buyin', { p_amount: int(400, 1300) });
+    if (v.me.riding === 0) return tap(p, 'holdem', 'casino_holdem_buyin', { p_amount: rnd() < 0.1 ? 10001 : int(400, 1300) });
     if (v.me.sitting_out) return call(p, 'holdem', 'casino_holdem_act', { p_action: 'back' });
     const c = v.me.can;
     if (!c.fold) return rnd() < 0.1 ? call(p, 'holdem', 'casino_holdem_act', { p_action: pick(['check', 'call', 'fold']) }) : null;
@@ -143,6 +165,7 @@ async function turn(p, g, tables) {
   const v = await call(p, g, STATE[g]);
   if (!v) return;
   if (!v.table_id) return sit(p, g, tables);
+  if (p.room === 'hop' && rnd() < 0.05) await call(p, 'room', 'casino_room', { p_room: pick(['main', 'tenm']) });   // refused while anything rides
   const r = rnd();
   if (r < 0.05) return friends(p, g);
   if (r < 0.09) return call(p, g, 'casino_leave', { p_game: g });
@@ -165,7 +188,7 @@ async function group(P) {
   const total0 = await N(`select sum(balance) from casino_wallets where user_id in (${ids})`);
   const tables = {};
   for (const g of GAMES) {
-    tables[g] = (await psql(`insert into casino_tables (game, private, max_seats, room) select '${g}', false, 6, 'main' from generate_series(1, 2) returning id`)).split('\n').map(Number);
+    tables[g] = (await psql(`insert into casino_tables (game, private, max_seats, room) select '${g}', false, 6, r from unnest(array['main', 'vegas']) r returning id`)).split('\n').map(Number);
   }
   const first = await N('select coalesce(max(id), 0) from casino_ledger');
   const end = Date.now() + SECS * 1000;
@@ -213,6 +236,14 @@ async function group(P) {
     await none('race ledger minus race rounds', `select (select coalesce(sum(delta), 0) from casino_ledger where user_id in (${ids}) and game = 'race') - (select coalesce(sum(payout - bet), 0) from casino_rounds where user_id in (${ids}) and game = 'race')`);
   }
   if (GAMES.includes('holdem')) await none('hold\'em is not zero-sum', `select coalesce(sum(delta), 0) from ${led} and game = 'holdem'`);
+  for (const p of P.filter(x => x.room !== 'hop')) {
+    const row = `from ${led.replace(/user_id in \([^)]*\)/, `user_id = '${p.id}'`)}`, lo = BET[p.room][0], pct = { vegas: 1, evil: -1, high: 1 }[p.room] || 0;
+    await none(`${p.room}: moved to another room`, `select count(*) from casino_wallets where user_id = '${p.id}' and room <> '${p.room}'`);
+    await none(`${p.room}: bets outside its own limits`, `select count(*) ${row} and delta < 0 and not coalesce(note ? 'what', false) and ((game = 'blackjack' and note->>'kind' = 'bet') or game = 'race')
+      and (-delta < ${lo}${p.room === 'main' ? ' or -delta > 50000' : ''})`);
+    await none(`${p.room}: another room's odds`, `select count(*) ${row} and note ? 'diamond_bonus' and (note->>'room' <> '${p.room}' or sign((note->>'diamond_bonus')::numeric) <> ${pct})`);
+    await none(`${p.room}: hold'em buy-ins outside 400 to 10,000`, `select count(*) ${row} and game = 'holdem' and delta < -10000`);
+  }
   const total1 = await N(`select sum(balance) from casino_wallets where user_id in (${ids})`);
   const rounds = await psql(`select string_agg(game || ' ' || n, ', ' order by game) from (select game, sum(hand_no) n from casino_tables where id in (${mine}) group by game) q`);
   if (/\b0\b/.test(rounds)) problem(`a game never got a round in: ${rounds}`);
@@ -229,6 +260,7 @@ try {
     await again(() => rpc(p, 'casino_enter'));
     P.push(p);
   }
+  await enterRooms(P);
   for (const n of SIZES) await group(P.slice(0, n));
   failed = problems.size;
   for (const [m, n] of problems) log('  !!', n, 'x', m);

@@ -442,6 +442,8 @@ async function mountGame(key, el) {
     const mod = await GAMES[key]();
     el.innerHTML = '';
     mod.default(el, casinoApi);
+    el.dataset.czGame = key;   // presence.js puts the tables playing now in here
+    document.dispatchEvent(new CustomEvent('casino:mounted'));
   } catch (e) {
     console.error(`casino: ${key} failed to load`, e);
     state.mounted.delete(key);
