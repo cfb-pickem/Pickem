@@ -179,6 +179,18 @@ export function betName(b) {
   return KIND_NAMES[b.kind];
 }
 
+/** Pure: the last spin's bets again (x2 for Double), only those this wheel has. */
+export const againBets = (wheel, last, times = 1) => last
+  .filter(b => { try { coverage(wheel, b); return true; } catch { return false; } })
+  .map(b => ({ ...b, amount: b.amount * times }));
+
+/** Pure: the history row of a spin whose answer got lost, or null if it never went in.
+ *  spin: {wheel, total, after: the newest row id before it (null = unknown)}. rows: casino_history, newest first. */
+export function findSpin(rows, { wheel, total, after }) {
+  if (after == null) return null;
+  return (rows || []).find(r => Number(r.id) > after && Number(r.bet) === total && r.summary && r.summary.wheel === wheel) || null;
+}
+
 const SIMPLE = ['red', 'black', 'odd', 'even', 'low', 'high'];
 
 export default function mount(el, casino) {
@@ -194,6 +206,8 @@ export default function mount(el, casino) {
   let camMode = 'box';
   let mute = null;
   let lastPockets = [];
+  let seen = null;           // the newest spin the history has shown (null: not read yet)
+  let lost = null;           // a spin that got no answer (it may have gone in): {wheel, total, after, sent}
 
   el.innerHTML = `<div class="crl" data-testid="roulette">
     <div class="crl-top">
@@ -253,6 +267,7 @@ export default function mount(el, casino) {
   const hist = historyPanel($('.crl-hist'), casino, 'roulette', {
     testid: 'roulette-history',
     onRows: rows => {
+      seen = rows.length ? Number(rows[0].id) : 0;
       lastPockets = rows.filter(r => r.summary && r.summary.pocket != null).map(r => ({ pocket: r.summary.pocket, wheel: r.summary.wheel }));
       paintBoard();
       // the ball sits in the last winning pocket, like a real wheel between spins
@@ -491,12 +506,42 @@ export default function mount(el, casino) {
     if (k && !reduce) await sleep(440 + Math.min(k, 8) * 110);
   }
 
+  // What became of a spin that got no answer. It went in: show its number and what it paid, so it isn't bet
+  // twice (true). It never went in: the bets are still up (false). Still no signal: null.
+  async function findLost() {
+    let rows;
+    try { rows = await casino.rpc('casino_history', { p_game: 'roulette' }); } catch { return null; }
+    const { sent, total, ...was } = lost;
+    const r = findSpin(rows, { total, ...was });
+    lost = null;
+    if (!r) return false;
+    const p = Number(r.summary.pocket), pay = Number(r.summary.pay || 0);
+    showLast({ pocket: p });
+    view.rest(WHEELS[wheel].order.indexOf(p));
+    msg.className = pay > 0 ? 'crl-msg won' : 'crl-msg';
+    msg.textContent = `That spin went in: ${label(p)} ${color(p)}. ${pay > 0 ? `Paid ${fmt(pay)}` : 'No winners'}.`;
+    last = sent; bets = [];
+    chipsEl.innerHTML = ''; resultUp = true;   // stays up until the next bet
+    $('.crl-tot').textContent = '';
+    paintChips();
+    hist.refresh();
+    return true;
+  }
+
   async function spin() {
     if (busy) return;
     if (chip.held) return;
+    if (lost) {   // first find out what became of the last one
+      busy = true; spinBtn.disabled = true;
+      const wentIn = await findLost();
+      busy = false; spinBtn.disabled = false;
+      if (wentIn === null) { casino.toast('Still no connection. Your last spin will show here when it is back.'); return; }
+      if (wentIn) return;
+    }
     if (!bets.length) { casino.toast('Put a bet on the felt first.'); return; }
     busy = true; spinBtn.disabled = true;
     clearResult();
+    picked = []; paintSel();   // a half picked split or corner goes back
     msg.className = 'crl-msg'; msg.textContent = 'No more bets';
     unlock();
     const sent = bets.map(b => ({ ...b }));
@@ -511,6 +556,11 @@ export default function mount(el, casino) {
       casino.toast(err.message);
       msg.textContent = 'Place your bets';
       view.cancel(); camOff();
+      if (!/^[0-9A-Z]{5}$/.test(err.code || '')) {   // not a refusal from the database: no answer
+        lost = { wheel, total: sent.reduce((a, b) => a + b.amount, 0), after: seen, sent };
+        await sleep(400);
+        await findLost();
+      }
       busy = false; spinBtn.disabled = false;
       return;
     }
@@ -575,14 +625,23 @@ export default function mount(el, casino) {
     showLast(lastHere);
   }));
   $('[data-act="clear"]').addEventListener('click', () => { if (!busy) { clearResult(); bets = []; picked = []; paintSel(); paintChips(); } });
-  $('[data-act="rebet"]').addEventListener('click', () => {
-    if (busy) return;
+  // Rebet, and Double when the felt is empty after a spin: the last bets, once or twice over.
+  function again(times) {
     if (!last.length) { casino.toast('Nothing to rebet yet.'); return; }
+    const next = againBets(wheel, last, times);
+    if (!next.length) { casino.toast("Those bets aren't on this wheel."); return; }
+    if (next.length < last.length) casino.toast("Bets that aren't on this wheel stayed off.");
     clearResult();
-    bets = last.filter(x => { try { coverage(wheel, x); return true; } catch { return false; } }).map(x => ({ ...x }));
+    bets = next;
+    paintChips();
+  }
+  $('[data-act="rebet"]').addEventListener('click', () => { if (!busy) again(1); });
+  $('[data-act="double"]').addEventListener('click', () => {
+    if (busy) return;
+    if (!bets.length) { again(2); return; }
+    bets.forEach(b => { b.amount *= 2; });
     paintChips();
   });
-  $('[data-act="double"]').addEventListener('click', () => { if (!busy) { clearResult(); bets.forEach(b => { b.amount *= 2; }); paintChips(); } });
   spinBtn.addEventListener('click', spin);
   drawWheel(); drawModes(); drawFelt();
   layoutView();

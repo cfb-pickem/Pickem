@@ -180,7 +180,7 @@ const CRAPS = {
   'hard 8': t => (t.point != null && !t.bets.some(b => b.k === 'hard') ? [{ kind: 'hard', num: 8, amount: 60 }] : []),
   'any seven': () => [{ kind: 'any7', amount: 60 }],
 };
-const CRAPS_DOC = { 'pass line only': 1 - 0.01414, 'pass + 3-4-5x odds': 1 - 0.00374, "don't pass + 6x lay": 1 - 0.00194, field: 1 - 0.02778,
+const CRAPS_DOC = { 'pass line only': 1 - 0.01414, 'pass + 3-4-5x odds': 1 - 0.00374, "don't pass + 6x lay": 1 - 0.00194, field: 1 - 0.05556,
   'place 6 and 8': 1 - 0.01515, 'hard 8': 1 - 0.09091, 'any seven': 1 - 0.16667 };
 for (const [name, strat] of Object.entries(CRAPS)) {
   for (const unit of [6, 60]) {
