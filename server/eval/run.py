@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import collections
+import concurrent.futures
 import datetime as dt
 import json
 import statistics
@@ -711,10 +712,19 @@ def no_model() -> int:
     # and one ask reached the real Ollama outside the gate (a 404 only because the model above isn't installed).
     # The pack has its own fake-model tests (test_fact_pack, test_charlie_nice's pack test).
     env["PICKY_FACT_PACK"] = "0"
-    tmp = tempfile.mkdtemp(prefix="picky-nomodel-")  # ... or on the real low slot (ollama_gate)
-    env.update(PICKY_LIVE_FLAG_DIR=tmp + "/live", PICKY_LOW_LOCK=tmp + "/low.lock")
+
+    def one(f: str) -> subprocess.CompletedProcess:
+        tmp = tempfile.mkdtemp(prefix="picky-nomodel-")  # ... or on the real low slot (ollama_gate), or each other's
+        own = {"PICKY_LIVE_FLAG_DIR": "live", "PICKY_LOW_LOCK": "low.lock", "PICKY_BITS_STATE": "bits.json",
+               "PICKY_ARMED_BITS": "armed.json", "PICKY_COLD_OPEN": "cold_open.json"}
+        return subprocess.run([sys.executable, "-I", f], cwd=server, capture_output=True, text=True,
+                              env={**env, **{k: f"{tmp}/{v}" for k, v in own.items()}})
+
+    # two at a time, test_gate (8 min, nearly all of it waiting) first; results in list order
+    pool = concurrent.futures.ThreadPoolExecutor(2)
+    runs = {f: pool.submit(one, f) for f in sorted(NO_MODEL_TESTS, key=lambda f: f != "test_gate.py")}
     for f in NO_MODEL_TESTS:
-        p = subprocess.run([sys.executable, "-I", f], cwd=server, env=env, capture_output=True, text=True)
+        p = runs[f].result()
         print(f"{'ok  ' if p.returncode == 0 else 'FAIL'} {f}", flush=True)
         if p.returncode:
             failed.append(f)
