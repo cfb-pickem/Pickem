@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 import { meterNote, recentLine } from '../../js/casino/jackpot.js';
 import { describe, foldSession } from '../../js/casino/history.js';
 import { winCells, chipsFor, paytableRows } from '../../js/casino/videoslots.js';
-import { betForTap, sameBet, betName } from '../../js/casino/roulette.js';
-import { fitAmount, oddsRoom, resultLine } from '../../js/casino/craps.js';
+import { againBets, betForTap, betName, findSpin, sameBet } from '../../js/casino/roulette.js';
+import { fitAmount, mergeWager, oddsRoom, rebetWagers, resultLine } from '../../js/casino/craps.js';
 import { rowPay, splitBet } from '../../js/casino/poker.js';
 import { MACHINES, MACHINE_IDS, validBet } from '../../js/casino/machines.js';
 import { coverage, DZ } from '../../js/casino/rouletteLogic.js';
@@ -88,6 +88,25 @@ test('roulette felt: every tap in every mode makes a legal bet (or a partial pic
   assert.equal(betName({ kind: 'column', n: 2 }), 'Column 2 (2 to 1)');
 });
 
+test('roulette: Rebet and Double bring back the last bets this wheel has', () => {
+  const last = [{ kind: 'red', amount: 10 }, { kind: 'trio', nums: [0, DZ, 2], amount: 5 }];
+  assert.deepEqual(againBets('american', last, 2).map(b => b.amount), [20, 10]);
+  assert.deepEqual(againBets('european', last), [{ kind: 'red', amount: 10 }]);
+  assert.deepEqual(againBets('european', last.slice(1)), []);
+  assert.equal(last[0].amount, 10);
+});
+
+test('roulette: a spin whose answer got lost is found in the history, and only that one', () => {
+  const rows = [{ id: 9, bet: 100, summary: { pocket: 1, wheel: 'european', pay: 200 } }, { id: 8, bet: 100, summary: { pocket: 2, wheel: 'european', pay: 0 } }];
+  const spin = { wheel: 'european', total: 100, after: 8 };
+  assert.equal(findSpin(rows, spin).id, 9);
+  assert.equal(findSpin(rows, { ...spin, after: 9 }), null, 'it never went in');
+  assert.equal(findSpin(rows, { ...spin, total: 50 }), null, 'another tab spun');
+  assert.equal(findSpin(rows, { ...spin, wheel: 'american' }), null);
+  assert.equal(findSpin(rows, { ...spin, after: null }), null);
+  assert.equal(findSpin([], { ...spin, after: 0 }), null);
+});
+
 test('craps felt: amounts fitted to a bet are always accepted by the rules', () => {
   for (const n of POINTS) {
     for (const chip of [1, 5, 6, 7, 10, 25, 60, 99, 1000]) {
@@ -115,6 +134,41 @@ test('craps felt: amounts fitted to a bet are always accepted by the rules', () 
   assert.equal(resultLine({ k: 'pass', n: null, result: 'win', stake: 10, ret: 20 }), 'Pass Line wins 10');
   assert.equal(resultLine({ k: 'dont', n: null, result: 'push', stake: 10, ret: 10 }), "Don't Pass pushes");
   assert.equal(resultLine({ k: 'come', n: 8, result: 'lose', stake: 10, ret: 0 }), 'Come 8 loses');
+  assert.equal(resultLine({ k: 'come', n: 6, result: 'lose', stake: 400, ret: 300 }), 'Come 6 loses, 300 odds back');
+});
+
+test('craps felt: one table-minimum chip is never rounded down to a bet the room refuses', () => {
+  for (const [min, n, want] of [[5000, 6, 5004], [5000, 8, 5004], [100000, 6, 100002], [5000, 4, 5000]]) {
+    assert.equal(fitAmount('place', n, min, min), want);
+    assert.doesNotThrow(() => addBet({ point: 6, bets: [] }, { kind: 'place', num: n, amount: want }));
+  }
+  assert.equal(fitAmount('odds', { lay: false, pt: 6 }, 5003, 5000), 5000);
+  assert.equal(fitAmount('odds', { lay: true, pt: 6 }, 5000, 5000), 5004);
+  assert.equal(fitAmount('place', 6, 25000, 5000), 24996, 'over the minimum it still rounds down');
+  assert.equal(fitAmount('place', 6, 5, 1), 0, 'main floor: 5 on the 6 is still refused by name');
+});
+
+test('craps felt: Rebet repeats only what fits, and leaves standing bets alone', () => {
+  const out = [{ kind: 'pass', amount: 30 }, { kind: 'field', amount: 10 }];
+  assert.deepEqual(rebetWagers({ point: null, bets: [] }, out), out);
+  const on = [{ kind: 'odds', target: 'pass', amount: 60 }, { kind: 'place', num: 8, amount: 12 }, { kind: 'come', amount: 10 }];
+  const pass = o => ({ k: 'pass', n: null, a: 30, o });
+  assert.deepEqual(rebetWagers({ point: 6, bets: [pass(0)] }, on).map(w => w.kind), ['odds', 'place', 'come']);
+  assert.deepEqual(rebetWagers({ point: 6, bets: [pass(60), { k: 'place', n: 8, a: 12, o: 0 }] }, on).map(w => w.kind), ['come']);
+  assert.deepEqual(rebetWagers({ point: 6, bets: [] }, on.slice(0, 1)), [], 'no line bet, no odds');
+  assert.deepEqual(rebetWagers({ point: null, bets: [] }, []), []);
+});
+
+test('craps felt: chips on the same spot are one wager', () => {
+  let l = [];
+  for (let i = 0; i < 31; i++) l = mergeWager(l, { kind: 'field', amount: 10 });
+  assert.deepEqual(l, [{ kind: 'field', amount: 310 }]);
+  l = mergeWager(l, { kind: 'place', num: 6, amount: 12 });
+  l = mergeWager(l, { kind: 'place', num: 8, amount: 12 });
+  l = mergeWager(l, { kind: 'odds', target: 'come', num: 6, amount: 5 });
+  l = mergeWager(l, { kind: 'odds', target: 'pass', amount: 5 });
+  l = mergeWager(l, { kind: 'place', num: 6, amount: 6 });
+  assert.deepEqual(l.map(w => w.amount), [310, 18, 12, 5, 5]);
 });
 
 test('video poker: paytable columns and bet splitting', () => {
