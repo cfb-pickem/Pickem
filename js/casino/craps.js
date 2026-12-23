@@ -665,7 +665,7 @@ export default function mount(el, casino) {
         <div class="ccr-box ccr-wide" data-bet="come" data-testid="craps-come" role="button" tabindex="0">Come ${chipsFor('come', null)}</div>
         <div class="ccr-box ccr-wide" data-bet="dcome" data-testid="craps-dcome" role="button" tabindex="0">Don't Come ${chipsFor('dcome', null)}</div>
       </div>
-      <div class="ccr-box ccr-wide ccr-field" data-bet="field" data-testid="craps-field" role="button" tabindex="0">Field 2 · 3 · 4 · 9 · 10 · 11 · 12 (2 pays double, 12 triple) ${chipsFor('field', null)}</div>
+      <div class="ccr-box ccr-wide ccr-field" data-bet="field" data-testid="craps-field" role="button" tabindex="0">Field 2 · 3 · 4 · 9 · 10 · 11 · 12 (2 double, 12 triple) ${chipsFor('field', null)}</div>
       <div class="ccr-two">
         <div class="ccr-box ccr-wide" data-bet="dont" data-testid="craps-dont" role="button" tabindex="0">Don't Pass ${chipsFor('dont', null)}
           ${pt && table.bets.some(b => b.k === 'dont') ? `<button type="button" class="ccr-oddsbtn" data-odds="dont">lay odds</button>` : ''}
