@@ -74,6 +74,7 @@ let view = null;      // last casino_daily answer
 let flame = null;
 let modal = null;
 let dismissedDay = null;
+let entering = true;
 
 function flameText(v) {
   return v.claimed ? `Day ${v.streak} streak` : 'Daily chest';
@@ -240,7 +241,10 @@ async function refresh() {
     view = await api.rpc('casino_daily');
   } catch (e) { return; }   // decoration: the casino works without it
   paintFlame();
-  maybeOffer();
+  // on the way in, a race or a hand that's still running gets a moment to come back up first
+  clearTimeout(waitTimer);
+  waitTimer = setTimeout(maybeOffer, entering ? 2500 : 0);
+  entering = false;
 }
 
 // Offer the chest once the screen is free (the welcome gift and other notices go first).
