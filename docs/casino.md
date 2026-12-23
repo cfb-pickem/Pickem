@@ -646,10 +646,11 @@ Charlie: "formatting on mobile of the chat really sucks, kind of hard to use". D
 - A line shows the moment you send it. Sends go out one at a time, 2.1 s apart (the server's limit is 2 s); a failed one
   stays in the list with its reason and "Tap to retry".
 - Rows are kept, not rebuilt: new lines never move you when you've scrolled back ("N new messages" jumps down).
-- Table scrolled up with a line unread: a copy of the button sits on the room bar over Picky's face.
+- Table scrolled so its top bar is under the tabs: a copy of the button (with the unread count) takes the place of
+  Picky's face on the room bar. A line from Picky, or from a seat out of sight, pops beside it with the name.
 - Desktop: the same list in a small drawer at the top right, no backdrop.
 - Tests: `chat.mjs local` (two phones, real server), `chat-phone.mjs` (LOCAL ONLY: made-up members, stand-in keyboard,
-  390x844 and 375x667, `--engine chromium` for Android, `--part phone|small|turns`).
+  390x844, 390x664 = Safari's bars showing, 375x667; `--engine chromium` for Android, `--part phone|safari|small|turns`).
 
 ## Slot cabinets: Picky's slot + the video machines feel like a real floor machine (`js/casino/reelfx.js`, 2026-12-13)
 

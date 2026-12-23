@@ -1,9 +1,9 @@
 // tools/casino/e2e/chat-phone.mjs: the table chat as a phone messaging app (WebKit, touch).
 //
-//   node tools/casino/e2e/chat-phone.mjs --base http://127.0.0.1:8790/ [--shots DIR] [--engine chromium] [--part phone|small|turns]
+//   node tools/casino/e2e/chat-phone.mjs --base http://127.0.0.1:8790/ [--shots DIR] [--engine chromium] [--part phone|safari|small|turns]
 //
 // LOCAL ONLY: a real shared blackjack table on the local stack, the chat itself answered by
-// chat-kit.mjs, so no line reaches anybody. At 390x844 and 375x667: opens at the newest line,
+// chat-kit.mjs, so no line reaches anybody. At 390x844, 390x664 (Safari's bars showing) and 375x667: opens at the newest line,
 // grouping, wrapping, tap sizes, the box on the keyboard's edge (a stand-in visualViewport),
 // send / slow send / failed send / retry, 120 messages, reading back while lines land, the page
 // behind, closing, reduced motion. Then the drawer on a desktop, and at a blackjack and a
@@ -25,11 +25,13 @@ async function run(tag, opts, body, t = t0) {
   const chat = opts.chat || chatServer();
   const { ctx, page } = await open(browser, t, t.A, chat, opts);
   const at = id => page.getByTestId(id);
+  // the sheet has finished sliding up (a busy Mac drops frames)
+  const landed = async () => { await wait(100); await at('chat-panel').evaluate(p => Promise.all(p.getAnimations().map(a => a.finished.catch(() => {})))); await wait(50); };
   const h = {
-    page, chat, at,
+    landed, page, chat, at,
     async step(what, fn) {
       try { await fn(); results.push(true); log('PASS', `[${tag}]`, what); }
-      catch (e) { results.push(false); log('FAIL', `[${tag}]`, what, '|', String(e?.message || e).split('\n')[0]); await h.shot(`FAIL-${results.length}`); }
+      catch (e) { results.push(false); log('FAIL', `[${tag}]`, what, '|', String(e?.message || e)); await h.shot(`FAIL-${results.length}`); }
     },
     shot: name => (SHOTS ? page.screenshot({ path: `${SHOTS}/${tag}-${name}.png` }) : null),
     // where everything is, in one go
@@ -40,7 +42,7 @@ async function run(tag, opts, body, t = t0) {
         fromEnd: l.scrollHeight - l.scrollTop - l.clientHeight, side: l.scrollWidth - l.clientWidth, top: l.scrollTop,
         page: document.scrollingElement.scrollWidth - innerWidth, y: scrollY, vw: innerWidth, vh: innerHeight, focus: document.activeElement === q('.czc-form textarea') };
     }),
-    async openChat() { await at('chat-open').click(); await at('chat-panel').waitFor({ state: 'visible' }); await wait(600); },
+    async openChat() { await at('chat-open').click(); await at('chat-panel').waitFor({ state: 'visible' }); await landed(); },
     msg: text => page.locator('.czc-row', { hasText: text }).last(),
   };
   await body(h);
@@ -64,12 +66,15 @@ async function phone(h, kb) {
     must(s.page <= 0 && s.side <= 0, `sideways: page ${s.page} log ${s.side}`);
     await shot('1-open');
   });
-  await step('scrolled down to bet: an unread line brings the button up on the room bar, over no control', async () => {
+  await step('scrolled down to bet: the button is on the room bar with the unread count, over no control', async () => {
     await at('chat-close').tap();
     await page.evaluate(() => { const b = document.querySelector('.cbj-top').getBoundingClientRect(); scrollBy(0, b.bottom - document.querySelector('.cz-tabs').getBoundingClientRect().bottom); });
-    must(await at('chat-peek').isHidden(), 'nothing unread, nothing there');
+    await at('chat-peek').waitFor({ state: 'visible', timeout: 3000 });
+    must(await p('.czc-peek .czc-badge').isHidden(), 'nothing unread, no count');
     chat.say(NAMES[0], 'Look down here');
-    await at('chat-peek').waitFor({ state: 'visible', timeout: 9000 });
+    await p('.czc-peek .czc-badge').waitFor({ state: 'visible', timeout: 9000 });
+    const tap = await at('chat-peek').boundingBox();
+    must(tap.width >= 44 && tap.height >= 44, `button ${tap.width}x${tap.height}`);
     const on = await page.evaluate(() => { const k = document.querySelector('.czc-peek').getBoundingClientRect();
       return [...document.querySelectorAll('#cz-casino button, #cz-casino input')].filter(e => e.offsetParent && e.className !== 'czc-btn').map(e => [e.dataset.testid || e.className, e.getBoundingClientRect()])
         .filter(([, r]) => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top).map(([n]) => n); });
@@ -79,8 +84,8 @@ async function phone(h, kb) {
     await shot('1b-peek');
     await at('chat-peek').tap();
     await at('chat-panel').waitFor({ state: 'visible' });
-    must(await at('chat-peek').isHidden(), 'gone once read');
-    await wait(600);
+    must(await at('chat-peek').isHidden(), 'gone while open');
+    await h.landed();
   });
   await step('names once per run, a face at its end, nothing past the edges', async () => {
     const g = await page.evaluate(() => [...document.querySelectorAll('.czc-row')].map(r => { const b = r.querySelector('.czc-text').getBoundingClientRect(); return [r.dataset.name, !!r.querySelector('.czc-name'), !!r.querySelector('.lv-face')?.offsetWidth, b.left, b.right]; }));
@@ -114,7 +119,8 @@ async function phone(h, kb) {
     const long = 'Honestly the dealer has pulled a five card twenty one three times tonight and Supercalifragilisticexpialidocious_no_spaces_here_at_all_ok';
     await at('chat-input').pressSequentially(long.slice(0, 140));
     const tall = (await see()).input.h;
-    must(tall > 60, `box ${tall}px`);
+    const text = await at('chat-input').evaluate(e => { const c = e.cloneNode(); c.value = e.value; c.style.cssText = `position:absolute;visibility:hidden;overflow:hidden;height:0;width:${e.offsetWidth}px;flex:none`; e.after(c); const h = c.scrollHeight; c.remove(); return h; });
+    must(tall > 60 && tall - text < 6, `box ${tall}px for ${text}px of text`);
     await shot('3-typing-long');
     // timed in the page: a busy Mac slows the test's own clock, not the player's
     await page.evaluate(() => {
@@ -160,7 +166,7 @@ async function phone(h, kb) {
     must(await h.msg('anybody there').count() === 1 && (await see()).focus, 'sent once, keyboard still up');
   });
   await step('120 messages; reading back stays put while lines land', async () => {
-    for (let i = 1; i <= 120; i++) { chat.say(NAMES[i % 5 ? 0 : 1], `Line ${i} of a very long night`); if (i % 40 === 0) await wait(4600); }
+    for (let i = 1; i <= 120; i++) { chat.say(NAMES[i % 5 ? 0 : 1], `Line ${i} of a very long night`); if (i % 40 === 0) await h.msg(`Line ${i} of`).waitFor({ state: 'attached', timeout: 15000 }); }
     await h.msg('Line 120').waitFor({ timeout: 6000 });
     must(await p('.czc-row').count() > 120, `rows ${await p('.czc-row').count()}`);
     must((await see()).fromEnd < 2, 'followed along at the bottom');
@@ -182,7 +188,7 @@ async function phone(h, kb) {
     const top = () => page.evaluate(() => { const l = document.querySelector('.czc-log'); const r = [...l.children].find(e => e.offsetTop + e.offsetHeight > l.scrollTop); return [r.textContent, Math.round(r.offsetTop - l.scrollTop)].join(); });
     await wait(100);
     const before = await top();
-    for (let i = 0; i < 90; i++) { chat.say(NAMES[0], `Filler ${i}`); if (i % 45 === 44) await wait(4600); }
+    for (let i = 0; i < 90; i++) { chat.say(NAMES[0], `Filler ${i}`); if (i % 45 === 44) await h.msg(`Filler ${i}`).waitFor({ state: 'attached', timeout: 15000 }); }
     must(await p('.czc-row').count() === 200, `rows ${await p('.czc-row').count()}`);
     must(await top() === before, `${before} -> ${await top()}`);
   });
@@ -253,14 +259,14 @@ async function yourTurn({ page, at, step, shot, see }, t, button) {
 
 let innerW = 0;
 try {
-  for (const [width, height, kb] of [[390, 844, 336], [375, 667, 260]]) {
-    if (!doing(width === 390 ? 'phone' : 'small')) continue;
+  for (const [width, height, kb] of [[390, 844, 336], [390, 664, 290], [375, 667, 260]]) {
+    if (!doing(height === 844 ? 'phone' : height === 664 ? 'safari' : 'small')) continue;
     innerW = width;
     await run(`${width}x${height}`, { width, height }, h => phone(h, kb));
   }
   if (doing('turns')) {
     const slow = chatServer([]);
-    slow.pullDelay = 2500;
+    slow.pullDelay = 6000;
     innerW = 390;
     await run('empty', { chat: slow, reducedMotion: 'reduce' }, async h => {
       await h.step('loading, then empty; no motion when it is turned off', async () => {
@@ -269,7 +275,7 @@ try {
         await h.at('chat-open').click({ timeout: 5000 });
         must(/Opening/.test(await h.at('chat-note').textContent()), 'says it is opening');
         must(await h.page.evaluate(() => getComputedStyle(document.querySelector('.czc-panel')).animationName) === 'none', 'slides in');
-        await h.page.waitForFunction(() => /Be the first/.test(document.querySelector('[data-testid="chat-note"]')?.textContent || ''), null, { timeout: 8000 });
+        await h.page.waitForFunction(() => /Be the first/.test(document.querySelector('[data-testid="chat-note"]')?.textContent || ''), null, { timeout: 20000 });
         await h.shot('1');
       });
     });

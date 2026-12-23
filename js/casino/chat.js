@@ -3,8 +3,8 @@
 //
 // openChat(tableId, poke, game): a small chat button (with an unread badge) in
 // the game's own top bar, next to Leave, so it never floats over the cards or
-// the bet controls. Scrolled away on a phone, an unread line brings a copy of it up
-// on the room bar, over Picky's face. On a phone it opens a full-width sheet from the bottom that
+// the bet controls. Scrolled away on a phone, a copy of it takes the place of Picky's
+// face on the room bar, so the chat is always one tap away. On a phone it opens a full-width sheet from the bottom that
 // follows visualViewport, so the message box sits on top of the iPhone keyboard;
 // the page behind is held still, and a tap above the sheet, a swipe down on its
 // header, X or Esc closes it. The header repeats the table's own clock line, and
@@ -44,7 +44,9 @@ const STYLE = `
   align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .czc-btn svg{width:18px;height:18px}
 .czc-btn.czc-float{position:fixed;float:none;right:max(.5rem,env(safe-area-inset-right));top:max(4rem,env(safe-area-inset-top));z-index:56;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
-.czc-btn.czc-peek{position:fixed;float:none;margin:0;z-index:56;transform:translate(-50%,-50%)}
+.czc-btn.czc-peek{position:fixed;float:none;margin:0;z-index:56;transform:translate(-50%,-50%);border-color:transparent;background:none}
+.czc-peek::before{content:"";position:absolute;inset:4px;z-index:-1;border-radius:50%;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel,#131815)}   /* 44px to tap, smaller to look at: clear of Picky's line */
+.czc-peek .czc-badge{top:0}
 .chr-top .czc-btn{margin:0 .5rem 0 auto}                   /* next to Leave, not adrift mid-bar */
 .czc-btn[aria-expanded="true"]{background:var(--cz-brass,#c9a24a);border-color:var(--cz-brass,#c9a24a);color:#17130a}
 .czc-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:var(--cz-brass,#c9a24a);color:#17130a;
@@ -136,6 +138,9 @@ const STYLE = `
 .czc-say::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:var(--cz-ivory,#efe8d6)}
 .czc-say.czc-picky{background:var(--cz-brass-hi,#dfbd6e)}
 .czc-say.czc-picky::after{border-top-color:var(--cz-brass-hi,#dfbd6e)}
+.czc-say.czc-side::after{left:-6px;top:50%;bottom:auto;margin:-6px 0 0;border:6px solid transparent;border-left:0;border-right-color:var(--cz-ivory,#efe8d6)}
+.czc-say.czc-side.czc-picky::after{border-right-color:var(--cz-brass-hi,#dfbd6e)}
+.czc-say.czc-side:not(.czc-picky)::before{content:attr(data-name) ": ";font-weight:600}
 @keyframes czc-say{0%{opacity:0;margin-top:8px}8%{opacity:1;margin-top:0}85%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.czc-say,.czc-panel,.czc-scrim{animation:none}.czc-panel{transition:none}}
 `;
@@ -257,12 +262,11 @@ export function openChat(tableId, poke = () => {}, game = '') {
     paintClock();
     paintPeek();
   }
-  // unread, and the button itself is under the sticky tabs: a copy where nothing is tapped
+  // the button itself is under the sticky tabs: a copy where nothing is tapped
   function paintPeek() {
-    if (badge.hidden) { peek.hidden = true; return; }
     const home = btn.getBoundingClientRect(), at = document.querySelector('.cz-hero .cz-picky')?.getBoundingClientRect();
     const under = document.querySelector('.cz-tabs')?.getBoundingClientRect().bottom || 0;
-    peek.hidden = !sheet.matches || !home.width || !at?.width || at.top < 0 || home.top + home.height / 2 > under;
+    peek.hidden = shown || !sheet.matches || !home.width || !at?.width || at.top < 0 || home.top + home.height / 2 > under;
     if (peek.hidden) return;
     peek.style.left = `${at.left + at.width / 2}px`;
     peek.style.top = `${Math.max(24, at.top + at.height / 2)}px`;
@@ -346,7 +350,7 @@ export function openChat(tableId, poke = () => {}, game = '') {
     btn.setAttribute('aria-label', failed ? 'Table chat, message not sent' : unread ? `Table chat, ${unread} unread` : 'Table chat');
     peek.setAttribute('aria-label', btn.getAttribute('aria-label'));
     const copy = peek.lastElementChild;
-    copy.hidden = false;
+    copy.hidden = badge.hidden;
     copy.className = badge.className;
     copy.textContent = badge.textContent;
     paintPeek();
@@ -446,8 +450,18 @@ export function openChat(tableId, poke = () => {}, game = '') {
       const m = { name: b.el.dataset.name, me: false, picky: b.el.classList.contains('czc-picky') };
       a = b.anchor = seatFor(m) || btn;
     }
-    const r = a.getBoundingClientRect();
+    let r = a.getBoundingClientRect();
+    // nobody to point at in sight (Picky, or a seat scrolled under the tabs): beside the button on the room bar, with a name
+    const under = peek.hidden ? 0 : document.querySelector('.cz-tabs')?.getBoundingClientRect().bottom || 0;
+    const side = r.top < under;
+    b.el.classList.toggle('czc-side', side);
+    if (side) r = peek.getBoundingClientRect();
     const half = Math.min(b.el.offsetWidth / 2, window.innerWidth / 2 - 4);
+    if (side) {
+      b.el.style.left = `${r.right + 6 + half}px`;
+      b.el.style.top = `${Math.max(4, r.top + (r.height - b.el.offsetHeight) / 2) + b.el.offsetHeight}px`;
+      return;
+    }
     const x = Math.max(half + 4, Math.min(window.innerWidth - half - 4, r.left + r.width / 2));
     b.el.style.left = `${x}px`;
     b.el.style.top = `${Math.max(b.el.offsetHeight + 4, r.top - 4)}px`;
@@ -553,8 +567,10 @@ export function openChat(tableId, poke = () => {}, game = '') {
 
   // ---------- controls
   function grow() {
+    input.style.overflowY = 'hidden';                      // a scrollbar would narrow the text while it's measured
     input.style.height = 'auto';
     input.style.height = `${input.scrollHeight + 2}px`;
+    input.style.overflowY = '';
     sendBtn.setAttribute('aria-disabled', String(!input.value.trim()));
   }
   btn.addEventListener('click', () => setOpen(!shown));

@@ -55,7 +55,7 @@ const covered = page => page.evaluate(() => {
   const sels = ['[data-testid="bj-deal"]', '[data-testid="bj-bet-amount"]', '[data-testid="bj-hit"]', '[data-testid="bj-stand"]',
                 '[data-testid="bj-double"]', '[data-testid="bj-split"]', '[data-testid="bj-surrender"]', '[data-testid="bj-pp"]', '.cbet-chip',
                 '.cbj-dcards', '.cbj-hands', '[data-testid="bj-me"]', '[data-testid="bj-seat"]'];
-  const chat = [...document.querySelectorAll('.czc-btn, .czc-panel:not([hidden])')].map(e => e.getBoundingClientRect());
+  const chat = [...document.querySelectorAll('.czc-btn:not(.czc-peek), .czc-panel:not([hidden])')].map(e => e.getBoundingClientRect());
   const bad = [];
   for (const s of sels) {
     for (const el of document.querySelectorAll(s)) {
@@ -198,7 +198,8 @@ async function main() {
     });
 
     await step('no page errors', async () => {
-      for (const p of [a.page, b.page]) must(!p._errors.length, p._errors.join(' | '));
+      // (the lite stack has the casino's functions only)
+      for (const p of [a.page, b.page]) { const e = p._errors.filter(x => !/rpc\/bowlmania/.test(x)); must(!e.length, e.join(' | ')); }
     });
     await a.ctx.close(); await b.ctx.close();
   } finally {
