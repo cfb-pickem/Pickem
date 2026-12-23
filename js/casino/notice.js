@@ -329,11 +329,11 @@ function step() {
   if (cur.left <= 0) close(cur, 'timeout');
 }
 
-// The table chat opens over the room bar: a notice under it waits until it closes.
+// The open table chat covers the room bar (on a phone, its dimmed backdrop does): a notice under it waits until it closes.
 function underChat() {
   if (!root.classList.contains('in-head')) return false;
   const a = root.getBoundingClientRect();
-  return [...document.querySelectorAll('.czc-panel:not([hidden])')].some(p => {
+  return [...document.querySelectorAll('.czc-panel:not([hidden]), .czc-scrim:not([hidden])')].some(p => {
     const r = p.getBoundingClientRect();
     return r.width && r.bottom > a.top && r.top < a.bottom && r.right > a.left && r.left < a.right;
   });
