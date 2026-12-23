@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { meterNote, recentLine } from '../../js/casino/jackpot.js';
 import { describe, foldSession } from '../../js/casino/history.js';
 import { winCells, chipsFor, paytableRows } from '../../js/casino/videoslots.js';
-import { betForTap, sameBet, betName } from '../../js/casino/roulette.js';
+import { againBets, betForTap, betName, findSpin, sameBet } from '../../js/casino/roulette.js';
 import { fitAmount, mergeWager, oddsRoom, resultLine } from '../../js/casino/craps.js';
 import { rowPay, splitBet } from '../../js/casino/poker.js';
 import { MACHINES, MACHINE_IDS, validBet } from '../../js/casino/machines.js';
@@ -86,6 +86,25 @@ test('roulette felt: every tap in every mode makes a legal bet (or a partial pic
   assert.ok(!sameBet({ kind: 'dozen', n: 1 }, { kind: 'dozen', n: 2 }));
   assert.equal(betName({ kind: 'straight', nums: [DZ] }), 'Straight up 00');
   assert.equal(betName({ kind: 'column', n: 2 }), 'Column 2 (2 to 1)');
+});
+
+test('roulette: Rebet and Double bring back the last bets this wheel has', () => {
+  const last = [{ kind: 'red', amount: 10 }, { kind: 'trio', nums: [0, DZ, 2], amount: 5 }];
+  assert.deepEqual(againBets('american', last, 2).map(b => b.amount), [20, 10]);
+  assert.deepEqual(againBets('european', last), [{ kind: 'red', amount: 10 }]);
+  assert.deepEqual(againBets('european', last.slice(1)), []);
+  assert.equal(last[0].amount, 10);
+});
+
+test('roulette: a spin whose answer got lost is found in the history, and only that one', () => {
+  const rows = [{ id: 9, bet: 100, summary: { pocket: 1, wheel: 'european', pay: 200 } }, { id: 8, bet: 100, summary: { pocket: 2, wheel: 'european', pay: 0 } }];
+  const spin = { wheel: 'european', total: 100, after: 8 };
+  assert.equal(findSpin(rows, spin).id, 9);
+  assert.equal(findSpin(rows, { ...spin, after: 9 }), null, 'it never went in');
+  assert.equal(findSpin(rows, { ...spin, total: 50 }), null, 'another tab spun');
+  assert.equal(findSpin(rows, { ...spin, wheel: 'american' }), null);
+  assert.equal(findSpin(rows, { ...spin, after: null }), null);
+  assert.equal(findSpin([], { ...spin, after: 0 }), null);
 });
 
 test('craps felt: amounts fitted to a bet are always accepted by the rules', () => {
