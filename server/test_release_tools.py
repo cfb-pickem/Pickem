@@ -85,8 +85,12 @@ def _suite(files: dict, *names, **env):
 
 
 SUITE = {"test_ok.py": "", "test_bad.py": "raise SystemExit(1)", "test_255.py": "raise SystemExit(255)",
-         "test_dir.py": "import os\nopen(os.environ['PICKY_LIVE_FLAG_DIR'] + '/x', 'x')",
-         "test_dir2.py": "import os\nopen(os.environ['PICKY_LIVE_FLAG_DIR'] + '/x', 'x')",
+         "test_dir.py": "import os\nassert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR']), os.environ['PICKY_LOW_LOCK']\n"
+                       "open(os.environ['PICKY_LOW_LOCK'], 'x')\n"
+                       "assert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR'])",
+         "test_dir2.py": "import os\nassert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR']), os.environ['PICKY_LOW_LOCK']\n"
+                       "open(os.environ['PICKY_LOW_LOCK'], 'x')\n"
+                       "assert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR'])",
          # takes its whole pool worker down: no exit code is left behind
          "test_kill.py": "import os, signal\nos.kill(os.getppid(), signal.SIGKILL)",
          "test_speed.py": "raise SystemExit(1)", "test_z.py": "raise SystemExit(1)"}
@@ -94,7 +98,8 @@ SUITE = {"test_ok.py": "", "test_bad.py": "raise SystemExit(1)", "test_255.py": 
 
 def test_parallel_suite_loses_no_failure():
     """same verdict, order and files one by one or three at a time; a killed worker and whatever it kept from starting
-    count as failed; each file gets its own flag dir"""
+    count as failed; each file gets its own locks, outside its flag dir (a file in there
+    reads as a live text)"""
     calm = {k: v for k, v in SUITE.items() if k != "test_kill.py"}
     want = "FAILS: test_255.py test_bad.py test_speed.py test_z.py eval-no-model import-contract"
     one, three = _suite(calm, PICKY_SUITE_JOBS="1"), _suite(calm)

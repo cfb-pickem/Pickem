@@ -11,17 +11,18 @@ if [ "$1" = __one ]; then  # __one <name> <file>: one file with its own flag dir
   name=$2 f=$3 t0=$SECONDS
   # test /group and GATE calls mark "live texts": keep them out of the real /tmp/picky-live, where every one would
   # pause the box's background model work for the gate's quiet period (ollama_gate, 2026-12-01)
-  export PICKY_LIVE_FLAG_DIR=$SUITE/$name.d
-  mkdir -p $PICKY_LIVE_FLAG_DIR
+  export PICKY_LIVE_FLAG_DIR=$SUITE/$name.live
+  d=$SUITE/$name.d  # its own locks and state: never in the flag dir, where any new file reads as a live text (5 min)
+  mkdir -p $PICKY_LIVE_FLAG_DIR $d
   # ... and the gate's low slot too (eval/run.py --no-model already does this): on the real /tmp/picky-ollama-low.lock
   # a test's side stream queued behind whatever real background runner held it (picky-night's replay runs next to this
   # suite), so test_live_flag timed out "flaky" and the suite's gate tests could hold up real gated work (2026-12-03)
-  export PICKY_LOW_LOCK=$PICKY_LIVE_FLAG_DIR/low.lock
+  export PICKY_LOW_LOCK=$d/low.lock
   # rationed + armed one-shot bits (rare_bits): a test reply must never spend the live budget or a live armed bit
   # (2026-12-03: test_router's TG recall answer fired TG's armed line during the release suite)
-  export PICKY_BITS_STATE=$PICKY_LIVE_FLAG_DIR/bits.json PICKY_ARMED_BITS=$PICKY_LIVE_FLAG_DIR/armed.json
-  export PICKY_COLD_OPEN=$PICKY_LIVE_FLAG_DIR/cold_open.json  # nor the armed voice cold open (voice.py)
-  export PICKY_BRAIN_STATE=$PICKY_LIVE_FLAG_DIR/brain.json  # model defaults stay gemma's whatever runs live (brain.py)
+  export PICKY_BITS_STATE=$d/bits.json PICKY_ARMED_BITS=$d/armed.json
+  export PICKY_COLD_OPEN=$d/cold_open.json  # nor the armed voice cold open (voice.py)
+  export PICKY_BRAIN_STATE=$d/brain.json  # model defaults stay gemma's whatever runs live (brain.py)
   case $name in
     eval-no-model) $PY -I eval/run.py --no-model > /tmp/kt-$TAG-nomodel.log 2>&1;;
     import-contract) $LINTPY -I $WT/tools/release/import_contract.py $WT > /tmp/kt-$TAG-imports.log 2>&1;;

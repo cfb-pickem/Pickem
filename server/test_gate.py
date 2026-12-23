@@ -26,7 +26,7 @@ os.environ["PICKY_GATE_QUIET"] = "0"  # 300 preemptions back to back: the quiet 
 sys.path.insert(0, ".")
 import chat  # noqa: E402
 
-OPEN = {"n": 0, "served": 0, "aborted": 0}
+OPEN = {"n": 0, "served": 0, "aborted": 0, "tokens": 40}  # tokens: a full reply, ~2 s
 
 
 async def fake_ollama(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
@@ -45,7 +45,7 @@ async def fake_ollama(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
             await writer.drain()
             return
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n")
-        for i in range(40):  # ~2 s of "tokens"
+        for i in range(OPEN["tokens"]):
             writer.write(json.dumps({"message": {"content": f"w{i} "}, "done": False}).encode() + b"\n")
             await writer.drain()
             await asyncio.sleep(0.05)
@@ -164,6 +164,9 @@ async def test_preemptions(n=300):
     the test is preempted, Ollama's connection closes, the member starts at once."""
     reset()
     chat.TEST_BACKOFF, backoff = 0.0, chat.TEST_BACKOFF  # keep 300 cycles quick
+    # the reply outlasts any wait for the member: at ~2 s, one busy second on the Mac let it finish before the member
+    # arrived, so there was nothing to preempt and the release was blocked (2026-12-23)
+    OPEN["tokens"] = 2000
     waits = []
     try:
         for i in range(n):
@@ -182,7 +185,7 @@ async def test_preemptions(n=300):
                 await asyncio.sleep(0.02)
             assert OPEN["n"] == 0, f"cycle {i}: {OPEN['n']} Ollama connections still open"
     finally:
-        chat.TEST_BACKOFF = backoff
+        chat.TEST_BACKOFF, OPEN["tokens"] = backoff, 40
     assert chat.GATE.stats["preemptions"] == n
     assert not chat.GATE.test_busy and chat.GATE.members() == 0
     assert max(waits) < 0.5, f"member waited {max(waits):.2f}s for a preempted test"
