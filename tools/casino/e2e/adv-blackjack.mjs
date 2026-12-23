@@ -22,7 +22,7 @@ import { config, makeUser, cleanup, newContext, signInFast, launch, log } from '
 
 const argv = process.argv.slice(2);
 const vps = argv.filter(a => a === 'iphone' || a === 'desktop');
-const cfg = config('local');
+const cfg = config('local', argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : undefined);
 cfg.teamBase = argv.includes('--team-base') ? Number(argv[argv.indexOf('--team-base') + 1]) : 2100;
 const DB = 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
 const psql = sql => execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-tAq', '-c', sql], { encoding: 'utf8' }).trim();

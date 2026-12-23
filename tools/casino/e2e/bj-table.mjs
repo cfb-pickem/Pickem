@@ -68,6 +68,7 @@ try {
     await live('bj-stand'); await tap('bj-stand'); await settled(); await sleep(1500);
     const x = await log_(h), i = x.findIndex(q => q.up.split(' ').length > 1), r = x.findIndex(q => q.res);
     const draw = x.slice(i, r);
+    must(draw.length > 2, `few samples: ${JSON.stringify(x.map(q => [q.t, q.up, q.res, q.chips]))}`);
     must(draw.length > 2 && draw.every(q => q.chips >= 1 && q.amt === '100'), 'chips up while the dealer draws: ' + JSON.stringify(draw.map(q => [q.up, q.chips, q.amt])));
     must(!x.slice(0, r).some(q => /Place your bet/.test(q.msg)), 'no "Place your bet" before the result');
     const val = { 6: 6, 5: 5, 2: 2, 3: 3, 9: 9 };
