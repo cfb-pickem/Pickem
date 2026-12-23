@@ -9,6 +9,8 @@
 // to wager that much; a bar pinned to the bottom of the screen counts down and shows
 // "wagered X of Y" on every game (casino_offer_clock). The server settles it: the page only
 // asks. An offer marked pop (Charlie's hand-held ones) pops up to accept on every visit.
+// A free roulette spin (kind free_roulette, "The underground casino") has its bet picker and
+// wheel in the card: offerRoulette.js, loaded only for a player who has one.
 // The commissioner also gets the Promo desk (casino_promo_dash / casino_promo_admin):
 // sent / redeemed / return rate by kind and segment, paused kinds, the kill switch.
 import { fmt } from './ui.js';
@@ -30,6 +32,7 @@ const CSS = `
 .czo-body{padding:0 1rem .75rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .czo-card{display:flex;align-items:center;gap:.75rem;padding:.75rem 0;border-bottom:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .czo-card:last-child{border-bottom:0}
+.czo-card.is-fr{display:block;scroll-margin-top:7.5rem}
 .czo-card.is-hot{margin:0 -.5rem;padding:.75rem .5rem;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));border-radius:var(--cz-r-sm,6px)}
 .czo-txt{flex:1;min-width:0}
 .czo-title{font:500 1rem 'Oswald',sans-serif;color:var(--cz-ivory,#efe8d6)}
@@ -110,8 +113,8 @@ const CLOCK_POLL_MS = 5000;
 export function startOffers(casino, el) {
   if (!el) return;
   injectOnce();
-  const st = { data: null, open: false, dash: null, dashOpen: false, hot: null, busy: false,
-    clock: null, clockAt: 0, clockBal: null, clockBusy: false, shown: null, popped: new Set() };
+  const st = { data: null, open: false, dash: null, dashOpen: false, hot: null, scrolled: false, busy: false,
+    clock: null, clockAt: 0, clockBal: null, clockBusy: false, shown: null, popped: new Set(), fr: new Map() };
   const wanted = Number(new URLSearchParams(location.search).get('offer')) || null;
 
   async function load() {
@@ -122,6 +125,8 @@ export function startOffers(casino, el) {
     casino.afterReveal('offers', () => take(d));   // a win boost or insurance that just paid is in it
   }
   function take(d) {
+    // a refresh after the free roulette spin (or in the middle of it) opens on the result
+    if (!st.data && (d.offers || []).some(o => o.kind === 'free_roulette')) st.open = true;
     st.data = d;
     if (wanted && !st.hot) {
       st.hot = wanted;
@@ -135,11 +140,17 @@ export function startOffers(casino, el) {
     render();
     setClock(st.data.clock, st.data.balance);
     popUp();
-    if (st.hot) el.querySelector(`[data-offer-id="${st.hot}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const hot = st.hot && !st.scrolled && el.querySelector(`[data-offer-id="${st.hot}"]`);   // once: a later poll must not pull the page away
+    if (hot) { st.scrolled = true; hot.scrollIntoView({ block: hot.classList.contains('is-fr') ? 'start' : 'center', behavior: 'smooth' }); }
   }
 
   function card(o) {
     let act = '';
+    if (o.kind === 'free_roulette') {
+      return `<div class="czo-card is-fr${o.id === st.hot ? ' is-hot' : ''}" data-offer-id="${o.id}" data-testid="offer-card" data-status="${esc(o.status)}">
+        <div class="czo-title">${esc(o.title)}</div>${o.status === 'offered' ? `<div class="czo-line">${esc(o.line)}</div>` : ''}
+        <div data-fr="${o.id}"></div></div>`;
+    }
     if (o.status === 'offered') act = `<button class="czo-btn" data-act="claim" data-id="${o.id}" data-testid="offer-claim">Claim</button>`;
     else if (o.status === 'armed' && o.mech === 'free_spins') act = `<button class="czo-btn" data-act="spin" data-id="${o.id}" data-testid="offer-spin">Spin (${o.spins_left})</button>`;
     else if (o.status === 'used') act = `<span class="czo-done" data-testid="offer-status">${o.paid > 0 ? '+' + fmt(o.paid) : 'Done'}</span>`;
@@ -150,6 +161,18 @@ export function startOffers(casino, el) {
     return `<div class="czo-card${o.id === st.hot ? ' is-hot' : ''}" data-offer-id="${o.id}" data-testid="offer-card" data-status="${esc(o.status)}">
       <div class="czo-txt"><div class="czo-title">${esc(o.title)}</div><div class="czo-line">${esc(o.line)}</div>
       <div class="czo-meta" data-testid="offer-meta"${ends}>${esc(meta)}</div></div>${act}</div>`;
+  }
+
+  // The free roulette spin's own element goes back into its card after every redraw.
+  async function mountRoulette(offers) {
+    const mine = offers.filter(o => o.kind === 'free_roulette');
+    if (!mine.length || !st.open) return;
+    const { freeRoulette } = await import('./offerRoulette.js');
+    for (const o of mine) {
+      if (!st.fr.has(o.id)) st.fr.set(o.id, freeRoulette(casino, o, load));
+      st.fr.get(o.id).update(o);
+      el.querySelector(`[data-fr="${o.id}"]`)?.replaceChildren(st.fr.get(o.id).el);
+    }
   }
 
   // ---- the wagering clock bar ----
@@ -285,6 +308,7 @@ export function startOffers(casino, el) {
         </div>
         ${d.commissioner && st.dashOpen ? dashHtml(st.dash) : ''}
       </div>` : ''}</div>`;
+    mountRoulette(offers).catch(() => {});
   }
 
   async function act(btn) {

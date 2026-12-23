@@ -3,6 +3,8 @@
 #   tools/casino/door.sh status            is the human check on, who passed it lately, arrests
 #   tools/casino/door.sh off | on          the switch; takes effect on the next bet, no deploy
 #   tools/casino/door.sh undo <key>        undo a seizure: gives back exactly what was taken, takes the scene down
+#   tools/casino/door.sh escape-on <key>   the daily escape spin (red or black, a hit ends "Evil Picky only"); escape-off
+#   tools/casino/door.sh back <key>        undo an escape: Evil Picky's room and Evil Picky's texts again
 # DOOR_DB=postgres://... runs it on another database (tests).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -18,8 +20,15 @@ case "${1:-status}" in
   off) run "update public.casino_door_cfg set enabled = false, updated_at = now() where id returning enabled" ;;
   undo) [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "usage: door.sh undo <key>   (door.sh status lists the keys)"; exit 1; }
     run "select public.casino_arrest_undo('$2')" ;;
+  escape-on|escape-off|back) [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "usage: door.sh $1 <key>   (door.sh status lists the keys)"; exit 1; }
+    if [[ $1 = back ]]; then
+      run "select public.casino_escape_back('$2')"
+      echo "Now his texts: tools/picky_evil.py on \"<team>\""
+    else run "update public.casino_arrests set escape_on = $([[ $1 = escape-on ]] && echo true || echo false) where key = '$2' and undone_at is null returning name, escape_on"; fi ;;
   status) run "select 'human check' as what, case when enabled then 'ON' else 'off' end as value from public.casino_door_cfg
       union all select 'passes in the last day', count(*)::text from public.casino_human where verified_at > now() - interval '1 day'
-      union all select 'arrest ' || key, name || ': ' || seized || case when undone_at is null then ' seized' else ' given back' end from public.casino_arrests" ;;
-  *) sed -n '2,6p' "$0"; exit 1 ;;
+      union all select 'arrest ' || key, name || ': ' || seized || case when undone_at is null then ' seized' else ' given back' end
+        || case when undone_at is not null then '' when freed_at is not null then ', escaped' when escape_on then ', daily escape spin on' else '' end
+        from public.casino_arrests" ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

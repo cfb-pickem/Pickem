@@ -173,6 +173,21 @@ test('shell: failed moves resync the balance; broke submit is single-flight', ()
   assert.match(s, /if \(busy\) return;/, 'Enter + button cannot double-submit the phrase');
 });
 
+test('shell: a balance read that fails goes again until one gets through', async () => {
+  const s = src('js/casino/shell.js');
+  const body = s.match(/^let resyncTimer[\s\S]*?\n\}\n/m)[0] + s.match(/^async function roundOver\([\s\S]*?\n\}\n/m)[0];
+  let reads = 0, bal = null; const waits = [];
+  const noop = () => {};
+  const till = { busy: () => false, revealing: () => false, epoch: () => 0 };
+  const rpc = async () => { if (++reads < 4) throw new Error('offline'); return { balance: 5215, riding: 0 }; };
+  const run = new Function('rpc', 'till', 'state', 'setBalance', 'showRiding', 'showLord', 'applyPhrase', 'tierUpdate', 'openBroke', 'setTimeout', 'clearTimeout', 'console',
+    `${body}; return resyncSoon;`)(rpc, till, {}, n => { bal = n; }, noop, noop, noop, noop, noop, (fn, ms) => { waits.push(ms); queueMicrotask(fn); }, noop, { warn: noop });
+  run();
+  for (let i = 0; i < 50; i++) await null;
+  assert.equal(bal, 5215);
+  assert.deepEqual(waits, [400, 2000, 4000, 8000]);
+});
+
 test('slots: reels move on transform (no layout shift), lever is a real touch control', () => {
   const s = src('js/casino/slots.js');
   assert.doesNotMatch(s, /animate\(\[\s*\{\s*top:/, 'reels must not animate top');

@@ -4,7 +4,8 @@
 #   tools/casino/run.sh            # all casino migrations + every tools/casino/sql/*.test.sql
 #   tools/casino/run.sh slots      # only sql/slots.test.sql (migrations still all applied)
 # A test file fails by raising an exception (psql ON_ERROR_STOP). Each file runs in
-# its own fresh database, so tests can't lean on each other's rows.
+# its own copy of a freshly migrated database, so tests can't lean on each other's rows,
+# and JOBS (default 4) of them run side by side.
 set -e
 export LC_ALL=${LC_ALL:-en_US.UTF-8}
 here=${0:A:h}; root=${here:h:h}; mig=$root/supabase/migrations
@@ -17,17 +18,22 @@ trap "$PGBIN/pg_ctl -D $data stop -m fast >/dev/null; rm -rf $data" EXIT
 sleep 1
 migs=($mig/*_picky_loser_casino.sql(N) $mig/*_casino_*.sql(N) $mig/*_tiebreaker_blackjack_off_in_playoffs.sql(N))
 tests=($here/sql/${1:-*}.test.sql(N))
-fail=0; n=0
+P=($PGBIN/psql -h $data -p $port -U postgres -v ON_ERROR_STOP=1 -q -tA)
+$PGBIN/createdb -h $data -p $port -U postgres tpl
+$P -d tpl -f $here/mirror.sql >/dev/null
+for m in $migs; do $P -d tpl -f $m >/dev/null; done
+# each file: its own copy of that database, JOBS at a time; results print in file order
+one() {
+  local t=$1 out t0=$SECONDS
+  $PGBIN/createdb -h $data -p $port -U postgres -T tpl $2
+  if out=$($P -d $2 -f $t 2>&1); then print -r -- "PASS ${t:t} $((SECONDS - t0))s"; [[ -n $VERBOSE ]] && print -r -- "$out"; return 0
+  else print -r -- "FAIL ${t:t} $((SECONDS - t0))s"; print -r -- "$out" | tail -20; touch $data/failed; fi
+}
+n=0
 for t in $tests; do
-  db=t_$((++n))
-  $PGBIN/createdb -h $data -p $port -U postgres $db
-  P=($PGBIN/psql -h $data -p $port -U postgres -d $db -v ON_ERROR_STOP=1 -q -tA)
-  $P -f $here/mirror.sql >/dev/null
-  for m in $migs; do $P -f $m >/dev/null; done
-  if out=$($P -f $t 2>&1); then
-    echo "PASS ${t:t}"; [[ -n $VERBOSE ]] && print -r -- "$out"
-  else
-    echo "FAIL ${t:t}"; print -r -- "$out" | tail -20; fail=1
-  fi
+  while (( ${#jobstates} >= ${JOBS:-4} )); do sleep 0.1; done
+  n=$((n+1)); one $t t_$n > $data/out.$n &
 done
-exit $fail
+wait
+for ((i=1;i<=n;i++)); do cat $data/out.$i; done
+[[ ! -e $data/failed ]]

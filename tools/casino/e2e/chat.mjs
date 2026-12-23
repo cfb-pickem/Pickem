@@ -8,9 +8,10 @@
 // covers none of the cards or bet controls and adds no scrolling; A's message pops
 // over A's seat on B's phone and in B's drawer, carried by a Realtime 'chat' poke
 // (counted on B's websocket) well inside the 4 s poll; B's unread badge; B's one-tap
-// quick line closes the drawer and reaches A; the server's 2-second limit shows in
-// the drawer; a stranger can't read the table's chat; and the game still deals
-// with the drawer open (it doesn't cover the controls) and after a tap outside.
+// quick line closes the drawer and reaches A; two lines in a row both land (the
+// second waits out the server's 2-second limit); a stranger can't read the table's
+// chat; and after a tap above the sheet the game still deals.
+// The phone layout itself (keyboard, failed sends, 120 messages) is chat-phone.mjs.
 // Every test user and table is removed.
 import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, launch, log, noHorizontalScroll } from './lib.mjs';
 
@@ -50,12 +51,11 @@ async function open(browser, u) {
 }
 
 // Is every control/card fully visible and on top (nothing of ours over it)?
-// cards=false: the open drawer (top of the screen) only has to leave the controls free
-const covered = (page, cards = true) => page.evaluate(cards => {
+const covered = page => page.evaluate(() => {
   const sels = ['[data-testid="bj-deal"]', '[data-testid="bj-bet-amount"]', '[data-testid="bj-hit"]', '[data-testid="bj-stand"]',
                 '[data-testid="bj-double"]', '[data-testid="bj-split"]', '[data-testid="bj-surrender"]', '[data-testid="bj-pp"]', '.cbet-chip',
-                ...(cards ? ['.cbj-dcards', '.cbj-hands', '[data-testid="bj-me"]', '[data-testid="bj-seat"]'] : [])];
-  const chat = [...document.querySelectorAll('.czc-btn, .czc-panel:not([hidden])')].map(e => e.getBoundingClientRect());
+                '.cbj-dcards', '.cbj-hands', '[data-testid="bj-me"]', '[data-testid="bj-seat"]'];
+  const chat = [...document.querySelectorAll('.czc-btn:not(.czc-peek), .czc-panel:not([hidden])')].map(e => e.getBoundingClientRect());
   const bad = [];
   for (const s of sels) {
     for (const el of document.querySelectorAll(s)) {
@@ -68,7 +68,7 @@ const covered = (page, cards = true) => page.evaluate(cards => {
     }
   }
   return [...new Set(bad)];
-}, cards);
+});
 const scrollH = page => page.evaluate(() => document.scrollingElement.scrollHeight);
 
 async function main() {
@@ -141,24 +141,20 @@ async function main() {
       await b.page.getByTestId('chat-quick').filter({ hasText: 'Nice hand' }).click();
       await b.page.getByTestId('chat-panel').waitFor({ state: 'hidden', timeout: 3000 });
       await a.page.waitForFunction(n => [...document.querySelectorAll('[data-testid="chat-msg"]')]
-        .some(x => x.textContent === `${n}: Nice hand`), B.name, { timeout: 3000 });
-      await a.page.waitForFunction(n => [...document.querySelectorAll('[data-testid="chat-bubble"]')]
-        .some(x => x.dataset.name === n && x.textContent === 'Nice hand'), B.name, { timeout: 3000 });
+        .some(x => x.querySelector('.czc-text').textContent === `${n}: Nice hand`), B.name, { timeout: 3000 });
       await shot(a.page, '4-a-quick');
     });
 
-    await step('server rate limit shows in the drawer', async () => {
-      await b.page.waitForTimeout(2100);                      // past B's 2 s from the quick line
+    await step('two lines in a row both land, past the server rate limit', async () => {
       await b.page.getByTestId('chat-open').click();
-      await b.page.getByTestId('chat-input').fill('first');
-      await b.page.getByTestId('chat-send').click();
-      await b.page.waitForFunction(() => document.querySelector('[data-testid="chat-input"]').value === '', null, { timeout: 3000 });
-      await b.page.getByTestId('chat-input').fill('second too fast');
-      await b.page.getByTestId('chat-send').click();
-      await b.page.waitForFunction(() => /slow down/i.test(document.querySelector('[data-testid="chat-error"]')?.textContent || ''), null, { timeout: 3000 });
-      must(await b.page.getByTestId('chat-input').inputValue() === 'second too fast', 'a refused line stays in the box');
-      must(await b.page.getByTestId('chat-panel').isVisible(), 'the drawer stays open');
-      await shot(b.page, '5-b-slowdown');
+      for (const line of ['first', 'second right behind it']) {
+        await b.page.getByTestId('chat-input').fill(line);
+        await b.page.getByTestId('chat-send').click();
+      }
+      await b.page.waitForFunction(() => !document.querySelector('.is-sending'), null, { timeout: 9000 });
+      must(await b.page.getByTestId('chat-retry').count() === 0, 'a line was refused');
+      await a.page.waitForFunction(() => /first[\s\S]*second right behind it/.test(document.querySelector('[data-testid="chat-log"]').textContent), null, { timeout: 6000 });
+      await shot(b.page, '5-b-two');
     });
 
     await step("a stranger can't read or write this table's chat", async () => {
@@ -171,19 +167,19 @@ async function main() {
       must(Array.isArray(rows) && rows.length === 0, `stranger's REST read: ${JSON.stringify(rows)}`);
       const mine = await fetch(`${cfg.api}/rest/v1/casino_table_chat?select=id,body&table_id=eq.${table}`,
         { headers: { apikey: cfg.anon, Authorization: `Bearer ${sa.access_token}` } }).then(r => r.json());
-      must(Array.isArray(mine) && mine.length === 3 && mine.some(m => /cursed/.test(m.body)), `A's REST read: ${JSON.stringify(mine)}`);
+      must(Array.isArray(mine) && mine.length === 4 && mine.some(m => /cursed/.test(m.body)), `A's REST read: ${JSON.stringify(mine)}`);
     });
 
-    await step('play goes on: the drawer covers no controls, B bets with it open, a tap outside closes it', async () => {
-      must(await b.page.getByTestId('chat-panel').isVisible(), 'drawer still open');
-      const bad = await covered(b.page, false);
-      must(!bad.length, `open drawer overlaps ${bad.join(', ')}`);
+    await step('play goes on: a tap above the sheet closes it and both bet', async () => {
+      for (const p of [a.page, b.page]) {
+        await p.getByTestId('chat-scrim').click({ position: { x: 40, y: 20 } });
+        await p.getByTestId('chat-panel').waitFor({ state: 'hidden', timeout: 8000 });
+      }
       await b.page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 30000 });
       await b.page.getByTestId('bj-bet-amount').fill('100');
       await b.page.getByTestId('bj-bet-amount').dispatchEvent('change');
       await b.page.getByTestId('bj-pp').fill('0');
       await b.page.getByTestId('bj-deal').click();          // Playwright refuses to click a covered button
-      await b.page.getByTestId('chat-panel').waitFor({ state: 'hidden', timeout: 3000 });
       await a.page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 30000 });
       await a.page.getByTestId('bj-bet-amount').fill('100');
       await a.page.getByTestId('bj-bet-amount').dispatchEvent('change');
@@ -201,7 +197,8 @@ async function main() {
     });
 
     await step('no page errors', async () => {
-      for (const p of [a.page, b.page]) must(!p._errors.length, p._errors.join(' | '));
+      // (the lite stack has the casino's functions only)
+      for (const p of [a.page, b.page]) { const e = p._errors.filter(x => !/rpc\/bowlmania/.test(x)); must(!e.length, e.join(' | ')); }
     });
     await a.ctx.close(); await b.ctx.close();
   } finally {

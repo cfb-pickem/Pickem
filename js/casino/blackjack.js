@@ -75,6 +75,7 @@ const CSS = `
 .cbj-hand{display:flex;flex-direction:column;align-items:center;gap:.25rem;padding:.35rem;border-radius:.8rem;border:2px solid transparent;min-width:0}
 .cbj-hand.cbj-act{border-color:var(--cz-line-strong,rgba(201,162,74,.6));background:rgba(201,162,74,.08)}
 .cbj-hbet{font-size:.75rem;opacity:.85;white-space:nowrap}
+.cbj-hbet .cbj-res{line-height:0}   /* the result joins the bet line without making it taller: the buttons stay put */
 .cbj-msg{text-align:center;font-size:.9rem;opacity:.85;padding:.4rem 0;min-height:1.6rem}
 .cbj-result{text-align:center;font:600 1.35rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-brass-hi,#dfbd6e);font-variant-numeric:tabular-nums;
   min-height:1.7rem;animation:cbj-fade .3s ease-out both}
@@ -374,6 +375,7 @@ const CSS2 = `
   .cbj-dside{padding-top:0;gap:2px}
   .cbj-top{min-height:30px}.cbj-top .cbj-ghost{min-height:30px}
   .cbj-others.cbj-many .cbj-shand{position:relative;margin-bottom:9px}
+  .cbj-others.cbj-many .cbj-sst{font-size:.52rem;letter-spacing:0}.cbj-others.cbj-many .cbj-sst .lv-dots{display:none}
   .cbj-others.cbj-many .cbj-mtot{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);margin:0;background:#0c2f1f;line-height:1.25}
 }
 @media (min-width:640px){

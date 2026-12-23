@@ -919,6 +919,11 @@ def main(argv: list[str]) -> int:
                     print("arrest:", said)
             except Exception as e:  # noqa: BLE001  never stops the scan
                 print(f"arrest: {type(e).__name__}: {e}"[:300])
+            try:  # his escape spin hit -> Evil Picky off for him
+                for line in casino_arrest.escaped(dry="--dry" in argv):
+                    print("arrest:", line)
+            except Exception as e:  # noqa: BLE001
+                print(f"escape: {type(e).__name__}: {e}"[:300])
             res = bigloss(dry=True if "--dry" in argv else None)
         if res["found"] or res["sent"] or res["dropped"]:
             print(json.dumps(res, indent=1, default=str))

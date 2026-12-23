@@ -150,10 +150,8 @@ function tagHtml(p) {
 export function rowHtml(p) {
   const prog = p.is_lord
     ? '<span class="clb-pct">Crowned</span>'
-    : p.commissioner
-      ? '<span class="clb-pct">Can\'t be crowned</span>'
-      : `<span class="clb-pct">${pct(p.progress)} to the crown</span>`;
-  const fill = p.commissioner && !p.is_lord ? 0 : Math.min(100, Number(p.progress) || 0);
+    : `<span class="clb-pct">${pct(p.progress)} to the crown</span>`;
+  const fill = Math.min(100, Number(p.progress) || 0);
   return `<li class="clb-row${p.is_me ? ' is-me' : ''}${p.is_lord ? ' is-lord' : ''}${p.diamond ? ' is-diamond' : ''}${p.tier === 'black' ? ' is-black' : ''}" data-testid="leaderboard-row" data-team-id="${esc(p.team_id)}">
     <div class="clb-rank" data-testid="leaderboard-rank">${p.is_lord ? '<span class="clb-lord" data-testid="leaderboard-lord-mark" title="The Lord">Lord</span>' : esc(p.rank)}</div>
     <div class="clb-who"><span class="clb-name" data-testid="leaderboard-name">${esc(p.name)}</span>${tagHtml(p)}</div>

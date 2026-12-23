@@ -91,12 +91,13 @@ try {
     await noHorizontalScroll(a.page, 'reveal on a phone');
   });
 
+  // On a phone the header is one short bar and the member chip hides (b289763); a wide screen shows it.
   await step('closing it stamps seen, flair on; a reload does not show it again', async () => {
     await tid(a.page, 'casino-diamond-ok').click();
     await tid(a.page, 'casino-diamond-reveal').waitFor({ state: 'detached', timeout: 5000 });
     await a.page.waitForTimeout(800);
     must(psql(`select diamond_seen_at is not null from casino_wallets where user_id='${A.id}'`) === 't', 'seen stamped');
-    must(await tid(a.page, 'casino-diamond-title-chip').isVisible(), 'Diamond Member title');
+    must(await a.page.evaluate(() => document.body.classList.contains('cz-diamond')), 'flair on');
     await shot(a.page, 'flair-hero-iphone', { clip: { x: 0, y: 0, width: 390, height: 420 } });
     await a.page.reload();
     await a.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
@@ -106,22 +107,30 @@ try {
   });
 
   await step('tapping the member chip opens Your Diamond Benefits', async () => {
-    await tid(a.page, 'casino-diamond-title-chip').click();
-    const card = tid(a.page, 'casino-diamond-benefits');
+    const w = await open(browser, 'desktop', A);
+    const chip = tid(w.page, 'casino-diamond-title-chip');
+    await chip.waitFor({ state: 'visible', timeout: 10000 });
+    must(/Diamond Member/.test(await chip.textContent()), 'Diamond Member title');
+    await chip.click();
+    const card = tid(w.page, 'casino-diamond-benefits');
     await card.waitFor({ state: 'visible', timeout: 5000 });
     const t = await card.textContent();
     must(/Your Diamond Benefits/.test(t) && /5% better odds/.test(t) && /Instant reload/.test(t) && /Black Diamond/.test(t), 'benefits: ' + t.slice(0, 200));
-    await shot(a.page, 'benefits-iphone');
+    await shot(w.page, 'benefits-desktop');
     await card.locator('.czd-card-x').click();
     await card.waitFor({ state: 'detached', timeout: 3000 });
+    must(!w.page._errors.length, w.page._errors.join(' | '));
+    await w.ctx.close();
   });
 
-  await step('a winning spin pays the 5% extra and toasts it', async () => {
+  // The bonus is routine since 41e065e: a "+$1,245" tick under the balance, no line of its own (notice.mjs has the limits).
+  await step('a winning spin pays the 5% extra and ticks it on the balance', async () => {
     const b0 = bal(A);
     psql(`select casino_slots_resolve('${A.id}', 100, array[11,3,13])`);   // Picky jackpot 250x
     must(bal(A) === b0 - 100 + 25000 + 1245, `paid ${bal(A) - b0}`);
     await a.page.evaluate(() => dispatchEvent(new Event('online')));
-    await a.page.locator('.cz-toast', { hasText: /Diamond bonus\s*\+\$1,245/ }).waitFor({ state: 'visible', timeout: 5000 });
+    await a.page.locator('.czn-tick', { hasText: /\+\$?1,245/ }).waitFor({ state: 'visible', timeout: 8000 });
+    must(!(await a.page.locator('.cz-toast', { hasText: /Diamond bonus/ }).count()), 'no line for a routine bonus');
   });
 
   await step('Leaderboard: Diamond badge, Diamond Club, play counts', async () => {
@@ -193,6 +202,7 @@ try {
     let err = '';
     try { await rpcAs(cfg, sa, 'casino_slots_spin', { p_bet: 50001 }); } catch (e) { err = String(e); }
     must(/50,000/.test(err), `50,001 not refused: ${err || 'it ran'}`);
+    await tid(a.page, 'casino-tab-leaderboard').click();   // the room doors live in the lobby on a phone (b289763)
     await tid(a.page, 'casino-room-locked').waitFor({ state: 'visible', timeout: 5000 });
     must(/Black Diamond only: 500 reloads/.test(await tid(a.page, 'casino-room-locked').textContent()), 'teaser');
     err = '';
@@ -224,7 +234,7 @@ try {
     await rv.waitFor({ state: 'detached', timeout: 5000 });
     must(psql(`select black_seen_at is not null from casino_wallets where user_id='${A.id}'`) === 't', 'black seen stamped');
     must(await a.page.evaluate(() => document.body.classList.contains('cz-black')), 'black flair');
-    must(/Black Diamond Member/.test(await tid(a.page, 'casino-diamond-title-chip').textContent()), 'black chip');
+    must(/Black Diamond Member/.test(await tid(a.page, 'casino-diamond-title-chip').textContent()), 'black chip label');
     await a.page.reload();
     await a.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
     await a.page.waitForTimeout(1500);
@@ -278,6 +288,7 @@ try {
     const r = await rpcAs(cfg, sa, 'casino_slots_spin', { p_bet: 75000 });
     must(r && r.balance != null, '75,000 spin in the room');
     await noHorizontalScroll(a.page, 'room on a phone');
+    await tid(a.page, 'casino-tab-leaderboard').click();
     await tid(a.page, 'casino-room-leave').click();
     await a.page.waitForLoadState('load');
     await a.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });

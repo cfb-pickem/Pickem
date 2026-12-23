@@ -118,7 +118,8 @@ create temp table r3 as select pg_temp.pair(
   'a0000000-0000-0000-0000-000000000007', $q$select public.casino_slot_spin('tailgate', 100)$q$,
   'a0000000-0000-0000-0000-000000000007', $q$select public.casino_slot_spin('tailgate', 100)$q$) as r;
 do $$
-declare r jsonb := (select r from r3); a jsonb := r->0; b jsonb := r->1;
+-- on a busy machine the second one can get to the wallet first: a is the one that landed
+declare r jsonb := (select case when (r->0->>'ok')::boolean then r else jsonb_build_array(r->1, r->0) end from r3); a jsonb := r->0; b jsonb := r->1;
 begin
   perform pg_temp.check((a->>'ok')::boolean, 'first spin lands ' || a::text);
   if (b->>'ok')::boolean then
