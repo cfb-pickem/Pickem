@@ -142,7 +142,8 @@ export function planThrow(seed, dice) {
   return { ms, wallMs: Math.round(Math.min(paths[0].wall, paths[1].wall) * 1000 * k), hits, frames };
 }
 
-/** Pure: how many rolls the shooter holding the dice has made (a seven-out passes the dice). */
+/** Pure: how many rolls the shooter holding the dice has made (a seven-out passes the dice).
+ *  Only for a table that has no count from the server yet: the list stops at 20 rolls. */
 export function shooterRolls(rolls) {
   let point = null, n = 0;
   for (const d of rolls || []) {
@@ -166,7 +167,7 @@ export function callFor(d, hadPoint) {
   if (s === 11) return { big: 'Yo eleven!', sub: hadPoint ? 'Pay the field.' : 'Winner on the pass line.', tone: hadPoint ? '' : 'win' };
   if (s === 2) return { big: 'Aces!', sub: hadPoint ? 'Craps two. The field pays double.' : 'Craps two. Line away.', tone: hadPoint ? '' : 'out' };
   if (s === 3) return { big: 'Ace-deuce!', sub: hadPoint ? 'Craps three. Pay the field.' : 'Three craps. Line away.', tone: hadPoint ? '' : 'out' };
-  if (s === 12) return { big: 'Boxcars!', sub: hadPoint ? 'Midnight. The field pays double.' : "Craps twelve. Bar the don'ts.", tone: hadPoint ? '' : 'out' };
+  if (s === 12) return { big: 'Boxcars!', sub: hadPoint ? 'Midnight. The field pays triple.' : "Craps twelve. Bar the don'ts.", tone: hadPoint ? '' : 'out' };
   const how = [4, 6, 8, 10].includes(s) ? (hard ? `${cap(w)} the hard way` : `Easy ${w}`) : cap(w);
   if (hadPoint == null) return { big: `${how}!`, sub: `The point is ${w}. Mark it.`, tone: 'mark' };
   if (s === hadPoint) return { big: `Winner! ${how}!`, sub: 'Winner on the pass line. Pay the line.', tone: 'win' };
@@ -184,11 +185,18 @@ const mini = n => `<svg class="ccr-mini" viewBox="0 0 10 10" aria-hidden="true">
 const PROP_ART = { any7: '<b>Seven</b>', anycraps: '<b>Craps</b>', yo: mini(5) + mini(6), aces: mini(1) + mini(1), boxcars: mini(6) + mini(6), acedeuce: mini(1) + mini(2) };
 const short = v => (v >= 1000 ? `${Math.round(v / 100) / 10}K` : String(v));
 
-/** Pure: round a chip down to what this bet accepts (place 6/8 in 6s, odds in their multiples). 0 = can't. */
-export function fitAmount(kind, num, amount) {
-  if (kind === 'place') return amount - (amount % multipleFor(PLACE, num));
-  if (kind === 'odds') return amount - (amount % multipleFor(num.lay ? LAY_ODDS : TRUE_ODDS, num.pt));
-  return amount;
+/** Pure: round a chip down to what this bet accepts (place 6/8 in 6s, odds in their multiples). 0 = can't.
+ *  min: the room's table minimum; a 5,000 chip on the 6 goes up to 5,004 in Vegas, not down to a refused 4,998. */
+export function fitAmount(kind, num, amount, min = 1) {
+  const m = kind === 'place' ? multipleFor(PLACE, num) : kind === 'odds' ? multipleFor(num.lay ? LAY_ODDS : TRUE_ODDS, num.pt) : 1;
+  const down = amount - (amount % m);
+  return min > 1 && amount >= min && down < min ? down + m : down;
+}
+
+/** Pure: a wager on top of the ones waiting for the roll. The same spot adds up (the server takes 30 wagers a roll). */
+export function mergeWager(list, w) {
+  const i = list.findIndex(p => p.kind === w.kind && p.target === w.target && (p.num ?? null) === (w.num ?? null));
+  return i < 0 ? [...list, w] : list.map((p, j) => (j === i ? { ...p, amount: p.amount + w.amount } : p));
 }
 
 /** Pure: the most odds that can go behind a bet {k, a, o} on point pt. */
@@ -205,7 +213,7 @@ export function resultLine(r) {
   const name = r.k === 'place' ? `Place ${r.n}` : r.k === 'hard' ? `Hard ${r.n}` : (r.k === 'come' || r.k === 'dcome') && r.n ? `${NAMES[r.k]} ${r.n}` : NAMES[r.k] || r.k;
   if (r.result === 'win') return `${name} wins ${fmt(Number(r.ret) - Number(r.stake))}`;
   if (r.result === 'push') return `${name} pushes`;
-  return `${name} loses`;
+  return Number(r.ret) > 0 ? `${name} loses, ${fmt(Number(r.ret))} odds back` : `${name} loses`;   // come odds are off coming out
 }
 
 
@@ -433,7 +441,9 @@ export default function mount(el, casino) {
   let table = { point: null, bets: [] };    // what the server says is on the felt
   let pending = [];                          // new wagers waiting for the next roll
   let rolls = [];
+  let hand = 0;                              // how many rolls this shooter has made
   let busy = false;
+  let lost = null;                           // the bets of a roll that got no answer (it may have gone in)
   let newShooter = true;                     // the next roll is a new shooter's first (five dice offered)
   let lastPull = Promise.resolve();
   let puck = null;                           // {x, y, on} where the puck sits
@@ -470,7 +480,7 @@ export default function mount(el, casino) {
       <p>Pass Line wins on 7 or 11 coming out, loses on 2, 3 or 12; then hit the point before a 7. Don't Pass is the opposite (12 pushes).
       Come and Don't Come work the same once there is a point. Odds behind the line pay true odds (2 to 1 on 4 and 10, 3 to 2 on 5 and 9,
       6 to 5 on 6 and 8): up to 3x, 4x, 5x the flat bet; lay up to 6x behind Don't. Place 4 or 10 pays 9 to 5, 5 or 9 pays 7 to 5, 6 or 8 pays 7 to 6.
-      Field pays even money on 3, 4, 9, 10, 11 and double on 2 and 12. Hard 4 and 10 pay 7 to 1, hard 6 and 8 pay 9 to 1.
+      Field pays even money on 3, 4, 9, 10, 11, double on 2 and triple on 12. Hard 4 and 10 pay 7 to 1, hard 6 and 8 pay 9 to 1.
       Props are one roll: Any Seven 4 to 1, Any Craps 7 to 1, Yo and Ace-Deuce 15 to 1, Aces and Boxcars 30 to 1.
       Place bets, hardways and come odds are off on the come-out roll.</p></details>
     <div class="ccr-hist"></div>
@@ -638,7 +648,7 @@ export default function mount(el, casino) {
         <div class="ccr-box ccr-wide" data-bet="come" data-testid="craps-come" role="button" tabindex="0">Come ${chipsFor('come', null)}</div>
         <div class="ccr-box ccr-wide" data-bet="dcome" data-testid="craps-dcome" role="button" tabindex="0">Don't Come ${chipsFor('dcome', null)}</div>
       </div>
-      <div class="ccr-box ccr-wide ccr-field" data-bet="field" data-testid="craps-field" role="button" tabindex="0">Field 2 · 3 · 4 · 9 · 10 · 11 · 12 (2 and 12 pay double) ${chipsFor('field', null)}</div>
+      <div class="ccr-box ccr-wide ccr-field" data-bet="field" data-testid="craps-field" role="button" tabindex="0">Field 2 · 3 · 4 · 9 · 10 · 11 · 12 (2 pays double, 12 triple) ${chipsFor('field', null)}</div>
       <div class="ccr-two">
         <div class="ccr-box ccr-wide" data-bet="dont" data-testid="craps-dont" role="button" tabindex="0">Don't Pass ${chipsFor('dont', null)}
           ${pt && table.bets.some(b => b.k === 'dont') ? `<button type="button" class="ccr-oddsbtn" data-odds="dont">lay odds</button>` : ''}
@@ -671,7 +681,7 @@ export default function mount(el, casino) {
   // The marker board: the last rolls and how long this shooter has had the dice.
   function board() {
     $('.ccr-rolls').innerHTML = rolls.slice(-8).map(d => { const s = d[0] + d[1]; return `<span class="${s === 7 ? 'seven' : ''}">${s}</span>`; }).join('');
-    const n = shooterRolls(rolls), hot = n >= 8;
+    const n = hand, hot = n >= 8;
     $('.ccr-shoot').textContent = !n ? 'New shooter' : hot ? `Hot hand · ${n} rolls` : `Shooter · ${n} roll${n === 1 ? '' : 's'}`;
     pit.classList.toggle('is-hot', hot);
     if (hot && !embers && !reduced()) {
@@ -762,7 +772,7 @@ export default function mount(el, casino) {
   // ---------- betting ----------
   function tryAdd(w) {
     try { addBet(projected(), w); } catch (e) { casino.toast(e.message.replace(/^./, c => c.toUpperCase()) + '.'); return false; }
-    pending.push(w);
+    pending = mergeWager(pending, w);
     unlock();
     if (soundEnabled()) scheduleClick(0, 0.6, 0);
     paint();
@@ -774,7 +784,7 @@ export default function mount(el, casino) {
     let amount = chip.value;
     if (!Number.isInteger(amount) || amount < 1) { casino.toast('Pick a chip amount first.'); return; }
     if (kind === 'place') {
-      amount = fitAmount('place', num, amount);
+      amount = fitAmount('place', num, amount, casino.minBet?.());
       if (amount < 1) { casino.toast(`Place the ${num} in multiples of ${multipleFor(PLACE, num)}.`); return; }
     }
     tryAdd({ kind, amount, ...(num != null ? { num } : {}) });
@@ -788,7 +798,7 @@ export default function mount(el, casino) {
     const pt = target === 'pass' || target === 'dont' ? t.point : b.n;
     const room = oddsRoom(b, pt);
     let amount = Math.min(chip.value, room);
-    amount = fitAmount('odds', { lay: target === 'dont' || target === 'dcome', pt }, amount);
+    amount = fitAmount('odds', { lay: target === 'dont' || target === 'dcome', pt }, amount, casino.minBet?.());
     if (amount < 1) { casino.toast(room < 1 ? 'Odds are maxed out there.' : `Odds on the ${pt} go in multiples of ${multipleFor(target === 'dont' || target === 'dcome' ? LAY_ODDS : TRUE_ODDS, pt)}.`); return; }
     tryAdd({ kind: 'odds', target, amount, ...(target === 'come' || target === 'dcome' ? { num } : {}) });
   }
@@ -800,7 +810,7 @@ export default function mount(el, casino) {
       const v = await casino.rpc('casino_craps_take_down', { p_kind: kind, p_num: num });
       apply(v);
       casino.setBalance(v.balance);
-    } catch (e) { casino.toast(e.message); }
+    } catch (e) { casino.toast(e.message); await resync(); }
     busy = false;
     paint();
   }
@@ -808,6 +818,7 @@ export default function mount(el, casino) {
   function apply(v) {
     table = { point: v.point == null ? null : Number(v.point), bets: (v.bets || []).map(b => ({ k: b.k, n: b.n == null ? null : Number(b.n), a: Number(b.a), o: Number(b.o || 0) })) };
     rolls = v.rolls || [];
+    hand = v.hand == null ? shooterRolls(rolls) : Number(v.hand);
     // pending bets that no longer fit (the point moved) are dropped with a note
     const keep = [];
     let t = { point: table.point, bets: table.bets };
@@ -816,10 +827,53 @@ export default function mount(el, casino) {
     pending = keep;
   }
 
+  // What's on the felt right now, said out loud (coming back to the table, or after an error).
+  function sayPoint() {
+    newShooter = !hand;
+    if (table.point) { call(`The point is ${table.point}`, 'Shooter has the dice.'); msg.textContent = `Point is ${table.point}. Shooter has the dice.`; }
+    else msg.textContent = "Coming out. Pass line or don't?";
+  }
+
+  // Something failed: show the table the server has. A roll whose answer got lost may have gone in all the
+  // same (the list of rolls moved): its bets are down, so they must not go down again.
+  // Returns true if that roll went in, false if not, null if there's still no signal.
+  async function resync() {
+    let v;
+    try { v = await casino.rpc('casino_craps_state', {}); } catch { return null; }
+    const moved = JSON.stringify(v.rolls || []) !== JSON.stringify(rolls);
+    const wentIn = !!lost && moved;
+    if (wentIn) pending = [];
+    apply(v);
+    casino.setBalance(v.balance);
+    lost = null;
+    if (moved) {
+      sayPoint();
+      const d = rolls[rolls.length - 1];
+      if (d) {
+        pos = HOME.map((h, i) => ({ x: h.x, y: h.y, rx: FACE_ROT[d[i]][0], ry: FACE_ROT[d[i]][1], rz: i ? 8 : -6 }));
+        dice.forEach((die, i) => { die.setAttribute('aria-label', `Die showing ${d[i]}`); die.dataset.face = String(d[i]); });
+        place();
+      }
+      if (wentIn && d) {
+        msg.innerHTML = `${d[0]} + ${d[1]} = ${d[0] + d[1]}${table.point ? `. Point is ${table.point}` : ''}<small>That roll went in while the connection was out. The felt and your balance are up to date.</small>`;
+        hist.refresh();
+      }
+    }
+    paint();
+    return wentIn;
+  }
+
   // ---------- a roll ----------
   async function roll() {
     if (busy) return;
     if (chip.held) return;
+    if (lost) {                               // first find out what became of the last one
+      busy = true; rollBtn.disabled = true;
+      const wentIn = await resync();
+      busy = false; rollBtn.disabled = false;
+      if (wentIn === null) { casino.toast('Still no connection. Your last roll will show here when it is back.'); return; }
+      if (wentIn) return;
+    }
     if (!pending.length && !table.bets.length) { casino.toast('Put a bet down first. Pass Line is the classic.'); return; }
     busy = true; rollBtn.disabled = true;
     unlock();
@@ -837,7 +891,9 @@ export default function mount(el, casino) {
       held.release();
       casino.toast(e.message);
       call('No roll', 'Try that again.');
-      if (motion) lastPull = pullHome();
+      if (motion) await (lastPull = pullHome());
+      if (!/^[0-9A-Z]{5}$/.test(e.code || '')) { lost = sent; await sleep(400); }   // not a refusal from the database: no answer
+      await resync();
       busy = false; rollBtn.disabled = false;
       return;
     }
@@ -863,7 +919,7 @@ export default function mount(el, casino) {
     await sleep(motion ? PACE.RESULT_BEAT_MS : 80);   // the dice land, then the result
     const hadPoint = table.point;
     const before = table.bets;
-    const handLen = shooterRolls(rolls) + 1;
+    const handLen = hand + 1;
     apply(v);
     const sum = d[0] + d[1];
     const sevenOut = hadPoint != null && sum === 7;
@@ -875,7 +931,7 @@ export default function mount(el, casino) {
     msg.innerHTML = `${head}<small>${res.length ? res.map(resultLine).join(' &middot; ') : 'No decision'}${ret ? ` &middot; paid ${fmt(ret)}` : ''}</small>`;
     const c = callFor(d, hadPoint);
     if (sevenOut && handLen >= 8) call('Seven out!', `Give the shooter a hand. ${handLen} rolls.`, 'out');
-    else if (!sevenOut && shooterRolls(rolls) === 8 && c.tone !== 'win') call(c.big, "Shooter's on fire. Keep 'em coming.", 'win');
+    else if (!sevenOut && hand === 8 && c.tone !== 'win') call(c.big, "Shooter's on fire. Keep 'em coming.", 'win');
     else call(c.big, c.sub, c.tone);
     if (c.tone === 'out') man.react('oops'); else if (c.tone === 'win') man.react('smug');
     paint();
@@ -908,9 +964,8 @@ export default function mount(el, casino) {
   paint();
   casino.rpc('casino_craps_state', {}).then(v => {
     apply(v);
-    newShooter = !shooterRolls(rolls);
     casino.setBalance(v.balance);
     paint();
-    if (table.point) { call(`The point is ${table.point}`, 'Shooter has the dice.'); msg.textContent = `Point is ${table.point}. Shooter has the dice.`; }
+    sayPoint();
   }).catch(e => casino.toast(e.message));
 }

@@ -8,7 +8,7 @@ import { meterNote, recentLine } from '../../js/casino/jackpot.js';
 import { describe, foldSession } from '../../js/casino/history.js';
 import { winCells, chipsFor, paytableRows } from '../../js/casino/videoslots.js';
 import { betForTap, sameBet, betName } from '../../js/casino/roulette.js';
-import { fitAmount, oddsRoom, resultLine } from '../../js/casino/craps.js';
+import { fitAmount, mergeWager, oddsRoom, resultLine } from '../../js/casino/craps.js';
 import { rowPay, splitBet } from '../../js/casino/poker.js';
 import { MACHINES, MACHINE_IDS, validBet } from '../../js/casino/machines.js';
 import { coverage, DZ } from '../../js/casino/rouletteLogic.js';
@@ -115,6 +115,30 @@ test('craps felt: amounts fitted to a bet are always accepted by the rules', () 
   assert.equal(resultLine({ k: 'pass', n: null, result: 'win', stake: 10, ret: 20 }), 'Pass Line wins 10');
   assert.equal(resultLine({ k: 'dont', n: null, result: 'push', stake: 10, ret: 10 }), "Don't Pass pushes");
   assert.equal(resultLine({ k: 'come', n: 8, result: 'lose', stake: 10, ret: 0 }), 'Come 8 loses');
+  assert.equal(resultLine({ k: 'come', n: 6, result: 'lose', stake: 400, ret: 300 }), 'Come 6 loses, 300 odds back');
+});
+
+test('craps felt: one table-minimum chip is never rounded down to a bet the room refuses', () => {
+  for (const [min, n, want] of [[5000, 6, 5004], [5000, 8, 5004], [100000, 6, 100002], [5000, 4, 5000]]) {
+    assert.equal(fitAmount('place', n, min, min), want);
+    assert.doesNotThrow(() => addBet({ point: 6, bets: [] }, { kind: 'place', num: n, amount: want }));
+  }
+  assert.equal(fitAmount('odds', { lay: false, pt: 6 }, 5003, 5000), 5000);
+  assert.equal(fitAmount('odds', { lay: true, pt: 6 }, 5000, 5000), 5004);
+  assert.equal(fitAmount('place', 6, 25000, 5000), 24996, 'over the minimum it still rounds down');
+  assert.equal(fitAmount('place', 6, 5, 1), 0, 'main floor: 5 on the 6 is still refused by name');
+});
+
+test('craps felt: chips on the same spot are one wager', () => {
+  let l = [];
+  for (let i = 0; i < 31; i++) l = mergeWager(l, { kind: 'field', amount: 10 });
+  assert.deepEqual(l, [{ kind: 'field', amount: 310 }]);
+  l = mergeWager(l, { kind: 'place', num: 6, amount: 12 });
+  l = mergeWager(l, { kind: 'place', num: 8, amount: 12 });
+  l = mergeWager(l, { kind: 'odds', target: 'come', num: 6, amount: 5 });
+  l = mergeWager(l, { kind: 'odds', target: 'pass', amount: 5 });
+  l = mergeWager(l, { kind: 'place', num: 6, amount: 6 });
+  assert.deepEqual(l.map(w => w.amount), [310, 18, 12, 5, 5]);
 });
 
 test('video poker: paytable columns and bet splitting', () => {
