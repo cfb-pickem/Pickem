@@ -451,6 +451,8 @@ function casinoIn() {
 
 async function loadBonus() {
   if (page() !== 'casino' || state.bonus || !casinoIn()) return;
+  if (Date.now() < (state.bonusAsk || 0)) return;   // the tick is every second: a refused or slow read tries again in 10
+  state.bonusAsk = Date.now() + 10000;
   try {
     const { data, error } = await (await client()).rpc('casino_nye');
     if (!error && data) state.bonus = data;
