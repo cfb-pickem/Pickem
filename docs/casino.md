@@ -776,3 +776,33 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
   once ever (outbox key + `cfb-pickem-private/casino_arrest_post.json`), from the 5-minute `com.pickem.casino-bigloss` job.
   Never after an undo. See it: `casino_arrest.py status`. Off: `touch cfb-pickem-private/CASINO_ARREST_PAUSE`.
 - Off switches for the rest: `tools/casino/door.sh off` (nobody is checked), `door.sh undo <key>` (no scene, no post).
+
+## The Sportsbook (2026-12-23, migration 20261224000000, `js/casino/sportsbook.js` + `sportsLogic.js`)
+
+Charlie: "Add sports betting to Picky's casino." Play money, no real books, no branding. The Sports tab.
+
+- **What**: college football (every remaining bowl and the playoff), NFL, NBA, college basketball. All four are the same
+  ESPN scoreboard shape, read and settled by the same code; a league is a row in `casino_sports_leagues` (`active`).
+  Spread, moneyline ("To win"), total. One pick is a single, 2 to 6 picks from different games one parlay. Pregame only.
+- **Off switch**: `tools/casino/sportsbook.sh off` (`on`, `status`). No board, no bets; open tickets still settle.
+- **Lines**: `casino_sports_feed_tick()` in the minute tick reads up to 3 scoreboard days a minute from ESPN: every 2 to
+  3 minutes around kickoffs and live tickets, 10 for today and tomorrow, 30 further out. Both sides of a market must agree
+  or it isn't offered; a missing spread or total price is -110; a missing moneyline isn't offered. A line not re-read
+  within 45 minutes is hidden and can't be bet. Our first read decides who is "home", so a neutral-site swap can't flip a bet.
+- **Betting** (`casino_sports_bet` -> `casino_sports_place`): the page sends the line and price the player saw; if either
+  moved, or a game closed, nothing is taken and the current quotes come back. Closes at the scheduled kickoff by server
+  time, or at once when ESPN or the pool's own `all_games` says the game started. `key` makes a double tap one ticket. The
+  normal bet rules (`casino_take_bet`), the door, one ticket returns 1,000,000 at most, 20 open tickets per player.
+- **Rounding, once**: `casino_sports_payout()`, stake x exact odds of the winning legs, rounded down.
+- **Money**: ledger game `sportsbook`, one debit and at most one credit per ticket (unique index). Room, Diamond and bowl
+  bonuses and win boosts do NOT apply. A sports bet does count toward an offer's betting clock.
+- **Riding**: `casino_riding()` includes open stakes, so at 0 with a live ticket a player isn't broke (no reload), and VIP,
+  the throw-out, the Lord, the heist ("finish first") and the leaderboard's house card behave. A lost ticket moves no
+  money, so a trigger on the ticket runs the VIP and Lord checks.
+- **Settling** (`casino_sports_settle`, every minute): only a final read twice, 4+ minutes apart. Push or called-off legs drop out of a
+  parlay; nothing left = the stake back. Overtime counts. No result 48 hours after kickoff = refund, but not while our own
+  reads are failing. A final that changes after payout is flagged (`casino_sports_health()`), never clawed back.
+- **Watchdog**: uptime services `sportsbook` (ticket overdue 8+ hours, or no good read in an hour) and `sportsbook-scores`
+  (a corrected final that would have graded a bet differently).
+- **Never reads picks**: of the pool's tables only `all_games."Status"`.
+- Tests: `tools/casino/run.sh sportsbook`, `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).

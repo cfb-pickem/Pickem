@@ -246,7 +246,9 @@ function showRiding(r) {
   el.hidden = !state.riding;
   const where = [...state.rideGames];
   // An open sports ticket rides for days, long after the tables are done.
-  if (state.tickets > 0 && state.tickets >= state.riding) { state.rideGames.clear(); el.textContent = `+${fmt(state.riding)} on sports bets`; return; }
+  const bets = state.riding > 0 && state.tickets >= state.riding;
+  el.classList.toggle('is-bets', bets);
+  if (bets) { state.rideGames.clear(); el.textContent = `+${fmt(state.riding)} in bets`; return; }
   el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} riding`;
 }
 

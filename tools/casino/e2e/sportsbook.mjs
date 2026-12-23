@@ -61,7 +61,7 @@ try {
   await page.waitForTimeout(1500);
   ok(await bal() === 9900, 'one stake left the wallet');
   ok(sql(`select count(*) from casino_sports_tickets where user_id = '${p.id}'`) === '1', 'a double tap is one ticket');
-  ok(/\+100 on sports bets/.test(await page.locator('#cz-riding').innerText()), 'the header says it is riding');
+  ok(/\+100 in bets/.test(await page.locator('#cz-riding').innerText()), 'the header says it is riding');
 
   // a parlay whose line moves while the slip is open, then a game that starts early
   await odd(0, 'total', 'over').click(); await odd(1, 'ml', 'away').click(); await odd(1, 'spread', 'home').click(); await odd(2, 'spread', 'away').click();
