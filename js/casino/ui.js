@@ -91,9 +91,10 @@ export function fitBet({ wanted, balance, cap = Infinity, min = 1, step = 1 }) {
 }
 const CAP = 50000;                 // casino_take_bet's max outside the High Roller Room
 
-export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true } = {}) {
-  const capNow = () => (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
-  const club = casino.room && casino.room() === 'tenm';
+export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true, max = 0 } = {}) {
+  // max: the game's own limits, the same in every room (hold'em): no room minimum, no Club items
+  const capNow = () => max || (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
+  const club = !max && casino.room && casino.room() === 'tenm';
   // the line under the chips names the room you're in (Vegas used to read "High Roller Room");
   // vegas.js repaints it with the room's odds on its next update
   const capText = () => {
@@ -101,15 +102,16 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     if (room === 'vegas' || room === 'evil') return `${room === 'vegas' ? 'Vegas' : "Evil Picky's"}: ${fmt(lo)} minimum, no max bet`;
     return capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`;
   };
-  let chipRoom = casino.room ? casino.room() : 'main';
+  const roomNow = () => (max || !casino.room ? 'main' : casino.room());
+  let chipRoom = roomNow();
   if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
-  initial = Math.max(initial, casino.minBet ? casino.minBet() : 1);   // Vegas / Evil: the table minimum
+  if (!max) initial = Math.max(initial, casino.minBet ? casino.minBet() : 1);   // Vegas / Evil: the table minimum
   injectOnce();
   el.innerHTML = `
     <div class="cbet">
       <div class="cbet-top">
         <span class="cbet-label">Bet</span>
-        <input class="cbet-input" type="number" inputmode="numeric" min="${min}" step="1"
+        <input class="cbet-input" type="number" inputmode="numeric" min="${min}" step="1"${max ? ' data-own' : ''}
                value="${initial}" aria-label="Bet amount" data-testid="${testid}-amount">
         ${rebet ? `<button type="button" class="cbet-mini" data-act="rebet" data-testid="${testid}-rebet" title="Same as your last bet">Rebet</button>
         <button type="button" class="cbet-mini" data-act="double" data-testid="${testid}-double" title="Double your last bet">2x</button>` : ''}
@@ -127,11 +129,11 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   const input = el.querySelector('input');
   const stepNow = () => Math.max(1, Math.floor(Number(typeof step === 'function' ? step() : step) || 1));
   const maxBet = () => {
-    const top = Math.min(noCap ? Infinity : capNow(), Math.floor(casino.balance() || 0));
+    const top = Math.min(noCap && !max ? Infinity : capNow(), Math.floor(casino.balance() || 0));
     return top === Infinity ? top : Math.floor(top / stepNow()) * stepNow();
   };
   // the room's table minimum can change while the box is up (walking into Vegas)
-  const minNow = () => Math.max(min, casino.minBet ? casino.minBet() : 1);
+  const minNow = () => Math.max(min, !max && casino.minBet ? casino.minBet() : 1);
   const clamp = n => {
     n = Math.floor(Number(n) || 0);
     const top = maxBet();
@@ -157,7 +159,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   // the balance moved: never leave a bet up that the wallet can't cover
   function fit() {
     if (!input.isConnected || casino.balance() == null || document.activeElement === input) return;   // never under their thumb; change clamps it
-    input.value = fitBet({ wanted, balance: casino.balance(), cap: noCap ? Infinity : capNow(), min: minNow(), step: stepNow() });
+    input.value = fitBet({ wanted, balance: casino.balance(), cap: noCap && !max ? Infinity : capNow(), min: minNow(), step: stepNow() });
   }
   document.addEventListener('casino:balance', fit);
   fit();
@@ -167,7 +169,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   wireChips();
   // the room is known (or changes) after the box is drawn: swap in that room's chips
   if (!club) document.addEventListener('casino:room', () => {
-    const room = casino.room();
+    const room = roomNow();
     const row = el.querySelector('.cbet-chips');
     if (!row || !el.isConnected || roomChips(room) === roomChips(chipRoom)) return;
     chipRoom = room;
@@ -181,7 +183,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   // Rebet: the last bet placed here; 2x: double it. Both fit the wallet and the room.
   const lastKey = `cz-last-bet:${testid}`;
   let last = Math.floor(Number((() => { try { return localStorage.getItem(lastKey); } catch (e) { return 0; } })()) || 0);
-  const fitNow = n => fitBet({ wanted: n, balance: casino.balance(), cap: noCap ? Infinity : capNow(), min: minNow(), step: stepNow() });
+  const fitNow = n => fitBet({ wanted: n, balance: casino.balance(), cap: noCap && !max ? Infinity : capNow(), min: minNow(), step: stepNow() });
   el.querySelector('[data-act="rebet"]')?.addEventListener('click', () => {
     if (!last) { casino.toast?.('No last bet yet. Place one first.'); return; }
     choose(fitNow(last));

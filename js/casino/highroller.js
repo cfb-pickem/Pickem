@@ -4,8 +4,8 @@
 // step past the velvet rope. Inside there is no max bet (everywhere else a bet is
 // capped at 50,000). The server owns all of it (migration
 // 20261212080000_casino_diamond_lord.sql): casino_room('high' | 'main') checks
-// the pass and stands the player up from any table, casino_take_bet applies the
-// cap, casino_sit only seats players with their own room. The page reloads after
+// the pass, casino_take_bet applies the cap by the player's own room (a table seats
+// players from every room since 2026-12-23). The page reloads after
 // a room change so every game starts fresh in the right room.
 //
 // This module is the look: the rope at the entrance (locked, with a teaser, for

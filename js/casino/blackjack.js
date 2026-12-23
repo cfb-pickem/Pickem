@@ -1000,6 +1000,8 @@ export default function mount(el, casino) {
   document.addEventListener('casino:seated', onSeated);
   function pokeRefresh() {
     if (busy || !view) return;
+    // the others' moves don't keep my seat warm either while I'm on another tab (see the timer below)
+    if (el.offsetParent === null && !riding(mySeat())) return;
     if (polling) { again = true; return; }
     polling = true; lastPoll = Date.now();
     refresh().finally(() => { polling = false; if (again) { again = false; pokeRefresh(); } });
@@ -1433,7 +1435,7 @@ export default function mount(el, casino) {
     busy = true; render();
     const r = await call('casino_leave', { p_game: 'blackjack' });
     busy = false;
-    if (r.data) { poke(); view = null; applied = r.my; tidy(); relink(); render(); } else render();
+    if (r.data) { poke(); view = null; applied = r.my; tidy(); relink(); tellFloor(); render(); } else render();
   });
   actBtns.forEach(b => b.addEventListener('click', () => {
     unlock();

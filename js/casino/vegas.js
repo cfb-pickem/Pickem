@@ -631,7 +631,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
     if (room === 'evil') x.textContent = `Evil odds: ${v.evil_pct}% on wins. Table minimum ${fmt(min)}, no max`;
   });
   if (room) {
-    document.querySelectorAll('.cbet-input').forEach(i => {
+    document.querySelectorAll('.cbet-input:not([data-own])').forEach(i => {   // hold'em has its own limits
       i.min = String(min);
       if (Number(i.value) < min) i.value = String(min);
     });
