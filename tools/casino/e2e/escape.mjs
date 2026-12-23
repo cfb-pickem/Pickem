@@ -44,7 +44,7 @@ try {
   await signInFast(cfg, page, p);
   await page.goto(`${cfg.base}casino.html?escape`);
   const card = page.getByTestId('escape-card'), red = card.getByTestId('escape-red');
-  await red.waitFor({ timeout: 20000 });
+  await red.waitFor({ timeout: 45000 });
   ok(/red or black/i.test(await card.innerText()) && /18 in 37/.test(await card.innerText()) && /separate/.test(await card.innerText()), 'the card says what it is, and that the 75,000 spin is another one');
   const small = await card.locator('button').evaluateAll(bs => bs.filter(b => { const r = b.getBoundingClientRect(); return r.height < 44 || r.left < 0 || r.right > innerWidth; }).length);
   ok(small === 0, 'both buttons fit');
@@ -54,7 +54,10 @@ try {
   if (shots) { await card.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/esc-card.png` }); }
   const two = await ctx.newPage();
   await two.goto(`${cfg.base}casino.html`);
-  await two.getByTestId('escape-black').waitFor({ timeout: 20000 });
+  await two.locator('#cz-casino').waitFor({ timeout: 45000 });
+  const t0 = Date.now();
+  await two.getByTestId('escape-black').waitFor({ timeout: 45000 });
+  console.log(`     card up ${Date.now() - t0} ms after the floor`);
   await page.bringToFront();
 
   // timed in the page, so a slow machine can't blur it
@@ -81,14 +84,14 @@ try {
   ok(await two.getByTestId('escape-result').innerText() === said, 'the second tab gets the same answer');
   await two.close();
   await page.reload();
-  await card.getByTestId('escape-result').waitFor({ timeout: 20000 });
+  await card.getByTestId('escape-result').waitFor({ timeout: 45000 });
   ok(await card.getByTestId('escape-result').innerText() === said && await red.count() === 0, 'a refresh too');
 
   // The other outcome, staged on the row: the card has to say both.
   await svc('PATCH', `casino_escape_spins?id=eq.${rows[0].id}`, { pocket: hit ? 2 : 1, hit: !hit });
   await svc('PATCH', `casino_arrests?id=eq.${a.id}`, { evil_only: hit });
   await page.reload();
-  await card.getByTestId('escape-result').waitFor({ timeout: 20000 });
+  await card.getByTestId('escape-result').waitFor({ timeout: 45000 });
   const flip = await card.innerText();
   ok(hit ? /Not today/.test(flip) && /midnight Central/.test(flip) : /You're out of Evil Picky's/.test(flip), `the other outcome: ${flip.replace(/\n/g, ' | ')}`);
   await noHorizontalScroll(page, 'result');

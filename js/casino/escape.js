@@ -10,7 +10,7 @@ import { reducedMotion } from './pace.js';
 import { soundEnabled, unlock, sfx } from '../slotsound.js';
 
 const CSS = `
-.cze{margin-top:.75rem;padding:.875rem 1rem;background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));border-radius:var(--cz-r,8px)}
+.cze{margin:.75rem 0;padding:.875rem 1rem;background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));border-radius:var(--cz-r,8px)}
 .cze h2{font:500 1.05rem 'Oswald',sans-serif;color:var(--cz-ivory,#efe8d6);margin:0}
 .cze p{margin:.25rem 0 0;font-size:.88rem;line-height:1.4;color:var(--cz-muted,#a29d8e)}
 .cze-picks{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.75rem}
