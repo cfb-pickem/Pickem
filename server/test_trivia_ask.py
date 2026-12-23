@@ -242,6 +242,22 @@ def test_dms_other_groups_and_test_asks_get_a_card_fact_never_a_question():
     assert _is_card_fact(_run("another one", dm=True, chat_id="dm", hist=hist)[0]["sent"])
 
 
+def test_the_trims_keep_closing_quotes():
+    """The sentence splits ate the quote in "...Bowl at Lafayette.' The sponsor", so 4 card facts went out mangled and
+    the card-fact test above failed whenever one of them was drawn (12-23)."""
+    import group_chat as gc
+    fs = [f for f in B.facts() if any(c + " " in f["text"] for c in (".'", '."', ".)"))]
+    assert len(fs) >= 4
+    for f in fs:
+        with patch.object(B, "pick", lambda *a, **k: f):
+            for q in (ASKED, "entertain us"):
+                fresh()
+                out = _run(q, dm=True, chat_id="dm")[0]["sent"]
+                assert f["text"] in out, (q, out)
+    t = 'He said "no." (Really.) Then he left.'
+    assert gc.group_trim(t) == t
+
+
 def test_backstop_never_leaks_the_open_answer():
     fresh()
     _run("trivia time")

@@ -3472,7 +3472,8 @@ def _norm(t: str) -> str:
     return no_repeat.normalize(t)
 
 
-_SENT_SPLIT = re.compile(r"(?<=[.!?])[\"')\]]*\s+(?=\S)")
+# after the end mark and up to two closers (' " ) ]), which stay with their sentence
+_SENT_SPLIT = re.compile(r"""(?:(?<=[.!?])|(?<=[.!?]["')\]])|(?<=[.!?]["')\]]{2}))\s+(?=\S)""")
 _FOR_RECORD = re.compile(r"\bfor the record\b", re.I)
 _FOR_RECORD_CLAUSE = re.compile(r"\bfor the record\b.*?(?:[.!?](?=\s|$)|$)", re.I)
 _FILLER = re.compile(r"(?:^|(?<=[.!?]\s))\s*(look|listen|honestly|look man|real talk)\s*[,:-]\s*"

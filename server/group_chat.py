@@ -831,7 +831,7 @@ chat.race_note = _race_note
 # anyone picked stays hidden: the teamless context never holds an unlocked pick
 # (asserted in _build_context) and chat.pick_claim_check drops a guessed one.
 
-_SENT = re.compile(r"(?<=[.!?])[\"')\]]*\s+(?=\S)")
+_SENT = router._SENT_SPLIT
 ENSURED = "\u2063"  # _collect marks chat._ensure's required fact with it; the trims keep that sentence
 
 
