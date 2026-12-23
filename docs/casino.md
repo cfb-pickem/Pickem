@@ -444,6 +444,10 @@ Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automat
   validate -> `group_outbox.post_dm` (key `casino-promo:<id>`, a Picky-voice template with the deep link
   `casino.html?offer=<id>`) -> `casino_promo_mark_sent`. Why each offer was picked (features, every draw)
   is in the offer's `why` / `pick` and in `cfb-pickem-private/casino_promos.jsonl`.
+- **Bonus clock**: only chips really put in play count. A cancelled race bet or a craps bet taken down comes off
+  the total (after the buzzer too: that part goes back to Picky). Bonus chips sitting in hold'em at the buzzer are
+  owed when they are cashed out; lost at the table, they are never chased. Free spins play by the main floor's
+  rules in every room. Test: `tools/casino/run.sh wager_takeback`.
 - **Not spammy**: 2 per player per rolling week, 48 h apart, no open offer, not within 3 h of their last bet,
   only in their usual part of the day (unless lapsed), at most 5 DMs a run, group_outbox quiet hours, DMs only
   (`PICKY_CASINO_GROUP_POSTS` stays off). "stop promos" / "no more offers" DMed to Picky opts out
