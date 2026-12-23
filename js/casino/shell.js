@@ -56,6 +56,7 @@ const GAMES = {
   vp: () => import('./poker.js'),
   holdem: () => import('./holdem.js'),
   racing: () => import('./racing.js'),
+  sportsbook: () => import('./sportsbook.js'),
   leaderboard: () => import('./leaderboard.js'),
 };
 
@@ -96,7 +97,7 @@ const lordName = () => (state.lord && state.lord.name) || 'Chuck P';
 
 // Which games moved money since the felt was last empty, so "riding" can say
 // where to go finish ("+500 riding at Blackjack"). Learned from the moves this
-// page made; after a reload it falls back to "on the felt".
+// page made; after a reload it falls back to "riding".
 const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vpx?_/, 'Video Poker'], [/^casino_craps_/, 'Craps'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing']];
 
 export const NETWORK_TEXT = 'Lost the connection. Check your signal and try again.';
@@ -145,6 +146,7 @@ async function rpc(fn, args, again = false) {
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
     throw Object.assign(new Error(cleanError(error)), { code: error.code, raw: String(error.message || '') });
   }
+  if (fn === 'casino_sports_state') state.tickets = (data.open || []).reduce((n, t) => n + Number(t.stake), 0);
   if (!/_state$/.test(fn)) for (const [re, name] of RIDE_GAMES) if (re.test(fn)) state.rideGames.add(name);
   return data;
 }
@@ -243,7 +245,9 @@ function showRiding(r) {
   if (!state.riding) state.rideGames.clear();
   el.hidden = !state.riding;
   const where = [...state.rideGames];
-  el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} on the felt`;
+  // An open sports ticket rides for days, long after the tables are done.
+  if (state.tickets > 0 && state.tickets >= state.riding) { state.rideGames.clear(); el.textContent = `+${fmt(state.riding)} on sports bets`; return; }
+  el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} riding`;
 }
 
 // THE BROKE CHECK. Only at exactly zero with nothing riding on a table or an
@@ -365,7 +369,7 @@ function brokeAnswer(r, err) {
       ? `Wrong king. ${state.lord.name} is the Lord now. Certify the new statement.`
       : 'Not even close. Type it exactly, word for word.';
   } else if (r.reason === 'open_hand') {
-    $('cz-broke-err').textContent = 'You still have money on the felt. Finish that hand first.';
+    $('cz-broke-err').textContent = 'You still have money riding. Finish that hand, or wait for your sports bets to settle.';
     setTimeout(closeBroke, 1600);
   } else {
     setBalance(r.balance);
@@ -516,7 +520,7 @@ function relTime(at) {
 }
 
 const GAME_NAMES = { blackjack: 'blackjack', slots: 'the slots', poker: 'video poker', holdem: "hold'em", race: 'the races',
-  roulette: 'roulette', craps: 'the craps table' };
+  roulette: 'roulette', craps: 'the craps table', sportsbook: 'the sportsbook' };
 function feedLine(r) {
   const who = `<b>${escapeHtml(r.name)}</b>`;
   if (r.game === 'welcome') return `${who} walked in and took Picky's 10,000. Welcome, loser.`;
