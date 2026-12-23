@@ -125,7 +125,7 @@ const CSS = `
   .chr-prices{font-size:.68rem;padding:.2rem .35rem}.chr-pr-h,.chr-pr-r{grid-template-columns:1fr 3rem 3rem 3rem}.chr-pr-x{font-size:.62rem}.chr-comm div{display:none}.chr-comm div:last-child{display:block;font-size:.74rem}
   .chr-result{margin:.3rem 0;padding:.4rem .5rem}.chr-mine{font-size:1rem}
   .chr-board{margin-top:.3rem;padding:.35rem}
-  .chr-types{display:flex;overflow-x:auto;gap:.25rem;margin-bottom:.3rem;scrollbar-width:none}.chr-type{flex:none;min-height:32px;font-size:.62rem;padding:0 .5rem}
+  .chr-types{gap:.25rem;margin-bottom:.3rem}.chr-type{min-height:32px;font-size:.62rem;letter-spacing:.03em;padding:0 .2rem}   /* two rows: every bet type in sight, no hidden sideways scroll */
   .chr-board-h{margin-bottom:.2rem}
   .chr-row{min-height:40px;padding:.15rem .35rem}.chr-row+.chr-row{margin-top:.2rem}.chr-num{width:28px;height:28px;font-size:.85rem}
   .chr-name{font-size:.82rem}.chr-backers{font-size:.62rem}.chr-odds b{font-size:.95rem}
@@ -1283,7 +1283,7 @@ export default function mount(el, casino) {
   function tellFloor(v) {
     casino.here?.('race', v && v.table_id ? { table: v.table_id, solo: !!v.solo, seats: (v.seats || []).length, max: v.max_seats || 6 } : null);
   }
-  const onSeated = e => { if (!dead && e.detail && e.detail.game === 'race') refresh(); };
+  const onSeated = e => { if (!dead && e.detail && e.detail.game === 'race') { leaving = false; refresh(); } };
   document.addEventListener('casino:seated', onSeated);
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SPEED = reduced ? 3 : 1;
@@ -1438,6 +1438,7 @@ export default function mount(el, casino) {
     const act = b.dataset.act;
     if (act === 'sound') { setSoundEnabled(!soundEnabled()); if (soundEnabled()) unlock(); else raceSound.crowd(0); paintSnd(); return; }
     if (act === 'solo' || act === 'join') {
+      leaving = false;
       busy = true; lobby.querySelectorAll('button').forEach(x => { x.disabled = true; });
       const r = await call('casino_sit', { p_game: 'race', p_solo: act === 'solo' });
       busy = false; lobby.querySelectorAll('button').forEach(x => { x.disabled = false; });
@@ -1492,11 +1493,10 @@ export default function mount(el, casino) {
     if (v.table === null) {
       // stood up while the tab was hidden, or off the room's list: the race I had money on is still mine to read
       const r = leaving ? null : v.last_result, unseen = r && tableId !== null && !(r.table_id === tableId && r.race_no <= finished);
-      leaving = false;
       view = null; anim = null; finale = null; pending = null; tableId = null;
       lobby.hidden = false; table.hidden = true;
       setBal(v.balance);
-      if (r) { showResult(r, null); $('.chr-result-title').textContent = 'YOUR LAST RACE'; lobby.append(resultEl); }
+      if (r) { showResult(r, null); $('.chr-result-title').textContent = 'YOUR LAST RACE'; lobby.append(resultEl); } else resultEl.hidden = true;
       if (unseen) casino.roundOver();
       stopPolling();
       return;

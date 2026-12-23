@@ -123,7 +123,7 @@ function paint() {
   el.querySelector('.czb-rooms').innerHTML = chips.join('');
   const th = themeOf(cur);
   const b = cur.bonus || {};
-  el.querySelector('.czb-bonus').innerHTML = `<b>${esc(b.name)}</b>: ${esc(b.line)}`
+  el.querySelector('.czb-bonus').innerHTML = `${esc(cur.away)} ${cur.away_pts}, ${esc(cur.home)} ${cur.home_pts}. <b>${esc(b.name)}</b>: ${esc(b.line)}`
     + ` <span data-testid="casino-bowl-mine">${fmt(cur.mine || 0)} / ${fmt(cur.player_cap || 0)} this bowl</span>`;
   el.dataset.current = String(cur.game_id);
   el.dataset.count = String(live.length);
