@@ -63,7 +63,7 @@ Public rule (Charlie, 2026-12-10): the first player whose wallet reaches
   calls `casino_lord_crown(uid, balance)` (internal, EXECUTE revoked), which
   inserts `on conflict (id) do nothing`. Two players crossing at once: the
   second insert waits on the first's key and does nothing; a rolled-back win
-  crowns nobody. The commissioner (Chuck P, the old lord) can't crown himself.
+  crowns nobody. The commissioner (Chuck P) was left out until 2026-12-23; now the same rules cover him.
 - `casino_status()` / `casino_enter()` return `lord`: null or
   `{team_id, name, balance, crowned_at, is_me}`.
 - Page: the banner under the header states the rule, then names the lord
@@ -394,7 +394,13 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
 - After that, `casino_lord_sync()` (called by the deferred `casino_vip_trg` after every wallet / seat / round
   change) gives the crown to whoever holds the most (wallet + felt, ties keep it where it is), live, even under
   1,000,000. Every hand-over is a reign with `moved = true`: the page shows a toast ("the crown has changed hands")
-  instead of the coronation. The commissioner never wears it; view / reset unchanged.
+  instead of the coronation.
+- The commissioner is eligible like anyone (Charlie, 2026-12-23: "if I have the most points I should be eligible to be
+  the lord like anyone else"; migration 20261223200000, which only drops the two exclusions from `casino_lord_crown`
+  and `casino_lord_sync`). He's crowned, keeps it and loses it by the rules above, no edge either way; the reset tool
+  (`casino_lord_admin`) stays and isn't needed for it. While HE is the Lord the site and Picky treat him as the king who
+  took his crown back, and nothing calls him fallen (`casino.king_back()`, the `back` flags in shell.js and
+  coronation.js). When anybody else reigns he's the dethroned ex-king, as before.
 - The reload statement (`casino_reload_phrase`) and Picky read `casino_lord`, so they always name the current Lord.
 - After the full coronation the page shows the $10M tease (`tenm.js`). Millionaires see the locked Club door on
   the main floor; at 10,000,000 it opens (`casino_room('tenm')`), with Picky's snooty welcome. Inside: no chips,
@@ -695,7 +701,7 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
 ## The Lord gets the king treatment (2026-12-22, Charlie)
 
 - While a Lord is crowned he gets what Chuck P gets otherwise: always-warm when he texts, state-media reverence when
-  others bring him up, no roasts. Chuck P is roasted like any other member meanwhile. No Lord (a reset, a failed
+  others bring him up, no roasts. Chuck P is roasted like any other member meanwhile, unless he's the Lord himself. No Lord (a reset, a failed
   lookup, `PICKY_CROWN=0`) = Chuck P's treatment, as before.
 - `casino.load_crown()` / `pin_crown()` read `casino_lord` (15 s cache) once per reply or tick; `casino.crown()` is the
   pinned row, `casino.crown_rule()` the prompt text (tool path, fact pack, classic path, banter, the coach).
