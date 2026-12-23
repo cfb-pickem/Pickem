@@ -473,7 +473,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   meter can't be timed. Major: a line of 4 Picky Crowns on Tailgate Inferno / Prospector's Gold (3 on Neon 7s),
   Grand: 5 crowns (3 on Neon's middle line) or a royal flush on 5 coins of 1,000+; jackpot lines need a bet of
   `casino_jp_cfg().min_bet` (100). `casino_jp_pay` locks the tier row (`for update`), pays it, resets it to the
-  seed and logs `casino_jackpot_wins`, so two simultaneous winners can never take the same pot (the second gets
+  seed and logs `casino_jackpot_wins` (Mini and Minor pay at most their cap: whatever the last bet pushed past
+  it starts the next meter on top of the seed, `20261223163000`), so two simultaneous winners can never take the same pot (the second gets
   the reset meter). The lobby and machines show `casino_jackpots_view()` (polled every 12 s). Minor / Major / Grand
   hits become Picky group posts (`casino_jackpot_unposted`, key `casino-jackpot:<id>`), only with
   `PICKY_CASINO_GROUP_POSTS=1` (OFF).
