@@ -722,6 +722,19 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
   Picks, standings, entry and login are never touched. The crown moves by its own rule.
 - `evil_only` (on the arrest row, default true, no end date): over 100,000 the only room is Evil Picky's, no gift. Off:
   `update casino_arrests set evil_only = false where key = '<key>'`.
+- **The escape spin** (12-23, Charlie: "give him 1 spin a day that if he hits he gets out of Picky's casino", "he can put it on
+  red or black"; migration 20261223193000, `js/casino/escape.js`). For an arrested player on `evil_only` with `escape_on`:
+  - Once per Chicago calendar day (unique `user_id, day` in `casino_escape_spins`) he calls red or black on the single-zero
+    wheel: 18 in 37 (48.6%), green loses, the table's own draw. No stake, no payout, no ledger row. A second tap, tab or
+    refresh gets the same answer. The door treats it as a bet. Not the free 75,000 offer spin; neither uses up the other.
+  - A hit, in the same transaction: `evil_only` false, `freed_at` set, out of the evil room, and his invitation is the gold
+    one again (with the usual gift if that invitation wasn't used). The arrest, the seizure and his balance stay. No more spins.
+  - Evil Picky's texts: `casino_arrest.py escaped()` in the 5-minute `com.pickem.casino-bigloss` job takes his team off
+    `picky_evil.json` once per escape (`casino_escape_done.json`) and texts Charlie one line. Nothing to the group.
+  - Off: `tools/casino/door.sh escape-off <key>` (`escape-on` to restore). Undo a hit: `door.sh back <key>`, then
+    `tools/picky_evil.py on "<team>"`. `door.sh status` shows where he stands.
+  - Picky's one DM: `server/casino_arrest.py offer "<team>" [--dry]`, once ever, after the 75,000 spin's DM is delivered.
+  - Tests: `tools/casino/run.sh escape`, `server/test_casino_arrest.py`, `node tools/casino/e2e/escape.mjs local`.
 - The scene: a mob-movie cartoon on the cinematic player, once per person (`casino_arrest_views`), for two weeks,
   skippable, numbers from the play log. The stock guest, never a likeness.
 - The player in it (12-23, migration 20261223140000: "block his bot first"): `casino_arrest()` answers `human_check` until
