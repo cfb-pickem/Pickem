@@ -134,6 +134,7 @@ async function main() {
     let o;
     for (let i = 0; i < 40; i++) {
       await rpcAs(cfg, s, 'casino_bj_bet', { p_bet: 400 });
+      try { await rpcAs(cfg, s, 'casino_bj_act', { p_action: 'no_insurance' }); } catch (e) { /* no ace up */ }
       for (let k = 0; k < 4; k++) { try { await rpcAs(cfg, s, 'casino_bj_act', { p_action: 'stand' }); } catch (e) { break; } }
       o = (await rpcAs(cfg, s, 'casino_offers')).offers.find(x => x.id === id);
       if (o.status === 'used') break;

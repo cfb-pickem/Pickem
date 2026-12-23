@@ -79,6 +79,7 @@ const PUBLIC = {
 // needs Picky's token). Anything NOT listed here still fails, so a new grant has to be looked at.
 const GRANTED = new Set([
   'casino_arrest', 'casino_arrest_seen', 'casino_badges', 'casino_bet_cap', 'casino_bj_bet2', 'casino_black_at',
+  'casino_escape_spin', 'casino_escape_state', 'casino_offer_roulette_spin',
   'casino_bowl_enter', 'casino_bowls', 'casino_broke_tap', 'casino_chat', 'casino_chat_picky_odds', 'casino_chat_send',
   'casino_chat_visible', 'casino_cheat_diamond', 'casino_craps_roll', 'casino_craps_state', 'casino_craps_take_down',
   'casino_daily', 'casino_daily_claim', 'casino_diamond_at', 'casino_diamond_seen', 'casino_here', 'casino_history',
@@ -256,7 +257,7 @@ async function main() {
     ok(!r.ok && r.reason === 'open_hand', 'broke with live blackjack hand', r);
     const lv = await raw('casino_leave', { p_game: 'blackjack' }, C.tok);
     ok(lv.status >= 400, 'left blackjack with a live hand', lv.status);
-    for (let i = 0; i < 10 && riding(C) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, C.tok);
+    for (let i = 0; i < 10 && riding(C) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, C.tok); await raw('casino_bj_act', { p_action: 'stand' }, C.tok); }
     ok(riding(C) === 0, 'blackjack riding cleared after stand', riding(C));
   } else fail('could not stage a live blackjack hand at zero');
   await call(C, 'casino_leave', { p_game: 'blackjack' });
@@ -348,7 +349,7 @@ async function main() {
   const rt = sql(`insert into casino_tables (game, private, max_seats) values ('race', false, 1) returning id`);
   L.created.tables.add(Number(rt));
   await raw('casino_vp_draw', { p_holds: [] }, A.tok);
-  for (let i = 0; i < 10 && riding(A) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, A.tok);
+  for (let i = 0; i < 10 && riding(A) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, A.tok); await raw('casino_bj_act', { p_action: 'stand' }, A.tok); }
   await raceFinish(A);
   ok(riding(A) === 0, 'A riding after cross-game', riding(A));
   await call(A, 'casino_leave', { p_game: 'race' });
@@ -410,7 +411,7 @@ async function main() {
         ok(ds.filter(x => x.status === 200).length === 1, 'parallel doubles landed', ds.filter(x => x.status === 200).length);
         doubledOnce = true;
       }
-      for (let i = 0; i < 10 && riding(A) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, A.tok);
+      for (let i = 0; i < 10 && riding(A) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, A.tok); await raw('casino_bj_act', { p_action: 'stand' }, A.tok); }
     }
     ok(riding(A) === 0, 'bj riding left after hand', riding(A));
     if (bal(A) < 300) setBal(A, 1000);
@@ -429,7 +430,7 @@ async function main() {
         ok(riding(A) === 200 || riding(A) === 0, 'riding after split', riding(A));
         splitOnce = true;
       }
-      for (let i = 0; i < 10 && riding(A) > 0; i++) await raw('casino_bj_act', { p_action: 'stand' }, A.tok);
+      for (let i = 0; i < 10 && riding(A) > 0; i++) { await raw('casino_bj_act', { p_action: 'no_insurance' }, A.tok); await raw('casino_bj_act', { p_action: 'stand' }, A.tok); }
     }
   }
   L.log('bj split race tried', splitOnce);
