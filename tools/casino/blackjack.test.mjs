@@ -9,6 +9,7 @@ import {
   handTotal, isSoft, isNatural, canSplitCards, dealerPlay, settleHand,
   dealTable, actSeat, allowedFor, standSeat, seatOf, dealerView, handView, cardLabel, isRed,
 } from '../../js/casino/blackjackLogic.js';
+import { insuranceAsk, resultLine } from '../../js/casino/blackjack.js';
 
 const sql = readFileSync(fileURLToPath(new URL('./sql/blackjack.test.sql', import.meta.url)), 'utf8');
 const V = JSON.parse(sql.match(/select \$vectors\$([\s\S]*?)\$vectors\$::jsonb/)[1]);
@@ -145,4 +146,23 @@ test('felt rule text matches the engine; no dead UI copy', () => {
   assert.match(rules, /Late surrender/);
   assert.doesNotMatch(ui, /broke button/i, 'there is no broke button; the refill prompt opens by itself');
   assert.doesNotMatch(ui, /—/, 'no em dashes in user-facing text');
+});
+
+// 2026-12-23 bug hunt (BJ-6, BJ-7): the words match what the hand paid.
+test('result line: insurance and side bets are named when they decide it', () => {
+  const seat = (result, bet, payout, more = {}) => ({ hands: [{ result, bet }], payout, ...more });
+  assert.equal(resultLine(seat('win', 100, 200)).text, 'You win +100');
+  assert.equal(resultLine(seat('push', 100, 100)).text, 'Push');
+  assert.equal(resultLine(seat('lose', 100, 0)).text, 'Dealer wins -100');
+  assert.equal(resultLine(seat('lose', 100, 150, { insurance: 50, ins_payout: 150 })).text, 'Dealer blackjack, insured, even');
+  assert.equal(resultLine(seat('lose', 101, 150, { insurance: 50, ins_payout: 150 })).text, 'Dealer blackjack, insured -1');
+  const side_res = { pp: { amount: 20, payout: 520 }, t3: { amount: 30, payout: 0 } };
+  assert.deepEqual(resultLine(seat('bust', 50, 520, { side_res })), { text: 'Bust, side bets pay +420', net: 420 });
+  assert.equal(resultLine(seat('win', 50, 100, { side_res: { pp: { amount: 50, payout: 0 } } })).text, 'You win, even');
+});
+test('the insurance question gives a price only when it can be bought', () => {
+  assert.match(insuranceAsk(100, { insurance: true }), /costs 50 and pays 2:1/);
+  assert.match(insuranceAsk(100, { insurance: false }), /costs 50, more than you have left/);
+  assert.match(insuranceAsk(1, { insurance: false }), /too small to insure/);
+  assert.match(insuranceAsk(100, { even_money: true }), /even money/);
 });

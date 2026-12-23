@@ -9,7 +9,7 @@
 // chips in the betting circle, its last move and its result, seats act in turn
 // (20261213020000_casino_live_tables.sql), and a Realtime poke after each of my
 // moves makes the other phones fetch right away (live.js).
-import { cardRank, cardSuit, isRed, RANKS, SUITS } from './blackjackLogic.js';
+import { cardRank, cardSuit, handTotal, isRed, RANKS, SUITS } from './blackjackLogic.js';
 import { freshShell } from './fresh.js';
 import { tableLink, chips, anim, RING, ringTick, injectLiveCss, face, rollNums, delta } from './live.js';
 import { dealerStage, dealerAt, line, handoffText } from './dealer.js';
@@ -373,6 +373,8 @@ const CSS2 = `
   .cbj-result{margin-top:5px}
   .cbj-dside{padding-top:0;gap:2px}
   .cbj-top{min-height:30px}.cbj-top .cbj-ghost{min-height:30px}
+  .cbj-others.cbj-many .cbj-shand{position:relative;margin-bottom:9px}
+  .cbj-others.cbj-many .cbj-mtot{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);margin:0;background:#0c2f1f;line-height:1.25}
 }
 @media (min-width:640px){
   .cbj-dcards .cbj-card.cbj-hole{margin-left:-54px;top:6px}
@@ -436,6 +438,33 @@ const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 // the dealer calls a short name as is, a long team name by its first word
 const firstName = n => { const t = String(n || '').trim(); return t.length <= 16 ? t : t.split(/\s+/)[0]; };
 const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + fmt(Math.abs(n));
+
+// The result line of a settled seat: what happened and what it paid, all bets in.
+export function resultLine(s) {
+  const side = s.side_res || {};
+  const sum = k => Number((side.pp && side.pp[k]) || 0) + Number((side.t3 && side.t3[k]) || 0);
+  const staked = s.hands.reduce((a, h) => a + h.bet, 0) + Number(s.insurance || 0) + sum('amount');
+  const net = s.payout - staked;
+  const rs = s.hands.map(h => h.result);
+  let text;
+  if (rs.length === 1) {
+    text = { blackjack: 'Blackjack!', win: 'You win', push: 'Push', lose: 'Dealer wins', bust: 'Bust', surrender: 'Surrendered', even_money: 'Even money' }[rs[0]] || LABEL[rs[0]] || '';
+    if (rs[0] === 'lose' && Number(s.ins_payout) > 0) text = 'Dealer blackjack, insured';
+    else if (net > 0 && ['lose', 'bust', 'surrender'].includes(rs[0])) text += ', side bets pay';
+  } else {
+    text = rs.map(r => LABEL[r]).join(' / ');
+  }
+  if (net !== 0) text += ` ${signed(net)}`;
+  else if (rs.length > 1 || rs[0] !== 'push') text += ', even';
+  return { text, net };
+}
+// The question under the felt when the dealer shows an ace.
+export function insuranceAsk(bet, can) {
+  if (can.even_money) return 'Dealer shows an ace and you have blackjack. Take even money?';
+  const cost = Math.floor((bet || 0) / 2);
+  if (cost < 1) return 'Dealer shows an ace. A 1 chip bet is too small to insure.';
+  return `Dealer shows an ace. Insurance costs ${fmt(cost)}${can.insurance ? ' and pays 2:1.' : ', more than you have left.'}`;
+}
 
 function injectCss() {
   if (document.getElementById('casino-blackjack-css')) return;
@@ -641,6 +670,7 @@ export default function mount(el, casino) {
       t += it.kind === 'peek' ? PEEK_MS : PACE.CARD_MS;
       if (it.kind === 'deal') it.n.at = it.at;
       if (it.kind === 'flip') it.n.flipping = true;
+      if (it.kind !== 'peek') it.n.upAt = it.at + ms;
       landsAt = Math.max(landsAt, it.at + ms);
     }
     nextSlot = t;
@@ -750,6 +780,13 @@ export default function mount(el, casino) {
     if (cov) cov.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.51 }, { opacity: 0 }], { duration: PACE.CARD_LAND_MS });
   }
 
+  // The dealer's total counts up as each card lands, never ahead of it.
+  function dealerTotal() {
+    const now = performance.now();
+    const up = [...cards.values()].filter(n => n.box === 'd' && n.c !== null && n.el && n.el.isConnected && !n.down && !n.flipping && (n.upAt || 0) <= now).map(n => n.c);
+    dTotal.textContent = up.length ? String(handTotal(up)) : '';
+  }
+
   // The last hand goes into the discard tray before the next deal.
   function scoop() {
     const live = [...cards.values()].filter(n => n.el && n.el.isConnected).slice(0, 16);
@@ -851,7 +888,7 @@ export default function mount(el, casino) {
   }
   // Chips that move: start at a set time (the settle order), carry on across re-renders.
   function animAt(key, cls, ms, startAt, doneCls = '', sound = null) {
-    if (!fx.has(key)) { fx.set(key, startAt); if (sound) sound((startAt - performance.now()) / 1000); }
+    if (!fx.has(key)) { fx.set(key, startAt); if (sound && startAt > performance.now() - 500) sound((startAt - performance.now()) / 1000); }
     const age = performance.now() - fx.get(key);
     if (age >= ms) return { cls: doneCls, style: '' };
     return { cls, style: `animation-delay:${(Math.round(-age / 10) / 100)}s;` };
@@ -980,8 +1017,7 @@ export default function mount(el, casino) {
     busy = false;
     lastPoll = Date.now();
     if (r.data) { apply(r.data, r.my); poke(); }
-    else if (r.err && /sit down|no hand/.test(r.err.message)) await refresh();
-    else render();
+    else { render(); if (r.err) await refresh(); }   // refused or lost: show the table as the server has it
   }
 
   // ---------- polling + clock (one timer) ----------
@@ -1019,23 +1055,6 @@ export default function mount(el, casino) {
   // only touch the DOM when the markup changed (polls mostly return the same table)
   const setHTML = (node, html) => { if (node.__html !== html) { node.innerHTML = html; node.__html = html; } };
   const totalText = h => (h.soft && h.total < 21 ? `${h.total - 10}/${h.total}` : String(h.total));
-
-  function resultLine(s) {
-    const side = s.side_res || {};
-    const staked = s.hands.reduce((a, h) => a + h.bet, 0) + Number(s.insurance || 0)
-      + Number((side.pp && side.pp.amount) || 0) + Number((side.t3 && side.t3.amount) || 0);
-    const net = s.payout - staked;
-    const rs = s.hands.map(h => h.result);
-    let text;
-    if (rs.length === 1) {
-      text = { blackjack: 'Blackjack!', win: 'You win', push: 'Push', lose: 'Dealer wins', bust: 'Bust', surrender: 'Surrendered', even_money: 'Even money' }[rs[0]] || LABEL[rs[0]] || '';
-    } else {
-      text = rs.map(r => LABEL[r]).join(' / ');
-    }
-    if (net !== 0) text += ` ${signed(net)}`;
-    else if (rs.length > 1) text += ', even';
-    return { text, net };
-  }
 
   // ---------- rendering ----------
   function render() {
@@ -1152,7 +1171,8 @@ export default function mount(el, casino) {
     if (me && me.hands.length && me.payout !== null && !firstView && reported !== `${view.table_id}:${view.hand_no}`) revealing = true;
     clearTimeout(landTimer);
     if (landing) landTimer = setTimeout(render, landsAt - performance.now() + PACE.RESULT_BEAT_MS);
-    dTotal.textContent = dc.length && !landing ? String(view.dealer.total) : '';
+    dealerTotal();
+    if (landing) for (const n of cards.values()) if (n.box === 'd' && n.upAt > performance.now()) later(dealerTotal, n.upAt - performance.now() + 20);
 
     // result line + Picky + broke check, once per hand; it stays up until the next deal
     const done = me && me.hands.length > 0 && me.payout !== null && !landing;
@@ -1184,22 +1204,26 @@ export default function mount(el, casino) {
     const names = list => list.map(x => `<b>${esc(x.name)}</b>`).join(', ');
     const turnSeat = view.seats.find(x => x.turn);
     let m = '';
-    if (view.phase === 'betting') {
+    const dealt = view.seats.some(x => x.hands.length && x.last_act);   // the opening deal is behind us
+    if (landing && (!dealt || view.phase === 'betting' || view.phase === 'done')) m = dealt ? "Dealer's turn." : 'Dealing.';
+    else if (view.phase === 'betting') {
       const inNow = view.seats.filter(x => x.locked).length;
       const still = others_.filter(x => !x.locked);
       if (view.can.bet) m = view.solo ? 'Place your bet. The dealer is already bored.'
         : `Place your bets. ${inNow} of ${view.seats.length} locked in.`;
       else if (me && me.locked) m = still.length ? `Bet in. Waiting for ${names(still)}<span class="lv-dots"></span>` : 'Bet in. Dealing.';
-      else if (view.balance < 1 && !landing) m = 'Out of Picky Bucks. Beg Picky for a refill.';
+      else if (view.balance < 1) m = 'Out of Picky Bucks. Beg Picky for a refill.';
     } else if (view.phase === 'playing') {
       if (view.can.hit) m = split ? `Hand ${me.active + 1} of ${me.hands.length}. Your move.` : 'Your move.';
       else if (!me || !me.hands.length) m = 'Sitting this one out. Next hand soon.';
-      else if (turnSeat && !turnSeat.me) m = `Waiting for ${names([turnSeat])}<span class="lv-dots"></span>`;
+      else if (turnSeat && !turnSeat.me) {
+        const next = view.seats.find(x => !x.turn && x.active !== null && x.active !== undefined);   // seats come in playing order
+        m = `Waiting for ${names([turnSeat])}<span class="lv-dots"></span>${next && next.me ? " You're next." : ''}`;
+      }
       else if (!done) m = 'Done. Waiting on the table.';
     } else if (view.phase === 'insurance') {
       const deciding = others_.filter(x => x.hands.length && x.insurance === null);
-      if (view.can.even_money) m = 'Dealer shows an ace and you have blackjack. Take even money?';
-      else if (view.can.insurance || view.can.no_insurance) m = `Dealer shows an ace. Insurance costs ${fmt(Math.floor(((me && me.hands[0] && me.hands[0].bet) || 0) / 2))} and pays 2:1.`;
+      if (view.can.no_insurance) m = insuranceAsk(me.hands[0].bet, view.can);
       else m = deciding.length ? `Insurance? Waiting for ${names(deciding)}<span class="lv-dots"></span>` : 'Waiting on the table to answer insurance.';
     } else if (view.phase === 'done') {
       m = 'Next hand in a moment.';
@@ -1210,7 +1234,7 @@ export default function mount(el, casino) {
 
     // controls
     for (const b of actBtns) b.disabled = busy || landing || !view.can[b.dataset.act];
-    insRow.hidden = view.phase !== 'insurance';
+    insRow.hidden = view.phase !== 'insurance' || landing;
     $('[data-testid="bj-surrender"]').hidden = view.phase === 'insurance';
     // side bet results come up with the deal
     const sr = me && me.side_res;
@@ -1227,7 +1251,7 @@ export default function mount(el, casino) {
     if (sh && sh.total) drawShoe(sh, first);
     el.querySelectorAll('[data-side]').forEach(x => { x.disabled = busy || !view.can.bet; });
     rollNums(felt, nums);
-    if (view.phase === 'done') aimChips();
+    if (isOver(me)) aimChips();
     dealer(me, hk, first, landing, dc);
     dealBtn.textContent = view.solo ? 'Deal' : 'Place bet';
     dealBtn.disabled = busy || landing || !view.can.bet;   // no new hand over one still being dealt
@@ -1251,7 +1275,7 @@ export default function mount(el, casino) {
     }
     const seed = `${view.table_id}:${view.hand_no}`;
     if (first) return;   // a reload mid-hand: no stale lines
-    if (view.phase === 'insurance') talk(`ins:${hk}`, line(d(), 'insurance', seed));
+    if (view.phase === 'insurance' && !landing) talk(`ins:${hk}`, line(d(), 'insurance', seed));
     if (!view.solo && me && view.can.hit && me.turn && !landing) talk(`turn:${hk}:${me.active}`, line(d(), 'turn', seed + me.active, { you: firstName(me.name) }));
     const shown = dc.length >= 2 && !dc.includes(null) && !landing && view.seats.some(x => x.hands.length);
     if (shown && (view.phase === 'done' || view.phase === 'betting')) {
@@ -1278,7 +1302,9 @@ export default function mount(el, casino) {
 
   function drawClock() {
     if (!view || !view.phase_ends_at) { clock.textContent = view && view.phase === 'betting' && !view.solo ? 'Place your bets' : ''; ringTick(root, Date.now()); return; }
-    const left = Math.max(0, Math.ceil((local(view.phase_ends_at) - Date.now()) / 1000));
+    // a move's clock starts once the cards are down: until then it shows its full time
+    const cap = view.phase === 'playing' ? view.turn_secs || 20 : view.phase === 'insurance' ? view.insurance_secs || 10 : Infinity;
+    const left = Math.min(cap, Math.max(0, Math.ceil((local(view.phase_ends_at) - Date.now()) / 1000)));
     const me = mySeat();
     const ts = view.seats.some(x => x.turn);
     let label;
@@ -1307,16 +1333,19 @@ export default function mount(el, casino) {
   // The betting circle: main bet (a stack per hand after a split, doubles
   // included), side bets and insurance next to it, payouts sliding in from
   // the dealer and lost chips sliding off to the dealer.
+  // Settled and still on the felt. A solo table is open for bets the moment a hand
+  // ends, so its chips stay up (paid or collected) until the next bet.
+  const isOver = s => view.phase === 'done' || (view.solo && view.phase === 'betting' && !!s && !s.locked && s.hands.length > 0);
   function spot(s, hk, extra = '') {
     const tid = view.table_id;
     let stacks = [], side = null, ins = 0, total = 0, handKey = hk;
-    if (view.phase === 'betting') {
+    if (view.phase === 'betting' && !isOver(s)) {
       if (s.locked) { stacks = [s.bet]; side = s.side; total = s.bet; handKey = `${tid}:${view.hand_no + 1}`; }
     } else if (s.hands.length) {
       stacks = s.hands.map(h => h.bet); side = s.side; ins = Number(s.insurance || 0);
       total = stacks.reduce((a, b) => a + b, 0);
     }
-    const settled = view.phase === 'done' && !landing && s.net !== null && s.net !== undefined;
+    const settled = isOver(s) && !landing && s.net !== null && s.net !== undefined;
     const lost = settled && s.net < 0, won = settled && s.net > 0;
     let inner = stacks.map((b, i) => {
       const a = lost ? animAt(`${handKey}:take${s.seat}:${i}`, 'cbj-take', 700, settleAt(s), 'lv-gone', i ? null : SFX.chip)
@@ -1379,7 +1408,7 @@ export default function mount(el, casino) {
     if (rs.includes('blackjack')) casino.say(pick(QUIPS.blackjack));
     else if (net >= 1000) casino.say(pick(QUIPS.big));
     else if (dealerBj && rs.includes('push')) casino.say(pick(QUIPS.bothBj));
-    else if (dealerBj) casino.say(pick(QUIPS.dealerBj));
+    else if (dealerBj && net <= 0) casino.say(pick(QUIPS.dealerBj));
     else if (view.dealer.total > 21 && rs.some(r => r === 'win')) casino.say(pick(QUIPS.dealerBust));
     else if (rs.every(r => r === 'bust')) casino.say(pick(QUIPS.bust));
     else casino.say(pick(net > 0 ? QUIPS.win : net < 0 ? QUIPS.lose : QUIPS.push));

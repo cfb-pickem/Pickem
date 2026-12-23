@@ -500,6 +500,13 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   only), split aces get one card, late surrender, insurance and even money, Perfect Pairs (6 / 12 / 25 to 1)
   and 21+3 (5 / 10 / 30 / 40 / 100 to 1) via `casino_bj_bet2(bet, pp, t3)`. The page shows the shoe and the
   discard tray.
+- **Blackjack clocks** (`20261223161000`): the page deals one card at a time, up to 9 s at a full table with a
+  fresh shoe, so the server's clocks wait for it: insurance (10 s) and the first turn (20 s) start once the
+  deal has landed (`casino_bj_deal_secs`), and a settled shared hand stays up 4 s or longer when the dealer
+  drew more cards or the hand ended on the deal (`casino_bj_done_secs`). These follow `PACE` in `pace.js` and
+  `SCOOP_MS` / `SHUFFLE_MS` / `PEEK_MS` in `blackjack.js`: change them together. In Vegas, Evil Picky's and
+  the $10 Million Club the minimum is for the bet that opens the hand; doubles, splits, insurance and side
+  bets ride on it. Test: `tools/casino/run.sh bj_clock`.
 - Odds modifiers (Diamond, Black Diamond, Vegas, Evil) apply to every new game through `casino_diamond_bonus`
   (net win only, never jackpots). Bet caps and rooms are unchanged.
 
