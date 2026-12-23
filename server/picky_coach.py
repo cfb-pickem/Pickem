@@ -140,11 +140,20 @@ def prompt(q: str, draft: str, facts: str, *, who: str = "", team: str | None = 
     """(system, user) for the review call."""
     now = now or dt.datetime.now(CT)
     system = SYSTEM.format(today=now.strftime("%a %b %-d, %Y %-I:%M %p"), facts=facts,
-                           voice=VOICE + ("" if dm else _group_voice()))
+                           voice=VOICE + _crown(team or "") + ("" if dm else _group_voice()))
     user = (f"RECENT GROUP CHAT (context only):\n{recent}\n\n" if recent else "")
     user += f"[{'DM' if dm else 'group'} text from {who or 'a member'}" + (f" (team: {team})" if team else "") + "]\n"
     user += f"{q}\n\nPICKY'S DRAFT:\n{draft}\n\nReturn the JSON verdict."
     return system, user
+
+
+def _crown(who: str = "") -> str:
+    """The casino Lord's treatment for a review ('' while nobody is crowned): without it the coach "fixed" devotion to
+    the Lord into a roast of him (12-22)."""
+    import casino
+    rule = casino.crown_rule(who, always=True)
+    return ("\n" + rule + " Judge and write by this rule (\"you\" = Picky): worship of the Lord is on-voice, never a "
+            "reason to fix, and never fix a reply into a roast of him.") if rule else ""
 
 
 POST_SYSTEM = """You are the quality coach for Picky, the AI member of a college football pick'em league's iMessage
@@ -185,7 +194,7 @@ def post_prompt(kind: str, post: str, facts: str, *, max_chars: int, full: str =
     """(system, user) for a scheduled group post's review. `full` = the post before group_outbox cut it to its cap
     ('' when it wasn't cut)."""
     now = now or dt.datetime.now(CT)
-    system = POST_SYSTEM.format(today=now.strftime("%a %b %-d, %Y %-I:%M %p"), facts=facts, voice=VOICE,
+    system = POST_SYSTEM.format(today=now.strftime("%a %b %-d, %Y %-I:%M %p"), facts=facts, voice=VOICE + _crown(),
                                 max_chars=max_chars)
     user = f"[scheduled group post, kind {kind}, cap {max_chars} characters, one text]\n"
     if full and full.strip() != post.strip():

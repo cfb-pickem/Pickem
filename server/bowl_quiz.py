@@ -610,19 +610,21 @@ def reveal_text(q: dict, right: list[str], wrong: list[str], answered: int, st: 
 
 
 def is_charlie(team: str | None) -> bool:
-    """Charlie's team with the always-nice rule on (member_memory owns the rule and its off switch)."""
+    """The member who only gets warm lines: Charlie, or the casino Lord while one is crowned (member_memory.favored
+    owns the rule and its off switch)."""
     try:
         import member_memory
-        return member_memory.is_charlie(team)
+        return member_memory.favored(team)
     except Exception:  # noqa: BLE001
         return team == "Chuck P"
 
 
 def charlie_name() -> str | None:
-    """What the group calls Charlie (how grade() names him), None when the always-nice rule is off."""
+    """What the group calls that member (how grade() names him), None when the always-nice rule is off."""
     try:
+        import casino
         import member_memory
-        t = member_memory.CHARLIE_TEAM
+        t = (casino.crown() or {}).get("team") or member_memory.CHARLIE_TEAM
     except Exception:  # noqa: BLE001
         t = "Chuck P"
     return member_names().get(t, t) if is_charlie(t) else None
@@ -642,6 +644,8 @@ def tick(now: dt.datetime | None = None, games: list[dict] | None = None, read=r
     """One pass. Returns what it did (for the log and tests)."""
     if not enabled():
         return "off"
+    import casino
+    casino.pin_crown()  # who gets the warm lines this tick
     now = now or dt.datetime.now(CT)
     ts = now.timestamp()
     try:

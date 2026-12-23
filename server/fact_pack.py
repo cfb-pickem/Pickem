@@ -115,7 +115,7 @@ CHARLIE = ("\nThe person texting is Chuck P, the commissioner and your guy: stay
 
 # chat.py rider blocks that are instructions or running bits, not facts (the pack's rules cover what matters)
 _DROP_BLOCKS = re.compile(r"^(NOT IN THE POOL|OFF-TOPIC|ESCALATE|OPTIONAL HOOK|BOARD VOICE|GREETING|VARY IT|"
-                          r"RUNNING BIT|SELF-AWARE|INDEPENDENTS \(|YOUR STANCE \(|BEEF)", re.I)
+                          r"RUNNING BIT|SELF-AWARE|THE CROWN:|INDEPENDENTS \(|YOUR STANCE \(|BEEF)", re.I)
 
 _STOP = set("""a an and are as at be but by can could did do does doing for from had has have he her him his how i if in
 into is it its just like me more most my no not of on or our out over picky really right should so some than that the
@@ -601,7 +601,9 @@ def build_messages(*, core: str, slices: str, computed: str, tools: str, history
                    memory: str = "") -> tuple[list[dict], str]:
     """(messages, primed prefix). The prefix (instructions + core facts) is byte-stable for a data snapshot, so
     _prime leaves a cache checkpoint inside it; the per-question facts and the clock come after it."""
+    import casino
     now = now or dt.datetime.now()
+    rule = casino.crown_rule(sender, q)  # the casino Lord's treatment; '' = nobody crowned, or not about him
     prefix = SYSTEM + "\n\nFACTS (true; from the league database and checked feeds):\n" + core
     tail = []
     if slices:
@@ -610,7 +612,7 @@ def build_messages(*, core: str, slices: str, computed: str, tools: str, history
         tail.append("CODE ANSWERS (computed now; these numbers are facts):\n" + tools)
     if computed:
         tail.append("COMPUTED FOR THIS QUESTION (code, current; these numbers are facts):\n" + computed)
-    tail.append(f"Right now it is {now:%a %b %-d, %Y}, around {now:%-I %p} US Central." + (CHARLIE if charlie else "")
+    tail.append(f"Right now it is {now:%a %b %-d, %Y}, around {now:%-I %p} US Central." + ("\n" + rule if rule else CHARLIE if charlie else "")
                 + (("\n" + stance) if stance else "") + (("\n" + memory) if memory else ""))
     system = prefix + "\n\n" + "\n\n".join(tail)
     msgs = [{"role": "system", "content": system}]

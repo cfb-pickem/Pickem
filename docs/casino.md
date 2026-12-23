@@ -673,3 +673,14 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
 - No glows, text-shadows, backdrop blur, shine sweeps or looping UI animations. Play motion (cards, chips, wheel, dice, horses, reels) and the painted room art stay.
 - Chips are one house set: the bet chips (`ui.js`) and the table stacks (`live.js` DENOMS) use the same colors.
 - The casino page has its own dark background instead of the site's stadium photo; the rooms (Vegas, Evil, High Roller, $10M) tint it.
+
+## The Lord gets the king treatment (2026-12-22, Charlie)
+
+- While a Lord is crowned he gets what Chuck P gets otherwise: always-warm when he texts, state-media reverence when
+  others bring him up, no roasts. Chuck P is roasted like any other member meanwhile. No Lord (a reset, a failed
+  lookup, `PICKY_CROWN=0`) = Chuck P's treatment, as before.
+- `casino.load_crown()` / `pin_crown()` read `casino_lord` (15 s cache) once per reply or tick; `casino.crown()` is the
+  pinned row, `casino.crown_rule()` the prompt text (tool path, fact pack, classic path, banter, the coach).
+- Tone only: `ctx["leader"]` stays Chuck P for aliases, commissioner powers and privacy; `chat.adored()` is who gets
+  the reverence. Chuck's texts still never reach member memory. Extra groups (Pond Poll) keep the old treatment.
+- Exams and side sidecars default to off (`PICKY_CROWN=1` turns it on). Tests: `server/test_crown.py`.

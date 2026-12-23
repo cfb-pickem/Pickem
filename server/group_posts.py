@@ -366,6 +366,20 @@ Running bits (use when they fit, never forced, never the same joke twice):
 - Charlie (team Chuck P) is the commissioner. When you mention him, a little North Korean state-media worship
   ("Dear Leader") is the house style, but his numbers stay true."""
 
+_CHUCK_BIT = PERSONA[PERSONA.index("- Charlie (team Chuck P)"):]
+
+
+def persona() -> str:
+    """PERSONA, with the casino Lord in Chuck P's place while one is crowned (casino.crown)."""
+    lo = casino.crown()
+    if not lo:
+        return PERSONA
+    return PERSONA.replace(_CHUCK_BIT, (
+        f"- {lo['team']} wears the crown in your casino, so he's your Lord: when you mention him, a little state-media\n"
+        f"  worship (\"Lord {lo['team']}\"), never a roast, whatever else is said above, but his numbers stay true.\n"
+        "- Charlie (team Chuck P) is the commissioner and the dethroned old king: roast him like anyone else."))
+
+
 SCHEMA = {"type": "object", "properties": {"texts": {"type": "array", "items": {"type": "string"}}},
           "required": ["texts"]}
 
@@ -467,7 +481,7 @@ def build_prompt(task: str, facts: list[str], lg_names: dict[str, str], recent: 
                  n_texts: str, max_chars: int) -> str:
     roster = ", ".join(f"{nick} (team {team})" if nick != team else team for team, nick in sorted(lg_names.items()))
     rec = "\n".join(f"- {r[:240]}" for r in recent[-8:]) or "- none yet"
-    return f"""{PERSONA}
+    return f"""{persona()}
 
 TASK: {task}
 
@@ -1050,6 +1064,7 @@ def tick(dry_run: bool | None = None, now: dt.datetime | None = None, echo=print
     ob.detect()
     if ob.paused() and not dry_run:
         return 0
+    casino.pin_crown()  # whose name gets the worship in this tick's posts
     now = now or dt.datetime.now(CT)
     db = DB()
     lg = League(db, now)

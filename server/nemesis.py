@@ -42,6 +42,9 @@ _JAB = re.compile(r"\b(chalk\w*|training wheels|nemesis|no guts|gutless|of cours
 
 
 def involved(q: str, sender_team: str | None) -> bool:
+    import casino
+    if casino.crown_is(TEAM):
+        return False  # he wears the casino crown: the Lord is never jabbed
     return sender_team == TEAM or bool(ASK.search(q or ""))
 
 

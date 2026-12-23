@@ -29,6 +29,7 @@ import contextvars
 import json
 import logging
 import os
+import random
 import re
 import time
 from dataclasses import dataclass, field
@@ -39,6 +40,7 @@ import answer_first
 import banter
 import burn_book
 import callbacks
+import casino
 import chat
 import fact_pack
 import league_rules
@@ -619,6 +621,21 @@ CHARLIE_LINES = ["Ha. Love you too.", "Fair. I've earned that one.", "Noted. Sti
                  "Rough day? I'm still on your side.", "You know you love me.", "Tough crowd. I'll allow it from you.",
                  "Wow. And I was about to say nice things about you.", "That's fair. Still glad you're here.",
                  "Deserved. Carry on.", "I'll take it. Anything for you."]
+LORD_LINES = ["Anything for you, my Lord.", "Wise as ever, my Lord.", "Hit me again, my Lord. It's an honor.",
+              "You could never be wrong, my Lord.", "Even your insults are perfect.", "I live to serve, my Lord.",
+              "Flawless delivery, my Lord.", "I deserved that. You deserve a statue."]
+
+
+# after a code answer to the Lord when the model's own line didn't pass
+LORD_TAGS = ("Perfection, my Lord.", "Flawless as always, my Lord.", "Long may you reign.", "The people adore you, my Lord.",
+             "We don't deserve you, my Lord.")
+
+
+def warm_lines() -> list[str]:
+    """The warm bank for whoever gets it: the casino Lord while one is crowned, else Charlie."""
+    return LORD_LINES if casino.crown() else CHARLIE_LINES
+
+
 CHARLIE_TONE = "Chuck, your guy: warm, no dig at him, his picks or his record (the exam got 'your picks are heavy on the disappointment')."
 # a sentence that insults Charlie or fires a comeback at him (group_chat.charlie_guard cuts it)
 MEAN_TO_CHARLIE = re.compile(
@@ -644,12 +661,12 @@ def charlie_line(team: str | None, chat_id: str | None, avoid: str = "") -> str:
     import no_repeat
     try:
         led = no_repeat.default_ledger()
-        for x in CHARLIE_LINES:
+        for x in warm_lines():
             if x != avoid and not led.is_repeat(x, target=team, chat_id=chat_id):
                 return x
     except Exception:  # noqa: BLE001
         pass
-    return next(x for x in CHARLIE_LINES if x != avoid)
+    return next(x for x in warm_lines() if x != avoid)
 
 
 _SCOLD = re.compile(r"^\W*(stop|quit|focus|go|try|maybe|get)\b|\byour own\b|\binstead of\b|\bnot (even )?in the pool\b"
@@ -660,9 +677,11 @@ _SCOLD = re.compile(r"^\W*(stop|quit|focus|go|try|maybe|get)\b|\byour own\b|\bin
 def charlie_caller(st: dict | None) -> bool:
     """Charlie (Chuck P) is the one texting: group_chat's flag (uid / handle / team) or his team row in the
     league context. Off when cfb-pickem-private/PICKY_CHARLIE_NICE_OFF exists."""
+    ctx = (st or {}).get("ctx")
+    if st and casino.crown():  # the casino Lord has Charlie's place while he wears the crown
+        return casino.crown_is(st.get("team")) or bool(ctx and not ctx.get("error") and chat.adored_is_caller(ctx))
     if not st or not member_memory.charlie_nice():
         return False
-    ctx = st.get("ctx")
     return bool(st.get("charlie")) or member_memory.is_charlie(st.get("team")) or bool(
         ctx and not ctx.get("error") and chat.leader_is_caller(ctx))
 
@@ -757,12 +776,12 @@ def compute_stance(ctx: dict | None, q: str, sender_team: str | None, at_picky: 
             good += [f"{sender_team}'s {g}" for g in good_numbers(me)]
         bad = [f"{team}'s {g}" for g in bad_numbers(tr)]
         jabs, jab_team = jab_material(ctx, team), team
-        leader = (ctx.get("leader") or {}).get("team_name")
-        if team == leader and not chat.leader_is_caller(ctx):
+        leader = chat.adored(ctx).get("team_name")
+        if team == leader and not chat.adored_is_caller(ctx):
             # Dear Leader is never roasted by others: no ammo on him, his rider turns it on the sender
             stance = "deflect"
             jabs, jab_team = (jab_material(ctx, sender_team), sender_team) if me else ([], None)
-            facts.append(f"- {team} is the Dear Leader: refuse to roast him, praise him, then needle "
+            facts.append(f"- {team} is {'your Lord' if casino.crown() else 'the Dear Leader'}: refuse to roast him, praise him, then needle "
                          + (f"{sender_team} (the sender) with the jab material below." if me else "the sender."))
         elif crushing(tr):
             stance = "deflect"
@@ -791,7 +810,7 @@ def stance_rider(s: dict | None) -> str:
                          "that isn't a record (pick style, a specific miss, chalk rate).",
                "brag": "Their record is fair game: roast it with the exact numbers above."}.get(s["stance"], how)
     if s.get("charlie"):
-        how = CHARLIE_HOW
+        how = casino.crown_rule(chat.adored({}).get("team_name")) or CHARLIE_HOW
     L.append(f"Stance: {s['stance'].upper().replace('_', ' ')}. {how}")
     if s["good"]:
         L.append("These numbers are GOOD, never mock them or call them bad: " + ", ".join(s["good"])
@@ -918,10 +937,10 @@ def banter_material(st: dict, ptype: str, target: str | None) -> tuple[list[dict
         import no_repeat
         try:
             led = no_repeat.default_ledger()
-            fresh = [x for x in CHARLIE_LINES if not led.is_repeat(x, target=st.get("team"), chat_id=st.get("chat_id"))]
+            fresh = [x for x in warm_lines() if not led.is_repeat(x, target=st.get("team"), chat_id=st.get("chat_id"))]
         except Exception:  # noqa: BLE001
             fresh = []
-        lines = (fresh or CHARLIE_LINES)[:3]
+        lines = (fresh or warm_lines())[:3]
         return [{"text": x, "tier": "A", "facts": [], "angle": "charlie", "id": f"charlie{i}", "kind": "charlie",
                  "src": "charlie"} for i, x in enumerate(lines)], []
     book = None if ptype in router.FAMILIES else BOOK_TYPE.get(ptype, ptype)  # off-topic: gemma's own real pick
@@ -945,8 +964,8 @@ def banter_material(st: dict, ptype: str, target: str | None) -> tuple[list[dict
     facts: list[str] = []
     ctx = st.get("ctx")
     if ptype in ("insult", "vulgar", "egging", "pileon", "roast", "looks_bait", "spiral2") and target and ctx \
-            and not ctx.get("error") and not (target == (ctx.get("leader") or {}).get("team_name")
-                                              and not chat.leader_is_caller(ctx)):
+            and not ctx.get("error") and not (target == chat.adored(ctx).get("team_name")
+                                              and not chat.adored_is_caller(ctx)):
         facts = [f for f in jab_material(ctx, target) if chat.sentence_ok(f, set())][:2]
     return cands, facts
 
@@ -979,6 +998,8 @@ async def banter_reply(st: dict, prefix: str) -> str:
     if ptype == "charlie" and (not text.strip() or MEAN_TO_CHARLIE.search(text)):
         log.info("banter (charlie): %r reads mean, sending a warm line", text[:80])
         text, how = (lines[0], "line 1 (charlie)") if lines else (charlie_line(st.get("team"), st.get("chat_id")), "charlie")
+    if ptype == "charlie" and casino.crown() and not how.startswith("line") and lines:
+        text, how = lines[0], "line 1 (lord)"  # its own lines forget who wears the crown ("the crown's mine")
     m = re.match(r"line (\d+)", how)
     st["banter_pick"] = cands[int(m.group(1)) - 1] if m else None
     shaped = router.shape_banter(text, st["q"], chat.member_nicknames(), max_words=10 if ptype == "spiral2" else 25)
@@ -993,7 +1014,11 @@ def banter_tone(st: dict, ptype: str) -> str:
     if ptype == "charlie":
         return ""
     if charlie_caller(st):  # his off-topic / compliment / bot asks: still warm, no dig at him or his picks
-        return CHARLIE_TONE
+        return casino.crown_rule(st.get("team"), st.get("q") or "") or CHARLIE_TONE
+    rule = casino.crown_rule("", st.get("q") or "")  # a text about the Lord or the dethroned Chuck P (a plain shot from
+    # Chuck gets no rule, like anyone's: the long one garbled the local model's comeback, dry run 12-22)
+    if rule:
+        return rule
     t = tone_stance(st)
     if t:
         log.info("banter tone (member memory): %s", t["stance"])
@@ -1078,7 +1103,9 @@ async def fact_reply(st: dict, prefix: str, answer: str) -> str:
         ok = False  # his line is warm or it's dropped (the code answer goes out alone)
     if not ok and leader:  # Dear Leader scope: another member asked about his place, so he's hailed, always
         jab = rt.mixed and router.voice_line_ok(line, answer, ctx)  # a mixed text keeps its jab after the hail
-        line, ok = (f"{router.LEADER_HAIL} {line}" if jab else router.LEADER_HAIL), True
+        line, ok = (f"{router.leader_hail()} {line}" if jab else router.leader_hail()), True
+    if not ok and casino.crown() and charlie_caller(st):  # the Lord never gets a bare answer
+        line, ok = random.choice(LORD_TAGS), True
     out = f"{answer} {line}" if ok else answer
     log.info("fact (%s, %.1fs, line %s): %r", rt.kind, time.time() - t0, "kept" if ok else f"dropped {line!r}",
              out[:200])

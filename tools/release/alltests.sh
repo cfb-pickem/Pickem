@@ -33,6 +33,7 @@ export PICKY_LOW_LOCK=$PICKY_LIVE_FLAG_DIR/low.lock
 # (2026-12-03: test_router's TG recall answer fired TG's armed line during the release suite)
 export PICKY_BITS_STATE=$PICKY_LIVE_FLAG_DIR/bits.json PICKY_ARMED_BITS=$PICKY_LIVE_FLAG_DIR/armed.json
 export PICKY_COLD_OPEN=$PICKY_LIVE_FLAG_DIR/cold_open.json  # nor the armed voice cold open (voice.py)
+export PICKY_CROWN=0  # nor tonight's real casino Lord: tone tests mean Chuck P's treatment (test_crown sets its own)
 export PICKY_BITS=off  # nor Picky's own bits: no test may start a real preview job (auto_bits.py)
 export PICKY_HANGOVER=off  # nor New Year's Day's hangover flavor on every reply (hangover.py; test_hangover sets its own)
 export PICKY_BRAIN_STATE=$PICKY_LIVE_FLAG_DIR/brain.json  # model defaults stay gemma's whatever live runs (brain.py, 12-08)

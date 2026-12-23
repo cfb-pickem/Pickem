@@ -463,7 +463,9 @@ def _coach_post(kind: str, key: str, texts: list[str], full: list[str], lim: int
         if not (picky_claude.live_on() and picky_claude.live_mode() == "coach"):
             return texts
         import asyncio
+        import casino
         import picky_coach
+        casino.pin_crown()  # the coach knows whose crown it is
     except Exception:  # noqa: BLE001
         return texts
     draft, src = "\n".join(texts), "\n".join(full)

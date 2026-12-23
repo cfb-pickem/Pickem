@@ -330,7 +330,10 @@ def user_turn(q: str, sender: str, recent: str, dm: bool, today: str, charlie: b
         parts.append(recent.strip()[-2500:])
     parts.append(f"Today is {today} (Central).")
     parts.append(f"[{'DM' if dm else 'group'} text from {sender or 'a guest (not a league member)'}]\n{q}")
-    if charlie:
+    rule = casino.crown_rule(sender, q)
+    if rule:
+        parts.append(f"({rule})")
+    elif charlie:
         parts.append("(He's Charlie, the commissioner: warm and friendly, no digs at him.)")
     return "\n\n".join(parts)
 

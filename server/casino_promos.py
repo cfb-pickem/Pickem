@@ -475,6 +475,7 @@ TEMPLATES = {
         "{streak} days in a row, {name}. Somebody get this loser a plaque. Or {amount} Picky Bucks. Here: {link}",
     ],
 }
+_DIG = re.compile(r"\b(loser|losing|lose them|embarrassing|gross|more money in them|waste)\b", re.I)
 FIRST_TAIL = " Text me 'stop promos' and I'll quit."
 # Chip bonuses: claim any time, then 10 minutes to bet it all (Charlie 2026-12-13; the server runs the clock, see
 # 20261213180000_casino_offer_claim_anytime.sql). bounce_back's own copy already says it.
@@ -494,6 +495,9 @@ def compose(kind: str, params: dict, f: dict, name: str, offer_id, first: bool, 
     """The DM: a template from the kind's pool (never the one this player got last time), variables filled in, the
     opt-out tail on a player's first promo. Returns (text, template index)."""
     pool = TEMPLATES["free_chips" if kind == "streak" and (f.get("streak") or 0) < 2 else kind]
+    import casino
+    if casino.crown() and name in (casino.crown()["team"], _names().get(casino.crown()["team"])):
+        pool = [x for x in pool if not _DIG.search(x)] or pool  # the Lord never gets the "loser" copy
     idx = int(hashlib.sha256(f"{offer_id}|{kind}".encode()).hexdigest(), 16) % len(pool)
     if last_tpl is not None and len(pool) > 1 and idx == last_tpl:
         idx = (idx + 1) % len(pool)
@@ -824,6 +828,8 @@ def run(dry: bool | None = None, now: dt.datetime | None = None, echo=print) -> 
     now = now or dt.datetime.now(CT)
     dry = config()["dry_run"] if dry is None else dry
     st = state()
+    import casino
+    casino.pin_crown()
     out = {"dry": dry, "sent": [], "skipped": 0}
     try:
         sweep = rpc("casino_promo_sweep") or {}

@@ -539,6 +539,13 @@ def is_charlie(team: str | None) -> bool:
     return bool(team) and team == CHARLIE_TEAM and charlie_nice()
 
 
+def favored(team: str | None) -> bool:
+    """Who Picky is always warm with: the casino Lord while somebody wears the crown (casino.crown, Charlie
+    2026-12-22: "I suck like everyone else now"), else Charlie."""
+    import casino
+    return casino.crown_is(team) if casino.crown() else is_charlie(team)
+
+
 def scrub_charlie() -> dict:
     """Clear what his test texts already left: hostile treatment events and beef / line items."""
     mem = load(CHARLIE_TEAM)
@@ -564,9 +571,9 @@ def stance_hint(team: str, dm: bool = False, caller: str | None = None, now: flo
                 mem: dict | None = None) -> dict:
     """{"stance": cold|neutral|warm, "score", "weight", "hint", "why": [dated quotes]}. Only events
     visible to this caller/context count (so a member's DM behavior never shapes a group reply)."""
-    if is_charlie(team):  # Charlie (2026-11-17): always warm, whatever his texts say
+    if favored(team):  # Charlie (2026-11-17), or the casino Lord: always warm, whatever his texts say
         return {"stance": "warm", "score": 1.0, "weight": 0.0, "why": [],
-                "hint": f"{team} is Charlie: always warm and friendly with him, whatever he says."}
+                "hint": f"{team} is {'Charlie' if is_charlie(team) else 'your Lord'}: always warm and friendly with him, whatever he says."}
     mem = mem or load(team)
     now = now if now is not None else now_ts()
     evs = [e for e in mem["treatment"]["events"] if visible(team, e.get("source", "dm"), caller, dm)]

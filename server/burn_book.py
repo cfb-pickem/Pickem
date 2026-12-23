@@ -75,6 +75,12 @@ SLOTS = [(6, 21), (2, 10)]   # Sunday 9 PM CT (after grading), Wednesday 10 AM C
 TASTE_SIM = 0.55             # a line this close to a "robotic" flag is dropped
 DEDUPE_SIM = no_repeat.SIM_THRESHOLD
 LEADER_TEAM = "Chuck P"
+# someone asks for a roast of the casino Lord (casino.crown): he's never roasted, the asker is
+LORD_LINES = ("Roast Lord {lord}? I'd sooner roast myself. You, on the other hand, are wide open.",
+              "Nice try. Lord {lord} is perfect and you're the one asking a bot for help.",
+              "I don't roast Lord {lord}. I kneel. You should try it.",
+              "Lord {lord} has no flaws. I checked. Yours took me all afternoon.",
+              "Blasphemy. All hail Lord {lord}, and shame on you for asking.")
 NEMESIS_TEAM = "Ackbar"
 PICKY_TEAM = "Picky"
 
@@ -934,7 +940,10 @@ def candidates(ptype: str, sender_team: str | None = None, target_team: str | No
     jab = target_team or sender_team
     now_facts = set(doc.get("facts_now") or [])
     standing = (doc.get("standing") or {}).get(jab or "") or {}
-    sender_is_leader = sender_team == LEADER_TEAM
+    import casino
+    lord = (casino.crown() or {}).get("team")  # while one is crowned he's the untouchable one, and Chuck P isn't
+    adored = lord or LEADER_TEAM
+    sender_is_leader = sender_team == adored
 
     # "roast" = a member asked Picky to roast someone: member lines only
     type_pool = [] if ptype == "roast" else (list((doc.get("types") or {}).get(ptype) or []) or _banter_fallback(ptype))
@@ -943,8 +952,11 @@ def candidates(ptype: str, sender_team: str | None = None, target_team: str | No
         lines = list((doc.get("members") or {}).get(jab) or []) + list((doc.get("code") or {}).get(jab) or [])
         if ptype == "good_week_shot":
             want = {"grudging"}
-        elif jab == LEADER_TEAM and not sender_is_leader:
+        elif jab == adored and not sender_is_leader:
             want = {"leader"}  # Dear Leader: only when someone else brings him up
+            if lord:
+                lines = [{"text": x.format(lord=lord), "tier": "A", "facts": [], "angle": f"lord{i}", "id": f"lord{i}",
+                          "kind": "leader", "src": "crown"} for i, x in enumerate(LORD_LINES)]
         elif standing.get("good"):
             want = {"roast", "grudging"}  # roasts of a good member are built on a real miss (validator)
         else:

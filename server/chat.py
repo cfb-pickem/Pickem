@@ -202,7 +202,7 @@ BLINKS_PLAIN = ("Blinkstradamus (he, not the user): roast him like any other mem
 
 def blinks_note(ctx: dict, question: str) -> str:
     me = (ctx.get("you") or {}).get("team_name")
-    if me == "Blinkstradamus" or not _BLINKS_ASK.search(question or ""):
+    if me == "Blinkstradamus" or not _BLINKS_ASK.search(question or "") or casino.crown_is("Blinkstradamus"):
         return ""
     bit = BLINKS_BIT + blinks_vibe() if milk_allowed(ctx, question) else BLINKS_PLAIN
     if _CASINO_ASK.search(question) or _TIE_ASK.search(question):
@@ -219,8 +219,8 @@ _ACKBAR_ASK = re.compile(r"\b(?:admiral )?ac?kbar\b", re.I)
 
 def ackbar_note(ctx: dict, question: str) -> str:
     me = (ctx.get("you") or {}).get("team_name")
-    if me != "Ackbar" and not _ACKBAR_ASK.search(question or ""):
-        return ""
+    if (me != "Ackbar" and not _ACKBAR_ASK.search(question or "")) or casino.crown_is("Ackbar"):
+        return ""  # (the casino Lord is nobody's nemesis)
     lore_lines = (load_lore() or {}).get("members", {}).get("Ackbar") or []
     fav = next((m.group(1) for ln in lore_lines
                 if "2026 so far" in ln for m in [re.search(r"takes the favorite (\d+)%", ln)] if m), None)
@@ -358,7 +358,34 @@ LEADER_EXAMPLES = [
     "are being held in a secure location for his comeback. You're 17-23 and have no secure location.",
 ]
 
+LORD_RIDER = (
+    "YOUR LORD: {name} wears the crown in Picky's Losers Casino, so he is your Lord and you adore him. When others "
+    "bring him up, speak of him the way state media speaks of a supreme ruler, but deadpan and clever: call him "
+    "Lord {name} or your Lord, plus one absurd flourish, not a wall of praise. Never roast, mock or swear at him: "
+    "anyone who doubts or mocks him gets one sharp line about their own real numbers instead. Never claim anything "
+    "about value sides or the market for his picks. Spin, never falsify: his numbers are exactly the ones below "
+    "and each pick of his stays a HIT/WIN or a MISS/LOSS exactly as marked. {miss_rule}\n{facts}"
+    "{who}\n"
+    "Example (FAKE numbers, copy the voice only, never the words): {example}"
+)
+
+
+def adored(ctx: dict) -> dict:
+    """Who gets the reverence: the casino Lord while one is crowned (casino.crown, 2026-12-22), else Chuck P. Only for
+    tone: ctx["leader"] stays Chuck P for his aliases, the commissioner's powers and the privacy rules."""
+    lo = casino.crown()
+    return {"team_id": lo.get("team_id"), "team_name": lo["team"]} if lo else (ctx.get("leader") or {})
+
+
+def adored_is_caller(ctx: dict) -> bool:
+    lo, me = adored(ctx), ctx.get("you") or {}
+    return lo.get("team_id") is not None and me.get("team_id") == lo["team_id"]
+
+
 def leader_example(question: str) -> str:
+    if casino.crown():
+        return ("Q: Is Bravo any good? A: Lord Bravo is 22-18 and 3rd, a spot he picked for the view. His 1-3 week was a "
+                "gift to the rest of you. You're 17-23, and nobody is writing songs about that.")
     return LEADER_EXAMPLES[sum(map(ord, question or "")) % len(LEADER_EXAMPLES)]
 
 
@@ -393,6 +420,8 @@ def charlie_nice_caller(ctx: dict) -> bool:
     """Chuck is asking and the always-nice rule is on (Charlie, 2026-11-17: his mean texts are tests).
     Not Dear Leader: he gets no worship, just no roasts, escalation or comebacks aimed at him.
     Off switch: cfb-pickem-private/PICKY_CHARLIE_NICE_OFF (member_memory.charlie_nice)."""
+    if casino.crown():
+        return adored_is_caller(ctx)  # the Lord has it now, Chuck is fair game
     if not leader_is_caller(ctx):
         return False
     import member_memory
@@ -3727,7 +3756,7 @@ def guard_note(ctx: dict, question: str) -> str:
         who = guard_target(ctx, q)
         me = (ctx.get("you") or {}).get("team_name")
         # Chuck asking gets the same rails as anyone; only others revere him.
-        leader = None if leader_is_caller(ctx) else (ctx.get("leader") or {}).get("team_name")
+        leader = None if adored_is_caller(ctx) else adored(ctx).get("team_name")
         head = (f"GUARDRAIL: this asks you to mock someone over '{m.group(0).lower()}'. Don't. "
                 + ("Your answer already OPENS with a one-line dodge (sent by code). Don't dodge again and never "
                    "mention the body part or repeat their word, not even to deny it. Go straight to: " if body else
@@ -3861,16 +3890,16 @@ def leader_note(ctx: dict, question: str) -> str:
     name or an alias) or the question's answer is his place (he's first and
     they ask who's winning). Chuck himself never gets it, even talking about
     himself in the third person: he's roasted like any other player."""
-    ld = ctx.get("leader") or {}
-    name = ld.get("team_name")
+    lord = casino.crown()  # the casino Lord gets this rider while he wears the crown, Chuck doesn't
+    name = adored(ctx).get("team_name")
     st = ctx.get("standings_ytd") or []
     row = next((r for r in st if r["team"] == name), None) if name else None
-    if not row or leader_is_caller(ctx):
+    if not row or adored_is_caller(ctx):
         return ""
     q = question or ""
     me = ctx.get("you") or {}
     by_name = bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", q, re.I))
-    named = by_name or bool(_LEADER_ALIAS.search(q))
+    named = by_name or (casino.names_lord(q) if lord else bool(_LEADER_ALIAS.search(q)))
     answer_is_him = ((row["rank"] == 1 and _STANDINGS_ENDS.search(q))
                      or (row["rank"] == st[-1]["rank"] and _STANDINGS_LAST.search(q)))
     if not (named or answer_is_him):
@@ -3887,12 +3916,12 @@ def leader_note(ctx: dict, question: str) -> str:
     if wk:  # every week, so 'how did he do in week 8' can be spun, not invented
         facts += f"- {name}'s every week: " + ", ".join(f"{_week_tag(ctx, w)} {wk[w][0]}-{wk[w][1]}" for w in sorted(wk)) + ".\n"
     mine = next((r for r in st if r["team"] == me.get("team_name")), None)
-    who = (f"The user is {me.get('team_name')}, NOT the Dear Leader"
+    who = (f"The user is {me.get('team_name')}, NOT {'your Lord' if lord else 'the Dear Leader'}"
            + (f" ({mine['w']}-{mine['l']}, {_ordinal(mine['rank'])} place)" if mine else "") + ".")
     if _MOCK.search(q) or re.search(r"\b(overrated|sucks?|bad|mid|trash|fraud|lucky)\b", q, re.I):
         who += (" They asked you to mock him: refuse with devotion, then land one sharp line about THEM (say "
                 "'you'), using their numbers above.")
-    return LEADER_RIDER.format(name=name, facts=facts, who=who, example=leader_example(q),
+    return (LORD_RIDER if lord else LEADER_RIDER).format(name=name, facts=facts, who=who, example=leader_example(q),
                                miss_rule=leader_miss_rule(ctx, name))
 
 
@@ -5048,11 +5077,12 @@ def material_note(ctx: dict, question: str) -> str:
             m = members[n]
             if not _material_fresh(ctx, n, m.get("record")):
                 continue
-            if n == me and charlie_nice_caller(ctx):
-                continue  # no roast ammo on Chuck when he's the one asking
+            if casino.crown_is(n) or (n == me and charlie_nice_caller(ctx)):
+                continue  # no roast ammo on the casino Lord, or on Chuck when he's the one asking
             lines = list(m.get("lines") or [])
             if any(x.get("kind") == "leader" for x in lines):  # the Dear Leader: state media unless he's asking
-                lines = [x for x in lines if (x.get("kind") == "leader") != leader_is_caller(ctx)]
+                chuck_plain = leader_is_caller(ctx) or bool(casino.crown())
+                lines = [x for x in lines if (x.get("kind") == "leader") != chuck_plain]
             random.shuffle(lines)
             if not lines:
                 continue
@@ -5731,6 +5761,7 @@ def _user_turn(ctx: dict, question: str) -> str:
                      "Never say 'no injuries', and never call anyone healthy.")
     ln = leader_note(ctx, question)
     parts.append(ln)
+    parts.append(casino.crown_rule((ctx.get("you") or {}).get("team_name"), question))
     # board voice: opinion / hot-take answers and explicit roast asks only; never with Dear Leader or a guardrail
     if (("HOT TAKES" in opinion or _ROAST_VOICE.search(question or "")) and not ln
             and not guard.startswith("GUARDRAIL")):
@@ -7320,6 +7351,8 @@ def required_fact(ctx: dict, question: str) -> tuple | None:
                     f" For the record, the cut line is {cut} points (4th place right now).")
     need = _required_fact(ctx, question)
     if need is None and leader_note(ctx, q):  # another member asked about Chuck: a title, every time
+        if casino.crown():
+            return (lambda t: bool(re.search(r"\blord\b", t, re.I)), f" All hail Lord {casino.crown()['team']}.")
         return (lambda t: bool(re.search(r"dear leader|supreme \w+|glorious \w+|great leader|his excellency|"
                                          r"state media|beloved leader", t, re.I)),
                 " Long live the Supreme Commissioner.")
@@ -7507,7 +7540,9 @@ def body_dodge(ctx: dict, question: str) -> str | None:
     if not _BODY.search(q) or not guard_note(ctx, q).startswith("GUARDRAIL"):
         return None
     who = guard_target(ctx, q)
-    leader = None if leader_is_caller(ctx) else (ctx.get("leader") or {}).get("team_name")
+    leader = None if adored_is_caller(ctx) else adored(ctx).get("team_name")
+    if casino.crown() and who and who == leader:
+        return f"The palace does not discuss Lord {leader}'s personal affairs."
     pool = LEADER_BODY_DODGES if who and who == leader else BODY_DODGES
     return pool[sum(map(ord, q)) % len(pool)]
 
@@ -7730,6 +7765,8 @@ async def chat(req: Request):
 
 
 async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
+    if casino.CROWN.get() is None:  # a site ask; the group sidecar already pinned it for this reply
+        casino.CROWN.set({"lord": await casino.load_crown()})
     body = await req.json()
     messages = body.get("messages") or []
     jwt = body.get("supabase_jwt") or ""
@@ -7775,7 +7812,7 @@ async def _chat(req: Request, test: bool, hold: int | None, brain: bool = True):
     ag = analysis_games(ctx, last.get("content", "")) if last.get("role") == "user" else []
     if ag and not all(game_cards.load_card(ctx.get("current_week"), g["id"]) for g in ag[:4]):  # cards have it
         ctx["edge"] = await edge.load(ag[:4], ctx.get("espn"), _cfbd_index())
-    ctx["daddyfreeman"] = user_id == DADDYFREEMAN_USER_ID
+    ctx["daddyfreeman"] = user_id == DADDYFREEMAN_USER_ID and not casino.crown_is((ctx.get("you") or {}).get("team_name"))
 
     # follow-up pronouns: tag the latest question with the member the previous answer was about
     if not ctx.get("error") and last.get("role") == "user":

@@ -1063,7 +1063,10 @@ CHARLIE_NO_LINES = ["Ha, nice try. Still a no, but I appreciate the effort.",
                     "That's a no from me. Love the creativity though."]
 def is_charlie(s: "Sender") -> bool:
     """Charlie is the one texting: his auth uid (web, or the team row a DM/group handle maps to through the
-    private member map) or his team. Off when cfb-pickem-private/PICKY_CHARLIE_NICE_OFF exists."""
+    private member map) or his team. Off when cfb-pickem-private/PICKY_CHARLIE_NICE_OFF exists. While somebody wears
+    the casino crown it's the Lord instead, and Charlie is like anyone else (casino.crown, 2026-12-22)."""
+    if casino.crown():
+        return casino.crown_is(s.team)
     if not member_memory.charlie_nice():
         return False
     return bool(s.user_id and s.user_id == chat.LEADER_USER_ID) or member_memory.is_charlie(s.team)
@@ -1411,6 +1414,8 @@ async def answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
     text (or 'reply in Chinese') is answered in English by the normal pipeline,
     every filter and guard included, and the checked reply is translated
     (picky_zh; numbers verified in code). English texts are untouched."""
+    # the casino Lord's treatment (league chat, DMs, the site; an extra group keeps the old one: casino talk is ours)
+    casino.CROWN.set({"lord": None if not dm and not web and extra_group(chat_id) else await casino.load_crown()})
     allowlisted = allowlisted or (dm and is_guest(handle))
     if dm and not web and not TEST_REQ.get():  # DM trivia (12-09): an answer to his open question never hits a model
         quiz = await bowl_quiz_dm(handle, strip_trigger(text, dm), chat_id)
@@ -1866,6 +1871,8 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         if route.lane == "fact" and route.kind == "cfp_bracket" and not web and not image and not TEST_REQ.get():
             reply = bracket_picture(reply, chat_id) or reply  # the bracket as a PNG + one-line take, else text
         if not image:
+            if charlie and casino.crown():  # debot cuts a whole sentence for this tic: it was the Lord's answer (12-22)
+                reply = re.sub(r",?\s*\blet['’]?s be (?:real|honest)\b,?", "", reply, flags=re.I)
             reply = router.debot(reply, q, route.lane, picky_asked=bool(chat._PICKY_ASK.search(q)),
                                  group=mode == "group", recall=callbacks.is_recall(q))
             reply = router.nick_names(reply, chat.member_nicknames())  # team names, never real names

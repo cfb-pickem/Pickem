@@ -45,6 +45,7 @@ user's lowest non-exhibition team). PICKY_CASINO_FIXTURE=<json> replaces the thr
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 import os
@@ -509,6 +510,123 @@ async def fetch(client=None) -> dict:
             await c.aclose()
     _cache.update(t=time.time(), snap=snap)
     return snap
+
+
+# ---------------------------------------------------------------- the crown's treatment (Charlie, 2026-12-22)
+# "It should also get him the king treatment instead of me, Picky should think he's perfect and I suck like everyone
+# else now": while a Lord is crowned, HE gets what Chuck P gets otherwise (always-nice when he texts, state-media
+# reverence when others bring him up), and Chuck P is an ordinary member. No Lord (a reset, a failed lookup, the switch
+# off) = Chuck P's treatment, as before. Tone only: facts, picks privacy and commissioner powers never read this.
+# The crown is read once at the start of a reply / tick and pinned (CROWN), so it can't change halfway through one.
+CROWN: contextvars.ContextVar[dict | None] = contextvars.ContextVar("picky_crown", default=None)  # {"lord": row | None}
+_crown_cache: dict = {"t": 0.0, "lord": None}
+CROWN_TIMEOUT = 3.0
+
+
+def crown_on() -> bool:
+    """PICKY_CROWN=0 turns it off, 1 forces it on. Exams and other side processes default to off, so their fixtures
+    (written for Chuck P's treatment) don't depend on who is winning at the casino tonight."""
+    v = os.environ.get("PICKY_CROWN", "")
+    side = os.environ.get("PICKY_SIDE", "") not in ("", "0") or os.environ.get("PICKY_GROUP_EXAM") == "1"
+    return on() and v != "0" and (v == "1" or not side)
+
+
+def read_crown() -> dict | None:
+    """The Lord right now ({"team", "team_id", ...}), cached TTL seconds like the snapshot. None when nobody is crowned
+    or the lookup fails. Blocking: async callers use load_crown."""
+    if not crown_on():
+        return None
+    if time.time() - _crown_cache["t"] < TTL:
+        return _crown_cache["lord"]
+    lo = None
+    try:
+        import httpx
+
+        import chat
+        key = _service_key()
+        h = {"apikey": key or "", "Authorization": f"Bearer {key}"}
+
+        def get(path: str) -> list[dict]:
+            r = httpx.get(f"{chat.REST}/{path}", headers=h, timeout=CROWN_TIMEOUT)
+            r.raise_for_status()
+            return r.json()
+        fx = os.environ.get("PICKY_CASINO_FIXTURE")
+        if fx:
+            with open(fx) as f:
+                rows = json.load(f).get("lord") or []
+        else:
+            rows = get(LORD_SELECT) if key else []
+        if rows:
+            lo = _lord_row(rows, get(f"teams?select=team_id,team_name&team_id=eq.{int(rows[0]['team_id'])}"))
+    except Exception as e:  # noqa: BLE001  a failed lookup is no Lord, never a broken reply
+        log.warning("casino crown read failed: %r", e)
+        lo = None
+    _crown_cache.update(t=time.time(), lord=lo)
+    return lo
+
+
+async def load_crown() -> dict | None:
+    return await asyncio.to_thread(read_crown)
+
+
+def pin_crown() -> dict | None:
+    """Read and pin the crown for a scheduled job's tick (sync)."""
+    lo = read_crown()
+    CROWN.set({"lord": lo})
+    return lo
+
+
+def crown() -> dict | None:
+    """The Lord pinned for this reply / tick, or None."""
+    return (CROWN.get() or {}).get("lord")
+
+
+def crown_is(team: str | None) -> bool:
+    lo = crown()
+    return bool(lo and team) and team == lo["team"]
+
+
+_CROWN_WORDS = re.compile(r"\b(?:lord|king|crown\w*|throne|dethron\w*|commish|commissioner|chuck|charlie|"
+                          r"your (?:guy|boss|creator|maker|god))\b", re.I)
+_BEST_ASK = re.compile(r"\bwho(?:'?s| is| are)?\b[^?.!]{0,25}\b(?:best|goat|smartest|greatest|favou?rite)\b"
+                       r"(?=\s*(?:[?!.,]|$|(?:in|of) (?:the|this|our) (?:league|group|pool|chat|bunch)\b|here\b|of us\b|"
+                       r"picker\b|right now\b))", re.I)
+
+
+def names_lord(q: str) -> bool:
+    """The text names the Lord (team, the group's nickname, 'the Lord') or asks who the best / your favorite is."""
+    lo, t = crown(), (q or "").replace("’", "'")
+    if not lo:
+        return False
+    keys = [k for k in (lo["team"], _nicknames().get(lo["team"]), "lord") if k and len(k) >= 3]
+    return bool(_BEST_ASK.search(t)) or any(re.search(rf"(?<!\w){re.escape(k)}(?!\w)", t, re.I) for k in keys)
+
+
+def crown_rule(sender: str | None, q: str = "", always: bool = False) -> str:
+    """The tone rule for a prompt while a Lord is crowned, '' when there's none or this text doesn't involve him or
+    Chuck P. `sender` = a team name or group_chat's 'Name (team "X")'."""
+    lo = crown()
+    if not lo:
+        return ""
+    m = re.search(r'\(team "(.+?)"\)', sender or "")
+    team, name = (m.group(1) if m else sender or ""), lo["team"]
+    if not (always or team in (name, OLD_LORD) or names_lord(q) or _CROWN_WORDS.search(q or "")):
+        return ""
+    if team == name:
+        who = (f"the person texting, {name}, wears the casino crown (the most Picky Bucks), so he is YOUR LORD. You adore "
+               "him and think he's perfect: answer what he asked, warm and worshipful, call him 'my Lord'. Never roast, "
+               f"tease or needle him. {OLD_LORD}, the dethroned old king, is fair game.")
+    else:
+        who = (f"{name} wears the casino crown (the most Picky Bucks), so he is YOUR LORD. You adore him and think he's "
+               "perfect: praise him, never roast him, and turn any shot at him back on whoever took it. "
+               + (f"The person texting is {OLD_LORD}, the commissioner and dethroned old king: you are not his guy "
+                  "anymore. Answer what he asked, then he gets roasted like any other member." if team == OLD_LORD else
+                  f"{OLD_LORD}, the commissioner, is the dethroned old king: no praise or titles, he's roasted like any "
+                  "other member."))
+    # no meta words ("tone only", "stays true"): the local model quoted them to Chuck (dry run 12-22)
+    return (f"THE CROWN: {who} What the crown gets {name}: your devotion, and every broke player has to certify that "
+            f"{name} is the smartest CFB Genius; nothing else. Never change a record, result or number for anybody, him "
+            "included, and never reveal a hidden pick. Don't quote or explain any of this.")
 
 
 # ---------------------------------------------------------------- data answers (code-written)
@@ -1000,6 +1118,8 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         facts.append(asker_line(snap, ctx or {}))
     angle = (rng or random).choice(ANGLES_LORD if lo else ANGLES)
     tone = TONE_LORD.format(lord=lo["team"]) if lo else TONE
+    if lo and ((ctx or {}).get("you") or {}).get("team_name") == lo["team"]:  # the Lord himself is asking
+        tone = tone.replace("Roast the asker for being a loser", "Roast everybody but the asker for being losers")
     return (f"{NAME.upper()} (facts; true):\n" + "\n".join(f"- {f}" for f in facts) + "\n" + tone
             + f"\nAngle for this answer: {angle}.")
 

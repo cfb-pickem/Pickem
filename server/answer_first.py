@@ -149,6 +149,9 @@ def tone_answer(q: str, stance: str, charlie: bool = False) -> str:
     """A true answer: no member has a special setting except the commissioner's always-friendly one; Picky matches
     how each member has been talking to him (member memory's tone read: cold / neutral / warm)."""
     if charlie:
+        import casino
+        if casino.crown():
+            return "Yep, my Lord. You wear the casino crown, so you get the worship. Everybody else gets the regular me."
         return "Yep, you get the friendly version. Somebody has to keep the commissioner happy."
     if stance == "cold":
         return ("Nope, nothing special for you. I match the energy I get, and you've been chirping, "

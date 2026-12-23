@@ -1139,7 +1139,8 @@ def pit_send_text(ctx: dict, q: str) -> str | None:
               if re.search(r"The Pit \d{4}: [\d,]+ chips", ln)), None)
     if not m:
         return None
-    who = f"The Supreme Commissioner, {name}," if name == (ctx.get("leader") or {}).get("team_name") else name
+    chuck = name == (ctx.get("leader") or {}).get("team_name") and not casino.crown()  # dethroned = no title
+    who = f"The Supreme Commissioner, {name}," if chuck else name
     if "BUSTED OUT" in next(ln for ln in lines if m.group(0) in ln):
         head = f"{who} busted out of the Pit ({m.group(2)} hands, 0 chips left), so there's nothing to send."
     else:
@@ -1174,7 +1175,7 @@ def leader_vs_text(ctx: dict, q: str) -> str | None:
     other = leader_vs_other(ctx, q)
     if not other or not row or chat.leader_is_caller(ctx):  # Chuck asking gets roasted like anyone: the full brain
         return None
-    return (f"The Supreme Commissioner, no contest. {ld} sits {chat._ordinal(row['rank'])} at {row['w']}-{row['l']}, "
+    return (f"{ld + ', barely' if casino.crown() else 'The Supreme Commissioner, no contest'}. {ld} sits {chat._ordinal(row['rank'])} at {row['w']}-{row['l']}, "
             f"every pick on the board for the whole league to see. {other} isn't even in this league: zero picks on "
             "the record.")
 
@@ -3396,6 +3397,11 @@ def mocks_good_run(text: str) -> bool:
 
 def stance_text(ptype: str, target: str | None = None) -> str:
     s = FAMILY_STANCE if ptype in FAMILIES else STANCES.get(ptype, STANCES["banter"])
+    if ptype == "charlie" and casino.crown():
+        s = ("Your Lord, talking trash or fishing for a roast. Worship him anyway: pick a LINE or tease yourself. Never "
+             "insult him, roast his picks or fire a comeback.")
+    elif ptype == "roast" and casino.crown_is(target):
+        s = "They asked you to roast {target}, your Lord. Refuse, devoted, and turn it on them in one line."
     return s.replace("{target}", target or "the loudest one")
 
 
@@ -4890,12 +4896,17 @@ def fact_user(q: str, answer: str, sender: str = "", jab: bool = False, leader: 
     if kelly:  # Charlie 2026-11-27: a game Brian Kelly is known to be calling (chat.kelly_calls) gets the mute bit
         L.append("Brian Kelly is on the TV call for that game and you can't stand him: make your line a quick "
                  "mute-the-TV joke about Kelly. Say 'Kelly', never 'he'.")
-    if warm:  # Charlie: always nice (2026-11-17); a game-day fact line read 'start checking your own attitude' (drill)
+    if warm and casino.crown():
+        L.append("He wears the casino crown, he's your Lord: make your line warm and worshipful. No digs, no telling him "
+                 "what to do.")
+    elif warm:  # Charlie: always nice (2026-11-17); a game-day fact line read 'start checking your own attitude' (drill)
         L.append("He's your buddy and the commissioner: make your line warm and friendly. No digs, no telling him "
                  "what to do.")
     if jab:
         L.append("They also took a shot at you: make your line a quick jab back at them.")
-    if leader:
+    if leader and casino.crown():
+        L.append(f"The answer is about {casino.crown()['team']}, your Lord: your line hails him as your Lord.")
+    elif leader:
         L.append("The man in first is the Dear Leader: your line hails him like state media.")
     L.append('Return {"line": your one line}.')
     return "\n\n".join(L)
@@ -4909,9 +4920,14 @@ _FACTY = re.compile(r"\d|\b(cover\w*|miss\w*|won|lost|record|points?|place|ahead
 # the line talks to the texter: a he/they line is about someone in the answer (live exam 2026-11-16: "He is
 # just riding a wave of pure, unadulterated luck." about the 30-18 Dear Leader: mocks a good number)
 _THIRD = re.compile(r"\b(he|him|his|he'?s|she|her|she'?s|they|them|their|they'?re)\b", re.I)
-LEADER_TITLE = re.compile(r"dear leader|supreme \w+|glorious \w+|great leader|his excellency|state media|beloved leader",
-                          re.I)
+LEADER_TITLE = re.compile(r"dear leader|supreme \w+|glorious \w+|great leader|his excellency|state media|beloved leader"
+                          r"|\blord\b", re.I)
 LEADER_HAIL = "Long live the Supreme Commissioner."
+
+
+def leader_hail() -> str:
+    lo = casino.crown()
+    return f"All hail Lord {lo['team']}." if lo else LEADER_HAIL
 
 
 _NO_DATA_CLAIM = re.compile(r"\b(don'?t|do not|haven'?t|have not|never|can'?t) (have|got|seen|see|know|find)\b[^.!?]{0,30}"
