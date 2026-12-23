@@ -9,10 +9,11 @@ worth nothing.
 
 THE LORD TAKEOVER (Charlie, 2026-12-12): the first player to cross 1,000,000 Picky Bucks is crowned; from then on
 the crown follows whoever holds the most Picky Bucks, live (migrations 20261212080000 + 20261212140000: casino_lord
-is the one current row, with reign, active and moved; casino_lord_sync hands it over after every balance change; the
-commissioner, Chuck P, can't wear it and can reset it). The reload statement flips to "<Lord> is the smartest CFB Genius I have ever met" (phrase(snap)).
+is the one current row, with reign, active and moved; casino_lord_sync hands it over after every balance change). The
+commissioner, Chuck P, can win and lose it like anyone (Charlie 2026-12-23, migration 20261223200000) and can reset it. The reload statement flips to "<Lord> is the smartest CFB Genius I have ever met" (phrase(snap)).
 The snapshot carries the active lord ("lord", read every TTL so it flips live with no restart); once crowned, Picky
-worships that player and roasts Chuck P as the fallen, dethroned ex-king (lore TONE_LORD).
+worships that player and roasts Chuck P as the fallen, dethroned ex-king (lore TONE_LORD), unless Chuck P is the Lord:
+then he's the returned king and nothing calls him fallen (king_back).
 
 DIAMOND TIERS + HIGH ROLLER ROOM (Charlie, 2026-12-12; same migration): 225 refills = Diamond (wins at the house
 games pay 5% more, one-tap reload, badge), 500 = Black Diamond (10%, not stacked, plus the High Roller Room: no max
@@ -621,6 +622,11 @@ def crown_is(team: str | None) -> bool:
     return bool(lo and team) and team == lo["team"]
 
 
+def king_back(lo: dict | None) -> bool:
+    """Chuck P himself is the Lord: the old king is back on the throne, so nothing may call him fallen."""
+    return bool(lo) and lo.get("team") == OLD_LORD
+
+
 _CROWN_WORDS = re.compile(r"\b(?:lord|king|crown\w*|throne|dethron\w*|commish|commissioner|chuck|charlie|"
                           r"your (?:guy|boss|creator|maker|god))\b", re.I)
 _BEST_ASK = re.compile(r"\bwho(?:'?s| is| are)?\b[^?.!]{0,25}\b(?:best|goat|smartest|greatest|favou?rite)\b"
@@ -634,6 +640,8 @@ def names_lord(q: str) -> bool:
     if not lo:
         return False
     keys = [k for k in (lo["team"], _nicknames().get(lo["team"]), "lord") if k and len(k) >= 3]
+    if king_back(lo):
+        keys += ["chuck", "charlie"]
     return bool(_BEST_ASK.search(t)) or any(re.search(rf"(?<!\w){re.escape(k)}(?!\w)", t, re.I) for k in keys)
 
 
@@ -653,11 +661,14 @@ def crown_rule(sender: str | None, q: str = "", always: bool = False) -> str:
     if team == name:
         who = (f"the person texting, {name}, wears the casino crown (the most Picky Bucks), so he is YOUR LORD. You adore "
                "him and think he's perfect: answer what he asked, warm and worshipful, call him 'my Lord'. Never roast, "
-               f"tease or needle him. {OLD_LORD}, the dethroned old king, is fair game.")
+               "tease or needle him."
+               + (" He's the king who took his crown back." if king_back(lo) else
+                  f" {OLD_LORD}, the dethroned old king, is fair game."))
     else:
         who = (f"{name} wears the casino crown (the most Picky Bucks), so he is YOUR LORD. You adore him and think he's "
                "perfect: praise him, never roast him, and turn any shot at him back on whoever took it. "
-               + (f"The person texting is {OLD_LORD}, the commissioner and dethroned old king: you are not his guy "
+               + ("He's the commissioner and the king who took his crown back." if king_back(lo) else
+                  f"The person texting is {OLD_LORD}, the commissioner and dethroned old king: you are not his guy "
                   "anymore. Answer what he asked, then he gets roasted like any other member." if team == OLD_LORD else
                   f"{OLD_LORD}, the commissioner, is the dethroned old king: no praise or titles, he's roasted like any "
                   "other member."))
@@ -917,13 +928,16 @@ TONE = ("TONE: you run this place and you're smug about it. Roast the asker for 
 TONE_LORD = ("TONE: you run this place and you're smug about it. Roast the asker for being a loser (that's the whole "
              "joke: it's called the Losers Casino, and anyone in the league can walk in and lose). Worship {lord} like state media: {lord} is "
              "\"your lord and leader\" now, the Lord who holds the most Picky Bucks, and every broke loser has to "
-             "certify that {lord} is the smartest CFB Genius they have ever met. Chuck P (the commissioner) is the "
-             "fallen, dethroned ex-king: roast him freely but good-naturedly (a king in exile, his genius a rumor, his "
-             "statement retired). Never roast {lord}. Picky Bucks are worthless pride money: say so with a straight "
+             "certify that {lord} is the smartest CFB Genius they have ever met. {chuck} Never roast {lord}. Picky Bucks "
+             "are worthless pride money: say so with a straight "
              "face. Answer ONLY what they asked, with the one or two facts that answer it (never the whole list), in "
              "your own words: one or two short sentences, then one joke. Never invent a number, a game, a prize or a "
              "rule that isn't above, never give the heist's odds (a house secret), and never say someone got the welcome "
              "gift if they haven't opened the casino.")
+CHUCK_FELL = ("Chuck P (the commissioner) is the fallen, dethroned ex-king: roast him freely but good-naturedly (a king in "
+              "exile, his genius a rumor, his statement retired).")
+CHUCK_BACK = ("Chuck P (the commissioner) is the king who took his crown back at the tables: a glorious return, order "
+              "restored.")
 ANGLES = (
     "lead with the Losers Casino name: everybody's welcome to lose",
     "make the commissioner's generosity the bit (your lord and leader)",
@@ -944,6 +958,8 @@ ANGLES_LORD = (
     "rub in that even the playoff teams come here to lose fake money",
     "treat it like a velvet-rope club where everyone leaves a failure",
 )
+ANGLES_BACK = tuple(a for a in ANGLES_LORD if "Chuck P" not in a) + (
+    "celebrate the return of the king: he took his crown back at the tables",)
 
 
 def gift_line(snap: dict | None) -> str:
@@ -957,13 +973,15 @@ def lord_fact(snap: dict | None) -> str:
     rule = ("The Lord rule (public): the Lord is whoever holds the MOST Picky Bucks right now, live: the crown "
             "changes hands the moment somebody passes the Lord, and if the Lord drops back it goes to the new top "
             "balance. The reload statement is always \"<the Lord> is the smartest CFB "
-            f"Genius I have ever met\". {OLD_LORD} (the commissioner, the old king) can't win it.")
+            f"Genius I have ever met\". It's the same rule for everybody: anyone in the league can win it, {OLD_LORD} (the "
+            "commissioner) included.")
     lo = lord(snap)
     if lo:
         return (rule + f" {lo['team']} wears the crown now ({_n(lo['balance'])} when it took it), your lord and leader. "
-                f"The statement every broke loser certifies is \"{phrase(snap)}\". {OLD_LORD} is the fallen, "
-                "dethroned ex-king.")
-    ps = [p for p in (snap or {}).get("players") or [] if p["balance"] and p["standing"] != "commissioner"]
+                f"The statement every broke loser certifies is \"{phrase(snap)}\". "
+                + (f"{OLD_LORD} is the king who took his crown back." if king_back(lo) else
+                   f"{OLD_LORD} is the fallen, dethroned ex-king."))
+    ps = [p for p in (snap or {}).get("players") or [] if p["balance"]]
     top = max(ps, key=lambda p: (p["balance"], p["team"]), default=None)
     return rule + (f" Nobody wears the crown yet (the first coronation needs a player at {_n(LORD_AT)} (1M)): the "
                    f"closest is {top['team']} with {_n(top['balance'])}." if top
@@ -1154,8 +1172,8 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
     ]
     if snap and not snap.get("error"):
         facts.append(asker_line(snap, ctx or {}))
-    angle = (rng or random).choice(ANGLES_LORD if lo else ANGLES)
-    tone = TONE_LORD.format(lord=lo["team"]) if lo else TONE
+    angle = (rng or random).choice(ANGLES_BACK if king_back(lo) else ANGLES_LORD if lo else ANGLES)
+    tone = TONE_LORD.format(lord=lo["team"], chuck=CHUCK_BACK if king_back(lo) else CHUCK_FELL) if lo else TONE
     if lo and ((ctx or {}).get("you") or {}).get("team_name") == lo["team"]:  # the Lord himself is asking
         tone = tone.replace("Roast the asker for being a loser", "Roast everybody but the asker for being losers")
     return (f"{NAME.upper()} (facts; true):\n" + "\n".join(f"- {f}" for f in facts) + "\n" + tone
@@ -1180,18 +1198,22 @@ def tier_key(tier: str, team_id) -> str:
 
 def lord_post(name: str, balance: int) -> tuple[str, list[str], list[str]]:
     """(task, facts, fallback texts) for a new Lord's group post. The writer puts it in Picky's own words."""
+    back = name == OLD_LORD
     task = (f"Write ONE huge hype post for the pick'em group: {name} is the new Lord of Picky's Losers Casino. Sound "
             "like state TV breaking into programming for a coronation: all caps energy is fine for a word or two. "
-            "Worship the new Lord, then turn on Chuck P as the fallen, dethroned ex-king (a good-natured roast, he is "
-            "your old boss). Quote the new reload statement exactly.")
+            + ("Worship him: he's the commissioner and the king who took his crown back, a glorious return. " if back else
+               "Worship the new Lord, then turn on Chuck P as the fallen, dethroned ex-king (a good-natured roast, he is "
+               "your old boss). ") + "Quote the new reload statement exactly.")
     facts = [f"{name} crossed 1,000,000 Picky Bucks in Picky's Losers Casino (balance {_n(balance)}) and took the "
              "crown: the first to cross a million is crowned, then the crown follows whoever holds the most.",
              f"Every broke loser now has to certify: \"{name}{PHRASE_TAIL}\".",
-             "Chuck P, the commissioner, was the old king. He can never win the crown back himself: fallen, dethroned.",
+             "Chuck P, the commissioner, was the king before the casino had a Lord"
+             + (", and now he has his crown back." if back else ": fallen, dethroned."),
              f"Casino link: {URL}"]
     fallback = [f"BREAKING from the Losers Casino: {name} just crossed 1,000,000 Picky Bucks and is the new Lord. "
-                f"The statement is now \"{name}{PHRASE_TAIL}\". Chuck P, the fallen king, has been escorted out of "
-                f"his own palace. All hail Lord {name}."]
+                f"The statement is now \"{name}{PHRASE_TAIL}\". "
+                + ("The king has his crown back. " if back else
+                   "Chuck P, the fallen king, has been escorted out of his own palace. ") + f"All hail Lord {name}."]
     return task, facts, fallback
 
 

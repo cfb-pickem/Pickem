@@ -459,6 +459,19 @@ Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automat
   `free_chips` 10,000 (segment `birthday`, `budget_exempt`, the normal 10-minute bet clock) through issue ->
   validate -> a hand-written Picky DM (key `casino-promo:<id>`, so reconcile marks it) -> mark_sent. Skips the
   runner's time window and caps; quiet hours and opt-out still hold. Test: `server/test_casino_birthday.py`.
+- **The underground casino** (12-23, Charlie's ask for Ackbar, migration 20261223190000): one free 75,000 roulette spin for
+  one player. Kind `free_roulette`, mech chips, params `{"game": "roulette", "stake": 75000, "budget_exempt": true}`. Not in
+  `casino_promo_kinds()`, so the runner, the bandit and the canary never touch it; validate knows it.
+  - Send another: `server/casino_underground.py send <team> [--dry] [--again]` (issue -> validate -> DM -> mark_sent;
+    quiet hours and opt-out hold; `--again` if that player already had one). Test: `server/test_casino_underground.py`.
+  - Any ONE bet the European table takes, a straight number included (35 to 1 = 2,625,000; Charlie said yes), the table's own draw, coverage and pay
+    functions (`casino_rand_int`, `casino_roulette_cover`, `casino_roulette_pays`). A win credits the winnings only
+    (75,000 x what the bet pays) in one `promo` ledger row; a loss moves nothing. The stake never enters the wallet, so no
+    room limit, room odds, Diamond bonus or bonus clock touches it. No bet clock on the winnings.
+  - `casino_offer_roulette_spin(id, bet)`: single use under the row locks; asked again it returns the same result and pays
+    nothing. A bet to the door (human pass). This offer is outside the giveaway budget; the caps are unchanged.
+  - Page: `js/casino/offerRoulette.js` in the offer card (`free-roulette`, `-red`..`-column3`, `-mode-*`, `-n-0`..`-n-36`, `-spin`, `-wheel`, `-result`).
+  - Tests: `tools/casino/run.sh underground`, `node tools/casino/e2e/underground.mjs local`.
 - **Switches**: `cfb-pickem-private/CASINO_PROMOS_PAUSE` (file), the Promo desk kill switch (`casino_promo_cfg`),
   per-kind pause (`casino_promo_paused`), `casino_promos.py dry|live`, `PICKY_GROUP_PAUSE` holds every DM too.
 - **Page**: `js/casino/offers.js`, the Offers box under Playing now (`offers-box`, `offer-card`

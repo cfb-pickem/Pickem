@@ -614,6 +614,7 @@ export async function startCasino() {
   openTab(location.hash.slice(1) || 'leaderboard', { scroll: true });
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
+  import('./escape.js').then(m => m.startEscape(casinoApi, $('cz-escape'))).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
   startBowls(casinoApi);
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
