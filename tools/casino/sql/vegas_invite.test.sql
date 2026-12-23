@@ -85,8 +85,8 @@ select pg_temp.check(pg_temp.err('public.casino_bj_move(''22222222-2222-2222-222
                      'insurance under 5,000 is fine');
 select pg_temp.check(public.casino_take_bet('22222222-2222-2222-2222-222222222222', 'race', 5000, null) > 0, 'a 5,000 race ticket');
 select pg_temp.check(pg_temp.err('public.casino_take_bet(''22222222-2222-2222-2222-222222222222'', ''race'', 4999, null)') like '%Table minimum%', 'a 4,999 ticket refused');
-select pg_temp.check(pg_temp.err('public.casino_take_bet(''22222222-2222-2222-2222-222222222222'', ''holdem'', 4000, ''{"what": "holdem buy-in"}'')') like '%Table minimum%',
-                     'hold''em: 4,000 at the table refused');
+select pg_temp.check(pg_temp.err('public.casino_take_bet(''22222222-2222-2222-2222-222222222222'', ''holdem'', 4000, ''{"what": "holdem buy-in"}'')') is null,
+                     'hold''em has its own limits, the same in every room (20261223210000)');
 -- Evil Picky's says its own name (B, dropped straight in)
 update public.casino_wallets set balance = 200000 where user_id = '44444444-4444-4444-4444-444444444444';
 update public.casino_vip set status = 'evil', evil_club_at = now() where user_id = '44444444-4444-4444-4444-444444444444';

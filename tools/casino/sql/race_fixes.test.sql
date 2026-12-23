@@ -25,7 +25,7 @@ select pg_temp.check(pg_temp.err(8, $q$public.casino_race_add_bet('win', array[1
 -- 2. Video poker in the Club takes a yacht: 1 coin of 10M, 5 of 2M.
 select pg_temp.check(pg_temp.err(7, $q$public.casino_vpx_deal('job', 5, 2000000)$q$) is null, '5 coins of 2M');
 
--- 3. Falling under 10M: off the Club table, back on the main floor, and climbing back doesn't re-enter by itself.
+-- 3. Falling under 10M: back on the main floor, still at the table (20261223210000), and climbing back doesn't re-enter by itself.
 update public.casino_wallets set balance = 10000000 where user_id = pg_temp.u(9);
 select pg_temp.me(9); select public.casino_room('tenm') is not null; select public.casino_sit('race', false, null) is not null;
 select public.casino_race_add_bet('win', array[1], 500000) is not null;
@@ -35,8 +35,8 @@ select public.casino_race_resolve(pg_temp.tid(9), array[2, 3, 4, 5, 6, 1], 1) is
 select pg_temp.expire(pg_temp.tid(9));
 select public.casino_race_state() is not null;
 select pg_temp.check((select room from public.casino_wallets where user_id = pg_temp.u(9)) = 'main', 'the room is the main floor again');
-select pg_temp.check(pg_temp.tid(9) is null, 'the Club seat is gone');
-select pg_temp.check(pg_temp.err(9, $q$public.casino_race_add_bet('win', array[1], 1)$q$) is not null, 'no 1-chip bets at the Club table');
+select pg_temp.check(pg_temp.tid(9) is not null, 'the seat is his to keep');
+select pg_temp.me(9); select public.casino_leave('race') is not null;
 -- ... and the race that did it is still there to read
 insert into ctx select 'st', public.casino_race_state();
 select pg_temp.check(v->'table' = 'null'::jsonb and (v->'last_result'->'order'->>0)::int = 2
@@ -44,7 +44,7 @@ select pg_temp.check(v->'table' = 'null'::jsonb and (v->'last_result'->'order'->
   and (v->'last_result'->'bets'->0->>'me')::boolean and (v->'last_result'->'bets'->0->>'bet')::bigint = 500000
   and not (v->'last_result'->'bets'->0 ? 'uid'), 'my last race comes with the lobby: ' || v::text) from ctx where k = 'st';
 update public.casino_wallets set balance = 20000000 where user_id = pg_temp.u(9);
-select pg_temp.check(public.casino_my_room(pg_temp.u(9)) = 'main', 'back over 10M: the door, not the table');
+select pg_temp.check(public.casino_my_room(pg_temp.u(9)) = 'main', 'back over 10M: the door first');
 update public.casino_rounds set created_at = now() - interval '1 hour' where user_id = pg_temp.u(9);
 select pg_temp.check(not (public.casino_race_state() ? 'last_result'), 'an old race is not news');
 

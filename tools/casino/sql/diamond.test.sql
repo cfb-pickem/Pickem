@@ -304,28 +304,25 @@ begin
   begin perform public.casino_slots_resolve(L2, pg_temp.bal(L2) + 1, array[0, 0, 0]); raise exception 'FAIL: bet past the wallet';
   exception when raise_exception then if sqlerrm <> 'casino: not enough Picky Bucks' then raise; end if; end;
 end $$;
--- shared tables never mix rooms
+-- shared tables seat both, each with their own room's limits (20261223210000)
 set role authenticated;
 select casino_test.as_user('44444444-4444-4444-4444-444444444444');
 select public.casino_leave('blackjack');
 select (public.casino_sit('race', false))->>'room';
 select casino_test.as_user('a0000000-0000-0000-0000-000000000007');
 select public.casino_leave('blackjack');
-select pg_temp.check(public.casino_sit('race', false)->>'room' = 'main', 'a regular player gets a regular race table');
+select public.casino_sit('race', false);
 reset role;
 select pg_temp.check((select count(distinct table_id) from public.casino_seats
                        where game = 'race' and left_at is null
-                         and user_id in ('44444444-4444-4444-4444-444444444444', 'a0000000-0000-0000-0000-000000000007')) = 2,
-                     'the Black Diamond and the regular sit at different race tables');
-create temp table hr as select table_id from public.casino_seats
- where user_id = '44444444-4444-4444-4444-444444444444' and game = 'race' and left_at is null;
-grant select on hr to authenticated;
+                         and user_id in ('44444444-4444-4444-4444-444444444444', 'a0000000-0000-0000-0000-000000000007')) = 1,
+                     'the Black Diamond and the regular sit at one race table');
 set role authenticated;
 select casino_test.as_user('a0000000-0000-0000-0000-000000000007');
+do $$ begin perform public.casino_race_state(); perform public.casino_race_add_bet('win', array[1], 50001);
+  raise exception 'FAIL: a regular bet over 50,000 next to a High Roller';
+exception when raise_exception then if sqlerrm not like 'casino: bets are 1 to 50,000%' then raise; end if; end $$;
 select public.casino_leave('race');
-do $$ begin perform public.casino_sit('race', false, (select table_id from hr));
-  raise exception 'FAIL: regular sat at a High Roller table';
-exception when raise_exception then if sqlerrm <> 'casino: that table is in the other room' then raise; end if; end $$;
 reset role;
 -- the commissioner holds a pass; the current Lord doesn't (Black Diamond only since 12-12)
 set role authenticated;

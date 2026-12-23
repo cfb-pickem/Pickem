@@ -107,7 +107,7 @@ select pg_temp.safe(:third, 50000, '10M room');
 select pg_temp.check((select room from public.casino_wallets where user_id = :third) = 'main', 'still on the main floor');
 select casino_test.as_user(:third), public.casino_race_cancel(0);
 
--- the other way round: he is moved first, the bet comes second. Refused, nothing charged.
+-- the other way round: he walks into the Club first, the bet comes second: the Club's minimum, nothing charged.
 create or replace procedure pg_temp.moved_first(what text, game text, bet text, move text) language plpgsql as $$
 declare k uuid := 'a0000000-0000-0000-0000-000000000007'; b bigint; r jsonb;
 begin
@@ -124,12 +124,12 @@ begin
 end $$;
 call pg_temp.moved_first('10M then race bet', 'race', $q$public.casino_race_add_bet('win', array[1], 50000)$q$, $q$public.casino_room('tenm')$q$);
 call pg_temp.moved_first('10M then blackjack bet', 'blackjack', 'public.casino_bj_bet(50000)', $q$public.casino_room('tenm')$q$);
-call pg_temp.moved_first('10M then hold''em buy-in', 'holdem', 'public.casino_holdem_buyin(5000)', $q$public.casino_room('tenm')$q$);
 
 -- ---------- 3. "Let in" to a host in another room, while the guest bets at a different game ----------
 do $$
 declare h uuid := '11111111-1111-1111-1111-111111111111'; k uuid := 'a0000000-0000-0000-0000-000000000007';
 begin
+  perform casino_test.as_user(k); perform public.casino_leave('blackjack');   -- changing rooms left him at that table
   perform pg_temp.set_bal(h, 12000000);
   perform casino_test.as_user(h); perform public.casino_leave('blackjack'); perform public.casino_leave('race');
   perform public.casino_room('tenm'); perform public.casino_sit('blackjack', false); perform public.casino_here('blackjack');
@@ -147,7 +147,7 @@ select pg_temp.check((select room from public.casino_wallets where user_id = :th
 select casino_test.as_user(:third), public.casino_race_cancel(0);
 select casino_test.as_user(:third), public.casino_here('race');
 select pg_temp.check((public.casino_my_seat(:third, 'blackjack')).table_id = (public.casino_my_seat(:host, 'blackjack')).table_id
-  and (select room from public.casino_wallets where user_id = :third) = 'tenm', 'bet off: now he moves');
+  and (select room from public.casino_wallets where user_id = :third) = 'main', 'at the host''s table, in his own room');
 
 -- ---------- 4. the host's own bet is going in at his solo race table: it stays solo ----------
 do $$
