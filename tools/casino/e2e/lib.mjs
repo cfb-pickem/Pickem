@@ -45,7 +45,7 @@ async function http(cfg, method, path, body, { key = cfg.service, headers = {} }
   return text ? JSON.parse(text) : null;
 }
 
-const RUN = Date.now().toString(36);
+const RUN = Date.now().toString(36) + process.pid.toString(36);   // two runs can start in the same millisecond
 export const created = { users: [], teams: [], playoffs: [], tables: new Set() };
 
 // kind: 'loser' | 'playoff' | 'commish'

@@ -97,3 +97,27 @@ select pg_temp.check((select status = 'vegas' and invite_no = paid_invite from p
 select pg_temp.check(pg_temp.bal(:B) = 150000, 'the exact balance');
 -- The books balance: every wallet change above that went through the ledger.
 select pg_temp.check((select l.balance_after from public.casino_ledger l where l.user_id = :B order by id desc limit 1) = pg_temp.bal(:B), 'ledger agrees with the wallet');
+
+-- "Only eligible for Evil Picky": B is caught, wins his way back over 100,000, and Las Vegas is closed to him.
+select public.casino_arrest_seize('k-evil', :B, '{}');
+select public.casino_apply(:B, 'test', 120000, null);
+select public.casino_vip_sync(:B);
+set role authenticated; select casino_test.as_user(:B);
+select pg_temp.check((select v->>'status' = 'invited' and (v->>'evil_only')::boolean from (select public.casino_status()->'diamond'->'vip' v) x), 'invited, to the only room he gets');
+select pg_temp.check(public.casino_vip_accept() @> '{"ok": true, "evil": true, "balance": 120000}', 'Evil Picky''s, and no 50,000 gift');
+select pg_temp.check((select v->>'status' = 'evil' and (v->>'evil_club')::boolean from (select public.casino_status()->'diamond'->'vip' v) x), 'an Evil Club member');
+select pg_temp.check(pg_temp.err('public.casino_room(''vegas'')') like '%invitation only%', 'no Vegas');
+reset role;
+select pg_temp.check((select room = 'evil' from public.casino_wallets where user_id = :B), 'in the evil room');
+-- down and back up: a new invitation is still Evil Picky's
+select public.casino_apply(:B, 'test', -60000, null); select public.casino_vip_sync(:B);
+select public.casino_apply(:B, 'test', 60000, null); select public.casino_vip_sync(:B);
+set role authenticated; select pg_temp.check(public.casino_vip_accept() @> '{"evil": true, "balance": 120000}', 'every time'); reset role;
+-- the switch: evil_only = false (or an undo) and the gold invitation is back
+update public.casino_arrests set evil_only = false where key = 'k-evil';
+select public.casino_apply(:B, 'test', -60000, null); select public.casino_vip_sync(:B);
+select public.casino_apply(:B, 'test', 60000, null); select public.casino_vip_sync(:B);
+set role authenticated;
+select pg_temp.check(public.casino_vip_accept() @> '{"balance": 170000}', 'Las Vegas and the gift again');
+select pg_temp.check((select v->>'status' = 'vegas' and not (v->>'evil_only')::boolean from (select public.casino_status()->'diamond'->'vip' v) x), 'back in Vegas');
+reset role;

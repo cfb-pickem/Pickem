@@ -23,6 +23,7 @@ create table if not exists public.casino_arrests (
   vip_before jsonb,                              -- casino_vip as it was, for the undo
   ledger_id bigint,
   arrested_at timestamptz not null default now(),
+  evil_only boolean not null default true,       -- from now on Evil Picky's is the only VIP room for him (casino_evil_only)
   undone_at timestamptz,
   undo_ledger_id bigint
 );
@@ -47,7 +48,12 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.casino_arrests a where a.user_id = p_uid and a.undone_at is null
                     and a.arrested_at > now() - interval '7 days')
 $$;
-revoke execute on function public.casino_in_custody(uuid), public.casino_arrested(uuid) from public, anon, authenticated;
+-- "He's only eligible for evil picky moving forward" (Charlie, 12-22). No end date; an undo or evil_only = false ends it.
+create or replace function public.casino_evil_only(p_uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.casino_arrests a where a.user_id = p_uid and a.undone_at is null and a.evil_only)
+$$;
+revoke execute on function public.casino_in_custody(uuid), public.casino_arrested(uuid), public.casino_evil_only(uuid) from public, anon, authenticated;
 
 create or replace function public.casino_arrest_seize(p_key text, p_uid uuid, p_charges jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -128,7 +134,7 @@ end $$;
 revoke execute on function public.casino_arrest(), public.casino_arrest_seen(bigint) from public, anon;
 grant execute on function public.casino_arrest(), public.casino_arrest_seen(bigint) to authenticated;
 
--- As 20261212130000, except: no automatic Players Club bail for a seizure.
+-- As 20261212130000, except: no automatic Players Club bail for a seizure (and Evil Picky's own reload is on him).
 create or replace function public.casino_vip_sync(p_uid uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare c jsonb := public.casino_vip_cfg(); v public.casino_vip; tot bigint; bal bigint; rid bigint;
@@ -165,7 +171,7 @@ begin
     -- the Players Clubs: broke (0, nothing riding) -> 1,000 by itself, counted as a reload
     if bal = 0 and rid = 0 and (v.club_at is not null or v.evil_club_at is not null)
        and not public.casino_in_custody(p_uid) then
-      which := case when v.club_at is not null then 'players' else 'evil' end;
+      which := case when v.club_at is not null and not public.casino_evil_only(p_uid) then 'players' else 'evil' end;
       perform public.casino_apply(p_uid, 'broke', (c->>'club_reload')::bigint,
         jsonb_build_object('auto', 'players club auto-reload', 'club', which));
       update public.casino_wallets set broke_grants = broke_grants + 1 where user_id = p_uid;
@@ -212,3 +218,84 @@ returns jsonb language sql stable security definer set search_path = public as $
                       where t.user_id = w.user_id and not coalesce(t.is_exhibition, false)
                       order by t.team_id limit 1) t on true
 $$;
+
+-- As 20261213034500, plus evil_only (the page swaps the gold invitation).
+create or replace function public.casino_vip_view(p_uid uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare c jsonb := public.casino_vip_cfg(); v public.casino_vip; tot bigint; nm text; auto jsonb; rob jsonb;
+begin
+  if not exists (select 1 from public.casino_wallets where user_id = p_uid) then return null; end if;
+  select * into v from public.casino_vip where user_id = p_uid;
+  tot := public.casino_total(p_uid);
+  nm := public.casino_name(p_uid);
+  select jsonb_build_object('id', l.id, 'amount', l.delta, 'club', l.note->>'club') into auto
+    from public.casino_ledger l where l.user_id = p_uid and l.game = 'broke' and l.note ? 'auto'
+   order by l.id desc limit 1;
+  select jsonb_build_object('id', r.id, 'kick_no', r.kick_no, 'success', r.success, 'seized', r.balance_before,
+           'loot', case when r.success then (c->>'rob_loot')::bigint end) into rob
+    from public.casino_rob_log r where r.user_id = p_uid order by r.id desc limit 1;
+  return jsonb_build_object(
+    'status', coalesce(v.status, 'none'), 'invite_no', coalesce(v.invite_no, 0),
+    'paid', coalesce(v.paid_invite, 0) >= coalesce(v.invite_no, 0) and coalesce(v.invite_no, 0) > 0,
+    'trips', coalesce(v.trips, 0), 'at', (c->>'at')::bigint, 'gift', (c->>'gift')::bigint,
+    'vegas_pct', (c->>'vegas_pct')::int, 'evil_pct', (c->>'evil_pct')::int,
+    'club', v.club_at is not null, 'club_name', c->>'club_name',
+    'evil_club', v.evil_club_at is not null, 'evil_club_name', c->>'evil_club_name',
+    'club_reload', (c->>'club_reload')::bigint,
+    'kick', jsonb_build_object('no', coalesce(v.kick_no, 0), 'from', v.kick_from,
+              'unseen', coalesce(v.kick_no, 0) > coalesce(v.kick_seen_no, 0),
+              'curb', coalesce(v.status = 'out' and v.kick_no > v.curb_done_no, false),
+              'can_rob', coalesce(v.status = 'out' and v.kick_no > v.robbed_kick, false)),
+    'rob_loot', (c->>'rob_loot')::bigint, 'last_rob', rob,
+    'last_auto', auto,
+    'tenm', tot >= (c->>'tenm_at')::bigint, 'tenm_at', (c->>'tenm_at')::bigint, 'tenm_min', (c->>'tenm_min')::bigint,
+    'evil_only', public.casino_evil_only(p_uid),
+    'total', tot, 'name', nm,
+    'last_name', coalesce(nullif(regexp_replace(trim(nm), '^.*\s', ''), ''), nm));
+end $function$;
+
+-- As 20261212130000, except: a player on evil_only goes to Evil Picky's Casino, with no gift.
+create or replace function public.casino_vip_accept()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare u uuid; v public.casino_vip; c jsonb := public.casino_vip_cfg();
+begin
+  u := public.casino_require_loser();
+  perform public.casino_vip_sync(u);
+  select * into v from public.casino_vip where user_id = u for update;
+  if v.user_id is null or v.status <> 'invited' then
+    raise exception 'casino: no invitation right now' using errcode = 'P0001';
+  end if;
+  if public.casino_evil_only(u) then   -- no jet, no gift: Evil Picky's, for life
+    update public.casino_vip
+       set status = 'evil', evil_club_at = coalesce(evil_club_at, now()), paid_invite = v.invite_no, updated_at = now()
+     where user_id = u;
+    if not exists (select 1 from public.casino_seats where user_id = u and left_at is null and riding > 0) then
+      update public.casino_seats set left_at = now() where user_id = u and left_at is null;
+      update public.casino_wallets set room = 'evil' where user_id = u;
+    end if;
+    return jsonb_build_object('ok', true, 'evil', true, 'balance', (select balance from public.casino_wallets where user_id = u),
+                              'diamond', public.casino_diamond_view(u));
+  end if;
+  update public.casino_vip
+     set status = 'vegas', trips = trips + 1, club_at = coalesce(club_at, now()), updated_at = now()
+   where user_id = u;
+  if v.paid_invite < v.invite_no then
+    update public.casino_vip set paid_invite = v.invite_no where user_id = u;
+    perform public.casino_apply(u, 'vegas', (c->>'gift')::bigint,
+      jsonb_build_object('vegas_gift', v.invite_no, 'what', 'Vegas trip'));
+  end if;
+  if not exists (select 1 from public.casino_seats where user_id = u and left_at is null and riding > 0) then
+    update public.casino_seats set left_at = now() where user_id = u and left_at is null;
+    update public.casino_wallets set room = 'vegas' where user_id = u;
+  end if;
+  return jsonb_build_object('ok', true, 'balance', (select balance from public.casino_wallets where user_id = u),
+                            'diamond', public.casino_diamond_view(u));
+end $function$;

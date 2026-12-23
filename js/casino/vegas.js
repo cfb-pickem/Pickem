@@ -97,6 +97,9 @@ const EVIL_SCENES = [
   { id: 'evil-table', hold: true, ms: 4000, cam: 'push', cap: () => `${EVIL_SIGN} What are we losing at?`, names: { name: { text: NAME, size: 9, cls: 'is-evil' } } },
 ];
 
+// evil_only: he didn't break in, he was sent
+const EVIL_ESCORTED = EVIL_SCENES.map((s, i) => (i ? s : { ...s, cap: () => "Evil Picky's Casino. The only door in town still open to you." }));
+
 const KICK_SCENES = evil => [
   { id: 'escort', clip: evil ? 'escort-evil' : 'escort', ms: 3800, cam: 'pan', cap: () => (evil ? 'Two of his demons would like a word.' : 'Two gentlemen from security would like a word.') },
   { id: 'toss', clip: evil ? 'toss-evil' : 'toss', ms: 3800, cam: 'push', cap: () => (evil ? EVIL_KICK_TEXT : KICK_TEXT) },
@@ -397,7 +400,16 @@ function showInvite(v, casino) {
   const m = document.createElement('div');
   m.className = 'cv-modal';
   m.dataset.testid = 'casino-vip-invite';
-  m.innerHTML = `<div class="cv-card" role="dialog" aria-modal="true" aria-labelledby="cv-inv-h">
+  // caught with a bot (arrest.js): Las Vegas is closed to him, Evil Picky's is all he gets
+  m.innerHTML = v.evil_only ? `<div class="cv-card" role="dialog" aria-modal="true" aria-labelledby="cv-inv-h">
+    <p class="cv-card-kicker">You're back over ${fmt(v.at)}</p>
+    <h2 id="cv-inv-h" class="cv-card-h">Evil Picky's Casino</h2>
+    <p class="cv-card-body" data-testid="casino-vip-invite-text">Las Vegas remembers the robot. Your name is off that list for good. Evil Picky kept your chair warm. It still has the rope on it.</p>
+    <ul class="cv-perks"><li>No jet, no gift, no caviar</li><li>${v.evil_pct}% on every win. ${esc(EVIL_SIGN)}</li>
+      <li>Lifetime ${esc(v.evil_club_name)} membership, whether you like it or not</li></ul>
+    <div class="cv-card-actions"><button type="button" class="cv-gold-btn" data-act="yes" data-testid="casino-vip-accept">Go downstairs</button>
+      <button type="button" class="cv-plain-btn" data-act="no" data-testid="casino-vip-later">Not now</button></div>
+    <p class="cv-card-err" aria-live="polite"></p></div>` : `<div class="cv-card" role="dialog" aria-modal="true" aria-labelledby="cv-inv-h">
     <p class="cv-card-kicker">By private invitation</p>
     <h2 id="cv-inv-h" class="cv-card-h">Picky's Casino Las Vegas</h2>
     <p class="cv-card-body" data-testid="casino-vip-invite-text">${esc(v.paid ? INVITE_TEXT_PAID(v.vegas_pct) : INVITE_TEXT(v.gift, v.vegas_pct))}</p>
@@ -407,10 +419,10 @@ function showInvite(v, casino) {
       <button type="button" class="cv-plain-btn" data-act="no" data-testid="casino-vip-later">Not now</button></div>
     <p class="cv-card-err" aria-live="polite"></p></div>`;
   document.body.appendChild(m);
-  casino.say("A gold envelope? For you? Somebody in Vegas has terrible judgment. I'd say yes before they check your record.");
+  casino.say(v.evil_only ? 'A black envelope. The goons slid it under the door. I would not open it.' : "A gold envelope? For you? Somebody in Vegas has terrible judgment. I'd say yes before they check your record.");
   m.querySelector('[data-act="no"]').addEventListener('click', () => {
     m.remove();
-    casino.say("Not now? Bold. The jet will wait. The caviar won't.");
+    casino.say(v.evil_only ? 'Not now? The goons can wait. It is most of the job.' : "Not now? Bold. The jet will wait. The caviar won't.");
   });
   const yes = m.querySelector('[data-act="yes"]');
   yes.addEventListener('click', async () => {
@@ -421,7 +433,7 @@ function showInvite(v, casino) {
       m.remove();
       const vv = r.diamond?.vip || v;
       cinematic({
-        key: 'cz-cine-vegas', scenes: VEGAS_SCENES, ctx: ctxOf(vv),
+        key: r.evil ? 'cz-cine-evil' : 'cz-cine-vegas', scenes: r.evil ? EVIL_ESCORTED : VEGAS_SCENES, ctx: ctxOf(vv), theme: r.evil ? 'evil' : '',
         onHold: (id, me) => gamePicker(me, g => { me.finish(true); enterRoom(g); }),
         onDone: () => enterRoom('blackjack'),
       });

@@ -694,3 +694,33 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
   lines gloat, the coach keeps the villain voice, and his promo DMs come from Evil Picky.
 - Tone only: facts, the reveal rules and Picky's content limits don't change. Exams default to off. `PICKY_EVIL=0` turns
   it off for a process. Tests: `server/test_evil.py`.
+
+## The door: showing Picky you're a person (2026-12-23, migration 20261223040000, `js/casino/human.js`)
+
+- Every bet, spin, card and roll needs a fresh human pass. The gate is in `casino_require_loser()` -> `casino_door(uid)`,
+  so it covers every game RPC, old and new; an allow list names the few calls that are NOT checked (looking, seats,
+  chat, claims). A call with no `request.path` (cron, psql, Picky's jobs) is never checked.
+- A pass = Cloudflare Turnstile (free), checked by Postgres with Cloudflare (`casino_human_verify`, extension `http`,
+  Vault secret `casino_turnstile_secret`, keychain `CFB_PICKEM__TURNSTILE_CASINO_SECRET`). It belongs to one login on one
+  browser, not to the account: a person's pass never covers a bot signed in as them.
+- It runs out after 120 minutes, 500 bets, or when another login of the same player bets inside 3 minutes. A hand already
+  dealt can be finished. Named bots (AI agent browsers, headless Chrome, scripts) are refused outright; bets closer than 450 ms
+  are refused ("One bet at a time"). All knobs: `casino_door_cfg`.
+- The page: an RPC refused with the hint `human_check` opens a small card, and the same move goes in when it passes.
+- Switch: `tools/casino/door.sh on | off | status`. Takes effect on the next bet.
+- Tests: `tools/casino/run.sh door`, `node tools/casino/e2e/door.mjs local --part guard|scene` (local stack with
+  `create extension http schema extensions`, Vault secret `1x0000000000000000000000000000000AA`, door on, and sitekey
+  `1x00000000000000000000AA`: Turnstile's public test keys). Production smoke tests mark their throwaway user in
+  `casino_human` with session `*` (`lib.mjs` does it).
+
+## The back room: caught with a bot (2026-12-23, migration 20261223040100, `js/casino/arrest.js`)
+
+- `casino_arrest_seize(key, uid, charges)` (service only): once per key, the whole wallet in ONE ledger row (game
+  `seizure`), a row in `casino_arrests` with the exact amount. Chips on the felt finish by the normal rules. Undo:
+  `tools/casino/door.sh undo <key>` gives back exactly that and takes the scene down.
+- No Players Club bail for a seizure, no promo DMs for 7 days; the player types the statement and gets 1,000 like anybody.
+  Picks, standings, entry and login are never touched. The crown moves by its own rule.
+- `evil_only` (on the arrest row, default true, no end date): over 100,000 the only room is Evil Picky's, no gift. Off:
+  `update casino_arrests set evil_only = false where key = '<key>'`.
+- The scene: a mob-movie cartoon on the cinematic player, once per person (`casino_arrest_views`), for two weeks,
+  skippable, numbers from the play log. The stock guest, never a likeness.
