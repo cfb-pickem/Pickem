@@ -684,6 +684,24 @@ spin"). Every casino message goes through ONE line that never covers the game.
   Evil, the real chest + Players Club reload, Diamond x6 = one tick + session total,
   reduced motion, desktop at the top and scrolled).
 
+## Table chat (`js/casino/chat.js`, migration 20261213070000; phone rework 2026-12-23)
+
+Charlie: "formatting on mobile of the chat really sucks, kind of hard to use". Display only: same two RPCs
+(`casino_chat`, `casino_chat_send`), so old and new tabs mix at one table.
+
+- Phone: a sheet over the bottom 70%. `layout()` follows visualViewport, so with the keyboard up the box sits on its
+  edge (quick lines step aside). The page behind is held still. Close: X, a tap above, swipe the header down, Esc.
+- Your turn while it's open (blackjack, insurance, hold'em): a brass bar over the box with the table's clock. One tap
+  closes the chat and shows the buttons; a half-typed line is kept.
+- A line shows the moment you send it. Sends go out one at a time, 2.1 s apart (the server's limit is 2 s); a failed one
+  stays in the list with its reason and "Tap to retry".
+- Rows are kept, not rebuilt: new lines never move you when you've scrolled back ("N new messages" jumps down).
+- Table scrolled so its top bar is under the tabs: a copy of the button (with the unread count) takes the place of
+  Picky's face on the room bar. A line from Picky, or from a seat out of sight, pops beside it with the name.
+- Desktop: the same list in a small drawer at the top right, no backdrop.
+- Tests: `chat.mjs local` (two phones, real server), `chat-phone.mjs` (LOCAL ONLY: made-up members, stand-in keyboard,
+  390x844, 390x664 = Safari's bars showing, 375x667; `--engine chromium` for Android, `--part phone|safari|small|turns`).
+
 ## Slot cabinets: Picky's slot + the video machines feel like a real floor machine (`js/casino/reelfx.js`, 2026-12-13)
 
 Display only. `casino_slot_spin` still draws the stops and settles the money first; `slotsLogic.js` and
