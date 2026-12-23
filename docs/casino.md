@@ -195,6 +195,13 @@ thinks everyone here is a loser (that's the joke).
 Every module gives each primary control a stable `data-testid` (listed per game
 in its section below) so the Playwright run can drive it.
 
+### Racing results (migration 20261223165000)
+- Each result row has `bonus` next to `payout`: what the tier / room adds (or Evil takes). The page shows and nets
+  payout + bonus, which is what the ledger pays. A race without it (dealt before the migration) counts as 0.
+- `casino_race_state()` with no seat returns `last_result` (my latest race, for 10 minutes): somebody stood up while
+  their tab was hidden, or moved off the room's list, still sees how the race ended ("Your last race", in the lobby).
+- One ticket's size is up to the room (`casino_take_bet`). Tests: `tools/casino/run.sh race_fixes`.
+
 ## Texas Hold'em (`casino_holdem_*`, migrations 150500 + 170700)
 
 No-limit, 2 to 6 players, blinds 10/20 rotating with the button (heads-up: the
@@ -396,6 +403,8 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   bets are built from items (`tenmItems.js`: diamond 100K, gold bar 250K, gold watch 500K, supercar key 1M,
   island deed 5M, superyacht 10M), the balance shows in Club terms, wins pour gold bars and diamonds, no max,
   100,000 minimum. Under 10,000,000 the room closes (toast + reload).
+  Since 20261223165000 `casino_vip_sync` also empties the Club seat and sets the room back to main, so climbing
+  back over 10M means the door again. No hold'em in the Club (its biggest buy-in is 10,000), so the welcome doesn't offer it.
 - Tests: `tools/casino/run.sh lord`, `node tools/casino/e2e/tenm.mjs local --shots DIR` (LOCAL ONLY: it crowns a
   Lord, which would show a coronation to the whole league on prod).
 - Fixed on the way: `body.cz-lord` (the Lord's flair) also matched the banner's `.cz-lord` rule in casino.html,
@@ -601,7 +610,7 @@ Charlie, 2026-12-13: Picky rings in 2027 on a beach in Aruba (UTC-4), where midn
 - The bonus: `casino_nye()` (window + claimed) and `casino_nye_claim()` (authenticated, `casino_require_loser()`).
   Once per player per year (`casino_nye_claims`), only 22:00-22:30 CT on Dec 31 of cfg `nye_year` (2026), pays
   cfg `nye_bonus` (2,027) as ledger game `promo`, note `{kind: 'nye'}`: never exempt, so the giveaway budget
-  (day / week / player caps and the ledger guard) covers it; over budget = "Picky's tapped out" and nothing is used
+  (day / week / player caps and the ledger guard) covers it; over budget = "The bubbly is gone" and nothing is used
   up. `casino_feed()` rows carry `kind` ('nye' on these, null otherwise) for the floor line. The page tells the
   shell to re-read the balance with a `casino:resync` event.
 - Tests: `node --test tools/newyear.test.mjs` (window edges, DST, preview clock), `tools/casino/run.sh nye`

@@ -332,7 +332,7 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', skippable = false
 
 // ---------- the room look and the bar ----------
 
-const GAMES = [['blackjack', 'Blackjack'], ['slots', 'Slots'], ['vp', 'Video poker'], ['holdem', "Hold'em"], ['racing', 'Racing']];
+const GAMES = [['blackjack', 'Blackjack'], ['slots', 'Slots'], ['poker/vp', 'Video poker'], ['poker/holdem', "Hold'em"], ['racing', 'Racing']];
 
 function gamePicker(me, onPick) {
   me.ui.innerHTML += `<div class="cv-picker" data-testid="casino-cine-picker">${GAMES.map(([k, n]) =>

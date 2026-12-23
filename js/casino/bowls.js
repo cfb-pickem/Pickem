@@ -65,6 +65,7 @@ let data = null;           // last casino_bowls answer
 let strip = null;
 let lastSeen = null;       // newest bonus id already shown (null until the first answer)
 let busy = false;
+let picked = 0;            // goes up when a room is picked: an older answer still waiting its turn is dropped
 let skin = null;           // game_id the page is dressed for
 let pickyHome = null;      // the header Picky's own art, to put back
 
@@ -226,6 +227,7 @@ function newBonuses() {
   lastSeen = Math.max(lastSeen, top);
   if (!fresh.length) return;
   const r = fresh[0];
+  document.dispatchEvent(new CustomEvent('casino:resync'));   // it's in the wallet: the header shows it with the pop
   bonusPop(r, (data.live || []).find(g => g.game_id === r.game_id));
 }
 
@@ -233,8 +235,8 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
-    const v = await api.rpc('casino_bowls');
-    afterReveal('bowls', () => { data = v; paint(); newBonuses(); }, { hand: true });   // a bonus rides a win: not before the win shows
+    const at = picked, v = await api.rpc('casino_bowls');
+    afterReveal('bowls', () => { if (at !== picked) return; data = v; paint(); newBonuses(); }, { hand: true });   // a bonus rides a win: not before the win shows
   } catch (e) { /* decoration: the casino works without it */ }
   finally { busy = false; }
 }
@@ -242,11 +244,12 @@ async function refresh() {
 async function enter(gameId) {
   try {
     data = await api.rpc('casino_bowl_enter', { p_game_id: gameId });
+    picked++;
     paint();
     const cur = (data.live || []).find(g => g.game_id === data.current);
     if (cur) api.say(`Welcome to the ${themeOf(cur).short} room. ${cur.bonus?.name} is on.`);
   } catch (e) {
-    api.toast(e.message);
+    api.toast(/isn't live/i.test(e.message) ? 'That bowl just went final, so its room is closed.' : e.message);
     refresh();
   }
 }

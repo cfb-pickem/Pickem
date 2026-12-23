@@ -240,6 +240,14 @@ function priceKey(type, c) {
 }
 export const priceFor = (odds, type, c) => { const [t, k] = priceKey(type, c); return odds[t][k]; };
 export const ret = (unit, mult) => Math.floor((unit * mult) / 100);
+/** What a result really puts in the wallet: the tickets plus the tier / room bonus (Evil's is a cut). */
+export const paidOf = r => (r ? Number(r.payout || 0) + Number(r.bonus || 0) : 0);
+/** The slip's warning when a ticket costs more than the room takes ('' = fine). */
+export function overMax(cost, n, cap) {
+  if (!(cost > cap)) return '';
+  const f = x => x.toLocaleString('en-US');
+  return `Over the ${f(cap)} max${n > 1 ? `: ${f(Math.floor(cap / n))} a combo at most` : ''}.`;
+}
 
 // Total returned by one bet (stake included) for a finishing order. 0 = lost.
 export function betPayout(bet, order, odds) {

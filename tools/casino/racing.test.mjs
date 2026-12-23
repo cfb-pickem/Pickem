@@ -6,7 +6,7 @@ import {
   ODDS_MENU, NAMES, SILKS, OVERROUND_MIN, OVERROUND_MAX, payout, winProbs, expectedReturns,
   overround, makeCard, validCard, drawOrder, favoriteOf, racePlan, pos, standings, mulberry32,
   oddsText, raceCalls, validOrder, raceTime, leadChanges, PLAN_SECS, RACE_SECS, TRACK_M,
-  BET_TYPES, oddsTable, hitChance, validPick, normPicks, combos, betCost, comboList, betPayout, payoutRange, priceOf,
+  BET_TYPES, oddsTable, hitChance, validPick, normPicks, combos, betCost, comboList, betPayout, payoutRange, priceOf, paidOf, overMax,
 } from '../../js/casino/racingLogic.js';
 
 const sql = readFileSync(new URL('../../supabase/migrations/20261210150400_casino_racing.sql', import.meta.url), 'utf8');
@@ -295,4 +295,18 @@ test('same order + seed = identical race on every client', () => {
   const c = racePlan(order, { rng: mulberry32(seed + 1) });
   assert.notDeepEqual(a.shape, c.shape);
   assert.deepEqual(standings(c, c.end), order);
+});
+
+test('a result is what was paid: tickets plus the tier / room bonus', () => {
+  assert.equal(paidOf({ payout: 160000, bonus: 7500 }), 167500);
+  assert.equal(paidOf({ payout: 1050000, bonus: -20000 }), 1030000);   // Evil Picky's takes a cut
+  assert.equal(paidOf({ payout: 300 }), 300);                          // a race from before the bonus came along
+  assert.equal(paidOf(null), 0);
+});
+
+test('the slip says when a box costs more than the table takes', () => {
+  assert.equal(overMax(72000, 24, 50000), 'Over the 50,000 max: 2,083 a combo at most.');
+  assert.equal(overMax(60000, 1, 50000), 'Over the 50,000 max.');
+  assert.equal(overMax(50000, 24, 50000), '');
+  assert.equal(overMax(5e6, 1, Infinity), '');
 });

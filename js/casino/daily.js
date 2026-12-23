@@ -9,6 +9,7 @@
 // (welcome gift, Vegas invite, coronation...), so only one shows at a time.
 
 import { fmt } from './ui.js';
+import { till } from './hold.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -247,7 +248,8 @@ let waitTimer = null;
 function maybeOffer() {
   clearTimeout(waitTimer);
   if (!view || view.claimed || modal || banner?.open || dismissedDay === view.day) return;
-  if (screenBusy() || document.hidden) { waitTimer = setTimeout(maybeOffer, 2000); return; }
+  // (nor over a race or a hand still in play)
+  if (screenBusy() || till.busy() || document.hidden) { waitTimer = setTimeout(maybeOffer, 2000); return; }
   openCard();
 }
 
