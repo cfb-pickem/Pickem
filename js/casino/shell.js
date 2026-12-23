@@ -20,6 +20,8 @@ import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
 import { till, afterReveal } from './hold.js';
+import { humanCheck } from './human.js';
+import { playArrest } from './arrest.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -117,7 +119,7 @@ function resyncSoon() {
   resyncTimer = setTimeout(roundOver, 400);
 }
 
-async function rpc(fn, args) {
+async function rpc(fn, args, again = false) {
   let res;
   try {
     res = await supabase.rpc(fn, args || {});
@@ -125,6 +127,12 @@ async function rpc(fn, args) {
     res = { error: e };
   }
   const { data, error } = res;
+  // The door (human.js): this login has to show it's a person first; then the same move goes in.
+  if (error && error.hint === 'human_check' && !again) {
+    const pass = await humanCheck(error.details, token => rpc('casino_human_verify', { p_token: token }, true));
+    if (pass) return rpc(fn, args, true);
+    throw new Error("No ID, no chips. Play again when you're ready to prove you're a person.");
+  }
   if (error) {
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
     throw Object.assign(new Error(cleanError(error)), { code: error.code, raw: String(error.message || '') });
@@ -541,6 +549,7 @@ export async function startCasino() {
 
   let entered;
   const enter = rpc('casino_enter');
+  const arrest = rpc('casino_arrest').catch(() => null);   // somebody got caught (arrest.js)
   const standing = loadStanding(supabase, enter.then(r => r && r.standing, () => null));   // Picky's playoff jokes need it
   try {
     entered = await enter;
@@ -565,6 +574,7 @@ export async function startCasino() {
   $('cz-casino').hidden = false;
   watchHeroBalance();
   setBalance(entered.balance);
+  if (!entered.first_visit) await playArrest(await arrest, casinoApi);   // once; the crown and the bail form wait behind it
   wireTabs();
   wireBroke();
   showLord(entered.lord);

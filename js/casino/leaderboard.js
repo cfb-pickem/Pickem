@@ -92,7 +92,7 @@ export function ordered(players) {
     || String(a.name).localeCompare(String(b.name)) || (a.team_id - b.team_id));
 }
 
-const GAME_NAMES = { blackjack: 'Blackjack', slots: 'Slots', poker: 'Video poker', holdem: "Hold'em", race: 'Horses', promo: "Picky's offers", daily: 'Daily chest', bowl: 'Bowl Night' };
+const GAME_NAMES = { blackjack: 'Blackjack', slots: 'Slots', poker: 'Video poker', holdem: "Hold'em", race: 'Horses', promo: "Picky's offers", daily: 'Daily chest', bowl: 'Bowl Night', seizure: 'Seized' };
 const signed = n => (Number(n) < 0 ? '-' : '+') + fmt(Math.abs(Number(n) || 0));
 
 // Picky's card: the house net (chips players lost minus chips they won), per game below it.

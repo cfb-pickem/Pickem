@@ -195,7 +195,9 @@ function trackNames(el, sc, ctx, vid, isLive) {
   });
 }
 
-export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone }) {
+// skippable: Skip shows on the first viewing too. A scene's html(ctx) sits over its clip;
+// art: true = no clip, the html is the picture.
+export function cinematic({ key, scenes, ctx = {}, theme = '', skippable = false, onHold, onDone }) {
   if (active) active.finish(true);
   injectOnce();
   const seen = store.get(key) === '1';
@@ -208,7 +210,7 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone })
   ov.setAttribute('aria-modal', 'true');
   ov.innerHTML = `<div class="cv-stage"></div>
     <div class="cv-lb cv-lb-t"></div><div class="cv-lb cv-lb-b"></div><div class="cv-ui"></div>
-    <button type="button" class="cv-skip" data-testid="casino-cine-skip" ${seen || still ? '' : 'hidden'}>Skip</button>`;
+    <button type="button" class="cv-skip" data-testid="casino-cine-skip" ${seen || still || skippable ? '' : 'hidden'}>Skip</button>`;
   document.body.appendChild(ov);
   if (!still) requestAnimationFrame(() => ov.classList.add('is-on'));
   const stage = ov.querySelector('.cv-stage');
@@ -241,10 +243,10 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone })
     const el = document.createElement('div');
     el.className = `cv-scene cv-s-${sc.id}`;
     el.dataset.scene = sc.id;
-    el.innerHTML = `<div class="cv-rig"><img class="cv-poster" alt="" decoding="async" src="${clipUrl(sc, 'jpg')}">
-      ${still ? '' : `<video class="cv-vid" muted playsinline webkit-playsinline disablepictureinpicture disableremoteplayback preload="auto"${sc.hold ? ' loop' : ''}></video>`}
+    el.innerHTML = `<div class="cv-rig">${sc.art ? '' : `<img class="cv-poster" alt="" decoding="async" src="${clipUrl(sc, 'jpg')}">`}
+      ${still || sc.art ? '' : `<video class="cv-vid" muted playsinline webkit-playsinline disablepictureinpicture disableremoteplayback preload="auto"${sc.hold ? ' loop' : ''}></video>`}
       <div class="cv-names"></div></div>
-      ${sc.bubble ? bubble(sc.bubble(ctx), sc.id.startsWith('evil') ? 'is-evil' : '') : ''}`;
+      ${sc.bubble ? bubble(sc.bubble(ctx), sc.id.startsWith('evil') ? 'is-evil' : '') : ''}${sc.html ? sc.html(ctx) : ''}`;
     const vid = el.querySelector('video');
     if (vid) { vid.muted = true; vid.src = clipUrl(sc, 'mp4'); }
     if (sc.names) trackOf(sc);
@@ -310,7 +312,7 @@ export function cinematic({ key, scenes, ctx = {}, theme = '', onHold, onDone })
     }
   }
   ov.querySelector('.cv-skip').addEventListener('click', () => {
-    const h = scenes.findIndex(s => s.hold);
+    const h = scenes.map(s => !!s.hold).lastIndexOf(true);   // the last stop
     if (h >= 0 && h > i) { clearTimeout(timer); show(h); } else if (h < 0) me.finish();
   });
   // A tap retries a clip the phone refused to autoplay (it counts as a gesture).

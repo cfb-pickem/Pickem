@@ -58,6 +58,8 @@ export async function makeUser(cfg, n, kind = 'loser') {
   await http(cfg, 'POST', '/rest/v1/teams', [{ team_id, team_name: `zz Casino Test ${n}`, user_id: u.id,
     active: false, commissioner: kind === 'commish', is_exhibition: false }], { headers: { Prefer: 'return=minimal' } });
   created.teams.push(team_id);
+  // Production has the door on: mark the throwaway player as a test account (casino_door lets it play for a day).
+  if (cfg.target === 'prod') await http(cfg, 'POST', '/rest/v1/casino_human', [{ user_id: u.id, session_id: '*', agent: '', how: 'test' }], { headers: { Prefer: 'return=minimal' } });
   if (kind !== 'loser') {
     if (cfg.target !== 'local') throw new Error('playoff/commish fixtures are local-only');
     await http(cfg, 'POST', '/rest/v1/playoffs', [{ season: 2026, team_id, seed: team_id, source: 'e2e' }],
@@ -110,7 +112,8 @@ export async function cleanup(cfg) {
 
 export const VIEWPORTS = {
   iphone: { ...devices['iPhone 14'] },
-  desktop: { viewport: { width: 1280, height: 800 } },
+  // a real Chrome's name: the door (casino_door) turns HeadlessChrome away
+  desktop: { viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36' },
 };
 
 export async function newContext(browser, vp = 'iphone') {
