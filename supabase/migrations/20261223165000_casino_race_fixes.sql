@@ -134,6 +134,9 @@ begin
          else '{}'::jsonb end;
   end if;
   perform 1 from public.casino_tables where id = me.table_id for update;
+  if (select left_at from public.casino_seats where id = me.id) is not null then   -- stood up while this waited
+    return public.casino_race_state();
+  end if;
   update public.casino_seats set last_seen = now() where id = me.id;
   t := public.casino_race_tick(me.table_id);
   return public.casino_race_view(t.id, u);
