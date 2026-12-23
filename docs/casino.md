@@ -493,7 +493,7 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
 - **Roulette** (`160300`): `casino_roulette_spin(wheel, bets)`, European (97.30%) or American (94.74%; the 5-number
   top line is 92.11%), every inside and outside bet, validated server side (legal number sets only).
 - **Craps** (`160400`): `casino_craps_state / _roll(bets) / _take_down(kind, num)`. Pass / don't pass, come /
-  don't come, odds (3-4-5x, lay up to 6x), place 4-10, field (2 double, 12 triple: 97.22%), hardways, any seven, any craps,
+  don't come, odds (3-4-5x, lay up to 6x), place 4-10, field (2 and 12 double), hardways, any seven, any craps,
   2 / 3 / 11 / 12. Contract bets can't be taken down once a point is on. `rolls` (last 20) and `hand` (this shooter's
   rolls, 0 after a seven-out) carry on from round to round. When an answer is lost, the page reads the state (craps) or
   the history (roulette) before the next bet, so a roll or spin that went in is shown, not bet again.

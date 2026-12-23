@@ -201,8 +201,7 @@ export function roll(t, d1, d2) {
         if (s === b.n || s === 7) { out(b, 'lose', b.a, 0); continue; }
         keep.push(b); continue;
       case 'field':
-        if (s === 2) out(b, 'win', b.a, 3 * b.a);
-        else if (s === 12) out(b, 'win', b.a, 4 * b.a);
+        if (s === 2 || s === 12) out(b, 'win', b.a, 3 * b.a);
         else if ([3, 4, 9, 10, 11].includes(s)) out(b, 'win', b.a, 2 * b.a);
         else out(b, 'lose', b.a, 0);
         continue;

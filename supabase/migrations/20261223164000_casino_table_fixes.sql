@@ -1,9 +1,10 @@
--- Craps and roulette fixes from the 2026-12-23 bug hunt (TABLE-7, 8, 14 and MONEY-12).
+-- Craps and roulette fixes from the 2026-12-23 bug hunt (TABLE-5, 7, 8, 14 and MONEY-12).
 -- Craps: the marker board and the shooter's count carry on after a roll that empties the felt
 --   (a field-only roll used to wipe them). state.hand is new: a table that doesn't have it yet
 --   gets it at its next seven-out, and the page counts the list until then.
 -- Craps: a take-down locks the wallet first, like a roll, so two tabs can't deadlock.
 -- Roulette: no wheel (null) is refused; it played 38 pockets with both wheels' bets open.
+-- Craps: the field pays double on 12, as docs/casino.md, the felt and the help always said (it paid triple).
 -- Bodies are otherwise those of 20261212160300 / 160400. No data changes.
 
 create index if not exists casino_rounds_craps_last on public.casino_rounds (user_id, id desc) where game = 'craps';
@@ -20,6 +21,93 @@ returns jsonb language sql stable security definer set search_path = public as $
     'last', p_last,
     'balance', (select balance from public.casino_wallets where user_id = p_uid))
 $$;
+
+create or replace function public.casino_craps_apply_roll(p_state jsonb, p_d1 int, p_d2 int)
+returns jsonb language plpgsql immutable set search_path = public as $$
+declare s int := p_d1 + p_d2; hard boolean := p_d1 = p_d2; pt int := (p_state->>'point')::int; co boolean;
+        keep jsonb := '[]'::jsonb; res jsonb := '[]'::jsonb; b jsonb; k text; a bigint; o bigint; n int; f int[];
+        st bigint := 0; rt bigint := 0; np int; pp int;
+begin
+  if p_d1 is null or p_d2 is null or p_d1 not between 1 and 6 or p_d2 not between 1 and 6 then
+    raise exception 'casino: bad dice' using errcode = 'P0001';
+  end if;
+  co := pt is null;
+  for b in select x from jsonb_array_elements(coalesce(p_state->'bets', '[]'::jsonb)) with ordinality t(x, i) order by i loop
+    k := b->>'k'; a := (b->>'a')::bigint; o := coalesce((b->>'o')::bigint, 0); n := (b->>'n')::int;
+    if k = 'pass' then
+      if co then
+        if s in (7, 11) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', 2 * a);
+        elsif s in (2, 3, 12) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a, 'ret', 0);
+        else keep := keep || b; end if;
+      elsif s = pt then f := public.casino_craps_frac('true', pt);
+        res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a + o, 'ret', 2 * a + o + o * f[1] / f[2]);
+      elsif s = 7 then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a + o, 'ret', 0);
+      else keep := keep || b; end if;
+    elsif k = 'dont' then
+      if co then
+        if s in (2, 3) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', 2 * a);
+        elsif s = 12 then keep := keep || b;
+        elsif s in (7, 11) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a, 'ret', 0);
+        else keep := keep || b; end if;
+      elsif s = 7 then f := public.casino_craps_frac('lay', pt);
+        res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a + o, 'ret', 2 * a + o + o * f[1] / f[2]);
+      elsif s = pt then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a + o, 'ret', 0);
+      else keep := keep || b; end if;
+    elsif k = 'come' then
+      if n is null then
+        if s in (7, 11) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', 2 * a);
+        elsif s in (2, 3, 12) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a, 'ret', 0);
+        else keep := keep || jsonb_set(b, '{n}', to_jsonb(s)); end if;
+      elsif s = n then
+        if co then res := res || jsonb_build_object('k', k, 'n', n, 'result', 'win', 'stake', a + o, 'ret', 2 * a + o);
+        else f := public.casino_craps_frac('true', n);
+          res := res || jsonb_build_object('k', k, 'n', n, 'result', 'win', 'stake', a + o, 'ret', 2 * a + o + o * f[1] / f[2]); end if;
+      elsif s = 7 then
+        res := res || jsonb_build_object('k', k, 'n', n, 'result', 'lose', 'stake', a + o, 'ret', case when co then o else 0 end);
+      else keep := keep || b; end if;
+    elsif k = 'dcome' then
+      if n is null then
+        if s in (2, 3) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', 2 * a);
+        elsif s = 12 then keep := keep || b;
+        elsif s in (7, 11) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a, 'ret', 0);
+        else keep := keep || jsonb_set(b, '{n}', to_jsonb(s)); end if;
+      elsif s = 7 then f := public.casino_craps_frac('lay', n);
+        res := res || jsonb_build_object('k', k, 'n', n, 'result', 'win', 'stake', a + o, 'ret', 2 * a + o + o * f[1] / f[2]);
+      elsif s = n then res := res || jsonb_build_object('k', k, 'n', n, 'result', 'lose', 'stake', a + o, 'ret', 0);
+      else keep := keep || b; end if;
+    elsif k = 'place' then
+      if co then keep := keep || b;
+      elsif s = n then f := public.casino_craps_frac('place', n);
+        res := res || jsonb_build_object('k', k, 'n', n, 'result', 'win', 'stake', 0, 'ret', a * f[1] / f[2]);
+        keep := keep || b;
+      elsif s = 7 then res := res || jsonb_build_object('k', k, 'n', n, 'result', 'lose', 'stake', a, 'ret', 0);
+      else keep := keep || b; end if;
+    elsif k = 'hard' then
+      if co then keep := keep || b;
+      elsif s = n and hard then f := public.casino_craps_frac('hard', n);
+        res := res || jsonb_build_object('k', k, 'n', n, 'result', 'win', 'stake', 0, 'ret', a * f[1] / f[2]);
+        keep := keep || b;
+      elsif s = n or s = 7 then res := res || jsonb_build_object('k', k, 'n', n, 'result', 'lose', 'stake', a, 'ret', 0);
+      else keep := keep || b; end if;
+    elsif k = 'field' then
+      if s = 2 then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', 3 * a);
+      elsif s = 12 then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', 3 * a);
+      elsif s in (3, 4, 9, 10, 11) then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', 2 * a);
+      else res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a, 'ret', 0); end if;
+    else
+      pp := public.casino_craps_prop(k, s);
+      if pp is null then raise exception 'casino: unknown bet on the table' using errcode = 'P0001'; end if;
+      if pp > 0 then res := res || jsonb_build_object('k', k, 'n', null, 'result', 'win', 'stake', a, 'ret', a * (pp + 1));
+      else res := res || jsonb_build_object('k', k, 'n', null, 'result', 'lose', 'stake', a, 'ret', 0); end if;
+    end if;
+  end loop;
+  np := pt;
+  if co then if s in (4, 5, 6, 8, 9, 10) then np := s; end if;
+  elsif s = 7 or s = pt then np := null; end if;
+  select coalesce(sum((x->>'stake')::bigint), 0), coalesce(sum((x->>'ret')::bigint), 0) into st, rt from jsonb_array_elements(res) x;
+  return jsonb_build_object('state', jsonb_build_object('point', np, 'bets', keep), 'results', res,
+    'stake', st, 'ret', rt, 'sum', s, 'dice', jsonb_build_array(p_d1, p_d2));
+end $$;
 
 create or replace function public.casino_craps_resolve(p_uid uuid, p_bets jsonb, p_d1 int, p_d2 int)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -234,6 +322,7 @@ begin
 end $$;
 
 revoke execute on function public.casino_craps_view(uuid, public.casino_rounds, jsonb) from public, anon, authenticated;
+revoke execute on function public.casino_craps_apply_roll(jsonb, int, int) from public, anon, authenticated;
 revoke execute on function public.casino_craps_resolve(uuid, jsonb, int, int) from public, anon, authenticated;
 revoke execute on function public.casino_craps_down(uuid, text, int) from public, anon, authenticated;
 revoke execute on function public.casino_craps_state() from public, anon;

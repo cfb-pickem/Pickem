@@ -45,6 +45,16 @@ begin
   v := pg_temp.roll('[{"kind":"place","num":8,"amount":12}]', 1, 1);
 end $$;
 
+-- The field pays double (3 times the bet back) on 2 and on 12, as the felt says.
+do $$
+declare v jsonb; d int[];
+begin
+  foreach d slice 1 in array array[[1, 1, 30], [6, 6, 30], [1, 2, 20], [5, 6, 20], [2, 3, 0]] loop
+    v := public.casino_craps_apply_roll('{"point":null,"bets":[{"k":"field","n":null,"a":10,"o":0}]}', d[1], d[2]);
+    perform pg_temp.check((v->>'ret')::int = d[3], format('field on %s+%s: %s', d[1], d[2], v));
+  end loop;
+end $$;
+
 -- One tab holds the wallet (as a roll does first), another takes a bet down, then the first wants the round.
 do $$
 declare c text := format('host=%s port=%s dbname=%s user=postgres', split_part(current_setting('unix_socket_directories'), ',', 1),

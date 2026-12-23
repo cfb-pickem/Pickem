@@ -167,7 +167,7 @@ export function callFor(d, hadPoint) {
   if (s === 11) return { big: 'Yo eleven!', sub: hadPoint ? 'Pay the field.' : 'Winner on the pass line.', tone: hadPoint ? '' : 'win' };
   if (s === 2) return { big: 'Aces!', sub: hadPoint ? 'Craps two. The field pays double.' : 'Craps two. Line away.', tone: hadPoint ? '' : 'out' };
   if (s === 3) return { big: 'Ace-deuce!', sub: hadPoint ? 'Craps three. Pay the field.' : 'Three craps. Line away.', tone: hadPoint ? '' : 'out' };
-  if (s === 12) return { big: 'Boxcars!', sub: hadPoint ? 'Midnight. The field pays triple.' : "Craps twelve. Bar the don'ts.", tone: hadPoint ? '' : 'out' };
+  if (s === 12) return { big: 'Boxcars!', sub: hadPoint ? 'Midnight. The field pays double.' : "Craps twelve. Bar the don'ts.", tone: hadPoint ? '' : 'out' };
   const how = [4, 6, 8, 10].includes(s) ? (hard ? `${cap(w)} the hard way` : `Easy ${w}`) : cap(w);
   if (hadPoint == null) return { big: `${how}!`, sub: `The point is ${w}. Mark it.`, tone: 'mark' };
   if (s === hadPoint) return { big: `Winner! ${how}!`, sub: 'Winner on the pass line. Pay the line.', tone: 'win' };
@@ -497,7 +497,7 @@ export default function mount(el, casino) {
       <p>Pass Line wins on 7 or 11 coming out, loses on 2, 3 or 12; then hit the point before a 7. Don't Pass is the opposite (12 pushes).
       Come and Don't Come work the same once there is a point. Odds behind the line pay true odds (2 to 1 on 4 and 10, 3 to 2 on 5 and 9,
       6 to 5 on 6 and 8): up to 3x, 4x, 5x the flat bet; lay up to 6x behind Don't. Place 4 or 10 pays 9 to 5, 5 or 9 pays 7 to 5, 6 or 8 pays 7 to 6.
-      Field pays even money on 3, 4, 9, 10, 11, double on 2 and triple on 12. Hard 4 and 10 pay 7 to 1, hard 6 and 8 pay 9 to 1.
+      Field pays even money on 3, 4, 9, 10, 11 and double on 2 and 12. Hard 4 and 10 pay 7 to 1, hard 6 and 8 pay 9 to 1.
       Props are one roll: Any Seven 4 to 1, Any Craps 7 to 1, Yo and Ace-Deuce 15 to 1, Aces and Boxcars 30 to 1.
       Place bets, hardways and come odds are off on the come-out roll.</p></details>
     <div class="ccr-hist"></div>
@@ -665,7 +665,7 @@ export default function mount(el, casino) {
         <div class="ccr-box ccr-wide" data-bet="come" data-testid="craps-come" role="button" tabindex="0">Come ${chipsFor('come', null)}</div>
         <div class="ccr-box ccr-wide" data-bet="dcome" data-testid="craps-dcome" role="button" tabindex="0">Don't Come ${chipsFor('dcome', null)}</div>
       </div>
-      <div class="ccr-box ccr-wide ccr-field" data-bet="field" data-testid="craps-field" role="button" tabindex="0">Field 2 · 3 · 4 · 9 · 10 · 11 · 12 (2 double, 12 triple) ${chipsFor('field', null)}</div>
+      <div class="ccr-box ccr-wide ccr-field" data-bet="field" data-testid="craps-field" role="button" tabindex="0">Field 2 · 3 · 4 · 9 · 10 · 11 · 12 (2 and 12 pay double) ${chipsFor('field', null)}</div>
       <div class="ccr-two">
         <div class="ccr-box ccr-wide" data-bet="dont" data-testid="craps-dont" role="button" tabindex="0">Don't Pass ${chipsFor('dont', null)}
           ${pt && table.bets.some(b => b.k === 'dont') ? `<button type="button" class="ccr-oddsbtn" data-odds="dont">lay odds</button>` : ''}
