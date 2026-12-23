@@ -475,6 +475,8 @@ TEMPLATES = {
         "{streak} days in a row, {name}. Somebody get this loser a plaque. Or {amount} Picky Bucks. Here: {link}",
     ],
 }
+# Evil Picky's own (casino.evil) never get the Las Vegas trip: the server flies them to the basement instead
+EVIL_TEASER = "{name}, you're {to_go} Picky Bucks from my chair downstairs. Your next win pays +{pct}%, up to {cap}. The goons say hi: {link}"
 _DIG = re.compile(r"\b(loser|losing|lose them|embarrassing|gross|more money in them|waste)\b", re.I)
 FIRST_TAIL = " Text me 'stop promos' and I'll quit."
 # Chip bonuses: claim any time, then 10 minutes to bet it all (Charlie 2026-12-13; the server runs the clock, see
@@ -507,9 +509,12 @@ def compose(kind: str, params: dict, f: dict, name: str, offer_id, first: bool, 
         to_go = _n(f.get("to_vegas") or 0)
     vals = {"name": name, "link": link(offer_id), "days": int(f.get("lapsed_d") or 0), "streak": f.get("streak") or 0,
             "tier": tier, "to_go": to_go, **{k: (_n(v) if k in ("amount", "cap", "bet", "loss") else v) for k, v in params.items()}}
-    text = pool[idx].format(**vals)
+    evil = any(casino.evil(t) for t in (name, *(t for t, n in _names().items() if n == name)))
+    text = (EVIL_TEASER if evil and kind == "vegas_teaser" else pool[idx]).format(**vals)
     if kind in CHIPS_TAIL_KINDS:
         text += CHIPS_TAIL
+    if evil:
+        text = "Evil Picky here. " + text
     if first and len(text) + len(FIRST_TAIL) <= ob.config()["max_chars"]:
         text += FIRST_TAIL
     return text, idx

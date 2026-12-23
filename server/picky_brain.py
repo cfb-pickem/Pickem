@@ -1013,6 +1013,8 @@ def banter_tone(st: dict, ptype: str) -> str:
     """Member memory's tone read for the banter call (how they've treated Picky lately), '' when neutral."""
     if ptype == "charlie":
         return ""
+    if casino.evil(st.get("team")):
+        return casino.crown_rule(st.get("team"))
     if charlie_caller(st):  # his off-topic / compliment / bot asks: still warm, no dig at him or his picks
         return casino.crown_rule(st.get("team"), st.get("q") or "") or CHARLIE_TONE
     rule = casino.crown_rule("", st.get("q") or "")  # a text about the Lord or the dethroned Chuck P (a plain shot from

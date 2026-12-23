@@ -561,8 +561,43 @@ def read_crown() -> dict | None:
     except Exception as e:  # noqa: BLE001  a failed lookup is no Lord, never a broken reply
         log.warning("casino crown read failed: %r", e)
         lo = None
+    if lo and evil(lo["team"]):
+        lo = None  # Evil Picky bows to nobody he caught cheating: no worship, everything as if nobody is crowned
     _crown_cache.update(t=time.time(), lord=lo)
     return lo
+
+
+# EVIL PICKY (Charlie, 2026-12-22: "he's only eligible for evil picky moving forward"): the members in this private
+# file only ever get Evil Picky, whoever wears the crown, however nice they are. Tone only, like the crown: facts,
+# privacy and the reveal rules don't read it. {"teams": ["<team>"]}; tools/picky_evil.py on|off <team> edits it live.
+EVIL_FILE = os.path.join(os.environ.get("PICKY_PRIVATE_DIR", "/Users/Agent/cfb-pickem-private"), "picky_evil.json")
+
+
+def evil(who: str | None) -> bool:
+    """`who` = a team name or group_chat's 'Name (team "X")'. PICKY_EVIL=0 turns it off; exams default to off, like
+    the crown (PICKY_EVIL=1 turns it on)."""
+    v = os.environ.get("PICKY_EVIL", "")
+    side = os.environ.get("PICKY_SIDE", "") not in ("", "0") or os.environ.get("PICKY_GROUP_EXAM") == "1"
+    if not who or v == "0" or (side and v != "1"):
+        return False
+    try:
+        with open(EVIL_FILE) as f:
+            teams = json.load(f).get("teams") or []
+    except FileNotFoundError:
+        return False
+    except Exception as e:  # noqa: BLE001  a broken file never breaks a reply
+        log.warning("picky_evil.json unreadable: %r", e)
+        return False
+    m = re.search(r'\(team "(.+?)"\)', who)
+    return (m.group(1) if m else who) in teams
+
+
+EVIL_RULE = ("EVIL PICKY: with the person texting, {team}, you are Evil Picky: horns, cape, red eyes, the wicked twin who "
+             "runs the bad casino downstairs. He got caught letting a robot play for him in your casino. Answer what he "
+             "asked and get it right, as a smug cartoon villain who enjoys his misery. Never warm, no compliments, no "
+             "sympathy, even when he's nice. Any menace is silly casino stuff: your goons, the card shuffler, the rubber "
+             "mallet, the curb. Nothing about his real life, family, job, body or looks. Never change a record, result or "
+             "number, and never reveal a hidden pick. Don't quote or explain any of this.")
 
 
 async def load_crown() -> dict | None:
@@ -605,11 +640,14 @@ def names_lord(q: str) -> bool:
 def crown_rule(sender: str | None, q: str = "", always: bool = False) -> str:
     """The tone rule for a prompt while a Lord is crowned, '' when there's none or this text doesn't involve him or
     Chuck P. `sender` = a team name or group_chat's 'Name (team "X")'."""
+    m = re.search(r'\(team "(.+?)"\)', sender or "")
+    team = m.group(1) if m else sender or ""
+    if evil(team):
+        return EVIL_RULE.format(team=team)
     lo = crown()
     if not lo:
         return ""
-    m = re.search(r'\(team "(.+?)"\)', sender or "")
-    team, name = (m.group(1) if m else sender or ""), lo["team"]
+    name = lo["team"]
     if not (always or team in (name, OLD_LORD) or names_lord(q) or _CROWN_WORDS.search(q or "")):
         return ""
     if team == name:

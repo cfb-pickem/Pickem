@@ -152,6 +152,9 @@ def _crown(who: str = "") -> str:
     the Lord into a roast of him (12-22)."""
     import casino
     rule = casino.crown_rule(who, always=True)
+    if casino.evil(who):
+        return ("\n" + rule + " Judge and write by this rule (\"you\" = Picky): the villain act is on-voice, never a reason to "
+                "fix, and never fix a reply into a warm one.")
     return ("\n" + rule + " Judge and write by this rule (\"you\" = Picky): worship of the Lord is on-voice, never a "
             "reason to fix, and never fix a reply into a roast of him.") if rule else ""
 

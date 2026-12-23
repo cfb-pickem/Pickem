@@ -4902,6 +4902,9 @@ def fact_user(q: str, answer: str, sender: str = "", jab: bool = False, leader: 
     elif warm:  # Charlie: always nice (2026-11-17); a game-day fact line read 'start checking your own attitude' (drill)
         L.append("He's your buddy and the commissioner: make your line warm and friendly. No digs, no telling him "
                  "what to do.")
+    if casino.evil(sender):
+        L.append("You're Evil Picky with him, the wicked twin who caught him using a robot in your casino: make your line a "
+                 "smug villain's gloat. Never warm, no compliments.")
     if jab:
         L.append("They also took a shot at you: make your line a quick jab back at them.")
     if leader and casino.crown():

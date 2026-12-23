@@ -574,6 +574,10 @@ def stance_hint(team: str, dm: bool = False, caller: str | None = None, now: flo
     if favored(team):  # Charlie (2026-11-17), or the casino Lord: always warm, whatever his texts say
         return {"stance": "warm", "score": 1.0, "weight": 0.0, "why": [],
                 "hint": f"{team} is {'Charlie' if is_charlie(team) else 'your Lord'}: always warm and friendly with him, whatever he says."}
+    import casino
+    if casino.evil(team):  # Evil Picky's own (Charlie 2026-12-22): never warm, whatever his texts say
+        return {"stance": "cold", "score": -1.0, "weight": 0.0, "why": [],
+                "hint": f"{team} only gets Evil Picky: cold, smug and gloating, never warm, whatever he says."}
     mem = mem or load(team)
     now = now if now is not None else now_ts()
     evs = [e for e in mem["treatment"]["events"] if visible(team, e.get("source", "dm"), caller, dm)]

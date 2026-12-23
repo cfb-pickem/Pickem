@@ -684,3 +684,13 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
 - Tone only: `ctx["leader"]` stays Chuck P for aliases, commissioner powers and privacy; `chat.adored()` is who gets
   the reverence. Chuck's texts still never reach member memory. Extra groups (Pond Poll) keep the old treatment.
 - Exams and side sidecars default to off (`PICKY_CROWN=1` turns it on). Tests: `server/test_crown.py`.
+
+## Evil Picky for a member caught cheating (2026-12-22, Charlie)
+
+- A member on the private list (`cfb-pickem-private/picky_evil.json`) only ever gets Evil Picky: `casino.evil(team)` is
+  read on every reply, so `tools/picky_evil.py on|off "<team>"` works on the next text. No end date.
+- It wins over the crown: while he's the Lord nobody is worshiped (`read_crown` returns None, Chuck P's treatment is
+  back), and `crown_rule()` gives his texts the villain rule. Also: member memory reads "cold" whatever he says, the fact
+  lines gloat, the coach keeps the villain voice, and his promo DMs come from Evil Picky.
+- Tone only: facts, the reveal rules and Picky's content limits don't change. Exams default to off. `PICKY_EVIL=0` turns
+  it off for a process. Tests: `server/test_evil.py`.
