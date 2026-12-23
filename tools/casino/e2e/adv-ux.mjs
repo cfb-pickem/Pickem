@@ -11,7 +11,7 @@ import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, laun
 const argv = process.argv.slice(2);
 const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const only = arg('--only', 'slots,lever,clamp,net,broke,layout,auth,resume').split(',');
-const cfg = config('local');
+const cfg = config('local', arg('--base'));
 cfg.teamBase = Number(arg('--team-base', 2300));
 const PG = process.env.CASINO_PG || 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
 const psql = sql => execFileSync('psql', [PG, '-Atc', sql], { encoding: 'utf8' }).trim();
