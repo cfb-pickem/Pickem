@@ -1064,9 +1064,9 @@ CHARLIE_NO_LINES = ["Ha, nice try. Still a no, but I appreciate the effort.",
 def is_charlie(s: "Sender") -> bool:
     """Charlie is the one texting: his auth uid (web, or the team row a DM/group handle maps to through the
     private member map) or his team. Off when cfb-pickem-private/PICKY_CHARLIE_NICE_OFF exists. While somebody wears
-    the casino crown it's the Lord instead, and Charlie is like anyone else (casino.crown, 2026-12-22)."""
+    the casino crown it's the Lord instead, and Charlie is like anyone else unless he's the Lord (casino.crown)."""
     if casino.crown():
-        return casino.crown_is(s.team)
+        return casino.crown_is(s.team) or (casino.king_back(casino.crown()) and s.user_id == chat.LEADER_USER_ID)
     if not member_memory.charlie_nice():
         return False
     return bool(s.user_id and s.user_id == chat.LEADER_USER_ID) or member_memory.is_charlie(s.team)
