@@ -20,22 +20,23 @@ select casino_test.as_user('11111111-1111-1111-1111-111111111111'); select publi
 select casino_test.as_user('44444444-4444-4444-4444-444444444444'); select public.casino_enter();
 reset role;
 
--- ---------- every outside bet on every pocket: exact money, and the same call the real table makes ----------
+-- ---------- every kind of bet on every pocket: exact money, and the same call the real table makes ----------
 do $$
 declare L uuid := '11111111-1111-1111-1111-111111111111'; T uuid := '44444444-4444-4444-4444-444444444444';
-        b jsonb; pk int; i bigint; b0 bigint; r jsonb; t0 jsonb; want bigint; wins int; n0 bigint; pays int;
+        b jsonb; pk int; i bigint; r jsonb; t0 jsonb; want bigint; wins int; n0 bigint;
 begin
   for b in select x from jsonb_array_elements('[{"kind":"red"},{"kind":"black"},{"kind":"odd"},{"kind":"even"},{"kind":"low"},{"kind":"high"},
-      {"kind":"dozen","n":1},{"kind":"dozen","n":2},{"kind":"dozen","n":3},{"kind":"column","n":1},{"kind":"column","n":2},{"kind":"column","n":3}]'::jsonb) x loop
+      {"kind":"dozen","n":1},{"kind":"dozen","n":2},{"kind":"dozen","n":3},{"kind":"column","n":1},{"kind":"column","n":2},{"kind":"column","n":3},
+      {"kind":"straight","nums":[0]},{"kind":"straight","nums":[17]},{"kind":"straight","nums":[36]},{"kind":"split","nums":[0,3]},{"kind":"split","nums":[17,20]},
+      {"kind":"street","nums":[16,17,18]},{"kind":"trio","nums":[0,2,3]},{"kind":"corner","nums":[1,2,4,5]},{"kind":"first_four"},{"kind":"sixline","nums":[31,32,33,34,35,36]}]'::jsonb) x loop
     wins := 0;
-    pays := case when b->>'kind' in ('dozen', 'column') then 2 else 1 end;
     for pk in 0..36 loop
       t0 := public.casino_roulette_resolve(T, 'european', jsonb_build_array(b || '{"amount": 1}'), pk);   -- the table, 1 chip
       update public.casino_wallets set balance = 3210 where user_id = L;
       i := pg_temp.fresh(L);
       select coalesce(max(id), 0) into n0 from public.casino_ledger where user_id = L;
       r := public.casino_promo_roulette_resolve(L, i, b, pk);
-      want := case when (t0->>'payout')::int > 0 then 75000 * pays else 0 end;
+      want := 75000 * greatest(0, (t0->>'payout')::bigint - 1);
       wins := wins + (want > 0)::int;
       perform pg_temp.check(pg_temp.bal(L) = 3210 + want and (r->>'balance')::bigint = 3210 + want, format('%s on %s: exact money', b, pk));
       perform pg_temp.check(r->'offer'->>'status' = 'used' and (r->'offer'->>'paid')::bigint = want
@@ -44,8 +45,15 @@ begin
       perform pg_temp.check((select count(*) = (want > 0)::int and coalesce(sum(delta), 0) = want from public.casino_ledger
         where user_id = L and id > n0), format('%s on %s: one ledger row on a win, none on a loss', b, pk));
     end loop;
-    perform pg_temp.check(wins = case when pays = 2 then 12 else 18 end, b::text || ': wins on the right share of the wheel');
+    perform pg_temp.check(wins = cardinality(public.casino_roulette_cover('european', b)), b::text || ': wins on the right share of the wheel');
   end loop;
+  -- a straight number, hit: 35 to 1 on 75,000, on every number
+  for pk in 0..36 loop
+    update public.casino_wallets set balance = 0 where user_id = L;
+    r := public.casino_promo_roulette_resolve(L, pg_temp.fresh(L), jsonb_build_object('kind', 'straight', 'nums', jsonb_build_array(pk)), pk);
+    perform pg_temp.check(pg_temp.bal(L) = 2625000 and (r->'offer'->>'paid')::bigint = 2625000, format('number %s hit pays 2,625,000', pk));
+  end loop;
+  update public.casino_wallets set balance = 3210 where user_id = L;
 end $$;
 
 -- ---------- once ----------
@@ -65,11 +73,11 @@ begin
   perform pg_temp.check(pg_temp.err(format('public.casino_offer_roulette_spin(%s, ''{"kind": "red"}'')', i)) like '%no such offer%', 'someone else refused');
   perform casino_test.as_user(L);
   perform pg_temp.check(pg_temp.err(format('public.casino_offer_redeem(%s)', i)) like '%pick your bet%', 'the plain claim never pays it');
-  foreach k in array array['{"kind":"straight","nums":[7]}', '{"kind":"split","nums":[1,2]}', '{"kind":"street","nums":[1,2,3]}', '{"kind":"corner","nums":[1,2,4,5]}',
-      '{"kind":"sixline","nums":[1,2,3,4,5,6]}', '{"kind":"trio","nums":[0,1,2]}', '{"kind":"first_four"}', '{"kind":"basket"}', '{}', '[]', 'null', '{"kind":"RED"}'] loop
-    perform pg_temp.check(pg_temp.err(format('public.casino_offer_roulette_spin(%s, %L)', i, k)) like '%outside bets only%', k || ' refused');
+  foreach k in array array['{"kind":"straight","nums":[37]}', '{"kind":"straight","nums":[7,8]}', '{"kind":"straight"}', '{"kind":"straight","nums":[null]}', '{"kind":"split","nums":[1,5]}',
+      '{"kind":"corner","nums":[3,4,6,7]}', '{"kind":"basket"}', '{}', '[]', 'null', '{"kind":"RED"}', '{"kind":"red","pocket":1}', '[{"kind":"red"},{"kind":"black"}]'] loop
+    perform pg_temp.check(pg_temp.err(format('public.casino_offer_roulette_spin(%s, %L)', i, k)) like 'casino: %', k || ' refused');
   end loop;
-  perform pg_temp.check(pg_temp.err(format('public.casino_offer_roulette_spin(%s, null)', i)) like '%outside bets only%', 'no bet refused');
+  perform pg_temp.check(pg_temp.err(format('public.casino_offer_roulette_spin(%s, null)', i)) like '%unknown bet%', 'no bet refused');
   foreach k in array array['{"kind":"dozen"}', '{"kind":"dozen","n":4}', '{"kind":"column","n":0}', '{"kind":"column","n":null}'] loop
     perform pg_temp.check(pg_temp.err(format('public.casino_offer_roulette_spin(%s, %L)', i, k)) like '%pick a %', k || ' refused');
   end loop;
@@ -91,9 +99,9 @@ select pg_temp.bal('11111111-1111-1111-1111-111111111111') as b0 \gset
 set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111');
 select pg_temp.check((public.casino_offers()->'offers'->0) @> '{"kind": "free_roulette", "title": "The underground casino", "status": "offered"}'
-  and public.casino_offers()->'offers'->0->>'line' like '%75,000%150,000%Outside bets only%', 'the Offers box shows it');
-select public.casino_offer_roulette_spin(:oid, '{"kind": "column", "n": 2}') as r \gset
-select pg_temp.check((:'r'::jsonb->>'balance')::bigint - :b0 = (:'r'::jsonb->'offer'->>'paid')::bigint and (:'r'::jsonb->'offer'->>'paid')::int in (0, 150000), 'a real spin adds up');
+  and public.casino_offers()->'offers'->0->>'line' like '%75,000%any one bet%2,625,000%', 'the Offers box shows it');
+select public.casino_offer_roulette_spin(:oid, '{"kind": "straight", "nums": [17]}') as r \gset
+select pg_temp.check((:'r'::jsonb->>'balance')::bigint - :b0 = (:'r'::jsonb->'offer'->>'paid')::bigint and (:'r'::jsonb->'offer'->>'paid')::int in (0, 2625000), 'a real spin adds up');
 select pg_temp.check(public.casino_offers()->'offers'->0->'result' = :'r'::jsonb->'offer'->'result' and public.casino_offers()->>'clock' is null, 'refresh shows the same result, no bet clock');
 select pg_temp.check(pg_temp.err($$public.casino_promo_issue_roulette('11111111-1111-1111-1111-111111111111', 75000, 'x')$$) like '%permission denied%'
   and pg_temp.err($$public.casino_promo_preview_roulette('11111111-1111-1111-1111-111111111111', 75000, 'x')$$) like '%permission denied%'
@@ -110,8 +118,8 @@ begin
   update public.casino_giveaway_cfg set value = 100 where key in ('day_cap', 'week_cap', 'player_day_cap');
   left0 := public.casino_giveaway_left(L);
   i := pg_temp.fresh(L); b0 := pg_temp.bal(L);
-  perform public.casino_promo_roulette_resolve(L, i, '{"kind": "dozen", "n": 1}', 12);
-  perform pg_temp.check(pg_temp.bal(L) = b0 + 150000 and public.casino_giveaway_left(L) = left0, 'pays past the caps and uses none of them');
+  perform public.casino_promo_roulette_resolve(L, i, '{"kind": "straight", "nums": [12]}', 12);
+  perform pg_temp.check(pg_temp.bal(L) = b0 + 2625000 and public.casino_giveaway_left(L) = left0, 'pays past the caps and uses none of them');
   i := public.casino_promo_issue(L, 'free_chips', '{"amount": 500}', 's', 'w');
   perform casino_test.as_user(L);
   perform pg_temp.check(pg_temp.err(format('public.casino_offer_redeem(%s)', i)) like '%tapped out%', 'free chips still capped');

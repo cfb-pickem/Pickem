@@ -5,10 +5,11 @@
 -- A hand-sent offer like the apology and the Diamond gift: kind 'free_roulette', mech chips, params
 -- {"game": "roulette", "stake": 75000, "budget_exempt": true}. It is NOT in casino_promo_kinds(), so the runner,
 -- the bandit and the daily canary never see it; casino_promo_validate / casino_promo_exercise do know it.
---   * One spin, one OUTSIDE bet (red, black, odd, even, low, high, dozen, column), European wheel.
+--   * One spin, any ONE bet the European table takes, a straight number included (35 to 1 = 2,625,000; Charlie,
+--     12-23: "Yes let him do it"). No table limit applies: nothing is staked from the wallet.
 --   * The pocket is the roulette table's own draw (casino_rand_int(37)); the numbers a bet covers and what it
 --     pays are the table's own functions (casino_roulette_cover, casino_roulette_pays). Never steered.
---   * Free bet: a win credits only the winnings (stake x 1 or x 2), one 'promo' ledger row; a loss moves nothing.
+--   * Free bet: a win credits only the winnings (stake x what the bet pays), one 'promo' ledger row; a loss moves nothing.
 --     The free stake never touches the wallet, so it can't be cashed, needs no balance, isn't wagering for a
 --     bonus clock, and no room minimum, room odds or Diamond bonus changes the numbers on the card.
 --   * No bet clock on the winnings: casino_promo_wager_terms only covers params.amount (chips handed over).
@@ -34,13 +35,13 @@ begin
   if o.status <> 'offered' or o.expires_at <= now() then
     raise exception 'casino: offer expired' using errcode = 'P0001';
   end if;
-  k := coalesce(p_bet->>'kind', '');
-  if k not in ('red', 'black', 'odd', 'even', 'low', 'high', 'dozen', 'column') then
-    raise exception 'casino: outside bets only on this one' using errcode = 'P0001';
-  end if;
   if p_pocket is null or p_pocket < 0 or p_pocket > 36 then raise exception 'casino: bad pocket' using errcode = 'P0001'; end if;
-  bet := case when k in ('dozen', 'column') then jsonb_build_object('kind', k, 'n', p_bet->'n') else jsonb_build_object('kind', k) end;
-  cov := public.casino_roulette_cover('european', bet);
+  cov := public.casino_roulette_cover('european', p_bet);   -- the table's own rules: refuses anything it wouldn't take
+  k := p_bet->>'kind';
+  bet := jsonb_build_object('kind', k)
+         || case when k in ('dozen', 'column') then jsonb_build_object('n', (p_bet->>'n')::int)
+                 when k in ('straight', 'split', 'street', 'trio', 'corner', 'sixline') then jsonb_build_object('nums', to_jsonb(cov))
+                 else '{}'::jsonb end;
   stake := (o.params->>'stake')::bigint;
   if p_pocket = any(cov) then
     won := stake * public.casino_roulette_pays(k);
@@ -54,7 +55,7 @@ begin
   return jsonb_build_object('ok', true, 'replay', false, 'balance', b, 'offer', public.casino_promo_view(o));
 end $$;
 
--- Public: spin it. p_bet = {"kind": "red"} or {"kind": "dozen", "n": 2}.
+-- Public: spin it. p_bet = {"kind": "red"}, {"kind": "dozen", "n": 2} or {"kind": "straight", "nums": [17]}.
 create or replace function public.casino_offer_roulette_spin(p_id bigint, p_bet jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare u uuid;
@@ -116,7 +117,7 @@ AS $function$
     -- (Picky's Diamond gift) {"grant": "diamond"}: no money, the Diamond tier. A fixed amount
     -- may carry a wagering clock: wager (100..amount) within wager_min (1..60) minutes.
     when 'chips' then case when p ? 'grant' then p = '{"grant": "diamond"}'::jsonb
-                           -- (the underground casino) one free outside-bet roulette spin: never chips up front
+                           -- (the underground casino) one free roulette spin: never chips up front
                            when p ? 'stake' then p->>'game' = 'roulette' and not (p ? 'amount')
                                                  and (p->>'stake')::bigint between 1000 and 75000
                            when p ? 'top_to' then (p->>'top_to')::bigint between 1000 and 100000
@@ -150,9 +151,9 @@ begin
       end if;
       if o.kind = 'free_roulette' then
         title := 'The underground casino';
-        line := 'One free ' || to_char((p->>'stake')::bigint, 'FM999,999') || ' roulette spin, on the house. Win and the winnings are yours: '
-                || to_char((p->>'stake')::bigint, 'FM999,999') || ' on an even-money bet, ' || to_char(2 * (p->>'stake')::bigint, 'FM999,999')
-                || ' on a dozen or column. The free stake itself stays with the house. Lose and it costs you nothing. Outside bets only, no single numbers.';
+        line := 'One free ' || to_char((p->>'stake')::bigint, 'FM999,999') || ' roulette spin, on the house. Put it on any one bet. Win and the winnings are yours: '
+                || to_char((p->>'stake')::bigint, 'FM999,999') || ' on red or black, up to ' || to_char(35 * (p->>'stake')::bigint, 'FM999,999,999')
+                || ' on a single number. The free stake itself stays with the house. Lose and it costs you nothing.';
         return jsonb_build_object('id', o.id, 'kind', o.kind, 'mech', o.mech, 'title', title, 'line', line,
           'status', o.status, 'expires_at', o.expires_at, 'arm_until', o.arm_until, 'spins_left', o.spins_left,
           'paid', o.paid, 'params', o.params, 'result', o.result);

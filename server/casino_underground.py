@@ -5,7 +5,7 @@ roulette spin").
 
 Same path as the birthday offer (casino_birthday.py): issue -> casino_promo_validate -> a hand-written Picky DM via
 group_outbox.post_dm (key casino-promo:<id>, so the runner's reconcile marks it delivered) -> casino_promo_mark_sent.
-The offer is kind free_roulette (migration 20261223190000): one OUTSIDE bet, he keeps the winnings, a loss costs
+The offer is kind free_roulette (migration 20261223190000): any ONE bet on the table, he keeps the winnings, a loss costs
 nothing, no bet clock, outside the giveaway budget. The runner and the bandit can't pick it. Quiet hours and the
 promo opt-out hold. A player who already got one isn't sent another without --again. Plain code, no model.
 
