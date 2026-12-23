@@ -14,15 +14,21 @@ begin
   perform pg_sleep(p_hold);
   return jsonb_build_object('ok', true, 'res', res);
 end $$;
--- p_bet by ua, held open; p_move by ub 0.15 s later. A deadlock in either one fails the test.
+-- p_bet by ua, held open; p_move by ub once the bet is in. A deadlock in either one fails the test.
 create or replace function pg_temp.pair(ua uuid, p_bet text, ub uuid, p_move text) returns jsonb language plpgsql as $$
-declare ra jsonb; rb jsonb;
+declare ra jsonb; rb jsonb; pa int;
   conn text := format('host=%s port=%s dbname=%s user=postgres',
     split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database());
 begin
   perform dblink_connect('ca', conn); perform dblink_connect('cb', conn);
+  select pid into pa from dblink('ca', 'select pg_backend_pid()') as t(pid int);
   perform dblink_send_query('ca', format('select casino_test.held(%L, %L, 0.4)::text', ua, p_bet));
-  perform pg_sleep(0.15);
+  -- wait until the bet is in and its transaction is being held (or it was refused), however busy the machine is
+  for i in 1..400 loop
+    exit when dblink_is_busy('ca') = 0 or exists (select 1 from pg_stat_activity where pid = pa and wait_event = 'PgSleep');
+    perform pg_sleep(0.025);
+    perform pg_stat_clear_snapshot();
+  end loop;
   perform dblink_send_query('cb', format('select casino_test.held(%L, %L, 0)::text', ub, p_move));
   select x::jsonb into ra from dblink_get_result('ca') as t(x text); perform * from dblink_get_result('ca') as t(x text);
   select x::jsonb into rb from dblink_get_result('cb') as t(x text); perform * from dblink_get_result('cb') as t(x text);
