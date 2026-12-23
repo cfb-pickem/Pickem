@@ -115,9 +115,10 @@ export function cleanError(err) {
 // the feed are left out (they fail every tick while offline).
 // The read itself can fail too (still no signal): it goes again, slower each time, for about two minutes.
 let resyncTimer = null;
-function resyncSoon(ms = 400) {
+function resyncSoon(ms = 0) {
+  if (!ms) state.statusFails = 0;   // a new failed move: start over
   clearTimeout(resyncTimer);
-  resyncTimer = setTimeout(roundOver, ms);
+  resyncTimer = setTimeout(roundOver, ms || 400);
 }
 
 async function rpc(fn, args, again = false) {

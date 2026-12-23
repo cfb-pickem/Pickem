@@ -24,6 +24,7 @@ const CSS = `
 .cvs-pick{display:flex;gap:.35rem;justify-content:center;flex-wrap:wrap;margin-bottom:.6rem}
 .cvs-pick button{min-height:44px;padding:0 .8rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;
   color:var(--cz-muted,#a29d8e);font:500 .74rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.cvs-pick button:disabled:not([aria-pressed="true"]){opacity:.45;cursor:default}
 .cvs-pick button[aria-pressed="true"]{border-color:var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-brass-hi,#dfbd6e);background:var(--cz-panel-2,#1a201c)}
 /* the cabinet: the machine's own paint inside a polished chrome rim */
 .cvs-cab{position:relative;border-radius:18px;padding:9px;border:3px solid transparent;--cvs-chrome:linear-gradient(160deg,#fafafa 0%,#9ca3af 16%,#f3f4f6 30%,#4b5563 50%,#e5e7eb 68%,#6b7280 86%,#f9fafb 100%);
@@ -388,6 +389,14 @@ export default function mount(el, casino) {
     smallWin(fx, wr.left - cr.left + wr.width / 2, wr.top - cr.top + wr.height / 2, mult);
   }
 
+  function setBusy(on, refocus = false) {
+    busy = on;
+    spinBtn.disabled = on;
+    bet.disable(on);
+    el.querySelectorAll('.cvs-pick button').forEach(b => { b.disabled = on; });
+    if (refocus && document.activeElement === document.body) spinBtn.focus({ preventScroll: true });
+  }
+
   async function spin() {
     if (busy || !bet) return;
     if (bet.held) return;
@@ -396,7 +405,8 @@ export default function mount(el, casino) {
     if (amount < step) { casino.toast(`This machine bets at least ${step} (1 a line).`); return; }
     if (amount !== bet.value) { bet.value = amount; perLine(); }
     bet.placed(amount);
-    busy = true; spinBtn.disabled = true; bet.disable(true);
+    const keys = document.activeElement === spinBtn;   // Space or Enter spins again without a new click
+    setBusy(true);
     hurry = false;
     clearShow();
     fsBar.classList.remove('on');
@@ -413,7 +423,7 @@ export default function mount(el, casino) {
       held.release();
       casino.toast(err.message);
       msg.textContent = 'Pick a bet and spin';
-      busy = false; spinBtn.disabled = false; bet.disable(false);
+      setBusy(false, keys);
       if (!err.code) hist.lost('spin');   // no answer: it may have gone through
       perLine();
       return;
@@ -424,7 +434,7 @@ export default function mount(el, casino) {
     finally {
       held.release();
       cab.classList.remove('crx-hot');
-      busy = false; spinBtn.disabled = false; bet.disable(false);
+      setBusy(false, keys);
       perLine();   // the box may have come down to what's left
     }
     hist.refresh();
@@ -462,7 +472,7 @@ export default function mount(el, casino) {
       if (baseChips > 0) await rollTo(baseChips, 700).done;
       await wait(quick ? 300 : 1100);
       cab.classList.add('cvs-bonus');
-      await banner(cab, { title: `${counts[0].of} Free Spins`, sub: `Every win pays ${res.free_mult}x`, ms: 1700, testid: 'vslot-fs-intro', y: windowY(cab, win) });
+      await banner(cab, { title: `${counts[0].of} Free Spins`, sub: `Every win pays ${res.free_mult}x. Tap the reels to go faster.`, ms: 1700, testid: 'vslot-fs-intro', y: windowY(cab, win) });
       let run = 0;
       for (let i = 0; i < res.free.length; i++) {
         const fs = res.free[i];
@@ -545,7 +555,9 @@ export default function mount(el, casino) {
       <button type="button" class="cz-btn" data-testid="vslot-paytable-close">Back to the machine</button>
     </div>`;
     document.body.appendChild(box);
-    const close = () => box.remove();
+    const close = () => { box.remove(); document.removeEventListener('keydown', esc); };
+    const esc = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', esc);
     box.querySelector('[data-testid="vslot-paytable-close"]').addEventListener('click', close);
     box.addEventListener('click', e => { if (e.target === box) close(); });
   }

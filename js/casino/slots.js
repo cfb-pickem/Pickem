@@ -431,6 +431,7 @@ export default function mount(el, casino) {
 
   let spinning = false;
   let losses = 0;
+  let keys = false;
 
   // Same guard for the button and the lever: not while the reels run, not
   // broke, not without a bet. The server still refuses anything bad.
@@ -451,6 +452,7 @@ export default function mount(el, casino) {
     if (!ready()) { paintReady(); return; }
     const amount = bet.value;
     bet.placed(amount);
+    keys = document.activeElement === spinBtn;   // Space or Enter spins again without a new click
     spinning = true;
     spinBtn.disabled = true;
     bet.disable(true);
@@ -553,6 +555,7 @@ export default function mount(el, casino) {
     root.dataset.state = 'idle';
     setChase(false);
     paintReady();
+    if (keys && document.activeElement === document.body) spinBtn.focus({ preventScroll: true });
   }
 
   spinBtn.addEventListener('click', doSpin);
