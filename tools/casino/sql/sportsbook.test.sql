@@ -343,3 +343,58 @@ select pg_temp.eq(dblink_is_busy('c2'), 1, 'phone two waits its turn');
 select dblink_exec('c1', 'commit');
 select pg_temp.check((select r::jsonb @> '{"ok": true, "already": true}' from dblink_get_result('c2') x(r text)), 'and gets the same ticket');
 select pg_temp.eq(pg_temp.bal(), 0::bigint, 'one stake');
+
+-- ---------- from the independent review (2026-12-23) ----------
+-- 1. A board being written never blocks a bet, even in the opposite game order.
+update public.casino_sports_cfg set max_payout = 1000000 where id;
+select public.casino_apply(:L, 'test', 20000, null);
+select * from dblink_get_result('c2') x(r text);   -- drain
+select dblink_exec('c1', 'begin');
+select * from dblink('c1', 'select id from public.casino_sports_games where id in (323, 324) order by id desc for no key update') x(id bigint);
+select dblink_send_query('c2', format('select public.casino_sports_place(%L, %L::jsonb, 100, %L)::text', :L, pg_temp.par(322, 324), 'aaaaaaaa-0000-0000-0000-000000000002'));
+select pg_sleep(0.4);
+select pg_temp.eq(dblink_is_busy('c2'), 0, 'a bet goes through while the feed is writing that game');
+select pg_temp.check((select r::jsonb->>'ok' from dblink_get_result('c2') x(r text)) = 'true', 'and it is placed');
+select * from dblink_get_result('c2') x(r text);
+select dblink_exec('c1', 'rollback');
+select pg_temp.check(pg_get_functiondef('public.casino_sports_apply'::regproc) like '%for no key update%', 'casino_sports_apply takes the light lock');
+-- 3. A result read once, then gone from the board: refunded after the window, not stuck.
+select pg_temp.board(jsonb_build_array(pg_temp.ev(401, odds => pg_temp.odds('-3', '-110', '-110', '45', '-110', '-110', '-180', '+150')), pg_temp.ev(402, odds => pg_temp.odds('-3', '-110', '-110', '45', '-110', '-110', '-180', '+150'))), now());
+insert into o values ('once1', (pg_temp.bet(pg_temp.par(401), 100) #>> '{ticket,id}')::bigint), ('once2', (pg_temp.bet(pg_temp.par(402), 100) #>> '{ticket,id}')::bigint);
+select pg_temp.board(jsonb_build_array(pg_temp.ev(401, 'STATUS_POSTPONED'), pg_temp.ev(402, 'STATUS_FINAL', 30, 0)), pg_temp.ko() + interval '1 hour');
+update public.casino_sports_feed set ok_at = pg_temp.ko() + interval '49 hours' where league = 'nfl';
+select public.casino_sports_settle(pg_temp.ko() + interval '49 hours');
+select pg_temp.eq((select array_agg((pg_temp.tk(tid)).status) from o where name like 'once%'), array['refunded', 'refunded'], 'read once and dropped: refunded');
+-- 4. No sports bets while a bonus clock runs.
+insert into public.casino_promo_offers (user_id, kind, mech, status, source, expires_at, wager_need, wager_until, params)
+  values (:L, 'bounce_back', 'chips', 'used', 'promo', now() + interval '1 day', 20000, now() + interval '10 minutes', '{}');
+select pg_temp.check(pg_temp.err('pg_temp.bet(pg_temp.par(324), 100)') like '%bonus at the tables first%', 'a bonus is played at the tables');
+delete from public.casino_promo_offers where user_id = :L;
+-- 6 and 7. Sports counts as playing; the board ranks with what's riding; the house card doesn't book open stakes.
+delete from public.casino_ledger where user_id = :B; update public.casino_wallets set balance = 1000 where user_id = :B;
+create temp table h1 as select (public.casino_house()->'by_game'->>'sportsbook')::bigint n;
+create temp table lb0 as select x from jsonb_array_elements(public.casino_leaderboard()->'players') x where x->>'name' = 'Loser 2';
+select pg_temp.check((pg_temp.bet(pg_temp.par(324), 900, :B)->>'ok')::boolean, 'B bets 900 of 1,000');
+select pg_temp.eq((public.casino_house()->'by_game'->>'sportsbook')::bigint, (select n from h1), 'an open bet isn''t the house''s yet');
+select pg_temp.eq((select row(x->>'balance', x->>'rank')::text from jsonb_array_elements(public.casino_leaderboard()->'players') x where x->>'name' = 'Loser 2'), (select row(x->>'balance', x->>'rank')::text from lb0), 'same spot on the board');
+select pg_temp.check((select (x->>'plays_7d')::int = 1 and x->>'last_play' is not null from jsonb_array_elements(public.casino_promo_stats()) x where x->>'user_id' = :B), 'a sports bettor is an active player');
+-- hardening: prices you could bet both sides of and always win; one game spelled two ways
+select pg_temp.board(jsonb_build_array(pg_temp.ev(403, odds => pg_temp.odds('-3', '+120', '-110', '45', '+105', '+105', '+150', '+150')), pg_temp.ev(404, odds => pg_temp.odds('-3', '+100', '-110', '45', '-110', '+105', '+100', '+100'))), now());
+select pg_temp.eq((select row(spread_home, total, ml_home)::text from public.casino_sports_games where id = 403), '(,,)', 'free money is not offered');
+select pg_temp.eq((select row(spread_home, total, ml_home)::text from public.casino_sports_games where id = 404), '(-3,45,100)', 'fair prices are');
+select pg_temp.check(pg_temp.err('pg_temp.bet(jsonb_build_array(pg_temp.leg(324, ''spread'', ''home''), pg_temp.leg(324, ''total'', ''over'') || ''{"game": "0324"}''), 5)') like '%one pick per game%', 'one game, spelled two ways');
+
+-- ---------- the feed job, with a pretend web ----------
+create schema if not exists extensions;
+create or replace function extensions.http_set_curlopt(a text, b text) returns boolean language sql as $$ select true $$;
+create temp table web (url text, at timestamptz default clock_timestamp());
+create or replace function extensions.http_get(u text) returns table (status int, content text) language plpgsql as $$
+begin insert into pg_temp.web values (u);
+  if u like '%/nba/%' then return query select 500, 'oops'; elsif u like '%mens-college%' then return query select 200, '<html>'; 
+  else return query select 200, jsonb_build_object('events', jsonb_build_array(pg_temp.ev(case when u like '%/nfl/%' then 501 else 502 end + 0, odds => pg_temp.odds('-3', '-110', '-110', '45', '-110', '-110', '-180', '+150'))))::text; end if; end $$;
+delete from public.casino_sports_feed; update public.casino_sports_cfg set per_tick = 40 where id;
+select pg_temp.check(public.casino_sports_feed_tick() > 0, 'a tick reads');
+select pg_temp.check((select count(*) = count(distinct url) and bool_and(url ~ '^https://site\.api\.espn\.com/apis/site/v2/sports/(football|basketball)/[a-z-]+/scoreboard\?limit=400(&groups=\d+)?&dates=2\d{7}$') from web), 'one read per league and day');
+select pg_temp.eq((select count(*)::int from public.casino_sports_games where id in (501, 502) and spread_home = -3), 2, 'and the games are in');
+select pg_temp.check((select bool_and(case league when 'nba' then error = 'http 500' and ok_at is null when 'cbb' then error like '%json%' else error is null and ok_at is not null and events = 1 end) from public.casino_sports_feed), 'a bad answer is noted and stops nothing');
+select pg_temp.eq((select count(*)::int from public.casino_sports_due(now()) where league in ('cfb', 'nfl')), 0, 'nothing is read again right away');

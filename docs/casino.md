@@ -795,13 +795,15 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   normal bet rules (`casino_take_bet`), the door, one ticket returns 1,000,000 at most, 20 open tickets per player.
 - **Rounding, once**: `casino_sports_payout()`, stake x exact odds of the winning legs, rounded down.
 - **Money**: ledger game `sportsbook`, one debit and at most one credit per ticket (unique index). Room, Diamond and bowl
-  bonuses and win boosts do NOT apply. A sports bet does count toward an offer's betting clock.
+  bonuses and win boosts do NOT apply. While an offer's betting clock runs, sports bets are refused ("play your bonus at
+  the tables first"): a ticket can come back as a push days later.
 - **Riding**: `casino_riding()` includes open stakes, so at 0 with a live ticket a player isn't broke (no reload), and VIP,
-  the throw-out, the Lord, the heist ("finish first") and the leaderboard's house card behave. A lost ticket moves no
+  the throw-out, the Lord, the heist ("finish first") and the house card behave; the leaderboard ranks by wallet + riding.
+  Bowl Mania's tiebreak still reads the wallet alone (Charlie's call). A seizure takes the wallet; open tickets finish. A lost ticket moves no
   money, so a trigger on the ticket runs the VIP and Lord checks.
 - **Settling** (`casino_sports_settle`, every minute): only a final read twice, 4+ minutes apart. Push or called-off legs drop out of a
   parlay; nothing left = the stake back. Overtime counts. No result 48 hours after kickoff = refund, but not while our own
-  reads are failing. A final that changes after payout is flagged (`casino_sports_health()`), never clawed back.
+  reads are failing. All web reads come before any write in the feed job, so a known start is committed at once. A final that changes after payout is flagged (`casino_sports_health()`), never clawed back.
 - **Watchdog**: uptime services `sportsbook` (ticket overdue 8+ hours, or no good read in an hour) and `sportsbook-scores`
   (a corrected final that would have graded a bet differently).
 - **Never reads picks**: of the pool's tables only `all_games."Status"`.

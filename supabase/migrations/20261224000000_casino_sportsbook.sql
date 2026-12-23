@@ -165,6 +165,12 @@ returns int language sql immutable set search_path = public as $$
               when trim(p) ~ '^[+-]?\d{3,5}$' and abs(trim(p)::int) >= 100 then trim(p)::int end;
 $$;
 
+-- The chance a price implies: -110 is 110/210, +150 is 100/250.
+create or replace function public.casino_sports_chance(p int)
+returns numeric language sql immutable set search_path = public as $$
+  select case when p > 0 then 100.0 / (100 + p) else -p / (100.0 - p) end;
+$$;
+
 -- ---------------------------------------------------------------- the feed
 
 -- One scoreboard day -> the games table. Pure SQL on a given body, so the tests feed it recorded and made-up boards.
@@ -222,8 +228,12 @@ begin
       if sp is null or sp * 2 <> trunc(sp * 2) or sp_h is null or sp_a is null then sp := null; sp_h := null; sp_a := null; end if;
       if tot is null or tot <= 0 or tot * 2 <> trunc(tot * 2) or px_o is null or px_u is null then tot := null; px_o := null; px_u := null; end if;
       if ml_h is null or ml_a is null then ml_h := null; ml_a := null; end if;
+      -- Two prices that would let someone bet both sides and always win are a typo, not an offer.
+      if public.casino_sports_chance(sp_h) + public.casino_sports_chance(sp_a) < 1 then sp := null; sp_h := null; sp_a := null; end if;
+      if public.casino_sports_chance(px_o) + public.casino_sports_chance(px_u) < 1 then tot := null; px_o := null; px_u := null; end if;
+      if public.casino_sports_chance(ml_h) + public.casino_sports_chance(ml_a) < 1 then ml_h := null; ml_a := null; end if;
 
-      select * into g from public.casino_sports_games where id = gid for update;
+      select * into g from public.casino_sports_games where id = gid for no key update;   -- a bet's foreign key check never waits on this
 
       -- ESPN sometimes swaps home and away at a neutral site. Our first read decides who is "home" for good.
       swap := g.id is not null and g.home_id = a #>> '{team,id}' and g.away_id = h #>> '{team,id}';
@@ -317,15 +327,17 @@ $$;
 
 create or replace function public.casino_sports_feed_tick()
 returns int language plpgsql security definer set search_path = public as $$
-declare r record; res record; body jsonb; why text; k int; n int := 0;
+declare r record; res record; body jsonb; why text; k int; n int := 0; got jsonb := '[]';
 begin
   if not pg_try_advisory_xact_lock(hashtext('casino_sports_feed')) then return 0; end if;
   -- Switched off with nothing riding: no reads at all.
   if not (select enabled from public.casino_sports_cfg where id)
      and not exists (select 1 from public.casino_sports_tickets where status = 'open') then return 0; end if;
   begin perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '8000'); exception when others then null; end;
+  -- All the web reads first, then all the writes: what a read found is committed within a moment, not after the next
+  -- slow web page, so a bet can't slip in on a game we already know has started.
   for r in select * from public.casino_sports_due() loop
-    body := null; why := null; k := 0;
+    body := null; why := null;
     begin
       select h.status, h.content into res from extensions.http_get('https://site.api.espn.com/apis/site/v2/sports/' || r.path
         || '/scoreboard?limit=400' || r.params || '&dates=' || to_char(r.day, 'YYYYMMDD')) h;
@@ -336,11 +348,16 @@ begin
       end if;
     exception when others then why := left(sqlerrm, 120);
     end;
-    if why is null then k := public.casino_sports_apply(r.league, r.day, body); n := n + k; end if;
+    got := got || jsonb_build_object('league', r.league, 'day', r.day, 'why', why, 'at', clock_timestamp(),
+                                     'body', case when why is null then jsonb_build_object('events', body->'events') end);
+  end loop;
+  for r in select * from jsonb_to_recordset(got) x(league text, day date, why text, at timestamptz, body jsonb) loop
+    k := 0;
+    if r.why is null then k := public.casino_sports_apply(r.league, r.day, r.body, r.at); n := n + k; end if;
     insert into public.casino_sports_feed as f (league, day, fetched_at, ok_at, events, error)
-    values (r.league, r.day, now(), case when why is null then now() end, k, why)
+    values (r.league, r.day, r.at, case when r.why is null then r.at end, k, r.why)
     on conflict (league, day) do update set fetched_at = excluded.fetched_at, ok_at = coalesce(excluded.ok_at, f.ok_at),
-      events = case when why is null then excluded.events else f.events end, error = excluded.error;
+      events = case when excluded.error is null then excluded.events else f.events end, error = excluded.error;
   end loop;
   return n;
 end $$;
@@ -426,7 +443,7 @@ begin
   end if;
   n := jsonb_array_length(p_legs);
   if n < 1 or n > 6 then raise exception 'casino: a ticket takes 1 to 6 picks' using errcode = 'P0001'; end if;
-  if (select count(distinct e->>'game') from jsonb_array_elements(p_legs) e) <> n then
+  if (select count(distinct (e->>'game')::bigint) from jsonb_array_elements(p_legs) e) <> n then
     raise exception 'casino: one pick per game on a ticket' using errcode = 'P0001';
   end if;
 
@@ -439,6 +456,10 @@ begin
 
   select * into c from public.casino_sports_cfg where id;
   if not c.enabled then raise exception 'casino: the sportsbook is closed right now' using errcode = 'P0001'; end if;
+  -- A bonus has to be bet within minutes; a ticket can sit for days and come back as a push. So not here.
+  if exists (select 1 from public.casino_promo_offers x where x.user_id = p_uid and x.settled_at is null and x.wager_until > now()) then
+    raise exception 'casino: play your bonus at the tables first. Sports bets open up when its clock runs out.' using errcode = 'P0001';
+  end if;
   if (select count(*) from public.casino_sports_tickets where user_id = p_uid and status = 'open') >= c.max_open then
     raise exception 'casino: % open tickets is the limit. Let some of them lose first.', c.max_open using errcode = 'P0001';
   end if;
@@ -509,7 +530,8 @@ begin
   update public.casino_sports_legs s set result = 'void', graded_at = p_now
     from public.casino_sports_games g, public.casino_sports_cfg c
    where g.id = s.game_id and c.id and s.result is null and s.kickoff + make_interval(hours => c.void_hours) <= p_now
-     and (g.result_since is null or g.home_id <> s.home_id or g.away_id <> s.away_id)
+     and (g.result_since is null or g.read_at < p_now - interval '1 hour'     -- read once, then gone from the board
+          or g.home_id <> s.home_id or g.away_id <> s.away_id)
      and exists (select 1 from public.casino_sports_feed f where f.league = g.league and f.day = g.day and f.ok_at > p_now - interval '1 hour');
 
   -- 2. Close the tickets that are decided. The status flips once, in the same transaction as the money.
@@ -593,13 +615,102 @@ as $$
          + coalesce((select sum(k.stake) from public.casino_sports_tickets k where k.status = 'open'), 0) as chips)
   select jsonb_build_object(
     'net', coalesce((select sum(net) from g), 0) - (select chips from out),
-    'by_game', coalesce((select jsonb_object_agg(game, net) from g), '{}'::jsonb));
+    'by_game', coalesce((select jsonb_object_agg(game, net - case when game = 'sportsbook' then
+        coalesce((select sum(k.stake) from public.casino_sports_tickets k where k.status = 'open'), 0) else 0 end) from g), '{}'::jsonb));
 $$;
 
--- A bonus with a betting clock on it: a sports bet is a bet.
-create or replace function public.casino_promo_wager_game(p_game text)
-returns boolean language sql immutable as $$
-  select p_game in ('blackjack', 'slots', 'poker', 'race', 'craps', 'roulette', 'sportsbook')
+-- The leaderboard ranks by wallet plus what's riding, like the Lord: a big open ticket doesn't drop anyone down the board.
+create or replace function public.casino_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  with lord as (select l.user_id from public.casino_lord l where l.active),
+  boss as (select distinct t.user_id from public.teams t where t.commissioner is true and t.user_id is not null),
+  wins as (
+    select c.user_id, max(public.casino_feed_net(c)) as best
+      from public.casino_ledger c
+     where c.delta > 0 and c.game in ('slots', 'poker', 'blackjack', 'race')
+       and not coalesce(c.note->>'refund' = 'true', false)
+     group by c.user_id),
+  peaks as (select c.user_id, max(c.balance_after) as peak from public.casino_ledger c group by c.user_id),
+  plays as (
+    select c.user_id, jsonb_build_object(
+        'blackjack', count(distinct case when c.game = 'blackjack' then (c.note->>'table') || ':' || (c.note->>'hand') end),
+        'slots', count(*) filter (where c.game = 'slots'),
+        'poker', count(*) filter (where c.game = 'poker' and coalesce(c.note->>'what', 'deal') = 'deal'),
+        'holdem', count(distinct case when c.game = 'holdem' then coalesce(c.note->>'table', c.id::text) end),
+        'race', count(distinct case when c.game = 'race' then (c.note->>'table_id') || ':' || (c.note->>'race_no') end)) as n
+      from public.casino_ledger c
+     where c.delta < 0 and c.game in ('blackjack', 'slots', 'poker', 'holdem', 'race')
+     group by c.user_id),
+  rows as (
+    select w.user_id, public.casino_total(w.user_id) as balance, w.broke_grants,
+           greatest(w.balance, coalesce(p.peak, 0)) as peak,
+           greatest(coalesce(x.best, 0), 0) as best,
+           coalesce(pl.n, '{"blackjack": 0, "slots": 0, "poker": 0, "holdem": 0, "race": 0}'::jsonb) as plays,
+           public.casino_name(w.user_id) as name,
+           (select t.team_id from public.teams t
+             where t.user_id = w.user_id and not coalesce(t.is_exhibition, false) order by t.team_id limit 1) as team_id
+      from public.casino_wallets w
+      left join peaks p on p.user_id = w.user_id
+      left join wins x on x.user_id = w.user_id
+      left join plays pl on pl.user_id = w.user_id)
+  select jsonb_build_object(
+    'lord_at', 1000000,
+    'diamond_at', public.casino_diamond_at(),
+    'black_at', public.casino_black_at(),
+    'lord', public.casino_lord_view(auth.uid()),
+    'house', public.casino_house(),
+    'players', coalesce(jsonb_agg(jsonb_build_object(
+        'rank', r.rk, 'team_id', r.team_id, 'name', r.name, 'balance', r.balance, 'peak', r.peak,
+        'broke', r.broke_grants, 'biggest_win', r.best,
+        'progress', least(100, round(r.balance * 100.0 / 1000000, 2)),
+        'is_lord', exists (select 1 from lord where lord.user_id = r.user_id),
+        'commissioner', exists (select 1 from boss where boss.user_id = r.user_id),
+        'diamond', public.casino_is_diamond(r.user_id),
+        'tier', public.casino_tier(r.user_id)->>'key',
+        'plays', r.plays,
+        'is_me', auth.uid() is not null and r.user_id = auth.uid())
+      order by r.rk, r.name), '[]'::jsonb))
+  from (select rows.*, rank() over (order by balance desc) as rk from rows) r;
+$$;
+
+-- Picky's offers: someone who only bets sports is still playing, so no "come back" bonus for them.
+create or replace function public.casino_promo_stats()
+returns jsonb language sql stable security definer set search_path = public as $$
+  with plays as (
+    select l.user_id, l.game, l.created_at from public.casino_ledger l
+     where l.game in ('blackjack', 'slots', 'poker', 'holdem', 'race', 'sportsbook') and l.delta < 0
+       and l.created_at > now() - interval '30 days')
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'user_id', w.user_id, 'team_id', t.team_id, 'team', t.team_name,
+    'balance', w.balance, 'total', public.casino_total(w.user_id), 'broke_grants', w.broke_grants,
+    'tier', public.casino_tier(w.user_id)->>'key',
+    'vip', coalesce((select v.status from public.casino_vip v where v.user_id = w.user_id), 'none'),
+    'vip_at', (public.casino_vip_cfg()->>'at')::bigint,
+    'allowed', public.casino_allowed(public.casino_standing(w.user_id)) and not public.casino_arrested(w.user_id),
+    'wallet_at', w.created_at,
+    'last_play', (select max(l.created_at) from public.casino_ledger l where l.user_id = w.user_id
+                    and l.game in ('blackjack', 'slots', 'poker', 'holdem', 'race', 'sportsbook')),
+    'plays_30d', coalesce((select jsonb_object_agg(g, n) from (select p.game g, count(*) n from plays p
+                             where p.user_id = w.user_id group by 1) x), '{}'::jsonb),
+    'plays_7d', (select count(*) from plays p where p.user_id = w.user_id and p.created_at > now() - interval '7 days'),
+    'days_14', coalesce((select jsonb_agg(d order by d desc) from (select distinct (p.created_at at time zone 'America/Chicago')::date d
+                          from plays p where p.user_id = w.user_id and p.created_at > now() - interval '14 days') x), '[]'::jsonb),
+    'hours', coalesce((select jsonb_object_agg(h, n) from (select extract(hour from p.created_at at time zone 'America/Chicago')::int h, count(*) n
+                         from plays p where p.user_id = w.user_id group by 1) x), '{}'::jsonb),
+    'optout', coalesce((select o.out from public.casino_promo_optout o where o.user_id = w.user_id), false),
+    'promos_7d', (select count(*) from public.casino_promo_offers o where o.user_id = w.user_id and o.source = 'promo' and o.kind not in ('apology', 'diamond_gift')
+                    and o.sent_at > now() - interval '7 days'),
+    'last_promo', (select max(o.sent_at) from public.casino_promo_offers o where o.user_id = w.user_id and o.source = 'promo' and o.kind not in ('apology', 'diamond_gift')),
+    'open_offer', exists (select 1 from public.casino_promo_offers o where o.user_id = w.user_id and o.source = 'promo' and o.kind not in ('apology', 'diamond_gift')
+                    and ((o.status = 'offered' and o.expires_at > now() and o.sent_at is not null)
+                         or (o.status = 'armed' and o.arm_until > now())))
+  )), '[]'::jsonb)
+  from public.casino_wallets w
+  left join lateral (select t.team_id, t.team_name from public.teams t
+                      where t.user_id = w.user_id and not coalesce(t.is_exhibition, false)
+                      order by t.team_id limit 1) t on true
 $$;
 
 -- A lost ticket moves no money, so the wallet trigger never hears about it: VIP and the Lord look again here.
@@ -615,6 +726,7 @@ revoke execute on function public.casino_sports_payout(bigint, int[]) from publi
 revoke execute on function public.casino_sports_grade(text, text, numeric, int, int) from public, anon, authenticated;
 revoke execute on function public.casino_sports_num(text) from public, anon, authenticated;
 revoke execute on function public.casino_sports_price(text, int) from public, anon, authenticated;
+revoke execute on function public.casino_sports_chance(int) from public, anon, authenticated;
 revoke execute on function public.casino_sports_apply(text, date, jsonb, timestamptz) from public, anon, authenticated;
 revoke execute on function public.casino_sports_due(timestamptz) from public, anon, authenticated;
 revoke execute on function public.casino_sports_feed_tick() from public, anon, authenticated;
@@ -627,6 +739,10 @@ revoke execute on function public.casino_sports_health(timestamptz) from public,
 revoke execute on function public.casino_riding(uuid) from public, anon, authenticated;
 revoke execute on function public.casino_house() from public, anon, authenticated;
 grant execute on function public.casino_house() to service_role;
+revoke execute on function public.casino_leaderboard() from public;
+grant execute on function public.casino_leaderboard() to anon, authenticated;
+revoke execute on function public.casino_promo_stats() from public, anon, authenticated;
+grant execute on function public.casino_promo_stats() to service_role;
 grant execute on function public.casino_sports_health(timestamptz) to service_role;
 revoke execute on function public.casino_sports_state() from public, anon;
 revoke execute on function public.casino_sports_bet(jsonb, bigint, uuid) from public, anon;
