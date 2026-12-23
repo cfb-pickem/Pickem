@@ -14,14 +14,14 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = f => readFileSync(join(root, f), 'utf8');
 
-function graph(entries) {
+function graph(entries, imports = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g) {
   const seen = new Set();
   const todo = [...entries];
   while (todo.length) {
     const f = todo.pop();
     if (seen.has(f)) continue;
     seen.add(f);
-    for (const m of read(f).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+    for (const m of read(f).matchAll(imports)) {
       todo.push(normalize(join(dirname(f), m[1])));
     }
   }
@@ -29,11 +29,23 @@ function graph(entries) {
 }
 
 const html = read('casino.html');
-const listed = JSON.parse(html.match(/var CASINO_MODULES = (\[[\s\S]*?\]);/)[1].replace(/'/g, '"'));
+const list = name => JSON.parse((html.match(new RegExp(`var ${name} = (\\[[\\s\\S]*?\\]);`)) || [, '[]'])[1].replace(/'/g, '"'));
+const listed = list('CASINO_MODULES');
 
 test('casino.html stamps every module the page loads', () => {
   const want = [...graph(['js/casino/shell.js', 'js/nav.js', 'js/holidayVideo.js', 'js/newyear.js'])].sort();
   assert.deepEqual([...listed].sort(), want);
+});
+
+// 2026-12-23: <link rel="modulepreload" href="./js/vendor/supabase.js"> fetched the bare address and
+// the import map then asked for the stamped one: every boot file on the list came down twice.
+test('casino.html preloads only stamped addresses, and only what the doors need', () => {
+  assert.doesNotMatch(html, /<link[^>]*modulepreload/, 'a static preload misses the ?v= stamp and downloads twice');
+  const boot = graph(['js/casino/shell.js', 'js/nav.js', 'js/holidayVideo.js', 'js/newyear.js'], /(?:\bfrom\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g);
+  const lazy = list('CASINO_LAZY');
+  assert.ok(lazy.length > 20);
+  assert.deepEqual(lazy.filter(m => boot.has(m)), [], 'loaded at boot, so not lazy');
+  assert.deepEqual(lazy.filter(m => !listed.includes(m)), [], 'not in CASINO_MODULES');
 });
 
 test('casino.html loads its modules only through the stamped loader', () => {

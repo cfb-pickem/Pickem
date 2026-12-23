@@ -50,11 +50,6 @@
   <link rel="stylesheet" href="./css/theme-thanksgiving.css?v=e6e45cfb">
   <link rel="stylesheet" href="./css/theme-christmas.css?v=2973ba3d">
   <link rel="stylesheet" href="./css/theme-sickos.css?v=3a9977e5">
-  <link rel="modulepreload" href="./js/vendor/supabase.js">
-  <link rel="modulepreload" href="./js/supabaseClient.js">
-  <link rel="modulepreload" href="./js/nav.js">
-  <link rel="modulepreload" href="./js/utils.js">
-
   <link rel="stylesheet" href="./css/tailwind.css?v=db0a42a6">
   <style>
     html, body { overflow-x: hidden; overflow-x: clip; overscroll-behavior-y: contain; }
@@ -352,6 +347,12 @@
         'js/casino/rouletteLogic.js', 'js/casino/shell.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/standing.js',
         'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/ui.js', 'js/casino/vegas.js',
         'js/casino/videoslots.js', 'js/casino/vpVariants.js'];
+      // Loaded when their tab opens; everything else above is needed to open the doors.
+      var CASINO_LAZY = ['js/cfpBracket.js', 'js/utils.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js',
+        'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/dealer.js', 'js/casino/fresh.js', 'js/casino/history.js', 'js/casino/holdem.js', 'js/casino/holdemLogic.js',
+        'js/casino/leaderboard.js', 'js/casino/machines.js', 'js/casino/pace.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js', 'js/casino/racing.js', 'js/casino/racingLogic.js',
+        'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js', 'js/casino/rouletteLogic.js', 'js/casino/slots.js',
+        'js/casino/slotsLogic.js', 'js/casino/videoslots.js', 'js/casino/vpVariants.js'];
       // a stale-shell heal lands here with ?r=...; keep the address clean
       if (/[?&]r=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
       var started = false;
@@ -366,6 +367,17 @@
           im.type = 'importmap';
           im.textContent = JSON.stringify(map);
           document.head.appendChild(im);
+          // Ask for the boot files side by side, under the same stamped address the import map
+          // gives them (a preload of the bare address was a second download).
+          var preload = function (m) {
+            var l = document.createElement('link');
+            l.rel = 'modulepreload';
+            l.href = map.imports['./' + m];
+            document.head.appendChild(l);
+          };
+          CASINO_MODULES.filter(function (m) { return CASINO_LAZY.indexOf(m) < 0; }).forEach(preload);
+          // The games once the room is up and quiet, so the first tap on a tab opens it at once.
+          if (!(navigator.connection && navigator.connection.saveData)) setTimeout(function () { CASINO_LAZY.forEach(preload); }, 6000);
         }
         ["import initNav from './js/nav.js'; initNav();",
          "import { startCasino } from './js/casino/shell.js'; startCasino();",
