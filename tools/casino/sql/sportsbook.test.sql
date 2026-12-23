@@ -84,14 +84,14 @@ select pg_temp.board(jsonb_build_array(
   pg_temp.ev(23, odds => pg_temp.odds('-3.25', '-110', '-110', '45', '-110', '-110', '-150', '+130')),
   pg_temp.ev(24, tv => false, odds => pg_temp.odds('-3', '-110', '-110', '45', '-110', '-110', '-150', '+130')),
   pg_temp.ev(25), '{"id": "junk"}'::jsonb, pg_temp.ev(26, odds => pg_temp.odds('-3', '-110', '-110', '45', '-110', '-110', '-150', '+130'))), now());
-select pg_temp.eq((select array[spread_home, spread_home_px, spread_away_px, total, over_px, ml_home] from public.casino_sports_games where id = 20), array[-6.5, -110, -110, 44, -110, null], 'no prices: -110 both ways, no moneyline');
-select pg_temp.eq((select array[spread_home, total, over_px, under_px, ml_home, ml_away] from public.casino_sports_games where id = 21), array[null, 45.5, -108, -110, null, null], 'OFF hides a market; one missing total price is -110');
+select pg_temp.eq((select array[spread_home, spread_home_px, spread_away_px, total, over_px, ml_home]::numeric[] from public.casino_sports_games where id = 20), array[-6.5, -110, -110, 44, -110, null]::numeric[], 'no prices: -110 both ways, no moneyline');
+select pg_temp.eq((select array[spread_home, total, over_px, under_px, ml_home, ml_away]::numeric[] from public.casino_sports_games where id = 21), array[null, 45.5, -108, -110, null, null]::numeric[], 'OFF hides a market; one missing total price is -110');
 select pg_temp.check((select spread_home is null and total is null from public.casino_sports_games where id = 22), 'two sides that disagree: not offered');
 select pg_temp.check((select spread_home is null and total = 45 from public.casino_sports_games where id = 23), 'quarter lines are not a thing');
 select pg_temp.check(not public.casino_sports_open(g, now()), 'kickoff to be announced: no bets') from public.casino_sports_games g where id = 24;
 select pg_temp.check((select read_at is not null and spread_home = -3 from public.casino_sports_games where id = 26), 'a junk event does not stop the rest');
 select pg_temp.board(jsonb_build_array(pg_temp.ev(26, home => 2, away => 1, odds => pg_temp.odds('+4', '-120', '-101', '45', '-110', '-110', '+140', '-160'))), now());
-select pg_temp.eq((select array[home_id::int, spread_home, spread_home_px, spread_away_px, ml_home, ml_away] from public.casino_sports_games where id = 26), array[1, -4, -101, -120, -160, 140], 'home and away swapped by the feed: our sides stay put');
+select pg_temp.eq((select array[home_id::int, spread_home, spread_home_px, spread_away_px, ml_home, ml_away]::numeric[] from public.casino_sports_games where id = 26), array[1, -4, -101, -120, -160, 140]::numeric[], 'home and away swapped by the feed: our sides stay put');
 
 -- ---------- singles: every market, win / lose / push, plus and minus prices ----------
 -- (game, market, pick, home score, away score) -> payout on 100

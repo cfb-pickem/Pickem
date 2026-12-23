@@ -418,8 +418,8 @@ end $$;
 create or replace function public.casino_sports_place(p_uid uuid, p_legs jsonb, p_stake bigint, p_key uuid, p_now timestamptz default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
-  c public.casino_sports_cfg; tid bigint; n int; leg jsonb; g public.casino_sports_games; q record; t timestamptz;
-  now_ jsonb := '[]'; same boolean := true; prices int[] := '{}'; pays_ bigint; bal bigint;
+  c public.casino_sports_cfg; tid bigint; n int; leg jsonb; g public.casino_sports_games; q_line numeric; q_price int; t timestamptz;
+  now_ jsonb := '[]'; keep jsonb := '[]'; same boolean := true; prices int[] := '{}'; pays_ bigint; bal bigint;
 begin
   if p_key is null or p_stake is null or jsonb_typeof(p_legs) is distinct from 'array' then
     raise exception 'casino: that slip is missing something' using errcode = 'P0001';
@@ -445,21 +445,24 @@ begin
 
   t := coalesce(p_now, clock_timestamp());                                 -- after the lock: a slow wait can't beat a kickoff
   for leg in select * from jsonb_array_elements(p_legs) loop
-    g := null; q := null;
+    g := null; q_line := null; q_price := null;
     select * into g from public.casino_sports_games where id = (leg->>'game')::bigint;
     if g.id is null or coalesce(leg->>'market', '') not in ('spread', 'ml', 'total') then
       raise exception 'casino: no such bet' using errcode = 'P0001';
     end if;
     if public.casino_sports_open(g, t) then
-      select * into q from public.casino_sports_quote(g, leg->>'market', leg->>'pick');
+      select q.line, q.price into q_line, q_price from public.casino_sports_quote(g, leg->>'market', leg->>'pick') q;
     end if;
-    if q.price is null then
+    if q_price is null then
       same := false;
       now_ := now_ || jsonb_build_object('game', g.id, 'open', false);
     else
-      if q.price is distinct from (leg->>'price')::int or q.line is distinct from (leg->>'line')::numeric then same := false; end if;
-      now_ := now_ || jsonb_build_object('game', g.id, 'open', true, 'line', q.line, 'price', q.price);
-      prices := prices || q.price;
+      if q_price is distinct from (leg->>'price')::int or q_line is distinct from (leg->>'line')::numeric then same := false; end if;
+      now_ := now_ || jsonb_build_object('game', g.id, 'open', true, 'line', q_line, 'price', q_price);
+      prices := prices || q_price;
+      -- exactly what was checked is what gets written: a feed read landing in between can't slip in another line
+      keep := keep || jsonb_build_object('game', g.id, 'market', leg->>'market', 'pick', leg->>'pick', 'line', q_line,
+        'price', q_price, 'kickoff', g.start_at, 'home_id', g.home_id, 'away_id', g.away_id);
     end if;
   end loop;
   if not same then return jsonb_build_object('ok', false, 'reason', 'changed', 'legs', now_); end if;
@@ -469,14 +472,13 @@ begin
     raise exception 'casino: one ticket pays % at most. Lower the bet.', to_char(c.max_payout, 'FM999,999,999,999') using errcode = 'P0001';
   end if;
 
-  insert into public.casino_sports_tickets (user_id, key, stake, pays, placed_at)
-  values (p_uid, p_key, p_stake, pays_, t) returning id into tid;
-  insert into public.casino_sports_legs (ticket_id, game_id, market, pick, line, price, kickoff, home_id, away_id)
-  select tid, s.id, e->>'market', e->>'pick', k.line, k.price, s.start_at, s.home_id, s.away_id
-    from jsonb_array_elements(p_legs) e join public.casino_sports_games s on s.id = (e->>'game')::bigint,
-         lateral public.casino_sports_quote(s, e->>'market', e->>'pick') k;
+  tid := nextval('public.casino_sports_tickets_id_seq');
   -- The house's normal bet rules: whole chips, the room's minimum and maximum, covered by the balance.
   bal := public.casino_take_bet(p_uid, 'sportsbook', p_stake, jsonb_build_object('ticket', tid, 'legs', n));
+  insert into public.casino_sports_tickets (id, user_id, key, stake, pays, placed_at) values (tid, p_uid, p_key, p_stake, pays_, t);
+  insert into public.casino_sports_legs (ticket_id, game_id, market, pick, line, price, kickoff, home_id, away_id)
+  select tid, k.game, k.market, k.pick, k.line, k.price, k.kickoff, k.home_id, k.away_id
+    from jsonb_to_recordset(keep) k(game bigint, market text, pick text, line numeric, price int, kickoff timestamptz, home_id text, away_id text);
   return jsonb_build_object('ok', true, 'ticket', public.casino_sports_ticket_view(tid), 'balance', bal);
 end $$;
 
