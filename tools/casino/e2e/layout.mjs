@@ -108,6 +108,8 @@ try {
     await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 20000 });
     for (let i = 0; i < 3; i++) { const w = page.getByTestId('casino-welcome-ok'); if (await w.isVisible().catch(() => false)) await w.click(); await sleep(250); }
     await page.evaluate(() => document.querySelectorAll('.cv-modal').forEach(m => m.remove()));
+    // the daily chest is a card on a wide screen
+    await page.getByTestId('casino-daily-later').click({ timeout: 6000 }).catch(() => {});
     for (const tab of ['slots', 'tables', 'poker', 'racing']) {
       await page.getByTestId(`casino-tab-${tab}`).click();
       await sleep(700);

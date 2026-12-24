@@ -72,12 +72,13 @@ function measure(page) {
     const sel = '.cz-panel:not([hidden]):not([data-panel="leaderboard"]) :is(button,a[href],input,select,textarea,[role="button"]), .czc-btn, .czc-panel';
     // the table chat opens over the room bar (it's drawn on top, and the notice waits under it)
     const onTop = e => n.classList.contains('in-head') && e.closest('.czc-panel');
-    const hits = [...document.querySelectorAll(sel)].filter(e => !n.contains(e) && vis(e) && !onTop(e)).filter(e => {
+    const hero = document.querySelector('#cz-casino .cz-hero').getBoundingClientRect();
+    const inHead = n.classList.contains('in-head') && r.top >= hero.top - 1 && r.bottom <= hero.bottom + 1;
+    // inside the bar it covers only the bar: a row scrolled under a sticky bar is hidden by that, not by the notice
+    const hits = inHead ? [] : [...document.querySelectorAll(sel)].filter(e => !n.contains(e) && vis(e) && !onTop(e)).filter(e => {
       const c = e.getBoundingClientRect();
       return c.bottom > r.top + 1 && c.top < r.bottom - 1 && c.right > r.left + 1 && c.left < r.right - 1;
     }).map(e => e.dataset.testid || e.className || e.tagName);
-    const hero = document.querySelector('#cz-casino .cz-hero').getBoundingClientRect();
-    const inHead = n.classList.contains('in-head') && r.top >= hero.top - 1 && r.bottom <= hero.bottom + 1;
     return { shown: true, all: all.length, h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, inHead,
       atTop: n.classList.contains('is-top'), more: n.querySelector('.czn-more').hidden ? '' : n.querySelector('.czn-more').textContent,
       text: n.querySelector('.czn-row').innerText.replace(/\s+/g, ' ').trim(), hits };
