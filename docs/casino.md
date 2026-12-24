@@ -603,8 +603,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   rolls, 0 after a seven-out) carry on from round to round. When an answer is lost, the page reads the state (craps) or
   the history (roulette) before the next bet, so a roll or spin that went in is shown, not bet again.
 - **Blackjack rules** (`160500`): 6-deck shoe with a cut card at about 75% (reshuffle after the hand), dealer
-  stands on soft 17 (configurable in `casino_bj_rules()`), double after split, re-split to 4 hands (same rank
-  only), split aces get one card, late surrender, insurance and even money, Perfect Pairs (6 / 12 / 25 to 1)
+  stands on soft 17 (configurable in `casino_bj_rules()`), double after split, re-split up to three times for 4 hands
+  (same rank only), split aces get one card each and can't be split again, late surrender, insurance and even money, Perfect Pairs (6 / 12 / 25 to 1)
   and 21+3 (5 / 10 / 30 / 40 / 100 to 1) via `casino_bj_bet2(bet, pp, t3)`. The page shows the shoe and the
   discard tray.
 - **Blackjack clocks** (`20261223161000`): the page deals one card at a time, up to 9 s at a full table with a
@@ -614,6 +614,11 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   `SCOOP_MS` / `SHUFFLE_MS` / `PEEK_MS` in `blackjack.js`: change them together. In Vegas, Evil Picky's and
   the $10 Million Club the minimum is for the bet that opens the hand; doubles, splits, insurance and side
   bets ride on it. Test: `tools/casino/run.sh bj_clock`.
+- **Four hands on a phone** (2026-12-24): split hands share the felt side by side and their cards close up as they
+  grow (`--g`, the gaps in a hand); three or four hands are two rows of two, with the result on the message's line, so
+  the moves stay on screen from 320 px up. Another player's three or four hands show the one in play and every total.
+  Tests: `tools/casino/run.sh bj_resplit` (every order of splitting, money, aces, clocks) and
+  `tools/casino/e2e/split-hands.mjs local` (320 to 1280 px, `--engine webkit` too).
 - Odds modifiers (Diamond, Black Diamond, Vegas, Evil) apply to every new game through `casino_diamond_bonus`
   (net win only, never jackpots). Bet caps and rooms are unchanged.
 

@@ -87,9 +87,6 @@ const CSS = `
 .cbj-rules summary{cursor:pointer;text-align:center;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:.25rem 0}
 .cbj-rules p{margin:.25rem 0 0}
 .cbj-mine .cbj-cards{min-height:82px}
-.cbj-split .cbj-card{width:48px;height:70px}.cbj-split .cbj-card+.cbj-card{margin-left:-22px}
-.cbj-split4 .cbj-card{width:40px;height:58px}.cbj-split4 .cbj-card+.cbj-card{margin-left:-20px}.cbj-split4 .cbj-big{display:none}
-.cbj-hands.cbj-split4{flex-wrap:wrap}
 .cbj-sides{display:flex;gap:.5rem;align-items:center;justify-content:center;flex-wrap:wrap;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
 .cbj-sides label{display:flex;align-items:center;gap:.25rem}
 .cbj-sides input{width:4.6rem;min-height:40px;background:var(--cz-input,#0a0c0b);border:1px solid var(--cz-line,rgba(233,222,193,.14));color:var(--cz-ivory,#efe8d6);border-radius:var(--cz-r-sm,6px);text-align:center;font:500 1rem 'Oswald',sans-serif;font-variant-numeric:tabular-nums}
@@ -385,11 +382,63 @@ const CSS2 = `
   .cbj-traybox{width:26px}.cbj-traybox svg{width:26px;height:46px}
 }
 @media (prefers-reduced-motion:reduce){.cbj-pay,.cbj-take{animation-duration:.01s}}
+/* Split hands (Charlie, 2026-12-24: up to four, "make sure it fits"). Cards close up as a hand
+   grows, so it never leaves its share of the felt: --w a card's width, --s the widest step
+   between two cards, --g the gaps in this hand (margin percentages are of the hand's width). */
+.cbj-split{--w:48px;--s:26px}
+.cbj-split .cbj-hand{flex:1 1 0;max-width:50%}
+.cbj-split .cbj-cards{width:100%}
+.cbj-split .cbj-card{width:var(--w);height:70px}
+.cbj-split .cbj-card+.cbj-card{margin-left:min(var(--s) - var(--w),(100% - var(--w))/var(--g) - var(--w))}
+.cbj-split .cbj-rk{font-family:'Oswald',sans-serif;font-weight:700;letter-spacing:-.5px;left:4px}.cbj-split .cbj-st{left:4px}
+.cbj-hand.cbj-act{border-color:var(--cz-brass,#c9a24a);background:rgba(201,162,74,.2)}
+.cbj-split:has(.cbj-act) .cbj-hand:not(.cbj-act){filter:brightness(.7)}
+/* three or four: side by side on a wide screen, two rows of two on a phone, the total and bet on one line */
+.cbj-split4{--w:42px;--s:22px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem}
+.cbj-split4 .cbj-hand{max-width:none;flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:.2rem .35rem;padding:.25rem}
+.cbj-split4 .cbj-card{height:58px}.cbj-split4 .cbj-big,.cbj-split4 .cbj-bw{display:none}
+.cbj-mine .cbj-split4 .cbj-cards{min-height:58px}
+.cbj-circle.cbj-piles .lv-chips+.lv-chips{margin-left:-15px}
+/* another player's long hand, or three or four of them: the hand in play, then every total */
+.cbj-others .cbj-long{width:100%}
+.cbj-others .cbj-long .cbj-mcards{display:flex;flex:1 1 0;min-width:0}
+.cbj-others .cbj-long .cbj-mini{flex:none;width:24px;padding:0;justify-content:flex-start;padding-left:2px;overflow:hidden}
+.cbj-others .cbj-long .cbj-mini+.cbj-mini{margin-left:min(-6px,(100% - 24px)/var(--g) - 24px)}
+.cbj-others .cbj-seat.cbj-wide{flex-grow:1.6;max-width:170px}
+.cbj-others.cbj-many .cbj-who{max-width:100%}.cbj-others.cbj-many .cbj-who b{display:block}
+.cbj-tots{display:flex;justify-content:center;gap:2px;width:100%;margin-top:3px}
+.cbj-tots b{flex:1 1 0;min-width:0;max-width:22px;border-radius:4px;border:1px solid transparent;background:rgba(0,0,0,.45);font:600 .66rem/15px 'Oswald',sans-serif;font-variant-numeric:tabular-nums;text-align:center}
+.cbj-tots b.cbj-now{border-color:var(--cz-brass,#c9a24a)}
+@media (max-width:639px){
+  .cbj-split4{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;--w:36px;--s:20px}
+  .cbj-split4 .cbj-hand{padding:1px 3px;gap:0 .3rem}
+  .cbj-split4 .cbj-hand:nth-child(3):last-child{grid-column:1/3;justify-self:center;width:50%}
+  .cbj-split4 .cbj-card{height:43px;border-radius:5px}.cbj-mine .cbj-split4 .cbj-cards{min-height:43px}
+  .cbj-split4 .cbj-rk{font-size:16px;top:2px;left:3px}.cbj-split4 .cbj-st{top:20px;left:3px;font-size:13px}
+  .cbj-split .cbj-long{--w:32px}
+  .cbj-split .cbj-long .cbj-rk{font-size:14px;left:2px}.cbj-split .cbj-long .cbj-st{font-size:11px;left:2px}
+  .cbj-split4 .cbj-total{min-width:26px;height:15px;line-height:15px;padding:0 .35rem;font-size:.74rem}
+  .cbj-split4 .cbj-hbet{font-size:.66rem;line-height:15px}
+  /* one line under the felt: the move to make, then the result */
+  .cbj-quad .cbj-result{min-height:0;height:22px;margin-top:5px;font-size:1rem;line-height:22px;white-space:nowrap}
+  .cbj-quad .cbj-msg{min-height:0;height:22px;margin-top:5px;line-height:22px;padding:0}
+  .cbj-quad .cbj-printbox,.cbj-others.cbj-many.cbj-tight .cbj-circle{display:none}
+  .cbj-others.cbj-many.cbj-tight .cbj-sbet{max-width:100%;text-align:center}
+  .cbj-quad .cbj-others .cbj-av,.cbj-quad .cbj-others .cbj-stk{display:none}
+  .cbj-quad .cbj-others .cbj-seat{margin-top:0}
+}
+@media (max-width:380px){.cbj-ctrl>.cbj-row:first-child>.cbj-sur{font-size:.64rem;letter-spacing:0}}
+@media (max-width:340px){
+  .cbj-ctrl>.cbj-row:first-child>.cbj-btn{font-size:.62rem;letter-spacing:0}
+  .cbj-ctrl>.cbj-row:first-child>.cbj-sur{font-size:.56rem}
+  .cbj-tight.cbj-many .cbj-shand:not(.cbj-long) .cbj-mini+.cbj-mini{margin-left:-10px}
+}
+@media (max-width:639px) and (max-height:600px){.cbj-quad .cbj-others .cbj-spot{display:none}}
 `;
 
 const RULES = '6-deck shoe with a cut card, new shoe when it comes out. Dealer stands on soft 17 and peeks for blackjack. ' +
   'Blackjack pays 3:2 (odd chips round down). Insurance pays 2:1, even money on a blackjack. Late surrender, half back. ' +
-  'Double any first two cards, after a split too. Split a true pair (K-K, not K-J), re-split to 4 hands; split aces get one card. ' +
+  'Double any first two cards, after a split too. Split a true pair (K-K, not K-J), up to three times for four hands, another bet each time. Split aces get one card each and can\'t be split again; 21 after a split pays 1:1. ' +
   'Side bets: Perfect Pairs (6, 12, 25 to 1) and 21+3 (5 to 100 to 1).';
 
 export const QUIPS = {
@@ -433,6 +482,7 @@ const pick = quip;
 const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrender', even_money: 'Even money' };
 const SIDE_KEY = { mixed: 'Mixed pair', colored: 'Colored pair', perfect: 'Perfect pair', flush: 'Flush', straight: 'Straight', trips: 'Three of a kind', straight_flush: 'Straight flush', suited_trips: 'Suited trips' };
 const fmt = n => Number(n || 0).toLocaleString('en-US');
+const short = n => (n >= 1e7 ? `${(n / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })}M` : fmt(n));   // four hands share a phone
 const ACT = { hit: 'Hit', stand: 'Stand', double: 'Double', split: 'Split', surrender: 'Surrender', insurance: 'Insurance',
   no_insurance: 'No insurance', even_money: 'Even money', timeout: 'Out of time' };
 const actText = a => (a ? (ACT[a.a] || a.a) + (a.amt ? ` ${fmt(a.amt)}` : '') : '');
@@ -1117,16 +1167,22 @@ export default function mount(el, casino) {
     // dealer, the player (avatar, name, live stack) at the rail, a smile-shaped arc
     const othersList = view.seats.filter(s => !s.me);
     others.classList.toggle('cbj-many', othersList.length > 3);
+    others.classList.toggle('cbj-tight', view.seats.some(s => s.hands.length > 2));
     setHTML(others, othersList.map((s, idx) => {
       const on = view.phase === 'playing' && s.turn;
       const n = othersList.length, k = n > 1 ? (idx - (n - 1) / 2) / ((n - 1) / 2) : 0;
       let body = '';
-      if (s.hands.length) {
-        body = s.hands.map((h, i) => `<div class="cbj-shand"><span class="cbj-mcards" data-box="o${s.seat}:${i}"></span><span class="cbj-mtot">${totalText(h)}</span></div>` +
+      const many = s.hands.length > 2;
+      const shand = (h, i) => `<div class="cbj-shand${h.cards.length > 3 ? ' cbj-long' : ''}" style="--g:${h.cards.length - 1}"><span class="cbj-mcards" data-box="o${s.seat}:${i}"></span><span class="cbj-mtot">${totalText(h)}</span></div>`;
+      if (many) {   // the hand in play, then all the totals
+        const i = s.active ?? s.hands.length - 1;
+        body = shand(s.hands[i], i) + `<div class="cbj-tots">${s.hands.map((h, j) => `<b class="${j === s.active ? 'cbj-now' : ''}${h.result && !landing ? (h.payout > h.bet ? ' cbj-up' : h.payout < h.bet ? ' cbj-down' : '') : ''}">${h.total}</b>`).join('')}</div>`;
+      } else if (s.hands.length) {
+        body = s.hands.map((h, i) => shand(h, i) +
           (h.result && !landing && s.hands.length > 1 ? `<div class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}${h.doubled ? ' (2x)' : ''}</div>` : '')).join('');
       }
       const old = view.phase === 'betting' && s.hands.length > 0;
-      return `<div class="cbj-seat${on ? ' cbj-on' : ''}${old ? ' cbj-old' : ''}" data-testid="bj-seat" data-seat="${s.seat}" data-name="${esc(s.name)}"`
+      return `<div class="cbj-seat${on ? ' cbj-on' : ''}${old ? ' cbj-old' : ''}${many ? ' cbj-wide' : ''}" data-testid="bj-seat" data-seat="${s.seat}" data-name="${esc(s.name)}"`
         + ` data-locked="${s.locked ? 1 : 0}" data-turn="${s.turn ? 1 : 0}" style="--arc:${Math.round((1 - k * k) * 10)}px">`
         + `<div class="cbj-shands">${body}</div>`
         + spot(s, hk, `<div class="cbj-sst ${status(s).cls}" data-testid="bj-seat-status">${status(s).html}</div>`)
@@ -1142,16 +1198,18 @@ export default function mount(el, casino) {
       + `<span class="cbj-stk" data-testid="bj-my-stack" data-roll="me" data-v="${myStack}">${fmt(myStack)}</span></div>${spot(me, hk)}${bubble(me, hk)}${seatDelta(me, hk)}` : 'You');
     myLabel.classList.toggle('cbj-myturn', myTurn);
     const split = me && me.hands.length > 1;
-    handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '') + (me && me.hands.length > 2 ? ' cbj-split4' : '');
+    const quad = !!me && me.hands.length > 2;
+    handsEl.className = 'cbj-hands' + (split ? ' cbj-split' : '') + (quad ? ' cbj-split4' : '');
+    root.classList.toggle('cbj-quad', quad);
     if (me && me.hands.length) {
       setHTML(handsEl, me.hands.map((h, i) => {
         const on = view.phase === 'playing' && me.active === i && split;
         // a split hand's result rides on its bet line, so the felt doesn't grow a row when the hand settles
         const res = h.result && split && !landing ? ` <span class="cbj-res${h.payout > 0 ? '' : ' cbj-bad'}">${LABEL[h.result]}</span>` : '';
         const dbl = h.doubled ? (split ? ' (2x)' : ' (doubled)') : '';
-        const ins = i === 0 && me.insurance > 0 ? ` &middot; insured ${fmt(me.insurance)}` : '';
-        return `<div class="cbj-hand${on ? ' cbj-act' : ''}"><div class="cbj-cards" data-box="m:${i}"></div>` +
-          `<div class="cbj-total">${totalText(h)}</div><div class="cbj-hbet">Bet ${fmt(h.bet)}${dbl}${ins}${res}</div></div>`;
+        const ins = i === 0 && me.insurance > 0 && !quad ? ` &middot; insured ${fmt(me.insurance)}` : '';
+        return `<div class="cbj-hand${on ? ' cbj-act' : ''}${h.cards.length > 5 ? ' cbj-long' : ''}" style="--g:${h.cards.length - 1}"><div class="cbj-cards" data-box="m:${i}"></div>` +
+          `<div class="cbj-total">${totalText(h)}</div><div class="cbj-hbet"><span class="cbj-bw">Bet </span>${quad ? short(h.bet) : fmt(h.bet)}${dbl}${ins}${res}</div></div>`;
       }).join(''));
     } else {
       // same boxes as a dealt hand (empty total keeps its height) so the controls don't jump on the deal
@@ -1232,8 +1290,12 @@ export default function mount(el, casino) {
     } else if (view.phase === 'done') {
       m = 'Next hand in a moment.';
     }
-    if (view.shoe && view.shoe.new_shoe && view.phase !== 'betting') m = (m ? m + ' ' : '') + 'Fresh shoe, shuffled and cut.';
+    if (view.shoe && view.shoe.new_shoe && view.phase !== 'betting' && !quad) m = (m ? m + ' ' : '') + 'Fresh shoe, shuffled and cut.';
     setHTML(msg, m);
+    // with three or four hands the result takes the message's line, until a shared table asks for bets again
+    const swap = quad && !!done && (view.solo || view.phase === 'done');
+    resultEl.hidden = quad && !swap;
+    msg.hidden = swap;
     $('.cbj-ctrl').classList.toggle('cbj-notyet', view.phase === 'playing' && !view.can.hit && !!(me && me.hands.length && !done));
 
     // controls
@@ -1365,10 +1427,10 @@ export default function mount(el, casino) {
     if (pp) xs.push(`<span>PP ${fmt(pp)}</span>`);
     if (t3) xs.push(`<span>21+3 ${fmt(t3)}</span>`);
     if (ins > 0) xs.push(`<span>Ins ${fmt(ins)}</span>`);
-    if (stacks.length > 1) xs.push(`<span>${stacks.length} hands</span>`);
+    if (stacks.length > 1 && (s.me || stacks.length < 3)) xs.push(`<span>${stacks.length} hands</span>`);
     let amt = total ? fmt(total) : '';
     if (settled) amt = s.net > 0 ? `<span class="cbj-up">+${fmt(s.net)}</span>` : s.net < 0 ? `<span class="cbj-down">-${fmt(-s.net)}</span>` : 'Push';
-    return `<div class="cbj-spot"><div class="cbj-circle${total ? ' cbj-hot' : ''}" data-circle="${s.seat}">${inner}</div>`
+    return `<div class="cbj-spot"><div class="cbj-circle${total ? ' cbj-hot' : ''}${stacks.length > 2 ? ' cbj-piles' : ''}" data-circle="${s.seat}">${inner}</div>`
       + `<div class="cbj-sbet"><span data-testid="bj-seat-bet" data-bet="${total}">${amt}</span>`
       + (xs.length ? `<div class="cbj-xtra">${xs.join('')}</div>` : '') + extra + '</div></div>';
   }

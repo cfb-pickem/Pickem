@@ -141,7 +141,7 @@ test('felt rule text matches the engine; no dead UI copy', () => {
   assert.deepEqual(dealerPlay([0, 5], [9]), [0, 5], 'dealer stands on soft 17, as the felt says');
   assert.match(rules, /Blackjack pays 3:2/);
   assert.equal(settleHand({ cards: [0, 12], bet: 100 }, [9, 7]).payout, 250);
-  assert.match(rules, /re-split to 4 hands/);
+  assert.match(rules, /up to three times for four hands/);
   assert.match(rules, /Insurance pays 2:1/);
   assert.match(rules, /Late surrender/);
   assert.doesNotMatch(ui, /broke button/i, 'there is no broke button; the refill prompt opens by itself');

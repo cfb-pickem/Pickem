@@ -575,7 +575,7 @@ select pg_temp.check(not exists (select 1 from public.casino_seats where game = 
 select 'blackjack: all passed';
 
 -- ---------- split needs the same RANK, not just the same value (Charlie 2026-12-12) ----------
--- K-J and 10-J are refused by the server (no re-splits: a split hand can't split again); K-K and 8-8 split.
+-- K-J and 10-J are refused by the server (the split hands here aren't pairs, so a second split is refused; re-splits: bj_resplit.test.sql); K-K and 8-8 split.
 do $$
 declare u uuid := '11111111-1111-1111-1111-111111111111'; v jsonb; d int[];
 begin
