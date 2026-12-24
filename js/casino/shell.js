@@ -22,6 +22,7 @@ import { loadStanding, quip } from './standing.js';
 import { till, afterReveal } from './hold.js';
 import { humanCheck } from './human.js';
 import { playArrest } from './arrest.js';
+import { arriving, arrive, arrivalLine } from './travel.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -570,6 +571,7 @@ function paintPicky() {
 }
 
 function gate(text) {
+  arrive({ now: true });
   $('cz-loading').hidden = true;
   $('cz-gate-text').textContent = text;
   $('cz-gate').hidden = false;
@@ -611,7 +613,10 @@ export async function startCasino() {
   $('cz-casino').hidden = false;
   watchHeroBalance();
   setBalance(entered.balance);
-  if (!entered.first_visit) await playArrest(await arrest, casinoApi);   // once; the crown and the bail form wait behind it
+  const trip = arriving();   // the other end of a room change (travel.js): its scene is still up
+  const caught = entered.first_visit ? null : await arrest;
+  if (caught && !caught.seen) arrive({ now: true });
+  await playArrest(caught, casinoApi);   // once; the crown and the bail form wait behind it
   wireTabs();
   wireBroke();
   showLord(entered.lord);
@@ -625,6 +630,8 @@ export async function startCasino() {
       $('cz-welcome').hidden = true;
       say(quip(WELCOME_OK));
     }, { once: true });
+  } else if (trip && (entered.diamond?.room || 'main') === trip.to) {
+    say(arrivalLine(trip) || quip(IDLE_LINES));
   } else if (isBlack()) {
     say('A Black Diamond walks in. The velvet rope lifts itself. Still a loser, just an expensive one.');
   } else if (isDiamond()) {
@@ -634,6 +641,7 @@ export async function startCasino() {
   }
 
   openTab(location.hash.slice(1) || 'leaderboard', { scroll: true });
+  arrive();
   startPresence(casinoApi, { openTab });
   startOffers(casinoApi, $('cz-offers'));
   import('./escape.js').then(m => m.default($('cz-escape'), casinoApi)).catch(() => {});   // one player's card: never breaks the floor

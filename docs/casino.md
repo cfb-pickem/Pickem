@@ -280,6 +280,24 @@ game they should be able to play together."
 - Tests: `tools/casino/run.sh play_together`, `tools/casino/e2e/mp-fuzz.mjs` (six players in different rooms),
   `tools/casino/e2e/play-together.mjs local --game blackjack|holdem|race [--rt off]`.
 
+## Getting from room to room (`js/casino/travel.js`, 2026-12-23)
+
+Charlie: "make it more fun when switching from room to room". Every trip has its own short scene, there and back:
+the jet over the Strip (Vegas), velvet drapes that close and part (High Roller Room), the elevator to B666 (Evil
+Picky's), the vault door (the $10 Million Club), and a wipe in the bowl's colors with Picky in costume and the score
+(bowl rooms). About 2 seconds the first time, about 1 after that (`cz-travel-seen` in localStorage). A tap ends it.
+
+- A room change still reloads the page. `travel(from, to, go)` starts the scene, runs the server call, and reloads once
+  the screen is covered; sessionStorage (`cz-travel`) carries the scene over; the inline script at the top of
+  casino.html's `<body>` puts it back at the same moment (`--e` = ms since the tap, every delay subtracts it); shell.js
+  calls `arrive()` when the room is up. If the server says no ("Finish your hand first"), the scene comes down.
+- Nothing keeps it up past `MAX_MS` (5 s from the tap), and a picture that doesn't load leaves its color. Reduced
+  motion: a still card that fades.
+- The long cinematics (the first Vegas trip, the heist, the first Club visit) still play once, then `land()` hands over
+  to the short scene. The Club's now plays only the first time; "Enter the Club" after that is the vault door.
+- A bowl room is the same page, so it's just the wipe, and not even that with a hand on the table (`till.busy()`).
+- Test: `tools/casino/e2e/travel.mjs local [--vp 375x667]`, every trip with its real reload.
+
 ## Playing now + join a friend's table (migration 20261212110000)
 
 Charlie, 2026-12-12: see who's playing what and ask to join their table.

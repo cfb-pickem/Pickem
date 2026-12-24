@@ -14,7 +14,8 @@
 // Nothing shows when no bowl is live. prefers-reduced-motion: no rain.
 
 import { fmt } from './ui.js';
-import { afterReveal } from './hold.js';
+import { afterReveal, till } from './hold.js';
+import { bowlWipe } from './travel.js';
 import { themeFor } from '../bowlmania/themes.js';
 import { pickyCostume, ITEMS } from '../bowlmania/art.js';
 
@@ -242,10 +243,16 @@ async function refresh() {
 }
 
 async function enter(gameId) {
+  const go = async () => { data = await api.rpc('casino_bowl_enter', { p_game_id: gameId }); picked++; };
+  const g = (data?.live || []).find(x => (gameId == null ? x.featured : x.game_id === gameId));
   try {
-    data = await api.rpc('casino_bowl_enter', { p_game_id: gameId });
-    picked++;
-    paint();
+    // a hand on the table: just change the room, nothing slides over it
+    if (!g || g.game_id === data.current || till.busy()) { await go(); paint(); }
+    else {
+      const th = themeOf(g), [a, b] = th.bg || ['#1b2a4a', '#0d1526'];
+      await bowlWipe({ key: `bowl:${th.key}`, a, b, picky: pickyCostume(th.costume), kick: gameId == null ? 'Main floor' : 'Now entering',
+        sign: th.short, score: `${g.away} ${g.away_pts}, ${g.home} ${g.home_pts}` }, go, paint);
+    }
     const cur = (data.live || []).find(g => g.game_id === data.current);
     if (cur) api.say(`Welcome to the ${themeOf(cur).short} room. ${cur.bonus?.name} is on.`);
   } catch (e) {

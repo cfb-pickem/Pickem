@@ -11,16 +11,16 @@
 // This module is the look: the rope at the entrance (locked, with a teaser, for
 // everyone else), and inside, old-money luxury: red velvet drapes framing the
 // sides, a crystal chandelier with a warm glow, gold filigree, engraved gold
-// lettering, green felt with a gold rim, and the drapes parting as you walk in.
+// lettering, green felt with a gold rim. The drapes parting as you walk in: travel.js.
 // The door and the room bar themselves are plain panels (the 2026-12-13 de-slop pass).
 // CSS and inline SVG only. Honors prefers-reduced-motion. No em dashes in copy.
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { travel, FOLDS } from './travel.js';
+
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 
-// Velvet: deep folds plus a whisper of SVG noise for the pile.
+// Velvet: the folds (travel.js) plus a whisper of SVG noise for the pile.
 const NOISE = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\")";
-const FOLDS = 'repeating-linear-gradient(90deg,#2a0409 0,#5e0d18 9px,#8a1424 15px,#5e0d18 21px,#2a0409 30px)';
 
 const CHANDELIER = `
 <svg viewBox="0 0 240 150" width="100%" height="100%" aria-hidden="true">
@@ -100,27 +100,16 @@ body.cz-high .cbj{--felt:#0a4f33}
 .chh-out{min-height:44px;padding:0 .75rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:transparent;color:var(--cz-ivory,#efe8d6);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
   font:600 .72rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 
-/* the entrance moment: the drapes part, the chandelier lights up */
-.chh-curtain{position:fixed;inset:0;z-index:280;pointer-events:none;display:flex}
-.chh-curtain i{flex:1;background:linear-gradient(90deg,rgba(0,0,0,.45),transparent 30%,rgba(0,0,0,.4)),${FOLDS};background-size:auto,60px 100%}
-.chh-curtain i:first-of-type{border-right:4px solid #b8892b;animation:chhOpenL 1.7s cubic-bezier(.6,0,.3,1) .35s forwards}
-.chh-curtain i:last-of-type{border-left:4px solid #b8892b;animation:chhOpenR 1.7s cubic-bezier(.6,0,.3,1) .35s forwards}
-.chh-curtain b{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);white-space:nowrap;
-  font:600 clamp(1.4rem,7vw,2.25rem)/1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);
-  text-shadow:0 1px 1px rgba(0,0,0,.8);animation:chhSignOut .5s ease-in .3s forwards}
-body.chh-entering .chh-chandelier{animation:chhLight 2.2s ease-out .5s both}
-body.chh-entering .chh-glow{animation:chhGlow 2.4s ease-out .7s both}
+/* the entrance moment (travel.js parts the drapes): the chandelier lights up */
+body.czt-arrived .chh-chandelier{animation:chhLight 1.6s ease-out .2s both}
+body.czt-arrived .chh-glow{animation:chhGlow 1.6s ease-out .3s both}
 
 @keyframes chhFlicker{0%,100%{transform:scale(1);opacity:.95}30%{transform:scale(.92,1.06);opacity:.8}60%{transform:scale(1.05,.95);opacity:1}}
-@keyframes chhOpenL{to{transform:translateX(-101%)}}
-@keyframes chhOpenR{to{transform:translateX(101%)}}
-@keyframes chhSignOut{to{opacity:0;transform:translate(-50%,-60%)}}
 @keyframes chhLight{0%{filter:brightness(.25) drop-shadow(0 0 0 transparent)}60%{filter:brightness(1.6) drop-shadow(0 0 26px rgba(255,214,120,.95))}100%{filter:drop-shadow(0 0 14px rgba(255,214,120,.55))}}
 @keyframes chhGlow{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){
   .chh-flame{animation:none}
-  .chh-curtain{display:none}
-  body.chh-entering .chh-chandelier,body.chh-entering .chh-glow{animation:none}
+  body.czt-arrived .chh-chandelier,body.czt-arrived .chh-glow{animation:none}
 }
 `;
 
@@ -132,7 +121,6 @@ function injectOnce() {
   document.head.appendChild(s);
 }
 
-let entered = false;   // the drapes part once per visit
 let lastKey = '';
 let lastInside = null;
 
@@ -155,23 +143,12 @@ function decorate(on) {
   ch.innerHTML = CHANDELIER;
   wrap.prepend(ch);
   wrap.prepend(glow);
-  if (entered) return;
-  entered = true;
-  if (reduced()) return;
-  document.body.classList.add('chh-entering');
-  const c = document.createElement('div');
-  c.className = 'chh-curtain';
-  c.setAttribute('aria-hidden', 'true');
-  c.innerHTML = '<i></i><i></i><b>High Roller Room</b>';
-  document.body.appendChild(c);
-  setTimeout(() => { c.remove(); document.body.classList.remove('chh-entering'); }, 3000);
 }
 
 async function go(room, btn, casino) {
   btn.disabled = true;
   try {
-    await casino.rpc('casino_room', { p_room: room });
-    location.reload();
+    await travel(casino.room(), room, () => casino.rpc('casino_room', { p_room: room }));
   } catch (e) {
     btn.disabled = false;
     const m = String(e?.message || e || '');

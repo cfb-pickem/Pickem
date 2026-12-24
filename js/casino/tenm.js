@@ -15,6 +15,7 @@
 
 import { cinematic, skyline } from './vegas.js';
 import { ITEMS, ITEM_SVG, clubTerms } from './tenmItems.js';
+import { travel, land, warm } from './travel.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -82,23 +83,31 @@ export const SCENES = [
     names: { name: { text: c => `MR. ${String(c.name || '').toUpperCase()}`, size: 9 } } },
 ];
 
-function enterClub(casino, btn, v) {
+const CINE = 'cz-cine-tenm';
+const beenIn = () => { try { return localStorage.getItem(CINE) === '1'; } catch (e) { return false; } };
+
+// The first time: the vault, Picky's welcome and the table. After that the vault door, quickly.
+async function enterClub(casino, btn, v) {
   btn.disabled = true;
-  casino.rpc('casino_room', { p_room: 'tenm' }).then(() => {
-    cinematic({
-      key: 'cz-cine-tenm', scenes: SCENES, ctx: { name: v?.last_name || 'Moneybags' }, theme: 'tenm',
-      onHold: (id, me) => {
-        me.ui.innerHTML += `<div class="cv-picker" data-testid="casino-cine-picker">${[['blackjack', 'Blackjack'], ['slots', 'Slots'], ['poker/vp', 'Video poker'], ['poker/holdem', "Hold'em"], ['racing', 'Racing']]
-          .map(([k, n]) => `<button type="button" class="cv-gold-btn" data-game="${k}">${n}</button>`).join('')}</div>`;
-        me.ui.querySelectorAll('[data-game]').forEach(b => b.addEventListener('click', () => { me.finish(true); location.hash = b.dataset.game; location.reload(); }));
-      },
-      onDone: () => location.reload(),
-    });
-  }).catch(e => {
+  const open = () => casino.rpc('casino_room', { p_room: 'tenm' });
+  try {
+    if (beenIn()) { await travel(casino.room(), 'tenm', open); return; }
+    await open();
+  } catch (e) {
     btn.disabled = false;
     const m = String(e?.message || e || '');
     casino.toast(/finish your hand/i.test(m) ? 'Finish your hand first. The Club does not wait, but it does judge.'
       : /10,000,000/.test(m) ? 'The $10 Million Club opens at 10,000,000. The doorman checked.' : 'The doorman is polishing a diamond. Try again.');
+    return;
+  }
+  cinematic({
+    key: CINE, scenes: SCENES, ctx: { name: v?.last_name || 'Moneybags' }, theme: 'tenm',
+    onHold: (id, me) => {
+      me.ui.innerHTML += `<div class="cv-picker" data-testid="casino-cine-picker">${[['blackjack', 'Blackjack'], ['slots', 'Slots'], ['poker/vp', 'Video poker'], ['poker/holdem', "Hold'em"], ['racing', 'Racing']]
+        .map(([k, n]) => `<button type="button" class="cv-gold-btn" data-game="${k}">${n}</button>`).join('')}</div>`;
+      me.ui.querySelectorAll('[data-game]').forEach(b => b.addEventListener('click', () => { me.finish(true); location.hash = b.dataset.game; land('main', 'tenm'); }));
+    },
+    onDone: () => land('main', 'tenm'),
   });
 }
 
@@ -117,7 +126,7 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
   decorate(inside);
   if (wasIn && !inside && settled) {
     casino.toast("The $10 Million Club has quietly revoked your membership. The doorman says it's nothing personal.");
-    setTimeout(() => location.reload(), 2600);
+    setTimeout(() => land('tenm', 'main'), 2600);
   }
   wasIn = inside;
   const bar = document.getElementById('cz-room');
@@ -130,10 +139,11 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
       bar.innerHTML = `<div class="tm-inside" data-testid="casino-tenm-inside"><i class="tm-dealer" aria-hidden="true">${DEALER}</i>
         <div><h2 class="tm-h">The $10 Million Club</h2><small>No max bet. Smallest bet: one diamond (100,000). The dealer has seen richer.</small></div>
         <button type="button" class="chh-out" data-testid="casino-tenm-leave">Main floor</button></div>`;
+      warm('tenm');
       const out = bar.querySelector('button');
       out.addEventListener('click', async () => {
         out.disabled = true;
-        try { await casino.rpc('casino_room', { p_room: 'main' }); location.reload(); }
+        try { await travel('tenm', 'main', () => casino.rpc('casino_room', { p_room: 'main' })); }
         catch (e) { out.disabled = false; casino.toast('Finish your hand first.'); }
       });
     } else if (total >= 1000000 || v.tenm) {
@@ -146,6 +156,7 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
         : `<div class="tm-door is-locked" data-testid="casino-tenm-locked"><div><h2 class="tm-h">The $10 Million Club</h2>
             <p class="tm-line">Reach 10,000,000 to enter. You are ${fmt(Math.max(0, TENM_AT - total))} short. The doorman is not holding his breath.</p></div></div>`;
       (document.getElementById('cz-vip-door') || bar).after(w);
+      if (v.tenm) warm('tenm');
       w.querySelector('[data-testid="casino-tenm-enter"]')?.addEventListener('click', e => enterClub(casino, e.currentTarget, v));
     }
   }

@@ -21,6 +21,7 @@
 // poster). No em dashes in copy.
 
 import { EASE } from './fx.js';
+import { travel, land, warm } from './travel.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -340,9 +341,9 @@ function gamePicker(me, onPick) {
   me.ui.querySelectorAll('[data-game]').forEach(b => b.addEventListener('click', () => onPick(b.dataset.game)));
 }
 
-function enterRoom(game) {
+function enterRoom(game, room) {
   location.hash = game || 'blackjack';
-  location.reload();
+  land('main', room);
 }
 
 const bar = () => document.getElementById('cz-room');
@@ -375,8 +376,7 @@ function decorate(room) {
 async function go(room, btn, casino) {
   btn.disabled = true;
   try {
-    await casino.rpc('casino_room', { p_room: room });
-    location.reload();
+    await travel(casino.room(), room, () => casino.rpc('casino_room', { p_room: room }));
   } catch (e) {
     btn.disabled = false;
     const m = String(e?.message || e || '');
@@ -435,8 +435,8 @@ function showInvite(v, casino) {
       const vv = r.diamond?.vip || v;
       cinematic({
         key: r.evil ? 'cz-cine-evil' : 'cz-cine-vegas', scenes: r.evil ? EVIL_ESCORTED : VEGAS_SCENES, ctx: ctxOf(vv), theme: r.evil ? 'evil' : '',
-        onHold: (id, me) => gamePicker(me, g => { me.finish(true); enterRoom(g); }),
-        onDone: () => enterRoom('blackjack'),
+        onHold: (id, me) => gamePicker(me, g => { me.finish(true); enterRoom(g, r.evil ? 'evil' : 'vegas'); }),
+        onDone: () => enterRoom('blackjack', r.evil ? 'evil' : 'vegas'),
       });
     } catch (e) {
       yes.disabled = false;
@@ -501,7 +501,7 @@ function heist(r, v, casino, held) {
     onHold: (id, me) => {
       if (id === 'evil-table') {
         held.release();
-        gamePicker(me, g => { me.finish(true); enterRoom(g); });
+        gamePicker(me, g => { me.finish(true); enterRoom(g, 'evil'); });
         return;
       }
       // the jail cell
@@ -515,7 +515,7 @@ function heist(r, v, casino, held) {
         else casino.roundOver();   // 0 and nothing riding: the normal reload, statement and all
       });
     },
-    onDone: () => { held.release(); if (r.success) enterRoom('blackjack'); else casino.roundOver(); },
+    onDone: () => { held.release(); if (r.success) enterRoom('blackjack', 'evil'); else casino.roundOver(); },
   });
 }
 
@@ -612,6 +612,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
         b.innerHTML = insideBar(v, room);
         const out = b.querySelector('[data-testid="casino-vip-leave"]');
         out.addEventListener('click', () => go('main', out, casino));
+        warm(room);
       } else {
         document.getElementById('cz-vip-door')?.remove();
         if (['vegas', 'evil'].includes(v.status)) {
@@ -621,6 +622,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
           b.after(w);
           const btn = w.querySelector('button');
           btn.addEventListener('click', () => go(v.status, btn, casino));
+          warm(v.status);
         }
       }
     }

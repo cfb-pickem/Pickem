@@ -52,6 +52,7 @@
   <link rel="stylesheet" href="./css/theme-sickos.css?v=3a9977e5">
   <link rel="stylesheet" href="./css/tailwind.css?v=db0a42a6">
   <style>
+    html { background: #0c0f0d; }   /* never a white flash between rooms */
     html, body { overflow-x: hidden; overflow-x: clip; overscroll-behavior-y: contain; }
     /* The casino's one visual system (docs/casino.md "Look"). Every casino module styles
        itself from these: two fonts (Oswald for labels, numbers and buttons, Roboto for
@@ -250,6 +251,28 @@
   </style>
 </head>
 <body data-page="casino">
+  <!-- The second half of a room change (js/casino/travel.js): the page reloaded under its scene,
+       so put the scene back at the same moment, before anything else is drawn. shell.js ends it
+       when the room is up; a tap or the time limit ends it whatever happens. -->
+  <script>
+    (function () {
+      try {
+        var t = JSON.parse(sessionStorage.getItem('cz-travel') || 'null');
+        sessionStorage.removeItem('cz-travel');
+        if (!t || !(Date.now() - t.at < t.max)) return;
+        history.scrollRestoration = 'manual';
+        var s = document.createElement('style'), w = document.createElement('div');
+        s.id = 'czt-css'; s.textContent = t.css; document.head.appendChild(s);
+        w.innerHTML = t.html;
+        var el = w.firstElementChild, end = function () { el.remove(); };
+        el.style.setProperty('--e', (Date.now() - t.at) + 'ms');
+        document.body.appendChild(el);
+        el.addEventListener('click', end);
+        setTimeout(end, t.max - (Date.now() - t.at));
+        window.__czTravel = { el: el, from: t.from, to: t.to, full: t.full, at: t.at };
+      } catch (e) { /* no scene: the room just opens */ }
+    })();
+  </script>
   <div class="max-w-7xl mx-auto p-4 md:p-6 fade-in">
     <div id="site-nav"></div>
     <main class="cz-wrap">
@@ -379,7 +402,7 @@
         'js/casino/machines.js', 'js/casino/offers.js', 'js/casino/offerRoulette.js', 'js/casino/pace.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js',
         'js/casino/presence.js', 'js/casino/racing.js', 'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/racingLogic.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js',
         'js/casino/rouletteLogic.js', 'js/casino/shell.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/sportsbook.js', 'js/casino/sportsLogic.js', 'js/casino/standing.js',
-        'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/ui.js', 'js/casino/vegas.js',
+        'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/travel.js', 'js/casino/ui.js', 'js/casino/vegas.js',
         'js/casino/videoslots.js', 'js/casino/vpVariants.js'];
       // Loaded when their tab opens; everything else above is needed to open the doors.
       var CASINO_LAZY = ['js/cfpBracket.js', 'js/utils.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js',
