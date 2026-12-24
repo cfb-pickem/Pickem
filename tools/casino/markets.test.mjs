@@ -6,7 +6,7 @@ import { whenText, pickName, pctText, missText, ticketNote } from '../../js/casi
 
 const NOW = +new Date('2026-12-24T12:00:00Z');
 const row = (x = {}, e = {}) => ({ id: '1', conditionId: '0xc', question: 'Will the Lions win the title?', outcomes: '["Yes", "No"]', clobTokenIds: '["11", "22"]', description: 'Pays if they do.',
-  endDate: '2027-02-10T00:00:00Z', active: true, closed: false, archived: false, acceptingOrders: true, enableOrderBook: true, volumeNum: 5000, volume24hr: 100, groupItemTitle: 'Lions', groupItemThreshold: '3', negRisk: true,
+  endDate: '2027-02-10T00:00:00Z', active: true, closed: false, archived: false, acceptingOrders: true, enableOrderBook: true, volumeNum: 5000, volume24hr: 900, groupItemTitle: 'Lions', groupItemThreshold: '3', negRisk: true,
   tags: [{ slug: 'nfl' }], events: [{ id: '7', title: 'Pro football champion', slug: 'champion', negRisk: true }], ...x, ...(x.events ? {} : { events: [{ id: '7', title: 'Pro football champion', slug: 'champion', negRisk: true, ...e }] }) });
 const said = (question, tags = ['politics'], description = 'Pays if so.') => read(row({ question, description, groupItemTitle: '', tags: tags.map(slug => ({ slug })) }, { title: question }), NOW);
 
@@ -17,7 +17,7 @@ test('a good question comes through whole', () => {
 });
 test('not a question we can bet on', () => {
   for (const [x, e] of [[{ closed: true }], [{ acceptingOrders: false }], [{ active: false }], [{ archived: true }], [{ umaResolutionStatus: 'proposed' }], [{ umaResolutionStatuses: '["proposed"]' }], [{ resolutionStatus: 'proposed' }], [{ negRiskOther: true }],
-    [{ outcomes: '["A","B","C"]' }], [{ clobTokenIds: '["1"]' }], [{ endDate: null }], [{ endDate: '2026-12-24T11:00:00Z' }], [{ description: '' }], [{ tags: [] }], [{ tags: [{ slug: 'brand-new-tag' }] }], [{ groupItemTitle: 'Person B' }], [{ groupItemTitle: 'Another team' }],
+    [{ outcomes: '["A","B","C"]' }], [{ clobTokenIds: '["1"]' }], [{ endDate: null }], [{ volume24hr: 499 }], [{ volume24hr: null }], [{ endDate: '2026-12-24T11:00:00Z' }], [{ description: '' }], [{ tags: [] }], [{ tags: [{ slug: 'brand-new-tag' }] }], [{ groupItemTitle: 'Person B' }], [{ groupItemTitle: 'Another team' }],
     [{ gameStartTime: '2026-12-24 11:59:00+00' }], [{ question: 'Bitcoin up or down?' }, { title: 'Bitcoin Up or Down' }]]) assert.ok(read(row(x, e), NOW).skip, JSON.stringify(x));
 });
 test('nothing on a game the Games board has, not even a prop; other games need a start time', () => {

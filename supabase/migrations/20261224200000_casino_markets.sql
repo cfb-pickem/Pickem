@@ -713,12 +713,13 @@ $$;
 
 -- ---------------------------------------------------------------- the rest of the casino counts open tickets
 
--- Money riding: seats, open hands, open sports tickets, and tickets on the big board for what they still count for.
+-- Both copied from 20261224160000. Money riding: a board ticket counts for what it is still worth, a bet that waits for its stake.
 create or replace function public.casino_riding(p_uid uuid)
 returns bigint language sql stable security definer set search_path = public as $$
   select coalesce((select sum(riding) from public.casino_seats where user_id = p_uid and left_at is null), 0)
        + coalesce((select sum(bet) from public.casino_rounds where user_id = p_uid and status = 'open'), 0)
        + coalesce((select sum(stake) from public.casino_sports_tickets where user_id = p_uid and status = 'open'), 0)
+       + coalesce((select sum(stake) from public.casino_sports_asks where user_id = p_uid and decided_at is null and hold is not null), 0)
        + coalesce((select sum(worth) from public.casino_mkt_tickets where user_id = p_uid and status = 'open'), 0)
        + coalesce((select sum(stake) from public.casino_mkt_asks where user_id = p_uid and kind = 'buy' and decided_at is null), 0);
 $$;
@@ -733,17 +734,18 @@ as $$
       from public.casino_ledger c
      where c.game not in ('welcome', 'broke', 'test')
      group by c.game),
-  tix as (
+  sports as (
     select coalesce((select sum(k.stake) from public.casino_sports_tickets k where k.status = 'open'), 0)
-         + coalesce((select sum(k.stake) from public.casino_mkt_tickets k where k.status = 'open'), 0)
+         + coalesce((select sum(q.stake) from public.casino_sports_asks q where q.decided_at is null and q.hold is not null), 0)
+         + coalesce((select sum(m.stake) from public.casino_mkt_tickets m where m.status = 'open'), 0)
          + coalesce((select sum(a.stake) from public.casino_mkt_asks a where a.kind = 'buy' and a.decided_at is null), 0) as chips),
   out as (
     select coalesce((select sum(s.riding) from public.casino_seats s where s.left_at is null), 0)
          + coalesce((select sum(r.bet) from public.casino_rounds r where r.status = 'open'), 0)
-         + (select chips from tix) as chips)
+         + (select chips from sports) as chips)
   select jsonb_build_object(
     'net', coalesce((select sum(net) from g), 0) - (select chips from out),
-    'by_game', coalesce((select jsonb_object_agg(game, net - case when game = 'sportsbook' then (select chips from tix) else 0 end) from g), '{}'::jsonb));
+    'by_game', coalesce((select jsonb_object_agg(game, net - case when game = 'sportsbook' then (select chips from sports) else 0 end) from g), '{}'::jsonb));
 $$;
 
 -- A lost ticket moves no money, so the wallet trigger never hears about it: VIP and the Lord look again here.

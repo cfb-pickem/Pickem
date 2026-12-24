@@ -46,7 +46,9 @@ const CSS = `
 .cmk-sum{display:flex;justify-content:space-between;gap:.75rem;font-size:.92rem;margin:.6rem 0 .1rem}
 .cmk-sum b{font:500 1.1rem/1.2 'Oswald',sans-serif;font-variant-numeric:tabular-nums}
 .cmk-msg{min-height:1.3em;font-size:.86rem;line-height:1.35;color:var(--cz-brass-hi,#dfbd6e)}
-.cmk-slip .cz-btn,.cmk-k .cz-btn{margin-top:.4rem;width:100%}
+.cmk-slip .cz-btn{margin-top:.4rem}
+.cmk-cash{width:100%;min-height:44px;margin-top:.5rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:transparent;color:var(--cz-brass-hi,#dfbd6e);font-size:.95rem;font-weight:500}
+.cmk-cash:disabled{opacity:.5}
 .cmk-none{text-align:center;color:var(--cz-muted,#a29d8e);padding:2rem 1rem;font-size:.92rem;line-height:1.45}
 .cmk-k{background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r,10px);padding:.6rem .7rem;margin-bottom:.5rem}
 .cmk-k header{display:flex;justify-content:space-between;gap:.6rem;font:500 .98rem/1.3 'Oswald',sans-serif}
@@ -64,7 +66,7 @@ const HOW = `<details class="cmk-how" data-testid="mkt-rules"><summary>How it wo
 <li>Every bet waits a few seconds and the price is read again. If it moved, or betting stopped, your bet comes straight back.</li>
 <li>Read the rule before you bet. The rule decides, not the headline.</li>
 <li>It pays by itself once the result is final, usually within a few hours of the answer, sometimes a day or two. A result somebody disputes takes longer.</li>
-<li>If it ends without a clean yes or no, disappears for a week, or has no result two months after it should have, you get your bet back.</li>
+<li>A result split down the middle pays half the ticket, at most your bet. If the question disappears for a week, or has no result two months after it should have, you get your bet back.</li>
 <li>Don't want to wait? Cash a ticket out for what it's worth now, less a little for the house. Not in the last hour, and not once a result is in review.</li>
 <li>An open bet counts toward your total at what you put in, less if its chances drop.</li>
 <li>One pick at a time on most questions. Where only one can win you can back a few, but not so that you win whatever happens.</li></ul></details>`;
@@ -84,6 +86,9 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
   const $ = q => el.querySelector(q), body = $('[data-body]'), one = $('[data-event]'), search = $('input[type="search"]');
   let board = null, cat = '', found = null, ev = null, sel = null, rules = {}, st = null, busy = false, waiting = false, msg = '', key = crypto.randomUUID(), bet = null, asked = 0, top = 0;
 
+  // nothing is redrawn under a finger: Safari drops the tap
+  let finger = false, later = new Set();
+  const free = fn => { if (finger) later.add(fn); else fn(); };
   const showing = () => !document.hidden && el.offsetParent !== null;
   const showingMine = () => !document.hidden && mine.offsetParent !== null;
 
@@ -106,7 +111,7 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     }
   }
   async function load() {
-    try { board = await casino.rpc('casino_mkt_board'); casino.setBalance(board.balance, { bg: true }); if (!found) draw(); }
+    try { board = await casino.rpc('casino_mkt_board'); casino.setBalance(board.balance, { bg: true }); if (!found) free(draw); }
     catch (e) { if (!board) body.innerHTML = `<p class="cmk-none">${esc(e.message)}</p>`; }
   }
   async function find(more) {
@@ -128,8 +133,6 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     const solo = ev.outcomes.length === 1;
     const btn = (o, side) => { const p = side ? o.p1 : o.p0, off = p == null || (o.shut && o.shut !== 'stale'), on = sel && sel.m === o.m && sel.side === side;
       return `<button type="button" class="cmk-p" data-m="${esc(o.m)}" data-s="${side}" aria-pressed="${!!on}" ${off ? 'disabled' : ''} aria-label="${esc(pickName(o, side))} at ${p == null ? 'no price' : priceText(p)}"><small>${esc(side ? o.side1 : o.side0)}</small>${p == null ? '-' : priceText(p)}</button>`; };
-    // the open slip stays the same element: its bet box must survive a price update
-    const slip = one.querySelector('.cmk-slip');
     let host = one.querySelector('[data-rows]');
     if (!host) {
       one.innerHTML = '<button type="button" class="cmk-back" data-back data-testid="mkt-back">Back to the board</button><p class="cmk-t" data-t></p><p class="cmk-sub" data-when></p><div data-rows></div>';
@@ -139,10 +142,15 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     const ends = ev.outcomes.length ? ev.outcomes.reduce((a, o) => (o.ends > a.ends ? o : a)) : null;
     one.querySelector('[data-when]').textContent = ends ? whenText(ends) : '';
     if (!ev.outcomes.length) { host.innerHTML = `<p class="cmk-none" data-testid="mkt-gone">Betting is over on this one, or it has no fair price right now.</p>`; sel = null; return; }
-    if (slip) slip.remove();
-    host.innerHTML = ev.outcomes.map(o => `<div class="cmk-o" data-o="${esc(o.m)}" data-testid="mkt-outcome"><div class="cmk-ol"><p>${esc(o.label || (solo ? 'Chance' : o.question))}<small>${pctText(o.pct)}</small></p>${btn(o, 0)}${btn(o, 1)}</div>${
-      o.shut && o.shut !== 'stale' ? `<p class="cmk-w">${shutText(o.shut)}</p>` : ''}</div>`).join('');
-    if (sel && slip) { const at = [...host.children].find(x => x.dataset.o === sel.m); if (at) at.appendChild(slip); else sel = null; }
+    // rows are changed in place and keep their order: the open slip must not lose the keyboard, nor a finger its button
+    if (host.querySelector('.cmk-none')) host.innerHTML = '';
+    for (const x of [...host.children]) if (!ev.outcomes.some(o => o.m === x.dataset.o)) { if (sel && sel.m === x.dataset.o) sel = null; x.remove(); }
+    for (const o of ev.outcomes) {
+      let x = [...host.children].find(y => y.dataset.o === o.m);
+      if (!x) { x = document.createElement('div'); x.className = 'cmk-o'; x.dataset.o = o.m; x.dataset.testid = 'mkt-outcome'; x.innerHTML = '<div></div>'; host.appendChild(x); }
+      const html = `<div class="cmk-ol"><p>${esc(o.label || (solo ? 'Chance' : o.question))}<small>${pctText(o.pct)}</small></p>${btn(o, 0)}${btn(o, 1)}</div>${o.shut && o.shut !== 'stale' ? `<p class="cmk-w">${shutText(o.shut)}</p>` : ''}`;
+      if (x.dataset.html !== html) { x.firstElementChild.innerHTML = html; x.dataset.html = html; }
+    }
     drawSlip();
   }
   function openSlip() {
@@ -185,12 +193,14 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
       const fresh = r.outcomes.some(o => rules[o.m] === undefined && o.rule === undefined);
       for (const o of r.outcomes) if (o.rule !== undefined) rules[o.m] = o.rule;
       ev = r; casino.setBalance(r.balance, { bg: true });
-      if (!finger) drawEvent();
-      if (full) one.scrollIntoView({ block: 'start', behavior: 'instant' });
+      if (full) drawEvent(); else free(drawEvent);
+      if (full) toTop();
       else if (fresh) openRules(id);
     } catch (e) { if (full) casino.toast(e.message); }
   }
   async function openRules(id) { try { const r = await casino.rpc('casino_mkt_event', { p_id: id, p_full: true }); for (const o of r.outcomes) rules[o.m] = o.rule; drawSlip(); } catch { /* the next look */ } }
+  // under the sticky header, not behind it
+  const toTop = () => { const bar = document.querySelector('.cz-tabs')?.getBoundingClientRect().bottom || 0; window.scrollBy({ top: el.getBoundingClientRect().top - bar - 8, behavior: 'instant' }); };
   function closeEvent() { opened++; ev = null; sel = null; one.hidden = true; one.innerHTML = ''; $('[data-list]').hidden = false; window.scrollTo({ top, behavior: 'instant' }); }
 
   // ---------- betting and cashing out: ask, wait, hear what the server decided
@@ -232,7 +242,7 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
   let sure = null, sold = {};      // the ticket whose cash-out was tapped once; what became of the last try
   const ticket = t => `<article class="cmk-k" data-testid="mkt-ticket" data-status="${t.status}"><header><span>${esc(pickName(t, t.side))} (${priceText(t.price)})</span><b class="${t.status}">${
     t.status === 'open' ? `${fmt(t.stake)} to get ${fmt(t.pays)}` : DID[t.status](t)}</b></header><p>${esc(t.title)}</p>
-    ${t.status === 'open' ? `<p class="cmk-w">${esc(ticketNote(t))}</p>${sold[t.id] ? `<p class="cmk-msg" role="status">${esc(sold[t.id])}</p>` : ''}${t.cash ? `<button type="button" class="cz-btn" data-cash="${t.id}" ${busy ? 'disabled' : ''} data-testid="mkt-cash">${
+    ${t.status === 'open' ? `<p class="cmk-w">${esc(ticketNote(t))}</p>${sold[t.id] ? `<p class="cmk-msg" role="status">${esc(sold[t.id])}</p>` : ''}${t.cash ? `<button type="button" class="cmk-cash" data-cash="${t.id}" ${busy ? 'disabled' : ''} data-testid="mkt-cash">${
       sure && sure.id === t.id ? (busy ? 'Checking the price...' : `Take ${fmt(t.cash)}? Tap again`) : `Cash out ${fmt(t.cash)}`}</button>` : ''}` : t.why ? `<p class="cmk-w">${esc(t.why)}</p>` : ''}</article>`;
   function drawMine() {
     if (!st) return;
@@ -243,7 +253,7 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
   // side names live on the ticket under other names than on the board
   const shape = s => { for (const t of [...s.open, ...s.settled]) { t.side0 = t.side1 = t.side_name; } return s; };
   async function state() {
-    try { const s = await casino.rpc('casino_mkt_state', { p_ticket: sure ? sure.id : null }); casino.setBalance(s.balance, { bg: true }); st = shape(s); drawMine(); } catch { /* the next look */ }
+    try { const s = await casino.rpc('casino_mkt_state', { p_ticket: sure ? sure.id : null }); casino.setBalance(s.balance, { bg: true }); st = shape(s); free(drawMine); } catch { /* the next look */ }
   }
   async function cash(id) {
     const t = st.open.find(x => x.id === id);
@@ -261,9 +271,10 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
   }
 
   // ---------- taps
-  let finger = false, typed = 0;
-  one.addEventListener('pointerdown', () => { finger = true; });
-  for (const up of ['pointerup', 'pointercancel']) document.addEventListener(up, () => { if (finger) setTimeout(() => { finger = false; }, 60); });
+  let typed = 0;
+  for (const p of [el, mine]) p.addEventListener('pointerdown', () => { finger = true; });
+  const lifted = () => { finger = false; const fs = [...later]; later.clear(); for (const f of fs) f(); };
+  for (const up of ['pointerup', 'pointercancel']) document.addEventListener(up, () => { if (finger) setTimeout(lifted, 60); });
   el.addEventListener('click', e => {
     finger = false;
     const b = e.target.closest('button'); if (!b) return;
@@ -279,7 +290,7 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     } else if (b.hasAttribute('data-go')) place();
     else if (b.closest('[data-bet]')) { msg = ''; drawSlip(); }
   });
-  mine.addEventListener('click', e => { const b = e.target.closest('[data-cash]'); if (b) cash(Number(b.dataset.cash)); });
+  mine.addEventListener('click', e => { finger = false; const b = e.target.closest('[data-cash]'); if (b) cash(Number(b.dataset.cash)); });
   $('form').addEventListener('submit', e => { e.preventDefault(); search.blur(); find(); });
   search.addEventListener('input', () => { clearTimeout(typed); typed = setTimeout(() => { if (!search.value.trim()) found = null; find(); }, 350); });
 

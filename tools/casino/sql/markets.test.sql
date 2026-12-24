@@ -20,6 +20,8 @@ create or replace function pg_temp.pass(s int) returns void language sql as $$
   update public.casino_mkt_beat set at = at - make_interval(secs => s);
   update public.casino_mkt_markets set result_since = result_since - make_interval(secs => s), gone_at = gone_at - make_interval(secs => s), ends = ends - make_interval(secs => s), starts = starts - make_interval(secs => s);
   update public.casino_mkt_tickets set ends = ends - make_interval(secs => s); $$;
+-- a long quiet stretch: no memory of the last price
+create or replace function pg_temp.calm() returns void language sql as $$ select pg_temp.pass(60); update public.casino_mkt_prices set ref = null, hold_until = null $$;
 -- the player
 create or replace function pg_temp.bet(i text, side int, price int, stake bigint, k uuid default gen_random_uuid(), n int default 1) returns jsonb language plpgsql as $$
 declare r jsonb; begin perform casino_test.as_user(pg_temp.u(n)); set local role authenticated; r := public.casino_mkt_bet(i, side, price, stake, k); reset role; return r; end $$;
@@ -55,7 +57,8 @@ begin
   perform pg_temp.check(not exists (select 1 from public.casino_wallets w where w.balance <> (select sum(delta) from public.casino_ledger l where l.user_id = w.user_id)), what || ': wallet = ledger');
   perform pg_temp.check(not exists (select 1 from public.casino_mkt_tickets k where
       (select coalesce(sum(delta), 0) from public.casino_ledger l where l.note->>'ticket' = 'm' || k.id) <> k.payout - k.stake
-      or k.payout <> case k.status when 'won' then k.pays when 'refunded' then k.stake when 'sold' then k.payout else 0 end), what || ': ticket = its ledger rows');
+      or k.payout <> case k.status when 'won' then k.pays when 'refunded' then k.payout when 'sold' then k.payout else 0 end), what || ': ticket = its ledger rows');
+  perform pg_temp.check(not exists (select 1 from public.casino_mkt_tickets where status = 'refunded' and payout > stake), what || ': a refund is never more than the stake');
   perform pg_temp.check(not exists (select 1 from public.casino_mkt_asks a where a.kind = 'buy' and a.outcome is distinct from 'done' and
       (select coalesce(sum(delta), 0) from public.casino_ledger l where l.note->>'ticket' = 'm' || a.ticket_no) <> case when a.decided_at is null then -a.stake else 0 end), what || ': a bet that did not go in cost nothing');
 end $$;
@@ -151,7 +154,7 @@ do $$ declare b1 bigint; begin b1 := pg_temp.buy('b1', 0, 100); perform pg_temp.
 -- one winner out of three: backing two is a bet, backing all three for less than it pays is not
 do $$ declare stake3 bigint; begin
   perform pg_temp.buy('a2', 0, 1000);                               -- a1 pays 2320, a2 pays 3030
-  perform pg_temp.pass(1801); perform pg_temp.px('a3', .05, .06); perform pg_temp.pass(1801); perform pg_temp.px('a3', .05, .06);
+  perform pg_temp.calm(); perform pg_temp.px('a3', .05, .06); perform pg_temp.calm(); perform pg_temp.px('a3', .05, .06);
   perform pg_temp.eq((select price from public.casino_mkt_prices p, public.casino_mkt_quote(p, 0) where market_id = 'a3'), 1150, 'a3 fell to 12.5 times');
   perform pg_temp.fails($q$select pg_temp.bet('a3', 0, 1150, 200)$q$, 'win whatever happens');     -- 2,200 in, never less than 2,320 back
   perform pg_temp.eq(pg_temp.bet('a3', 0, 1150, 100)->>'ok', 'true', '1,250 for a3 would still lose'); perform pg_temp.pass(9); perform pg_temp.px('a3', .05, .06);
@@ -163,7 +166,7 @@ select pg_temp.buy('e1', 1, 6900), pg_temp.buy('e2', 1, 6900);                  
 select pg_temp.px('e3', .33, .34); select pg_temp.eq(pg_temp.bet('e3', 1, -223, 6900)->>'ok', 'true', 'at honest prices all three cost more than they pay'); select pg_temp.pass(9); select pg_temp.px('e3', .33, .34);
 select pg_temp.eq((select sum(stake)::int from public.casino_mkt_tickets where event_id = 'E'), 20700, 'three in');
 select pg_temp.check((select 2 * min(pays) < sum(stake) from public.casino_mkt_tickets where event_id = 'E'), 'and lose whoever wins');
-select pg_temp.px('e1', .45, .46); select pg_temp.pass(1801); select pg_temp.px('e1', .45, .46); select pg_temp.px('e2', .33, .34); select pg_temp.px('e3', .33, .34);
+select pg_temp.px('e1', .45, .46); select pg_temp.calm(); select pg_temp.px('e1', .45, .46); select pg_temp.px('e2', .33, .34); select pg_temp.px('e3', .33, .34);
 select pg_temp.eq(pg_temp.bet('e2', 1, -223, 100, gen_random_uuid(), 2) #>> '{shut}', 'moving', 'chances that add up to 111: the whole event waits');
 -- the search for one: random books, random tickets, all allowed bets on one event: never a set that can't lose
 do $$ declare r int; i int; s int; q record; p public.casino_mkt_prices; m text; lo bigint; cost bigint; tried int := 0; refused int := 0; x numeric; xs numeric[]; j int; begin
@@ -188,9 +191,22 @@ do $$ declare r int; i int; s int; q record; p public.casino_mkt_prices; m text;
   perform pg_temp.check(tried > 250 and refused > 30, 'the search did something: ' || tried || ' in, ' || refused || ' refused');
 end $$;
 select pg_temp.exact('no sure things');
+-- a favorite that ends 50/50 gives back half of what it pays, never the whole stake
+do $$ declare t bigint; b bigint; begin
+  perform pg_temp.cat(pg_temp.q('n1', 'N')); perform pg_temp.px('n1', .89, .90); t := pg_temp.buy('n1', 0, 10000); b := pg_temp.bal(); perform pg_temp.final('n1', .5);
+  perform pg_temp.eq(pg_temp.bal() - b, floor((select pays from public.casino_mkt_tickets where id = t) * .5)::bigint, 'half of what it pays'); perform pg_temp.check(pg_temp.bal() - b < 5500, 'not the 10,000');
+end $$;
+-- one of three is out for good: the two that are left are the whole field
+do $$ begin
+  perform pg_temp.cat(pg_temp.q('o1', 'O'), pg_temp.q('o2', 'O'), pg_temp.q('o3', 'O')); perform pg_temp.px('o1', .40, .41); perform pg_temp.px('o2', .30, .31); perform pg_temp.px('o3', .28, .29); perform pg_temp.buy('o1', 0, 1000);
+  perform pg_temp.res('o3', 'final', 0); perform pg_temp.calm(); perform pg_temp.px('o1', .60, .61); perform pg_temp.px('o2', .39, .40);
+  perform pg_temp.fails($q$select pg_temp.bet('o2', 0, 138, 1000)$q$, 'win whatever happens');
+end $$;
+-- a price that was gone for hours and comes back somewhere else is news too
+select pg_temp.px('o2', null, null); select pg_temp.pass(7200); select pg_temp.px('o2', .50, .51); select pg_temp.eq(pg_temp.bet('o2', 0, -113, 100, gen_random_uuid(), 2) #>> '{shut}', 'moving', 'back, 10 cents away');
 
 -- ---------- limits
-select pg_temp.px('c1', .50, .52);  select pg_temp.pass(1801); select pg_temp.px('c1', .50, .52);
+select pg_temp.px('c1', .50, .52);  select pg_temp.calm(); select pg_temp.px('c1', .50, .52);
 select pg_temp.fails($$select pg_temp.bet('c1', 0, -118, 100001)$$, '100,000 is the most');
 select pg_temp.cat(pg_temp.q('f1', 'F')); select pg_temp.px('f1', .03, .04);
 select pg_temp.fails($$select pg_temp.bet('f1', 0, 1567, 90000)$$, '1,000,000 at most');
@@ -212,7 +228,7 @@ do $$ declare i text; begin for i in select distinct market_id from public.casin
 select pg_temp.exact('losers');
 
 -- ---------- EVERY WAY IT CAN END. One ticket on each side of each.
-do $$ declare i int; k text; yes bigint; no_ bigint; b1 bigint; b2 bigint; kinds text[] := array['w1', 'w0', 'half', 'third', 'gone', 'never']; v public.casino_mkt_tickets; z public.casino_mkt_tickets; begin
+do $$ declare i int; k text; yes bigint; no_ bigint; b1 bigint; b2 bigint; kinds text[] := array['w1', 'w0', 'half', 'third', 'gone', 'never']; v public.casino_mkt_tickets; z public.casino_mkt_tickets; s0 bigint; s1 bigint; begin
   foreach k in array kinds loop
     perform pg_temp.cat(pg_temp.q(k, 'G' || k, '{"one": false}')); perform pg_temp.px(k, .50, .52);
     yes := pg_temp.buy(k, 0, 1000, 1); no_ := pg_temp.buy(k, 1, 1000, 2);
@@ -235,9 +251,10 @@ do $$ declare i int; k text; yes bigint; no_ bigint; b1 bigint; b2 bigint; kinds
     end if;
     select * into v from public.casino_mkt_tickets where id = yes; select * into z from public.casino_mkt_tickets where id = no_;
     perform pg_temp.eq(v.status || ' ' || z.status, case k when 'w1' then 'won lost' when 'w0' then 'lost won' else 'refunded refunded' end, k);
-    perform pg_temp.eq(pg_temp.bal(1) - b1, case k when 'w1' then v.pays when 'w0' then 0 else 1000 end, k || ': yes paid'); perform pg_temp.eq(pg_temp.bal(2) - b2, case k when 'w1' then 0 when 'w0' then z.pays else 1000 end, k || ': no paid');
+    s0 := case k when 'half' then least(1000, floor(v.pays * .5)) when 'third' then least(1000, floor(v.pays * .3333)) else 1000 end; s1 := case k when 'half' then least(1000, floor(z.pays * .5)) when 'third' then least(1000, floor(z.pays * .6667)) else 1000 end;
+    perform pg_temp.eq(pg_temp.bal(1) - b1, case k when 'w1' then v.pays when 'w0' then 0 else s0 end, k || ': yes paid'); perform pg_temp.eq(pg_temp.bal(2) - b2, case k when 'w1' then 0 when 'w0' then z.pays else s1 end, k || ': no paid');
     perform pg_temp.pass(601); perform pg_temp.res(k, 'final', 1); perform public.casino_mkt_settle(); perform pg_temp.res(k, 'final', 0); perform public.casino_mkt_settle();
-    perform pg_temp.eq(pg_temp.bal(1) - b1, case k when 'w1' then v.pays when 'w0' then 0 else 1000 end, k || ': once, whatever is read afterwards');
+    perform pg_temp.eq(pg_temp.bal(1) - b1, case k when 'w1' then v.pays when 'w0' then 0 else s0 end, k || ': once, whatever is read afterwards');
   end loop;
   perform pg_temp.check((select corrected is not null from public.casino_mkt_markets where id = 'w1'), 'a result that changed after paying is kept for a person'); perform pg_temp.check(public.casino_mkt_health()->>'problems' like '%changed after paying%', 'and reported');
   perform pg_temp.exact('endings');
@@ -271,7 +288,7 @@ do $$ declare b bigint; t bigint; v bigint; k uuid := gen_random_uuid(); n int; 
   perform pg_temp.eq(pg_temp.sell(t, v + 500) ->> 'value', v::text, 'a number they made up');
   perform pg_temp.eq(pg_temp.sell(t, v, k)->>'ok', 'true', 'asked'); perform pg_temp.eq(pg_temp.bal(), b, 'nothing yet');
   perform pg_temp.pass(9); perform pg_temp.px('j1', .10, .11); perform pg_temp.eq(pg_temp.ask(), 'moved: moving', 'bad news while it waited'); perform pg_temp.eq(pg_temp.bal(), b, 'no sale');
-  perform pg_temp.pass(1801); perform pg_temp.px('j1', .60, .61); perform pg_temp.pass(1801); perform pg_temp.px('j1', .60, .61); v := (pg_temp.state(t) #>> '{open,0,cash}')::bigint; k := gen_random_uuid();
+  perform pg_temp.calm(); perform pg_temp.px('j1', .60, .61); perform pg_temp.calm(); perform pg_temp.px('j1', .60, .61); v := (pg_temp.state(t) #>> '{open,0,cash}')::bigint; k := gen_random_uuid();
   perform pg_temp.sell(t, v, k); perform pg_temp.sell(t, v, k); perform pg_temp.pass(9); perform pg_temp.px('j1', .60, .61); perform pg_temp.eq(pg_temp.ask(), 'done', 'sold'); perform pg_temp.eq(pg_temp.bal(), b + v, 'for what it said');
   perform pg_temp.fails(format('select pg_temp.sell(%s, %s)', t, v), 'isn''t open'); perform pg_temp.final('j1', 1); perform pg_temp.eq(pg_temp.bal(), b + v, 'and that was the end of it');
   -- settled while the cash-out waits: paid once, as settled
@@ -298,7 +315,7 @@ end $$;
 -- ---------- chips that ride for months: never worth more than they cost, less as the chance falls, nothing when as good as lost
 do $$ declare t bigint; tot bigint; k public.casino_mkt_tickets; begin
   update public.casino_mkt_tickets set status = 'lost', settled_at = now() where user_id = pg_temp.u(1) and status = 'open';
-  perform pg_temp.cat(pg_temp.q('l1', 'L')); perform pg_temp.px('l1', .40, .42); perform pg_temp.pass(1801); perform pg_temp.px('l1', .40, .42); tot := public.casino_total(pg_temp.u(1));
+  perform pg_temp.cat(pg_temp.q('l1', 'L')); perform pg_temp.px('l1', .40, .42); perform pg_temp.calm(); perform pg_temp.px('l1', .40, .42); tot := public.casino_total(pg_temp.u(1));
   t := pg_temp.buy('l1', 0, 10000); perform pg_temp.eq(public.casino_total(pg_temp.u(1)), tot, 'a bet changes nothing');
   perform pg_temp.px('l1', .80, .82); perform pg_temp.eq(public.casino_total(pg_temp.u(1)), tot, 'going well: still what it cost, so nobody becomes the Lord on a price');
   perform pg_temp.px('l1', .20, .21); perform pg_temp.eq(public.casino_riding(pg_temp.u(1)), 5000::bigint, 'half the chance, half the chips');
@@ -307,7 +324,7 @@ do $$ declare t bigint; tot bigint; k public.casino_mkt_tickets; begin
 end $$;
 -- the reload: not while real chips are riding, yes once they're as good as gone
 do $$ declare r jsonb; begin
-  perform pg_temp.pass(1801); perform pg_temp.px('l1', .40, .42); perform pg_temp.check(public.casino_riding(pg_temp.u(1)) > 0, 'back in it');
+  perform pg_temp.calm(); perform pg_temp.px('l1', .40, .42); perform pg_temp.check(public.casino_riding(pg_temp.u(1)) > 0, 'back in it');
   perform public.casino_apply(pg_temp.u(1), 'test', -pg_temp.bal(1), '{}'); perform casino_test.as_user(pg_temp.u(1));
   r := public.casino_broke(public.casino_reload_phrase()); perform pg_temp.eq(r->>'reason', 'open_hand', 'no reload while chips are out');
   perform pg_temp.px('l1', null, .02); r := public.casino_broke(public.casino_reload_phrase()); perform pg_temp.eq(r->>'balance', '1000', 'reload once the ticket is as good as lost');

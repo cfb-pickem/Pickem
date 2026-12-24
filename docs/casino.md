@@ -1004,9 +1004,61 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
 - Tests: `tools/casino/sportslive.test.mjs`, `tools/casino/sql/sportsbook_live.test.sql` (the touchdown attack, seven ways),
   `tools/casino/e2e/sportslive.mjs`, and `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).
 
+## The big board (2026-12-23, migration 20261224200000, `js/casino/markets.js` + `marketsLogic.js`)
+
+Charlie: "Can we let them bet on anything polymarket can". Sports tab, "Markets": single play-money bets on open questions
+about futures, other sports, movies, politics, money, crypto and tech.
+
+- **Source**: Polymarket's public API (questions, order books, results). Reads only: no account, key, wallet or trade, a small
+  part of its published rate limits, and its name isn't on the page. Its terms: the API docs call the data public with no
+  sign-in and invite integrations; US people are barred from *trading*, not reading. There is also a general line against
+  scraping and data mining, and copying question and rule text isn't addressed. So: not forbidden, but less clearly allowed
+  than reading live odds. If they object: `markets.sh off` and unload the reader.
+- **The reader** is `tools/casino/markets/run.mjs`, LaunchAgent `com.pickem.markets` on the Mac (copy in `~/pickem-markets`,
+  put there by `install.sh`). Plain code, no model. Every question about every 15 minutes, every price every 5, prices of what
+  somebody is looking at every 3 seconds, results of open tickets every 3 minutes. It hands everything to `casino_mkt_push()`,
+  which decides everything about money. If it stops, the board empties itself within 15 minutes and nothing new can be bet.
+- **What's listed**: at least $5,000 on the book, $5,000 traded ever and $500 traded today; $50 or more waiting on both sides
+  within 4 cents; a side that costs 3 to 95. Busiest first, repeats of one theme pushed down. The front is a few of each.
+- **What's left out** (`logic.mjs`, checked by tag, by words in the title, question and answer, and by words in the rule):
+  deaths, war, terror, disasters, sexual content, crimes and courts, private lives, slurs, and leaders leaving office (that
+  can turn on a death). A category it doesn't know is hidden. Good questions get lost this way; that's the deal. Also out:
+  anything on an NFL, college football, NBA or college basketball game (the Games board has those), minutes-long price bets,
+  "Other", placeholders, and questions already in review.
+- **Switches**: `tools/casino/markets.sh off | on | status`, `find <words>`, `hide | show <shelf | event:N | question:N>`.
+- **Price**: what a side costs to buy plus 2 cents, rounded against the player.
+- **The wait**: a bet and a cash-out each wait 8 seconds. The stake leaves the wallet when the bet is asked for, so there's no
+  free change of mind, and comes back if the bet doesn't go in. It goes in only on a price read *after* the wait, within 1.5
+  cents of the one they saw, with the question still open and nobody having reported a result. The slack is smaller than the
+  margin.
+- **Jumps**: a price 6 cents off the last one (or that changed a long shot by 60%) closes that question for 10 minutes,
+  also when it comes back after a gap. Betting stops an hour before the listed end, or at the start of a match.
+- **No sure things**: never both sides of a question. Where exactly one answer wins, a player's tickets together may not win
+  whatever happens, and the event closes while its prices don't add up. Anywhere else, one question of an event at a time.
+  Singles only, never in a parlay.
+- **Limits**: 100,000 a ticket (the room's own limits still apply), 1,000,000 back at most, 250,000 on one event, 30 open,
+  and 5,000,000 at risk for the house on one event. No bets while a bonus clock runs.
+- **Paying**: only on the final result. Both the question feed and the order-book service have to call it closed and the same
+  answer, and it has to read the same again 10 minutes later. A price near 100, a proposed result or a disputed one pays
+  nothing. A split (50/50) pays that share of the ticket, at most the stake: a full refund would make a favorite worth more
+  than it cost. Gone from the market for 7 days, or no result 60 days after its latest end date: stake back. A date that
+  slips moves the clock. A ticket keeps the question and rule the player read; a question whose number starts meaning
+  something else is switched off and its result ignored. A result that changes after paying is reported, never clawed back.
+- **Chips locked for months.** An open ticket counts as chips riding (total, leaderboard, VIP rooms, the Lord) at what it
+  cost, less as its chance falls, never more, and nothing once its chance is under 3%. Why: at full cost a dead ticket would
+  hold a status or block a reload until 2028; at market value a price swing could make somebody the Lord. The reload stays
+  closed while a ticket still counts for anything; cashing out frees the chips. The heist still wants nothing riding. Bowl
+  Mania's tiebreak still reads the wallet only, so chips in a ticket don't count there. Cash-out is the market's buying price
+  less 2 cents, never in the last hour or once a result is in review.
+- **Shared code touched**: `casino_riding` and `casino_house`, two lines each. Ledger game `sportsbook`, ticket `m<number>`.
+- **Watchdog**: `casino_mkt_health()`, service `markets` in `~/uptime`: restarts the reader, and texts Charlie after 30
+  minutes if that didn't help.
+- Tests: `tools/casino/markets.test.mjs`, `sql/markets.test.sql`, `e2e/markets.mjs` (lite stack), and by hand
+  `node tools/casino/markets/run.mjs --dry --bad` (reads everything, writes nothing, prints what it hid and why).
+
 ## Who wins the pick'em playoffs (2026-12-23, migration 20261224150000, `js/casino/title.js`)
 
-Charlie: "let people bet picky bucks on live odds as to who will win our pickem playoffs". Sports tab, "Our playoffs".
+Charlie: "let people bet picky bucks on live odds as to who will win our pickem playoffs". Sports tab, "Playoffs".
 
 - **The chance** is the leaderboard's own "Chance to Win" (`js/playoffWinOdds.js`), worked out exactly in SQL instead of
   simulated (`casino_title_input` -> `casino_title_odds`): graded games, picks that have shown, the live score and line for a

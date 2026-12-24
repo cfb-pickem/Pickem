@@ -106,7 +106,7 @@ export default function mount(el, casino) {
   el.innerHTML = `<div class="csb" data-testid="sportsbook">
     <div class="cz-sub" role="group" aria-label="Sportsbook">
       <button type="button" data-view="games" aria-pressed="true" data-testid="sports-view-games">Games</button>
-      <button type="button" data-view="title" aria-pressed="false" data-testid="sports-view-title">Our playoffs</button>
+      <button type="button" data-view="title" aria-pressed="false" data-testid="sports-view-title">Playoffs</button>
       <button type="button" data-view="markets" aria-pressed="false" data-testid="sports-view-markets">Markets</button>
       <button type="button" data-view="bets" aria-pressed="false" data-testid="sports-view-bets">My bets</button>
     </div>
