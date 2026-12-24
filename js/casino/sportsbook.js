@@ -14,6 +14,7 @@ import { priceText, combine, spreadText, quote, pickText, byDay, timeText, dayTi
 import mountMarkets from './markets.js';
 import { mountTitle } from './title.js';
 import { mountCashout } from './cashout.js';
+import { mountMany } from './cashmany.js';
 
 const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
 
@@ -79,7 +80,8 @@ const RULES = `<details class="csb-rules" data-testid="sports-rules"><summary>Ho
 <li>Payouts round down to a whole Picky Buck. One ticket pays <span data-maxpay></span> at most, and you can have <span data-maxopen></span> open.</li>
 <li>The room and Diamond bonuses don't apply here. Bets pay the posted price.</li>
 <li>Bets pay a few minutes after the game goes final.</li>
-<li>Cash out is in My bets. The amount is what your bet is worth right now, less a small cut for the house. It waits a few seconds like a live bet, and pays the amount shown or nothing. It pauses for a moment after a score.</li></ul></details>`;
+<li>Cash out is in My bets. The amount is what your bet is worth right now, less a small cut for the house. It waits a few seconds like a live bet, and pays the amount shown or nothing. It pauses for a moment after a score.</li>
+<li>To cash out several bets, tap Cash out several at once and tick them. Each one is still checked by itself, so some can pay while others stay on.</li></ul></details>`;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -245,7 +247,7 @@ export default function mount(el, casino) {
     $('[data-view="bets"]').textContent = all ? `My bets (${all})` : 'My bets';
     $('[data-testid="mkt-bets"]').dataset.show = bets;
     const html = `<div class="csb-lg" role="group" aria-label="My bets">${[['open', 'Open'], ['live', 'Live now'], ['settled', 'Settled']].map(([k, label]) =>
-      `<button type="button" data-bets="${k}" aria-pressed="${k === bets}" data-testid="sports-bets-${k}">${label}${count[k] ? ` (${count[k]})` : ''}</button>`).join('')}</div>${
+      `<button type="button" data-bets="${k}" aria-pressed="${k === bets}" data-testid="sports-bets-${k}">${label}${count[k] ? ` (${count[k]})` : ''}</button>`).join('')}</div><div data-many></div>${
       list[bets].map(card).join('') || `<p class="csb-none">${NONE[bets]}</p>`}`;
     if (html === shownBets) return;
     const pane = $('[data-pane="bets"]'), rows = new Map([...pane.querySelectorAll('[data-cash]')].map(x => [x.dataset.cash, x]));
@@ -284,14 +286,22 @@ export default function mount(el, casino) {
     return s;
   }
 
-  const markets = mountMarkets($('[data-pane="markets"]'), casino, { slip, clear, tickets: $('[data-testid="mkt-bets"]'), onCount: n => { if (n !== nBoard) { nBoard = n; drawBets(); } } });
+  // My open bets as they're on the screen, for cashing out several at once
+  const nameOf = t => (!t.legs ? `${t.title}, ${t.label}` : t.legs.length > 1 ? `${t.legs.length}-pick parlay: ${t.legs.map(l => pickText(l, l)).join(', ')}` : `${pickText(t.legs[0], t.legs[0])}, ${gameText(t.legs[0])}`);
+  const cashable = () => (!st || bets === 'settled' ? [] : [
+    ...[...(st.open || []), ...(st.futures || []).filter(t => t.status === 'open')].filter(t => bets === 'open' || isOn(t)).sort((a, b) => new Date(b.placed_at) - new Date(a.placed_at))
+      .map(t => ({ id: `s${t.id}`, ticket: t.id, board: false, name: nameOf(t), ...cashOut.offer(t.id) })),
+    ...(bets === 'open' ? markets.offers().map(t => ({ id: `m${t.ticket}`, board: true, ...t })) : [])]);
+  const many = mountMany($('.csb'), casino, { steady, list: cashable, on: () => cashOut.on, repaint: () => { cashOut.paint(); markets.redraw(); },
+    onDone: async paid => { await refresh(); if (paid) casino.roundOver(); } });
+  const markets = mountMarkets($('[data-pane="markets"]'), casino, { slip, clear, tickets: $('[data-testid="mkt-bets"]'), mark: id => many.mark(`m${id}`), fresh: () => many.draw(), onCount: n => { if (n !== nBoard) { nBoard = n; drawBets(); } } });
   const title = mountTitle($('[data-pane="title"]'), casino, { slip, steady, clear });
-  const cashOut = mountCashout($('[data-pane="bets"]'), casino, { steady, showing: () => showing() && view === 'bets', onDone: async paid => { await refresh(); if (paid) casino.roundOver(); } });
+  const cashOut = mountCashout($('[data-pane="bets"]'), casino, { steady, mark: id => many.mark(`s${id}`), fresh: () => many.draw(), showing: () => showing() && view === 'bets', onDone: async paid => { await refresh(); if (paid) casino.roundOver(); } });
   function show(v) {
     view = v;
     el.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.view === v)));
     el.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== v; });
-    slip.fold(v === 'bets');
+    slip.fold(v === 'bets'); many.show(v === 'bets');
     refresh();
   }
   el.addEventListener('click', e => {
@@ -301,7 +311,7 @@ export default function mount(el, casino) {
     if (!b) return;
     if (b.dataset.none !== undefined) casino.toast(b.dataset.none || "That one isn't offered right now.");
     else if (b.dataset.view) show(b.dataset.view);
-    else if (b.dataset.bets) { bets = b.dataset.bets; drawBets(); }
+    else if (b.dataset.bets) { bets = b.dataset.bets; drawBets(); many.show(true); }
     else if (b.dataset.lg) { league = b.dataset.lg; drawBoard(); }
     else if (b.dataset.g) {
       const live = !!b.dataset.live, g = (live ? liveGame : gameOf)(Number(b.dataset.g));
@@ -318,6 +328,7 @@ export default function mount(el, casino) {
   // live prices in between, only while there's a live game to bet and someone looking
   const tick = () => setTimeout(async () => { try { if (st && st.live_on && playing() && view === 'games' && showing() && !slip.busy) await prices(); } catch { /* the next one */ } finally { tick(); } }, PRICES_MS);
   tick();
+  setInterval(() => { if (showing() && view === 'bets') many.look(); }, PRICES_MS);
   setInterval(() => { if (showing()) ages(); }, 5000);
   document.addEventListener('visibilitychange', () => { if (showing() && !slip.busy) refresh(); });
   document.querySelector('[data-tab="sportsbook"]')?.addEventListener('click', () => { if (st && !slip.busy) refresh(); });

@@ -41,17 +41,20 @@ export const missText = a => (a.outcome === 'settled' ? 'The game was over first
   : a.outcome === 'late' ? 'It took too long. Your bet is still on.'
   : `${a.why === 'just scored' ? 'Someone scored' : 'The price dropped'} before it went in. Your bet is still on.`);
 
-/** pane: My bets. steady: nothing under a finger is redrawn (sportsbook.js). showing(): is it on screen. onDone(): a ticket closed, read everything again. */
-export function mountCashout(pane, casino, { steady, showing, onDone }) {
+/** pane: My bets. steady: nothing under a finger is redrawn (sportsbook.js). showing(): is it on screen. onDone(): a ticket closed, read everything again.
+ *  mark(id): what several-at-once (cashmany.js) puts there instead. fresh(): new amounts came in, or ran out. */
+export function mountCashout(pane, casino, { steady, showing, onDone, mark, fresh }) {
   if (!document.getElementById('casino-cash-css')) document.head.appendChild(Object.assign(document.createElement('style'), { id: 'casino-cash-css', textContent: CSS }));
   let st = null, sure = 0, ask = null, busy = false, seen = Date.now();
+  const old = () => Date.now() - seen > 15000;
   const msgs = new Map(), of = id => st && st.tickets.find(t => t.id === id);
 
   function row(id) {
     const t = of(id), msg = msgs.get(id), m = msg ? `<p class="cco-msg" data-testid="cash-msg">${msg}</p>` : '';
+    const many = mark(id); if (many) return many;
     if (!st || !st.on || !t) return '';
     if ((ask && ask.ticket === id) || t.waiting) return `<p data-testid="cash-wait" aria-live="polite">Cashing out ${fmt((ask && ask.ticket === id ? ask : t.waiting).amount)}. Checking the price, this takes a few seconds...</p>`;
-    if (Date.now() - seen > 15000) return '<p data-testid="cash-paused">Cash out paused: no connection.</p>';       // never an old number
+    if (old()) return '<p data-testid="cash-paused">Cash out paused: no connection.</p>';       // never an old number
     if (!t.offer) { const w = whyText(t.why, t.game); return w ? `${m}<p data-testid="cash-paused">${w}</p>` : m; }
     if (sure === id) return `<div class="cco-two"><button type="button" class="cco-yes" data-cash-go="${id}" data-amount="${t.offer}" data-testid="cash-yes">Take <b>${fmt(t.offer)}</b></button>
       <button type="button" data-cash-no="${id}" data-testid="cash-no">Keep the bet</button></div><p>This closes the bet for good.</p>`;
@@ -65,6 +68,7 @@ export function mountCashout(pane, casino, { steady, showing, onDone }) {
       d.classList.add('cco');
       if (d._cash !== h) { const f = d.contains(document.activeElement) && document.activeElement.dataset.testid; d.innerHTML = h; d._cash = h; if (f) d.querySelector(`[data-testid="${f}"]`)?.focus({ preventScroll: true }); }
     }
+    fresh();
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -110,5 +114,12 @@ export function mountCashout(pane, casino, { steady, showing, onDone }) {
   });
   const again = () => setTimeout(async () => { try { if (!busy && showing() && pane.querySelector('[data-cash]')) await read(); } catch { paint(); } finally { again(); } }, POLL_MS);
   again();
-  return { paint, refresh: () => (busy || !pane.querySelector('[data-cash]') ? null : read().catch(paint)) };
+  /** What a ticket pays this second, for cashing out several: the same number its own button shows, and why when there's none. */
+  function offer(id) {
+    const t = of(id);
+    if (!st || !t || old()) return { amount: null, why: st ? 'Cash out paused: no connection.' : 'Getting a price.' };
+    if (t.waiting || (ask && ask.ticket === id)) return { amount: null, why: 'Already being cashed out.' };
+    return t.offer ? { amount: t.offer, why: '' } : { amount: null, why: whyText(t.why, t.game) || 'No price right now.' };
+  }
+  return { paint, offer, get on() { return !!(st && st.on); }, refresh: () => (busy || !pane.querySelector('[data-cash]') ? null : read().catch(paint)) };
 }

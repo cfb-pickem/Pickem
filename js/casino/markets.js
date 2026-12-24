@@ -70,7 +70,7 @@ const HOW = `<details class="cmk-how" data-testid="mkt-rules"><summary>How it wo
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export default function mount(el, casino, { slip, clear, tickets: mine, onCount = () => {} }) {
+export default function mount(el, casino, { slip, clear, tickets: mine, onCount = () => {}, mark = () => '', fresh = () => {} }) {
   if (!document.getElementById('casino-mkt-css')) {
     const s = document.createElement('style'); s.id = 'casino-mkt-css'; s.textContent = CSS; document.head.appendChild(s);
   }
@@ -217,17 +217,26 @@ export default function mount(el, casino, { slip, clear, tickets: mine, onCount 
   let sure = null, sold = {};      // the ticket whose cash-out was tapped once; what became of the last try
   const ticket = t => `<article class="cmk-k" data-testid="mkt-ticket" data-status="${t.status}"><header><span>${esc(pickName(t, t.side))} (${priceText(t.price)})</span><b class="${t.status}">${
     t.status === 'open' ? `${fmt(t.stake)} to get ${fmt(t.pays)}` : DID[t.status](t)}</b></header><p>${esc(t.title)}</p>
-    ${t.status === 'open' ? `<p class="cmk-w">${esc(ticketNote(t))}</p>${sold[t.id] ? `<p class="cmk-msg" role="status">${esc(sold[t.id])}</p>` : ''}${t.cash ? `<button type="button" class="cmk-cash" data-cash="${t.id}" ${busy ? 'disabled' : ''} data-testid="mkt-cash">${
-      sure && sure.id === t.id ? (busy ? 'Checking the price...' : `Take ${fmt(t.cash)}? Tap again`) : `Cash out ${fmt(t.cash)}`}</button>` : ''}` : t.why ? `<p class="cmk-w">${esc(t.why)}</p>` : ''}</article>`;
+    ${t.status === 'open' ? `<p class="cmk-w">${esc(ticketNote(t))}</p>${sold[t.id] ? `<p class="cmk-msg" role="status">${esc(sold[t.id])}</p>` : ''}${mark(t.id) || (t.cash ? `<button type="button" class="cmk-cash" data-cash="${t.id}" ${busy ? 'disabled' : ''} data-testid="mkt-cash">${
+      sure && sure.id === t.id ? (busy ? 'Checking the price...' : `Take ${fmt(t.cash)}? Tap again`) : `Cash out ${fmt(t.cash)}`}</button>` : '')}` : t.why ? `<p class="cmk-w">${esc(t.why)}</p>` : ''}</article>`;
   function drawMine() {
     if (!st) return;
     onCount(st.open.length);
     const part = (k, list) => (list.length ? `<div data-part="${k}"><h3>From the big board</h3>${list.map(ticket).join('')}</div>` : '');
     const html = part('open', st.open) + part('settled', st.settled);      // My bets shows one of them at a time
     if (mine.dataset.shown !== html) { mine.innerHTML = html; mine.dataset.shown = html; }
+    fresh();
   }
   // side names live on the ticket under other names than on the board
-  const shape = s => { for (const t of [...s.open, ...s.settled]) { t.side0 = t.side1 = t.side_name; } return s; };
+  // For cashing out several (cashmany.js): what each open ticket pays, only while its price is fresh enough for the server to take.
+  let seen = 0, lag = 0;
+  const offer = t => {
+    if (Date.now() - seen > 15000) return { amount: null, why: 'Cash out paused: no connection.' };
+    if (!t.cash) return { amount: null, why: ticketNote(t).startsWith('Ends') || ticketNote(t).startsWith('Starts') ? 'No cash out price right now.' : ticketNote(t) };
+    return !t.cash_at || Date.now() + lag - new Date(t.cash_at) > 40000 ? { amount: null, why: 'Getting a fresh price...' } : { amount: t.cash, why: '' };
+  };
+  const offers = () => (st ? st.open.map(t => ({ ticket: t.id, name: `${pickName(t, t.side)}, ${t.title}`, ...offer(t) })) : []);
+  const shape = s => { seen = Date.now(); lag = new Date(s.now) - seen; for (const t of [...s.open, ...s.settled]) { t.side0 = t.side1 = t.side_name; } return s; };
   async function state() {
     try { const s = await casino.rpc('casino_mkt_state', { p_ticket: sure ? sure.id : null }); casino.setBalance(s.balance, { bg: true }); st = shape(s); free(drawMine); } catch { /* the next look */ }
   }
@@ -274,5 +283,5 @@ export default function mount(el, casino, { slip, clear, tickets: mine, onCount 
   setInterval(() => { if (busy) return; if (showing() && !ev) load(); if (showing() || showingMine()) state(); }, 60000);
   setInterval(() => { if (busy || slip.busy) return; if (ev && showing()) openEvent(ev.id, false); else if (showingMine() && st && st.open.length && !busy) state(); }, 4000);
   load(); state();
-  return { light: () => { if (ev) free(drawEvent); }, show() { if (!ev) load(); }, mine: state };
+  return { light: () => { if (ev) free(drawEvent); }, show() { if (!ev) load(); }, mine: state, offers, redraw: drawMine };
 }

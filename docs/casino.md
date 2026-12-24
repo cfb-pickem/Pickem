@@ -1069,6 +1069,14 @@ their own (`casino_mkt_sell`).
   asked if the offer hasn't dropped by more than `slack` (75%) of the house's part, so what is paid is always under what the
   market itself pays at that moment. Otherwise nothing happens and the bet stays on. No cancelling; dead after 45 s. A playoff
   bet is worked out and paid on the spot, like the bet itself.
+- **Several at once** (2026-12-24, migration 20261225040000, `js/casino/cashmany.js`; Charlie: "let people cash out multiple bets at
+  once"). "Cash out several at once" in My bets puts a tick box on every open ticket (games, parlays, playoffs, the big board), with
+  All, a running total and one button. `casino_cash_many()` gets the list in one call, each ticket with the amount on the screen and
+  a key of its own, and hands each to the function that cashes it out alone (`casino_cash_out`, `casino_mkt_sell`). It decides
+  nothing about money itself, so together or alone a bet ends the same way; `cash_many.test.sql` holds twins to prove it.
+  All are asked in the same moment and none can be pulled back: nobody picks the next one after seeing how the last went, and a bet
+  that fell during the wait stays on while the rest pay. The page lists what was paid, what wasn't and why.
+  The big board takes one waiting cash-out per ticket now (it was one waiting anything per player); bets there are still one at a time.
 - **When there's no amount**, the row says why: a football score until both feeds agree and 20 s more, feeds that disagree, a
   read older than 15 s (60 before a game), a thin market, a final waiting to be counted, playoffs shut (`casino_title_shut`),
   worth nothing. It stays open in the last minutes and overtime, unlike new bets.
@@ -1078,7 +1086,7 @@ their own (`casino_mkt_sell`).
   transaction; the ledger allows one credit per ticket. While it waits the ticket is open: it rides, it counts for the 20 and
   for sure wins, and settling may beat it. Nothing changes about bonus clocks, VIP or the Lord: no bet is made.
 - **Off**: `tools/casino/sportsbook.sh cash-off` (`cash-on`, `status`). Bets go on as before. If the Mac stops, cash out pauses by
-  itself. `casino_cash_health()`: `wrong` must be 0.
+  itself. `casino_cash_health()`: `wrong` must be 0. The switch closes several-at-once for every kind of bet, the big board too (one by one still works there).
 - **Measured 2026-12-23** (`~/cfb-pickem-private/cashout-20261223`): six games in play that night, every line people would
   hold, 169,000 looks: an amount 89% of the time, 4% worth nothing, 6% no fair price, 1% waiting after a score; last two
   minutes 64%, and 22% worth nothing. 86% of asks paid as shown. The house kept 8% on average, 5.5% typically; 0.12% of payments
@@ -1086,7 +1094,7 @@ their own (`casino_mkt_sell`).
   simple rule (out at +20%, at -20%, after a jump, after a drop, at any minute) gives back less than was staked. The market
   moves 15 to 55 s before ESPN's football score does, and knowing a score 5 to 30 s before ESPN loses too.
 - Tests: `tools/casino/sql/cash_out.test.sql`, `cash_title.test.sql`, `tools/casino/cashout.test.mjs`,
-  `tools/casino/cashout-race.mjs` and `e2e/cashout.mjs` (lite stack).
+  `tools/casino/cashout-race.mjs` and `e2e/cashout.mjs` (lite stack). Several at once: `cash_many.test.sql`, `cashmany-race.mjs`, `e2e/cashmany.mjs`.
 
 ## The big board (2026-12-23, migration 20261224200000, `js/casino/markets.js` + `marketsLogic.js`)
 
