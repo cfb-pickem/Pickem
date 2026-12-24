@@ -145,7 +145,7 @@ export default function mount(el, casino) {
     return `<article class="csb-g csb-on" data-testid="sports-live" data-shut="${esc(g.shut || '')}"><div class="csb-row csb-hd"><span>${esc(g.detail || 'On now')}</span><span>Spread</span><span>To win</span><span>Total</span></div>
       ${row(short(g.away, g.away_abbr), g.away_score, d > 0, 'away')}${row(short(g.home, g.home_abbr), g.home_score, d < 0, 'home')}${why ? `<p class="csb-note" data-testid="sports-paused">${why}</p>` : ''}</article>`;
   };
-  const showLive = g => (g.status === 'in' && (!g.shut || pauseText(g.shut)) ? liveCard(g) : liveRow(g));
+  const showLive = g => (g.status === 'in' && (g.ml || g.spread || g.total || pauseText(g.shut)) ? liveCard(g) : liveRow(g));
   function emptyText() {
     const l = (st.leagues || []).find(x => x.key === league) || {};
     return l.next_at ? `${esc(l.label)}: no lines right now. The next game is ${dayTimeText(l.next_at)}. Lines usually go up the day before.`
