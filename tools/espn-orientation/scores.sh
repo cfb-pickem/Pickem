@@ -40,4 +40,9 @@ $P -f $mig/20261205040000_orient_espn_scores_to_our_home.sql >/dev/null
 echo "== after the migration"
 out=$($P $fx -f $here/scores_test.sql | grep -E "PASS|FAIL|passed")
 echo $out
-[[ $out != *FAIL* ]]
+echo "== every changed row tells the open pages, and a broken broadcast never costs a score"
+$P -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if; if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if; end \$\$" >/dev/null
+$P -f $mig/20261225130000_all_games_tells_pages.sql >/dev/null
+tell=$($P $fx -f $here/tell_test.sql | grep -E "PASS|FAIL")
+echo $tell
+[[ $out$tell != *FAIL* && $tell == *PASS* ]]

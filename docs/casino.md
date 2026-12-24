@@ -1252,4 +1252,6 @@ grows with the number of API calls, whatever they do. So:
 - A table where only I can change something (`solo`) checks in every 4 to 5 seconds and right when a clock runs out; a
   shared one every 1.2. A table's chat waits for its poke and polls every 10 (4 when the socket is down).
 - A program on the Mac asks for everything in one call a round, and slows down when nobody is around.
+- Don't listen to a table with `postgres_changes`: it holds four database connections and reads the change log twice a
+  second while anybody listens. Send a message from a trigger instead (`trg_tell_pages` on `all_games`).
 - Watchdog: uptime service `database-disk`.

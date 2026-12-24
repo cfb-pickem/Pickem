@@ -3313,9 +3313,10 @@
     // doesn't keep hitting Supabase every 30s; it refreshes immediately on return.
     let liveTickerWanted = false;
 
-    // REALTIME. One channel for the life of the page, listening for UPDATEs to
-    // all_games. A change to a game on the board triggers the same refresh the
-    // poll does, a beat later so a pass that writes several rows repaints once.
+    // REALTIME. One channel for the life of the page. all_games sends a message
+    // for every row that changed (trigger trg_tell_pages). A change to a game on
+    // the board triggers the same refresh the poll does, a beat later so a pass
+    // that writes several rows repaints once.
     // Everything the board shows still goes through refreshBadgesFromAllGames -
     // realtime only decides WHEN, never WHAT, so it cannot paint anything the
     // poll would not.
@@ -3326,9 +3327,9 @@
       if (realtimeChannel) return;
       try {
         realtimeChannel = supabase
-          .channel('all-games-live')
-          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'all_games' }, payload => {
-            const id = payload && payload.new && payload.new.GameId;
+          .channel('all-games')
+          .on('broadcast', { event: 'changed' }, ({ payload }) => {
+            const id = payload && payload.GameId;
             if (id == null || !liveTickerWanted || document.hidden) return;
             if (!gameIds.some(g => String(g) === String(id))) return;
             clearTimeout(realtimeTimer);

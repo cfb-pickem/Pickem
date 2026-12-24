@@ -1444,9 +1444,8 @@
     function subscribeLive(){
       if (liveChannel) return;
       liveChannel = supabase
-        .channel('stats-live')
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'all_games' }, payload => {
-          const row = payload && payload.new;
+        .channel('all-games')
+        .on('broadcast', { event: 'changed' }, ({ payload: row }) => {
           if (!row || !liveState || !liveState.gameIds.has(row.GameId) || document.hidden) return;
           if (row.winner != null && liveState.openStarted.has(row.GameId)) return scheduleFull();
           if (liveState.openStarted.has(row.GameId)) return scheduleOdds();
