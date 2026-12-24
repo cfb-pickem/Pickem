@@ -2,7 +2,7 @@
 // Runs inside run.mjs on its own loop, for the database's list of exactly the lines people hold. It reads the market's
 // books and says what each side could be sold for, or why there's no price. Every decision about money is the
 // database's (casino_cash_push). If it stops, cashing out pauses by itself within a minute; bets go on.
-import { top, agree } from './logic.mjs';
+import { top, agree, split } from './logic.mjs';
 import { worth } from './cashlogic.mjs';
 
 const LIVE_MS = 3000, PRE_MS = 10000, NONE_MS = 20000, HOLD_MS = 20000, ALIVE_MS = 90000, BREAK_MS = 600000;
@@ -13,7 +13,7 @@ const BREAKS = new Set(['STATUS_HALFTIME', 'STATUS_END_PERIOD', 'STATUS_END_OF_P
 export function held_(g, pm, now) {
   if (now - g.espnAt > 30000) return 'score feed is behind';
   if (football(g.league) && g.scoreAt && now - g.scoreAt < HOLD_MS) return 'just scored';
-  if (pm && !agree({ ...g, pmScore: g.pmFlip ? [pm.a, pm.h] : [pm.h, pm.a] })) return 'checking the score';
+  if (g.doubt || split(g) || pm && !agree({ ...g, pmScore: g.pmFlip ? [pm.a, pm.h] : [pm.h, pm.a] })) return 'checking the score';
   const ml = g.q && g.q.ml, ref = g.refAt > now - 60000 ? g.refP : null;
   return ref != null && ml && ml.bid != null && ml.ask != null && Math.abs((ml.bid + ml.ask) / 2 - ref) > 0.15 ? 'two feeds disagree' : null;
 }

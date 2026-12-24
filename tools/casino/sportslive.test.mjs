@@ -1,7 +1,7 @@
 // The in-game feed's decisions (tools/casino/sportslive/logic.mjs). Names and shapes are from real events of 2026-12-23.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, closing, agree, pause, fair, chanceAt } from './sportslive/logic.mjs';
+import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, closing, agree, pause, fair, chanceAt, take } from './sportslive/logic.mjs';
 import { reading } from './sportslive/pregame.mjs';
 
 const team = (displayName, name, location, abbreviation) => ({ displayName, name, location, shortDisplayName: location, abbreviation });
@@ -56,11 +56,46 @@ test('the book: best prices with real size, seen from our side', () => {
   assert.equal(seen({ bid: null, ask: 0.3, at: 1 }, false), null);
 });
 
-test('the main line sticks until it is lopsided, then moves to the closest to even', () => {
+test('the main line follows the game: it stays put only while no other line is clearly closer to even', () => {
   const r = (line, bid) => ({ line, q: { bid, ask: bid + 0.01, at: 1 } });
-  assert.equal(mainLine([r(-2.5, 0.58), r(-3.5, 0.5)], -2.5).line, -2.5);
+  assert.equal(mainLine([r(-2.5, 0.53), r(-3.5, 0.5)], -2.5).line, -2.5);              // no flapping between two that are as good
   assert.equal(mainLine([r(-2.5, 0.63), r(-3.5, 0.5)], -2.5).line, -3.5);
+  // 2026-12-24, Wyoming and Tulane: 59.5 stayed up at +122 / -157 for three minutes with 55.5 and 57.5 right there
+  assert.equal(mainLine([r(55.5, 0.54), r(57.5, 0.475), r(59.5, 0.41)], 59.5).line, 57.5);
   assert.equal(mainLine([{ line: -3.5, q: { bid: 0.4, ask: 0.6, at: 1 } }, { line: 1.5, q: null }], -3.5), null);
+});
+
+const T0 = 1e9, read = (home, away, clock, x = {}) => ({ home, away, period: 2, clock, status: 'STATUS_IN_PROGRESS', detail: `${clock} - 2nd`, ...x });
+const run = steps => steps.map(([sec, r]) => ({ sec, r })).reduce((g, { sec, r }) => { take(g, r, T0 + sec * 1000); return g; }, { league: 'cfb' });
+test('a score goes up at once, and down only when it stays down', () => {
+  let g = run([[0, read(10, 17, '6:41')]]);
+  take(g, read(10, 24, '6:00'), T0 + 41000);
+  assert.equal(g.away, 24); assert.equal(g.scoreAt, T0 + 41000); assert.ok(!g.doubt);
+  take(g, read(10, 17, '6:00'), T0 + 44000);                                             // an old page, or a touchdown taken back
+  assert.equal(g.away, 24, 'no jump back'); assert.ok(g.doubt);
+  assert.equal(pause({ ...g, prices: 3, pmScore: null }, T0 + 80000 - 36000 + 21000), 'checking the score');
+  take(g, read(10, 24, '5:58'), T0 + 47000); assert.ok(!g.doubt, 'it was an old page');
+  take(g, read(10, 17, '5:58'), T0 + 70000); take(g, read(10, 17, '5:58'), T0 + 79000);
+  assert.equal(g.away, 17, 'it stays down: taken back'); assert.equal(g.scoreAt, T0 + 79000); assert.ok(!g.doubt);
+});
+test('the clock shown never runs backwards or faster than time, and the real reading still closes betting', () => {
+  // as ESPN sent it on 2026-12-24: 6:41, 2:40 for two minutes, 6:39, 6:41, 6:39
+  const g = run([[0, read(10, 17, '6:41')], [105, read(10, 17, '2:40')]]);
+  assert.equal(g.detail, '6:41 - 2nd'); assert.equal(g.clock, '2:40');
+  take(g, read(10, 17, '6:39'), T0 + 125000); assert.equal(g.detail, '6:39 - 2nd');
+  take(g, read(10, 17, '6:41'), T0 + 128000); assert.equal(g.detail, '6:39 - 2nd', 'two seconds back: wait for it');
+  take(g, read(10, 17, '6:35'), T0 + 140000); assert.equal(g.detail, '6:35 - 2nd');
+  take(g, read(10, 17, '6:50'), T0 + 143000); take(g, read(10, 17, '6:50'), T0 + 175000); assert.equal(g.detail, '6:50 - 2nd', 'the officials put time back');
+  take(g, read(10, 17, '3:30'), T0 + 175000 + 200000); assert.equal(g.detail, '3:30 - 2nd', 'the feed was stuck: catch up at once');
+  take(g, read(10, 17, '0:00', { status: 'STATUS_HALFTIME', detail: 'Halftime' }), T0 + 380000); assert.equal(g.detail, 'Halftime');
+  take(g, read(10, 17, '15:00', { period: 3, detail: '15:00 - 3rd' }), T0 + 900000); assert.equal(g.detail, '15:00 - 3rd');
+  assert.equal(pause({ ...run([[0, read(1, 0, '6:00', { period: 4 })], [5, read(1, 0, '1:50', { period: 4 })]]), prices: 3 }, T0 + 6000), 'almost over');
+});
+test('ESPN\'s two feeds have to say the same score before anyone can bet', () => {
+  const g = { ...run([[0, read(10, 24, '6:00')]]), prices: 3, pmScore: null };
+  assert.equal(pause({ ...g, board: [10, 24] }, T0 + 1000), null);
+  assert.equal(pause({ ...g, board: [10, 17] }, T0 + 1000), 'checking the score');
+  assert.equal(pause({ ...g, league: 'nba', home: 60, away: 58, board: [58, 58] }, T0 + 1000), null);
 });
 
 test('no betting at the very end', () => {

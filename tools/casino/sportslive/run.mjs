@@ -7,10 +7,11 @@
 // Reads ESPN's scoreboard and Polymarket's public order books every few seconds while a game is on, and hands them to
 // casino_sports_live_push(). It decides nothing about money. If it stops, in-game betting is off within 15 seconds.
 import { execFileSync } from 'node:child_process';
-import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair } from './logic.mjs';
+import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take } from './logic.mjs';
 import { pregame } from './pregame.mjs';
 import { cash } from './cash.mjs';
 
+const FAST = ['cfb', 'nfl', 'nba'], FAST_MAX = 10, FAST_MS = 15000;     // leagues and games read from ESPN's quicker feed, and how long that read counts
 const ROUND_MS = 3000, FIND_MS = 120000, IDLE_MS = 60000, BEAT_MS = 60000;
 const LEAGUES = {
   cfb: { path: 'football/college-football', params: '&groups=80', core: 'football/leagues/college-football', tag: 'cfb', college: true },
@@ -61,11 +62,26 @@ async function board(key) {
       const g = games.get(e.id) || { id: e.id, league: key, day, start: e.date, homeTeam: h.team, awayTeam: a.team, last: {}, q: {} };
       const home = Number(h.score), away = Number(a.score);
       if (!Number.isInteger(home) || !Number.isInteger(away)) continue;
-      if (g.home !== undefined && (g.home !== home || g.away !== away)) g.scoreAt = t;
-      Object.assign(g, { home, away, period: e.status.period, clock: e.status.displayClock, status: e.status.type.name, detail: e.status.type.shortDetail, espnAt: t });
+      const quick = g.fastAt > t - FAST_MS;            // the quicker feed has this one: the board only has to agree
+      g.board = quick ? [home, away] : null;
+      if (!quick) take(g, { home, away, period: e.status.period, clock: e.status.displayClock, status: e.status.type.name, detail: e.status.type.shortDetail }, t);
       games.set(e.id, g);
     }
   }
+}
+
+// The same scores and clock straight from ESPN's game feed, 4 to 15 seconds before the scoreboard has them (measured 2026-12-24).
+// Three small reads a game, so only a few games. When it fails, the scoreboard takes over by itself.
+async function fast() {
+  const list = FAST.flatMap(k => [...games.values()].filter(g => g.league === k)).slice(0, FAST_MAX);
+  await Promise.all(list.map(async g => {
+    const t = Date.now(), at = `https://sports.core.api.espn.com/v2/sports/${LEAGUES[g.league].core}/events/${g.id}/competitions/${g.id}`;
+    const r = await quiet('espn game', Promise.all([`status`, `competitors/${g.homeTeam.id}/score`, `competitors/${g.awayTeam.id}/score`].map(x => get(`${at}/${x}?_=${t}`, { ms: 2500 }))));
+    if (!r || r[0].type?.state !== 'in') return;                                                 // over: the board and the minute tick say so
+    const [s, home, away] = [r[0], Number(r[1].value), Number(r[2].value)];
+    if (!Number.isInteger(home) || !Number.isInteger(away) || !s.type.shortDetail) return;
+    g.fastAt = t; take(g, { home, away, period: s.period, clock: s.displayClock, status: s.type.name, detail: s.type.shortDetail }, t);
+  }));
 }
 
 // ---------- the market: which event and order books belong to each game
@@ -183,7 +199,7 @@ for (let n = 0; n < rounds; n++, turn++) {
   const busy = playing.length > 0;
   if (busy) { for (const g of playing) if (g.markets === undefined) lastFind = 0; if (t - lastFind > FIND_MS && playing.length) await find(); scores(); }
   const t1 = Date.now();
-  await Promise.all([...keys.map(board), busy && on.size ? books() : null, busy && on.size ? refs() : null]);
+  await Promise.all([...keys.map(board), busy ? fast() : null, busy && on.size ? books() : null, busy && on.size ? refs() : null]);
   for (const g of games.values()) g.booksAt = g.markets && on.has(g.league) ? t1 : null;
   if (games.size || Date.now() - lastPush > BEAT_MS) await push(payload(Date.now()));
   if (!games.size && sock) { sock.close(); sock = null; pmScores.clear(); }

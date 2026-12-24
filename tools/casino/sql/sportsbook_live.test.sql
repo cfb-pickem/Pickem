@@ -188,3 +188,25 @@ select pg_temp.check(not has_function_privilege('authenticated', f, 'execute') a
     'public.casino_sports_ask_view(public.casino_sports_asks)', 'public.casino_sports_live_quote(public.casino_sports_live, text, text)']) f;
 select pg_temp.check(not has_table_privilege('authenticated', t, 'select'), t || ' is not readable') from unnest(array['public.casino_sports_live', 'public.casino_sports_asks']) t;
 select pg_temp.check(has_function_privilege('service_role', 'public.casino_sports_live_push(jsonb)', 'execute'), 'the feed may push');
+
+-- ---------- one score at a time (20261225110000): the minute tick's older page never puts a live score or clock back
+insert into public.casino_sports_games (id, league, day, start_at, status, home_id, away_id, home, away, home_score, away_score, read_at)
+values (7, 'cfb', current_date, now() - interval '1 hour', 'in', 'h7', 'a7', 'H', 'A', 10, 17, now());
+create or replace function pg_temp.page(hs int, a_s int, clock text, st text default 'STATUS_IN_PROGRESS') returns void language sql as $$
+  select public.casino_sports_apply('cfb', current_date, jsonb_build_object('events', jsonb_build_array(jsonb_build_object('id', '7', 'date', to_char((now() - interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI"Z"'),
+    'status', jsonb_build_object('type', jsonb_build_object('name', st, 'state', case when st = 'STATUS_FINAL' then 'post' else 'in' end, 'completed', st = 'STATUS_FINAL')),
+    'competitions', jsonb_build_array(jsonb_build_object('timeValid', true, 'status', jsonb_build_object('type', jsonb_build_object('shortDetail', clock)),
+      'competitors', jsonb_build_array(jsonb_build_object('homeAway', 'home', 'score', hs::text, 'team', '{"id": "h7", "abbreviation": "H", "shortDisplayName": "H"}'::jsonb),
+        jsonb_build_object('homeAway', 'away', 'score', a_s::text, 'team', '{"id": "a7", "abbreviation": "A", "shortDisplayName": "A"}'::jsonb))))))), clock_timestamp()); $$;
+create or replace function pg_temp.now7() returns text language sql as $$ select away_score || '-' || home_score || ' ' || detail || ' ' || status from public.casino_sports_games where id = 7 $$;
+select pg_temp.push(pg_temp.g(7, 10, 24, '[0.2, 0.21]', '{"detail": "6:00 - 2nd"}'));
+select pg_temp.pass(10);                                   -- ten quiet seconds: nothing to write
+select pg_temp.page(10, 17, '6:41 - 2nd');
+select pg_temp.eq(pg_temp.now7(), '24-10 6:00 - 2nd in', 'an old page changes nothing while the feed is alive');
+select pg_temp.eq(pg_temp.live(7)->>'shut', null, 'and doesn''t stop the betting');
+select pg_temp.pass(40);
+select pg_temp.page(10, 31, '5:10 - 2nd');
+select pg_temp.eq(pg_temp.now7(), '31-10 5:10 - 2nd in', 'the feed is gone: the minute tick has the score');
+select pg_temp.push(pg_temp.g(7, 10, 31, '[0.2, 0.21]', '{"detail": "4:00 - 2nd"}'));
+select pg_temp.page(10, 38, 'Final', 'STATUS_FINAL');
+select pg_temp.eq(pg_temp.now7(), '38-10 Final final', 'a final is always the tick''s, feed or no feed');

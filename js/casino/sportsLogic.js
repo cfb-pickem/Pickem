@@ -96,7 +96,7 @@ export function standing(l) {
 export function pauseText(shut) {
   return !shut || shut === 'off' || shut === 'no price for this game' ? ''
     : { 'just scored': 'Paused: someone just scored', 'checking the score': 'Paused: someone just scored', 'almost over': 'Closed: almost over', overtime: 'Closed for overtime',
-        'play is stopped': 'Paused: play is stopped' }[shut] || 'Paused: getting a fresh price';
+        'play is stopped': 'Paused: play is stopped', 'no connection': 'Paused: no connection. This is the last score we got.' }[shut] || 'Paused: getting a fresh price';
 }
 
 /** "just now", "40 sec ago", "3 min ago", "2 hr ago" */

@@ -108,6 +108,7 @@ test('a live price just follows the market; another line is said out loud', () =
 test('why a live game is paused', () => {
   assert.equal(pauseText('off'), ''); assert.equal(pauseText(null), ''); assert.equal(pauseText('no price for this game'), '');
   assert.match(pauseText('just scored'), /scored/); assert.match(pauseText('overtime'), /overtime/);
+  assert.match(pauseText('no connection'), /no connection/i);
   assert.match(pauseText('two feeds disagree'), /fresh price/); assert.match(pauseText('no fresh price'), /fresh price/);
 });
 

@@ -1019,6 +1019,15 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
     (`install.sh` after any change, log `~/sportslive/run.log`). No model. Every 3 seconds while a game is on: ESPN's
     scores, the books, then `casino_sports_live_push()`. Fast scores land on the board and on tickets too. It never sends a
     final. `run.mjs --dry 5` prints what it sees and touches nothing. `logic.mjs` is the pure part.
+  - *Scores and lines keep up* (2026-12-24, 20261225110000; Charlie: live scoring "is either delayed or buggy", "the odds and lines are
+    what feel stale"). Football and NBA scores come from ESPN's game feed (core API: status and both scores, 10 games at most), 4 to 15
+    seconds before its scoreboard, which is the fallback; betting stays paused until the two agree. `take()` in `logic.mjs`: a score goes
+    up at once and down only if it stays down 8 seconds (paused meanwhile), and the clock shown never runs backwards or faster than time
+    (ESPN sent 6:41, 2:40, 6:39, 6:41 that day). The raw clock still decides when betting closes. The main line moves as soon as another
+    is 4 cents nearer to even; before, a total could sit 4 points off the market. The minute tick leaves a live score alone while the
+    program is alive (35 seconds). The page gives an answer 6 seconds, then asks again (one lost answer used to stop the prices until a
+    reload), a finger counts for 5 seconds at most, prices nobody confirmed for 20 seconds go off with "no connection", and My bets
+    follows the board every 4 seconds while a bet of yours is being played. Test: `tools/casino/e2e/sportsfresh.mjs`.
   - *Matching*: both teams (nickname and, in college, school) and the start time, exactly one candidate, and then the
     market's own score has to agree with ESPN's (football: the same; basketball: within 4).
   - *Price*: what that side costs on the market + 2 cents (`live_margin`), rounded against the player. Not offered: a gap over

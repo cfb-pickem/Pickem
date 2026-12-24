@@ -69,12 +69,12 @@ export function top(book, need = 50) {
 /** From the home side / the over. */
 export const seen = (q, flip) => (q.bid == null || q.ask == null ? null : flip ? { bid: 1 - q.ask, ask: 1 - q.bid, at: q.at } : q);
 
-/** The main line of a ladder: stay on the last one while it's within 40 to 60, else the nearest to even. */
+/** The main line of a ladder: the nearest to even. The last one stays while no other is clearly nearer (4 cents), so it doesn't flap. */
 export function mainLine(rows, last) {
   const ok = rows.filter(r => r.q && r.q.ask > r.q.bid && r.q.ask - r.q.bid <= 0.05).map(r => ({ ...r, off: Math.abs((r.q.bid + r.q.ask) / 2 - 0.5) }));
   const same = ok.find(r => r.line === last);
-  if (same && same.off <= 0.1) return same;
-  return ok.sort((a, b) => a.off - b.off)[0] || null;
+  const best = ok.sort((a, b) => a.off - b.off)[0] || null;
+  return same && same.off <= Math.min(0.1, best.off + 0.04) ? same : best;
 }
 
 /** Too late to bet? Final two minutes and overtime in football, the last minute and overtime in basketball. */
@@ -88,6 +88,32 @@ export function closing(league, period, clock) {
 }
 export const secs = c => { const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(String(c ?? '').trim()); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
 
+const DOWN_MS = 8000, BACK_MS = 30000, RUN_S = 30;
+/**
+ * One ESPN reading ({home, away, period, clock, status, detail}) into a game. g.period and g.clock are always the reading itself
+ * (closing() goes by them); g.detail is what people see. A score goes up at once. One that drops waits until it has stayed down
+ * 8 seconds, and g.doubt pauses betting meanwhile. The clock shown doesn't go back (a correction that stays: 30 seconds, or 8 for a
+ * big one) and doesn't run faster than time.
+ */
+export function take(g, r, now) {
+  g.period = r.period; g.clock = r.clock; g.status = r.status; g.espnAt = now;
+  const drop = g.home !== undefined && (r.home < g.home || r.away < g.away), key = `${r.home}-${r.away}`;
+  if (!drop) g.down = null; else if (g.down?.key !== key) g.down = { key, at: now };
+  g.doubt = drop && now - g.down.at < DOWN_MS;
+  if (!g.doubt) {
+    if (g.home !== undefined && (g.home !== r.home || g.away !== r.away)) g.scoreAt = now;
+    g.home = r.home; g.away = r.away; g.down = null;
+  }
+  const s = g.shown, sec = secs(r.clock), left = s && s.period === r.period && s.sec != null && sec != null ? s.sec - sec : 0;
+  const odd = !s || r.status !== 'STATUS_IN_PROGRESS' ? 0 : r.period < s.period ? DOWN_MS : left < 0 ? (left < -15 ? DOWN_MS : BACK_MS)
+    : left > (now - s.at) / 1000 + RUN_S ? Infinity : 0;           // Infinity: until that much time really has gone by
+  g.oddAt = odd ? g.oddAt || now : null;
+  if (odd && now - g.oddAt < odd) return g;
+  if (!s || s.period !== r.period || s.sec !== sec) g.shown = { period: r.period, sec, at: now };
+  g.detail = r.detail; g.oddAt = null;
+  return g;
+}
+
 const HOLD_MS = { nfl: 20000, cfb: 20000, nba: 0, cbb: 0 };
 /** A price may be shown only if its book moved in the last minute and a half, and since the last score we know of. */
 export const alive = (q, scoreAt, now) => (q && q.bid != null && q.ask != null && q.at >= Math.max(now - 90000, scoreAt || 0) ? q : null);
@@ -98,11 +124,13 @@ export function pause(g, now) {
   if (late) return late;
   if (now - g.espnAt > 30000) return 'score feed is behind';
   if (g.scoreAt && now - g.scoreAt < HOLD_MS[g.league]) return 'just scored';
-  if (g.pmScore && !agree(g)) return 'checking the score';
+  if (g.doubt || split(g) || (g.pmScore && !agree(g))) return 'checking the score';
   if (!g.prices) return 'no price';
   if (g.ref != null && g.ml && Math.abs((g.ml.bid + g.ml.ask) / 2 - g.ref) > 0.15) return 'two feeds disagree';
   return null;
 }
+/** ESPN's scoreboard (g.board) is some seconds behind its game feed. Until it says the same, a score isn't settled. */
+export const split = g => !!g.board && !agree({ ...g, pmScore: g.board });
 /** The market's own score against ESPN's. Football: the same. Basketball moves too fast for that: within 4 points a side. */
 export function agree(g) {
   const [h, a] = g.pmScore, slack = g.league === 'nfl' || g.league === 'cfb' ? 0 : 4;

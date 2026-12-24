@@ -17,6 +17,7 @@ import { mountCashout } from './cashout.js';
 import { mountMany } from './cashmany.js';
 
 const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
+const ANSWER_MS = 6000, BOARD_MS = 12000, OLD_MS = 20000, FINGER_MS = 5000;   // no answer by then (live prices, the whole tab): ask again; live prices older than this are off; no tap lasts longer
 
 const CSS = `
 .csb{max-width:44rem;margin:0 auto;color:var(--cz-ivory,#efe8d6);padding-bottom:6rem}
@@ -106,13 +107,19 @@ export default function mount(el, casino) {
     <div data-pane="bets" hidden data-testid="mkt-bets"></div>
   </div>`;
   const $ = q => el.querySelector(q);
-  let st = null, league = '', view = 'games', bets = 'open', skew = 0, hot = new Map();
+  let st = null, league = '', view = 'games', bets = 'open', skew = 0, hot = new Map(), heard = Date.now();
   const serverNow = () => Date.now() + skew;
   const games = () => (st && st.games) || [];
-  const gameOf = id => games().find(g => g.id === id);
-  const liveGame = id => ((st && st.live) || []).find(g => g.id === id);
+  // betting on it closed at kickoff, whether or not the next answer is here yet
+  const upNext = () => games().filter(g => new Date(g.start_at) > serverNow());
+  const gameOf = id => upNext().find(g => g.id === id);
+  // Nobody heard from the server for a while: the last scores stay, the prices go, and the card says why. Never an old price as if it were now.
+  const lost = () => Date.now() - heard > OLD_MS;
+  const liveNow = () => ((st && st.live) || []).map(g => (g.status === 'in' && lost() ? { ...g, shut: 'no connection', ml: null, spread: null, total: null } : g));
+  const liveGame = id => liveNow().find(g => g.id === id);
   // A finger on the glass: nothing it could be pressing is redrawn until it lifts. Safari drops the tap otherwise.
   // held(fn): is one down? Then fn runs when it's gone. Every pane and the slip draw through this.
+  // iOS doesn't always say a finger lifted (a swipe to another app), so one counts for five seconds at most.
   let finger = false, lifting = 0;
   const later = new Set();
   const steady = {
@@ -120,7 +127,7 @@ export default function mount(el, casino) {
     release() { clearTimeout(lifting); finger = false; },
     lift() { steady.release(); const fns = [...later]; later.clear(); fns.forEach(f => f()); },
   };
-  el.addEventListener('pointerdown', () => { clearTimeout(lifting); finger = true; });
+  el.addEventListener('pointerdown', () => { clearTimeout(lifting); finger = true; lifting = setTimeout(steady.lift, FINGER_MS); });
   for (const up of ['pointerup', 'pointercancel']) document.addEventListener(up, () => { if (finger) { clearTimeout(lifting); lifting = setTimeout(steady.lift, 300); } });
 
   // ---------- the board
@@ -131,7 +138,7 @@ export default function mount(el, casino) {
     return `<button type="button" class="csb-o${hot.get(`${g.id} ${market} ${pick}`) > Date.now() ? ' is-moved' : ''}" data-g="${g.id}"${live ? ' data-live="1"' : ''} data-m="${market}" data-p="${pick}" aria-pressed="${on}"
       aria-label="${esc(pickText({ market, pick, line: q.line }, g))} at ${priceText(q.price)}">${top ? `${top(q.line)}<small>${priceText(q.price)}</small>` : priceText(q.price)}</button>`;
   };
-  const liveOf = lg => ((st && st.live) || []).filter(g => (lg === 'live' ? g.status === 'in' : g.league === lg));
+  const liveOf = lg => liveNow().filter(g => (lg === 'live' ? g.status === 'in' : g.league === lg));
   const liveRow = g => {
     const over = g.status === 'final', old = !over && serverNow() - new Date(g.seen) > 180000, d = g.home_score - g.away_score;
     const side = (name, score, behind) => `<span class="csb-t${behind ? ' is-behind' : ''}">${esc(name)}</span><b${behind ? ' class="is-behind"' : ''}>${score}</b>`;
@@ -145,7 +152,7 @@ export default function mount(el, casino) {
     const row = (name, score, behind, side) => `<div class="csb-row"><span class="csb-tm"><span class="csb-t${behind ? ' is-behind' : ''}">${esc(name)}</span><b>${score}</b></span>${
       btn(g, 'spread', side, spreadText)}${btn(g, 'ml', side)}${side === 'away' ? btn(g, 'total', 'over', n => `O ${n}`) : btn(g, 'total', 'under', n => `U ${n}`)}</div>`;
     return `<article class="csb-g csb-on" data-id="${g.id}" data-testid="sports-live" data-shut="${esc(g.shut || '')}"><div class="csb-row csb-hd"><span>${esc(g.detail || 'On now')}</span><span>Spread</span><span>To win</span><span>Total</span></div>
-      ${row(short(g.away, g.away_abbr), g.away_score, d > 0, 'away')}${row(short(g.home, g.home_abbr), g.home_score, d < 0, 'home')}${why ? `<p class="csb-note" data-testid="sports-paused">${why}</p>` : ''}</article>`;
+      ${row(short(g.away, g.away_abbr), g.away_score, d > 0, 'away')}${row(short(g.home, g.home_abbr), g.home_score, d < 0, 'home')}${why || !(g.ml && g.spread && g.total) ? `<p class="csb-note" data-testid="sports-paused">${why || 'A dash is a price on hold. It usually comes back in seconds.'}</p>` : ''}</article>`;
   };
   const showLive = g => (g.status === 'in' && (g.ml || g.spread || g.total || pauseText(g.shut)) ? liveCard(g) : liveRow(g));
   function emptyText() {
@@ -155,13 +162,13 @@ export default function mount(el, casino) {
   }
   function drawBoard() {
     if (!st || steady.held(drawBoard)) return;
-    const lgs = st.leagues || [], has = l => games().some(g => g.league === l.key);
+    const lgs = st.leagues || [], has = l => upNext().some(g => g.league === l.key);
     const onNow = liveOf('live').length;
     if (!(league === 'live' && onNow) && !lgs.some(l => l.key === league)) league = (lgs.find(has) || lgs.find(l => liveOf(l.key).length) || lgs[0] || { key: '' }).key;
     const chips = !st.enabled || lgs.length < 2 ? '' : [...(onNow ? [{ key: 'live', label: `Live now (${onNow})` }] : []), ...lgs].map(l =>
       `<button type="button" data-lg="${l.key}" aria-pressed="${l.key === league}" data-testid="sports-league-${l.key}">${esc(l.label)}</button>`).join('');
     if (chips !== shownChips) $('[data-sports]').innerHTML = shownChips = chips;
-    const mine = games().filter(g => g.league === league), on = liveOf(league);
+    const mine = upNext().filter(g => g.league === league), on = liveOf(league);
     // a day's lines are read together: its age is its oldest line's
     const oldest = gs => gs.reduce((t, g) => (g.lines_at < t ? g.lines_at : t), gs[0].lines_at);
     paint(!st.enabled ? '<p class="csb-none" data-testid="sports-closed">The sportsbook is closed right now. Bets already placed still pay.</p>'
@@ -256,14 +263,25 @@ export default function mount(el, casino) {
     cashOut.paint();
   }
 
+  // A phone that slept or lost its signal can wait on one answer forever, and everything below waits with it: a few seconds, then ask again.
+  // Answers can pass each other on the way, too: one older than what's on the screen is dropped (null).
+  let newest = 0;
+  async function hear(fn, ms) {
+    let t; const s = await Promise.race([casino.rpc(fn), new Promise((_, no) => { t = setTimeout(() => no(new Error('No connection right now. Trying again.')), ms); })]).finally(() => clearTimeout(t));
+    const at = new Date(s.now).getTime();
+    if (at < newest) return null;
+    newest = at; heard = Date.now(); skew = at - heard;
+    return s;
+  }
   async function refresh() {
     const before = games();
     try {
-      st = await casino.rpc('casino_sports_state');
-      skew = new Date(st.now) - Date.now();
+      const s = await hear('casino_sports_state', BOARD_MS);
+      if (!s) return;
+      st = s;
       for (const k of moved(before, games())) hot.set(k, Date.now() + MOVED_MS);
     } catch (e) {
-      drawBoard();   // the ages keep counting, so old lines look old
+      drawBoard(); slip.requote();   // the ages keep counting, so old lines look old
       if (!st) paint(`<p class="csb-none">${esc(e.message)}</p>`);
       return;
     }
@@ -278,11 +296,13 @@ export default function mount(el, casino) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // the live games only: scores, prices, and what became of my last live bet
   async function prices() {
-    const s = await casino.rpc('casino_sports_live_state');
-    if (!st) return s;
-    st.live = s.live; st.live_on = s.live_on; skew = new Date(s.now) - Date.now();
+    const s = await hear('casino_sports_live_state', ANSWER_MS);
+    if (!s || !st) return s || {};
+    st.live = s.live; st.live_on = s.live_on;
+    // my bets on those games read the same score as the board
+    for (const t of st.open || []) for (const l of t.legs || []) { const g = !l.result && s.live.find(x => x.id === l.game); if (g) Object.assign(l, { status: g.status, detail: g.detail, home_score: g.home_score, away_score: g.away_score }); }
     casino.setBalance(s.balance, { bg: true });
-    drawBoard(); slip.requote();
+    drawBoard(); drawBets(); slip.requote();
     return s;
   }
 
@@ -323,14 +343,15 @@ export default function mount(el, casino) {
   const showing = () => !document.hidden && !el.hidden;
   // one timer, always the right length for what's on; a slow answer never stacks a second question on top
   const playing = () => ((st && st.live) || []).some(g => g.status === 'in');
-  const again = () => setTimeout(async () => { try { if (showing() && !slip.busy) await refresh(); } finally { again(); } }, playing() ? POLL_LIVE_MS : POLL_MS);
+  const again = () => setTimeout(async () => { try { if (showing() && !slip.busy) await refresh(); } finally { again(); } }, playing() || !st || lost() ? POLL_LIVE_MS : POLL_MS);
   again();
-  // live prices in between, only while there's a live game to bet and someone looking
-  const tick = () => setTimeout(async () => { try { if (st && st.live_on && playing() && view === 'games' && showing() && !slip.busy) await prices(); } catch { /* the next one */ } finally { tick(); } }, PRICES_MS);
+  // live prices and scores in between, only while there's a live game on the board, or one I bet on in My bets, and someone looking
+  const watching = () => (view === 'games' ? st.live_on && playing() : view === 'bets' && (st.open || []).some(isOn));
+  const tick = () => setTimeout(async () => { try { if (st && showing() && !slip.busy && watching()) await prices(); } catch { drawBoard(); slip.requote(); } finally { tick(); } }, PRICES_MS);
   tick();
   setInterval(() => { if (showing() && view === 'bets') many.look(); }, PRICES_MS);
-  setInterval(() => { if (showing()) ages(); }, 5000);
-  document.addEventListener('visibilitychange', () => { if (showing() && !slip.busy) refresh(); });
+  setInterval(() => { if (showing()) { ages(); if (lost()) { drawBoard(); slip.requote(); } } }, 5000);
+  document.addEventListener('visibilitychange', () => { if (!showing()) return; steady.lift(); if (lost()) { drawBoard(); slip.requote(); } if (!slip.busy) refresh(); });
   document.querySelector('[data-tab="sportsbook"]')?.addEventListener('click', () => { if (st && !slip.busy) refresh(); });
   refresh();
 }

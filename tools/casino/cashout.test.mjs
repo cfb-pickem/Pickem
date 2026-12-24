@@ -80,6 +80,8 @@ test('why there is no price', () => {
   assert.equal(price(want(), x({ pm: { h: 14, a: 14 } }), books, NOW).why, 'checking the score');
   assert.equal(price(want(), x({ g: game({ espnAt: NOW - 40000 }) }), books, NOW).why, 'score feed is behind');
   assert.equal(held_(game({ q: { ml: q(0.6, 0.61) }, refP: 0.3, refAt: NOW }), null, NOW), 'two feeds disagree');
+  assert.equal(held_(game({ board: [0, 99] }), null, NOW), 'checking the score');   // ESPN's own two feeds
+  assert.equal(held_(game({ doubt: true }), null, NOW), 'checking the score');
   assert.equal(price(want(), x({ g: game({ period: 4, clock: '0:30' }) }), books, NOW).win, 0.6, 'open in the last minutes');
 });
 test('orders may rest at halftime and before a game, not while it is played', () => {
