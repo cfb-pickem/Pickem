@@ -32,9 +32,20 @@ export function soundEnabled() { return enabled; }
 export function setSoundEnabled(on) {
   enabled = !!on;
   try { localStorage.setItem(KEY, enabled ? '1' : '0'); } catch {}
-  if (enabled) unlock();
+  if (enabled) unlock(); else rest();
   try { document.dispatchEvent(new CustomEvent('casino:sound')); } catch {}   // every sound button repaints
   return enabled;
+}
+
+// On an iPhone the ring/silent switch mutes Web Audio unless the page says it is
+// playing media (Safari 16.4 and up). That also pauses the player's own music, so
+// it is only claimed while sound is on, and sound off hands it back.
+function session(type) {
+  try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch {}
+}
+function rest() {
+  try { if (ctx && ctx.state !== 'closed') ctx.suspend().catch(() => {}); } catch {}
+  session('auto');
 }
 
 /**
@@ -48,13 +59,15 @@ export function unlock() {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
+    if (enabled) session('playback');
     if (!ctx) {
       ctx = new AC();
       master = ctx.createGain();
       master.gain.value = 0.22;        // the whole thing sits well under the page
       master.connect(ctx.destination);
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    // 'interrupted' is the iPhone's own: a call, Siri or the lock screen took the audio
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(() => {});
     return ctx;
   } catch { return null; }
 }

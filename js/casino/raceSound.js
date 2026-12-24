@@ -3,14 +3,14 @@ import { soundEnabled, unlock } from '../slotsound.js';
 import { CUES } from './raceVoice.js';
 
 // ---- sound: synthesized, opt in (the slots' switch), never allowed to break a race
-const SND = { c: null, bus: null, noise: null, crowd: null, cg: null, hoofAt: 0, voice: {}, talk: null };
+const SND = { c: null, bus: null, noise: null, crowd: null, cg: null, hoofAt: 0, voice: {}, retry: {}, talk: null };
 function snd() {
   try {
     if (!soundEnabled()) return null;
     const c = unlock();
     if (!c || c.state !== 'running') return null;
     if (SND.c !== c) {
-      SND.c = c; SND.bus = c.createGain(); SND.bus.gain.value = 0.32; SND.bus.connect(c.destination);
+      SND.c = c; SND.bus = c.createGain(); SND.bus.gain.value = 0.55; SND.bus.connect(c.destination);
       const b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       SND.noise = b; SND.crowd = null; SND.hoofAt = 0; SND.voice = {}; SND.talk = null;
@@ -97,14 +97,15 @@ export const raceSound = {
       if (s.cg) s.cg.gain.setTargetAtTime(Math.max(0.0001, level * 0.55), c.currentTime, level > 0.6 ? 0.25 : 0.6);
     } catch {}
   },
-  // the track announcer, over the loudspeakers: the race's own calls and its six horses, fetched only once sound is on
+  // the track announcer, over the loudspeakers: the race's own calls and its six horses, fetched only once sound is on.
+  // Asked for again and again while the page is up: a clip that failed is tried again after 3 s.
   callers(names) {
     const s = snd(); if (!s) return;
     for (const k of ['race', ...names]) {
-      if (!CUES[k] || s.voice[k]) continue;
+      if (!CUES[k] || s.voice[k] || s.retry[k] > Date.now()) continue;
       s.voice[k] = 'loading';
       fetch(`audio/downs/${CUES[k].f}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-        .then(b => new Promise((ok, no) => s.c.decodeAudioData(b, ok, no))).then(b => { s.voice[k] = b; }).catch(() => { s.voice[k] = null; });
+        .then(b => new Promise((ok, no) => s.c.decodeAudioData(b, ok, no))).then(b => { s.voice[k] = b; }).catch(() => { s.voice[k] = null; s.retry[k] = Date.now() + 3000; });
     }
   },
   // one voice, so a line waits its turn or is dropped; the ones that can't be missed (now) cut in

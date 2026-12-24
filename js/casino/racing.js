@@ -82,6 +82,12 @@ const CSS = `
 .chr-comm::before{content:'CALL';position:absolute;left:.45rem;top:.35rem;font:500 .62rem 'Oswald',sans-serif;letter-spacing:.08em;color:var(--cz-brass-hi,#dfbd6e);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));border-radius:4px;padding:.05rem .3rem}
 .chr-comm div:last-child{animation:chr-type .45s ease-out}
 @keyframes chr-type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+/* room for the longest call, so the box never changes size in a race (measured: e2e/race-call.mjs) */
+.chr-wrap.is-race .chr-comm{box-sizing:border-box;height:6.1rem}
+@media (max-width:539px){.chr-wrap.is-race .chr-comm{height:7.5rem}}
+@media (max-width:480px){.chr-wrap.is-race .chr-comm{height:2.9rem}}
+@media (max-width:424px){.chr-wrap.is-race .chr-comm{height:3.9rem}}
+@media (prefers-reduced-motion:reduce){.chr-comm div:last-child{animation:none}}
 .chr-lead{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;margin:.35rem 0;min-height:4.1rem}
 @media (min-width:560px){.chr-lead{grid-template-columns:repeat(6,minmax(0,1fr));min-height:2.1rem}}
 .chr-wrap .chr-lead.is-order{display:block;position:relative;height:calc(6 * 2.05rem);min-height:0;margin:.35rem 0}
@@ -152,7 +158,6 @@ const CSS = `
   .chr-lead{grid-template-columns:repeat(6,minmax(0,1fr));min-height:1.5rem;margin:.2rem 0;gap:.15rem}
   .chr-lp{height:1.5rem;font-size:.58rem;padding:0 .15rem;gap:.15rem}.chr-lp em{font-size:.6rem}.chr-sw{width:12px;height:12px;font-size:.5rem;line-height:10px}
   .chr-wrap:not(.is-race) .chr-lead{display:none}   /* the card says it all until they load; the result says it after */
-  .is-race .chr-comm{min-height:2.9rem}
   .chr-comm{min-height:0;font-size:.7rem;padding:.2rem .4rem;padding-left:2.7rem!important}.chr-comm::before{top:.22rem;font-size:.5rem}
   .chr-prices{font-size:.68rem;padding:.2rem .35rem}.chr-pr-h,.chr-pr-r{grid-template-columns:1fr 3rem 3rem 3rem}.chr-pr-x{font-size:.62rem}.chr-comm div{display:none}.chr-comm div:last-child{display:block;font-size:.74rem}
   .chr-result{margin:.3rem 0;padding:.4rem .5rem}.chr-mine{font-size:1rem}
@@ -298,7 +303,8 @@ export default function mount(el, casino) {
   const noteEl = $('.chr-note'), quoteEl = $('.chr-quote'), slipEl = $('.chr-slip');
   const leaveBtn = $('[data-testid="race-leave"]'), railEl = $('.chr-rail');
   const cv = $('.chr-canvas'), sndBtn = $('.chr-snd');
-  el.addEventListener('pointerdown', () => { if (soundEnabled()) unlock(); }, { passive: true });
+  // sound saved as on: the first tap starts it. An iPhone only counts the end of a tap, never pointerdown.
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) el.addEventListener(ev, () => { if (soundEnabled()) unlock(); }, { passive: true });
   const paintSnd = () => { const on = soundEnabled(); sndBtn.setAttribute('aria-pressed', String(on)); sndBtn.innerHTML = on ? SPK_ON : SPK_OFF; sndBtn.title = on ? 'Sound on' : 'Sound off'; };
   const bet = casino.betInput($('.chr-bet'), { initial: 100, testid: 'race-bet' });
   paintSnd();
@@ -388,7 +394,7 @@ export default function mount(el, casino) {
       return;
     }
     const act = b.dataset.act;
-    if (act === 'sound') { setSoundEnabled(!soundEnabled()); if (soundEnabled()) unlock(); else { raceSound.crowd(0); raceSound.hush(); } paintSnd(); heard = 0; return; }
+    if (act === 'sound') { setSoundEnabled(!soundEnabled()); if (soundEnabled()) unlock(); else { raceSound.crowd(0); raceSound.hush(); } paintSnd(); return; }
     if (act === 'solo' || act === 'join') {
       leaving = false;
       busy = true; lobby.querySelectorAll('button').forEach(x => { x.disabled = true; });
@@ -778,19 +784,21 @@ export default function mount(el, casino) {
 
   // The running order: one row a horse, sliding past each other as they do on the track.
   let gapAt = 0, gapLead = 0;
-  function renderLeader(v, plan, t, mineSet, official) {
-    const st = official ? plan.order : standings(plan, t), key = `o${v.race_no}:${[...mineSet].join(',')}`;
+  // At the gate: the same six rows by post, with their odds, so nothing below shifts when they break.
+  function renderLeader(v, plan, t, mineSet, official, gate) {
+    const st = gate ? v.horses.map(h => h.n) : official ? plan.order : standings(plan, t), key = `o${v.race_no}:${[...mineSet].join(',')}`;
     if (leadKey !== key) {
       leadKey = key; gapAt = 0;
       leadEl.className = 'chr-lead is-order';
       leadEl.innerHTML = v.horses.map(h => `<div class="chr-lp${mineSet.has(h.n) ? ' chr-me' : ''}" data-n="${h.n}"><em></em>${sw(h)}${silksSvg(looksOf(h, h.n), 20)}<span class="n">${mineSet.has(h.n) ? 'YOU: ' : ''}${esc(h.name)}</span><span class="g"></span></div>`).join('');
     }
-    const now = Date.now(), gaps = official || now - gapAt > 600 || st[0] !== gapLead;
+    const now = Date.now(), gaps = !gate && (official || now - gapAt > 600 || st[0] !== gapLead);
     if (gaps) { gapAt = now; gapLead = st[0]; }
     const end = official ? plan.T[plan.order[0] - 1] : t, lead = pos(plan, st[0] - 1, end);
     st.forEach((n, r) => {
       const row = leadEl.children[n - 1], put = (sel, x) => { const e = row.querySelector(sel); if (e.textContent !== x) e.textContent = x; };
-      row.style.setProperty('--r', r); row.classList.toggle('is-first', r === 0);
+      row.style.setProperty('--r', r); row.classList.toggle('is-first', r === 0 && !gate);
+      if (gate) { put('em', ''); put('.g', oddsText(v.horses[n - 1].num, v.horses[n - 1].den)); return; }
       put('em', ordinal(r + 1));
       if (gaps) put('.g', r === 0 ? (official ? 'Winner' : 'Leader') : `${lengthsText(Math.max(0, lead - pos(plan, n - 1, end)))} back`);
     });
@@ -800,14 +808,14 @@ export default function mount(el, casino) {
   let rideKey = '';
   function renderRide(a, st) {
     const odds = a && a.v.odds, tix = a && a.mine && a.mine.bets;
-    if (!a || !odds || !tix || !tix.length || !st) { if (!rideEl.hidden) { rideEl.hidden = true; rideKey = ''; } return; }
-    const key = a.v.race_no + ':' + st.join('');
+    if (!a || !odds || !tix || !tix.length) { if (!rideEl.hidden) { rideEl.hidden = true; rideKey = ''; } return; }
+    const key = a.v.race_no + ':' + (st || []).join('');
     if (key === rideKey) return;
     rideKey = key; rideEl.hidden = false;
-    const now = tix.map(b => ({ b, ...ticketNow({ type: b.type, horses: b.horses.map(Number), unit: Number(b.unit) }, st, odds) }));
+    const now = tix.map(b => ({ b, ...(st ? ticketNow({ type: b.type, horses: b.horses.map(Number), unit: Number(b.unit) }, st, odds) : { pays: 0, at: [] }) }));
     const total = now.reduce((x, y) => x + y.pays, 0);
     rideEl.innerHTML = `<div class="chr-ride-h"><span>If it ended now</span><b class="${total > 0 ? 'up' : ''}">${total > 0 ? `You cash ${fmt(total)}` : 'Nothing yet'}</b></div>`
-      + now.slice(0, 5).map(({ b, pays, at }) => `<div class="chr-ride-t${pays > 0 ? ' on' : ''}"><span>${esc(betLabel(b))}</span><em>${pays > 0 ? `cashing ${fmt(pays)}` : at.length > 3 ? 'not yet' : at.map(([n, r]) => `#${n} is ${ordinal(r)}`).join(', ')}</em></div>`).join('')
+      + now.slice(0, 5).map(({ b, pays, at }) => `<div class="chr-ride-t${pays > 0 ? ' on' : ''}"><span>${esc(betLabel(b))}</span><em>${pays > 0 ? `cashing ${fmt(pays)}` : !at.length || at.length > 3 ? 'not yet' : at.map(([n, r]) => `#${n} is ${ordinal(r)}`).join(', ')}</em></div>`).join('')
       + (now.length > 5 ? `<div class="chr-ride-t"><span>and ${now.length - 5} more</span></div>` : '');
   }
 
@@ -874,7 +882,10 @@ export default function mount(el, casino) {
   }
 
   const NOW = new Set(['off', 'stretch', 'camera', 'photo', 'win']);   // the calls that cut in on another
-  let heard = 0, lastText = 0, quietSince = 0, skip = false;
+  // rebuilt only for a new call: read back, innerHTML never matches a line with an apostrophe, and each rebuild wipes it in again
+  let commHtml = '';
+  function callBox(html) { if (commHtml !== html) { commHtml = html; commEl.innerHTML = html; } }
+  let lastText = 0, quietSince = 0, skip = false;
   function frame() {
     if (dead) return;
     raf = requestAnimationFrame(frame);
@@ -891,7 +902,7 @@ export default function mount(el, casino) {
       const tw = Math.max(0, ((now - a.startLocal) / 1000) * SPEED);
       const t0 = plan.T[plan.order[0] - 1];
       if (!a.sfx) a.sfx = {};
-      if (a.said == null) { a.said = 0; raceSound.callers(v.horses.map(h => h.name)); }
+      if (a.said == null) a.said = 0;
       for (; a.said < calls.length && calls[a.said].t <= tw; a.said++) {   // out loud, unless this page came in late
         const c = calls[a.said]; if (c.say && tw - c.t < 0.6) raceSound.say(c.say[0], c.say[1] && v.horses[c.say[1] - 1].name, NOW.has(c.say[0]));
       }
@@ -916,7 +927,8 @@ export default function mount(el, casino) {
       }
       if (now - lastText > 200) {
         lastText = now;
-        if (tw < a.intro) gateList(v, horsesMine);
+        raceSound.callers(v.horses.map(h => h.name));   // sound may come on mid race
+        if (tw < a.intro) renderLeader(v, plan, 0, horsesMine, false, true);
         else {
           const t = raceTime(plan, Math.min(tw - a.intro, plan.total));
           renderLeader(v, plan, t, horsesMine, false);
@@ -925,7 +937,7 @@ export default function mount(el, casino) {
         renderRide(a, st);
         if (st && a.lastSt !== st.join()) { a.lastSt = st.join(); a.running = st; renderRail(a.v.table_id === (pending || a.v).table_id ? pending || a.v : a.v); }
         const html = calls.filter(c => c.t <= tw).slice(-2).map(c => `<div>${esc(c.text)}</div>`).join('');
-        if (commEl.innerHTML !== html) commEl.innerHTML = html;
+        callBox(html);
       }
       if (tw >= a.intro + plan.total) finishRace();
       quietSince = now;
@@ -944,10 +956,10 @@ export default function mount(el, casino) {
       if (now - lastText > 300) {
         lastText = now;
         gateList(view, mineSet);
-        if (heard !== view.race_no && soundEnabled()) { heard = view.race_no; raceSound.callers(view.horses.map(h => h.name)); }   // the announcer reads up on the field
+        raceSound.callers(view.horses.map(h => h.name));   // the announcer reads up on the field
         const fav = view.horses.reduce((b, h) => (h.num / h.den < b.num / b.den ? h : b));
         const html = `<div>Morning line favorite: #${fav.n} ${esc(fav.name)} (${oddsText(fav.num, fav.den)}).</div><div>The horses are on the track for the post parade. Welcome to Picky Downs.</div>`;
-        if (commEl.innerHTML !== html) commEl.innerHTML = html;
+        callBox(html);
       }
     }
     renderStatus();
