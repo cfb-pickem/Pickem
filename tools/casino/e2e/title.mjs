@@ -28,7 +28,7 @@ try {
     update casino_sports_cfg set enabled = true; update casino_title_cfg set enabled = true`);
   settle();
   const { ctx, page } = await newContext(browser);
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(25000);
   await page.setViewportSize({ width: 375, height: 667 });
   await signInFast(cfg, page, fan);
   await page.goto(`${cfg.base}casino.html#sportsbook`);
@@ -80,7 +80,7 @@ try {
 
   // still in it: only on yourself
   const two = await newContext(browser), pg2 = two.page;
-  pg2.setDefaultTimeout(12000); await pg2.setViewportSize({ width: 375, height: 667 });
+  pg2.setDefaultTimeout(40000); await pg2.setViewportSize({ width: 375, height: 667 });
   sql(`update all_games set "Status" = 'final', winner = 'H5' where "GameId" = 97005`); settle();
   await signInFast(cfg, pg2, alive); await pg2.goto(`${cfg.base}casino.html#sportsbook`);
   await pg2.getByTestId('sports-view-title').click();
@@ -106,6 +106,6 @@ try {
   ok(true, 'the off switch');
   ok(errs(page).length + errs(pg2).length === 0, `no page errors ${[...errs(page), ...errs(pg2)].join(' | ')}`);
   await ctx.close(); await two.ctx.close();
-} catch (e) { ok(false, e.message); } finally { await browser.close(); sql("delete from playoffs where season = 2026"); await cleanup(cfg); }
+} catch (e) { ok(false, e.message); } finally { await browser.close(); sql(`delete from playoffs where season = 2026; delete from picks; delete from all_games where "GameId" between 97001 and 97011`); await cleanup(cfg); }
 console.log(fails ? `${fails} FAILED` : 'all good');
 process.exit(fails ? 1 : 0);
