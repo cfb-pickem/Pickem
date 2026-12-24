@@ -134,6 +134,7 @@ async function run(browser, vp, n) {
   await step(`[${vp}] roulette: outside + inside bets on both wheels`, async () => {
     await tid(page, 'casino-tab-tables').click();
     await tid(page, 'tables-mode-roulette').click();
+    const b0 = Number((await rpcAs(cfg, sess, 'casino_status')).balance);
     for (const wheel of ['roulette-eu', 'roulette-us']) {
       await tid(page, wheel).click();
       await setAmount(page, 'roulette-chip', 10);
@@ -157,6 +158,9 @@ async function run(browser, vp, n) {
     }
     const h = await rpcAs(cfg, sess, 'casino_history', { p_game: 'roulette' });
     if (h.length !== 2 || h.some(r => Number(r.bet) !== 60)) throw new Error(`roulette history ${JSON.stringify(h.map(r => r.bet))}`);
+    // the session line under the wheel says what the balance did
+    const net = Number((await rpcAs(cfg, sess, 'casino_status')).balance) - b0;
+    await page.waitForFunction(n => document.querySelector('[data-testid="roulette-history-stats"]').textContent.replace(/[+,]/g, '').includes(`Net ${n}Best`), net, { timeout: 5000 });
   });
 
   await step(`[${vp}] craps: pass line, odds, place, take down, balance agrees`, async () => {

@@ -555,6 +555,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
 - **History**: `casino_results` + `casino_history(game)` (the caller's last 20); the page adds a session tally
   (sessionStorage) under each game. Classic and Video Slots share one. A spin whose answer is lost is looked up there
   until it is found (`lost()` in history.js) and the player is told "That spin went through: bet X, paid Y".
+  `payout` is what the ledger credited for the round (0 for a loss), never net of the bet: `casino_take_bet` returns the
+  balance with the bet already out. Roulette had it one bet too high until 20261224180000. Test: `run.sh roulette_history`.
 - **Slots** (`160100`): `casino_slot_spin(machine, bet)`. Picky's Classic (the old 3-reel strips) plus
   Tailgate Inferno (5x3, 20 lines, grill wild, cooler scatter: 10 free spins at 2x), Prospector's Gold (5x3,
   25 lines, dynamite wild that doubles, money bag scatter: 8 free spins at 3x) and Neon 7s (3x3, 5 lines, 2X / 3X

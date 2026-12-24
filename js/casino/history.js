@@ -35,7 +35,8 @@ function injectCss() {
   document.head.appendChild(s);
 }
 
-const KEY = g => `cz-session-${g}`;
+// roulette's tally starts over once (12-23): the old ones were added up from rows one bet too high
+const KEY = g => `cz-session-${g}${g === 'roulette' ? '-2' : ''}`;
 const DZ = 37;
 
 /** Pure: a short label for one history row. */

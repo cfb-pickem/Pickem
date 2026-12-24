@@ -516,7 +516,7 @@ export default function mount(el, casino) {
     const r = findSpin(rows, { total, ...was });
     lost = null;
     if (!r) return false;
-    const p = Number(r.summary.pocket), pay = Number(r.summary.pay || 0);
+    const p = Number(r.summary.pocket), pay = Number(r.payout);
     showLast({ pocket: p });
     view.rest(WHEELS[wheel].order.indexOf(p));
     msg.className = pay > 0 ? 'crl-msg won' : 'crl-msg';
@@ -597,9 +597,10 @@ export default function mount(el, casino) {
     view.done();
     await settleFelt(sent, res);
     const pay = Number(res.payout); const total = Number(res.total);
+    const paid = Number(res.paid ?? pay);   // what reached the balance: the winners and the room's bonus
     if (pay > 0) {
       msg.className = 'crl-msg won';
-      msg.textContent = `${res.label} ${res.color}. Paid ${fmt(pay)} (${pay > total ? '+' : ''}${fmt(pay - total)})`;
+      msg.textContent = `${res.label} ${res.color}. Paid ${fmt(paid)} (${paid > total ? '+' : ''}${fmt(paid - total)})`;
       if (pay >= total * 10 && soundEnabled()) fanfare();
       if (pay >= total * 20) casino.say(`${res.label}! Straight up. Somebody check the wheel.`);
     } else {
@@ -608,7 +609,7 @@ export default function mount(el, casino) {
     }
     last = sent;
     bets = [];
-    $('.crl-tot').textContent = pay > 0 ? `Paid ${fmt(pay)} on ${fmt(total)}` : `${fmt(total)} swept`;
+    $('.crl-tot').textContent = pay > 0 ? `Paid ${fmt(paid)} on ${fmt(total)}` : `${fmt(total)} swept`;
     paintChips();
     await balanceAfterResult(held);   // the header moves after the result is up
   }

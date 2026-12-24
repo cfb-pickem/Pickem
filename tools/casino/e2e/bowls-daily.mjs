@@ -225,6 +225,17 @@ try {
     await page.waitForSelector('[data-testid="casino-bowl-mini"]', { timeout: 3000 });
     ok(/AWY 14 · HOM 17\s*Q2 6:50/i.test(await page.innerText('[data-testid="casino-bowl-mini"]')), 'the score rides in the bar during a game');
     ok(await page.locator('[data-testid="casino-bowl-night"]').isHidden(), 'phone: no strip over a game');
+    // somebody else is on the floor (presence.js): the score and "1 here" share the bar without touching (12-23)
+    const bar = await page.evaluate(() => {
+      document.querySelector('.cz-hero').classList.add('has-here');
+      const pill = document.querySelector('.cz-here'), was = pill.innerHTML;
+      pill.innerHTML = '<i class="czh-dot"></i><span class="czh-avs"><span class="lv-face">BH</span></span><span>1 here</span>';
+      const box = q => { const r = document.querySelector(q).getBoundingClientRect(); return { t: r.top, b: r.bottom }; };
+      const o = { score: box('.czb-mini'), here: box('.cz-here'), says: box('.cz-says') };
+      pill.innerHTML = was; document.querySelector('.cz-hero').classList.remove('has-here');
+      return o;
+    });
+    ok(bar.here.b > bar.here.t && bar.score.b <= bar.here.t && bar.here.b <= bar.says.t + 1, `the score, "1 here" and Picky's line don't overlap: ${JSON.stringify(bar)}`);
     await page.waitForTimeout(700);
     await shot(page, 'one-mini');
     await page.click('[data-testid="casino-bowl-mini"]');

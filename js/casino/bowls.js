@@ -57,7 +57,7 @@ button.czb-game[aria-pressed="true"] .czb-go{color:var(--cz-brass-hi,#dfbd6e)}
 .cz-hero.has-score .cz-title{display:none!important}
 @media (min-width:481px){.czb-mini{font-size:1.15rem}.czb-mini small{display:inline;margin-left:.6rem;font-size:.85rem}}
 @media (max-width:480px){.cz-hero .czb-mini{grid-area:title;align-self:center;justify-self:start}
-  .cz-hero.has-here .czb-mini{align-self:start;font-size:.78rem}.cz-hero.has-here .czb-mini small{display:none}}
+  .cz-hero.has-here .czb-mini{align-self:start;min-height:0;font-size:.78rem;line-height:1}.cz-hero.has-here .czb-mini small{display:none}}
 .czb-bonus{margin-top:.45rem;font-size:.75rem;line-height:1.25;color:var(--cz-muted,#a29d8e);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .czb-bonus:empty{display:none}
 .czb-bonus b{font:500 .75rem 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-ivory,#efe8d6)}
