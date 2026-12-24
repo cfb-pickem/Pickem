@@ -239,7 +239,6 @@ const CSS = `
 @keyframes che-bump{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.che-fly,.che-in,.che-flip,.che-flip .bk,.che-gh,.che-knock,.che-bump,.che-hi-a,.che-think{animation-duration:.01s!important;animation-delay:0s!important}
   .che-puck.go{transition:none}}
-/* below the felt */
 .che-result{min-height:1.5em;text-align:center;font:600 1rem 'Oswald',sans-serif;letter-spacing:.03em;color:var(--cz-brass-hi,#dfbd6e);margin:.2rem 0}
 .che-result.dim{opacity:.55;font-size:.85rem}
 .che-me{display:flex;align-items:center;gap:.75rem;justify-content:center;min-height:96px;margin:.1rem 0 .35rem}
@@ -272,6 +271,21 @@ const CSS = `
 .che-msg b{color:var(--cz-brass-hi,#dfbd6e)}
 .che-foot{display:flex;gap:.5rem;margin-top:.5rem}
 .che-foot>*{flex:1}
+/* short phones (Safari's bars showing): cards, amounts and Fold / Call / Raise on screen together */
+@media (max-width:480px) and (max-height:720px){
+  .che-wrap{aspect-ratio:1/.9}
+  .che-top{margin-bottom:0}
+  .che-result{margin:0;font-size:.9rem;min-height:1.4em}
+  .che-me{min-height:70px;margin:0 0 .2rem}
+  .che-me .che-card{--cw:46px}
+  .che-bar{flex-flow:row wrap;padding:.4rem;gap:.35rem}
+  .che-bar>*{flex:1 0 100%}
+  .che-bar .che-amt{flex:0 0 5.4rem}
+  .che-amt input[type=range]{display:none}
+  .che-amt input[type=number]{width:100%}
+  .che-bar .che-quick{flex:1 0 0}
+  .che-btn,.che-quick .che-btn{min-height:44px}
+}
 .che-lobby{text-align:center;padding:1.2rem 1rem;border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .che-lobby h3{margin:.2rem 0 .4rem;font:600 1.4rem 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-brass-hi,#dfbd6e);text-transform:uppercase}
 .che-lobby p{margin:.3rem auto .9rem;max-width:30rem;font-size:.92rem;line-height:1.45}
@@ -386,9 +400,15 @@ export const actionText = a => String(a || '').replace(/\d{4,}/g, n => fmt(Numbe
 export function resultText(view) {
   const lh = view && view.last_hand;
   if (!lh || !lh.winners || !lh.winners.length) return '';
-  const meSeat = view.me && view.seats && view.seats.some(s => s.seat === view.me.seat && s.me) ? view.me.seat : null;
-  const name = w => (w.seat === meSeat ? 'You' : w.name);
+  // me by seat and name: somebody else may have won this hand from the chair I just took
+  const my = view.me && (view.seats || []).find(s => s.seat === view.me.seat && s.me);
+  const mine = w => !!my && w.seat === my.seat && w.name === my.name;
+  const name = w => (mine(w) ? 'You' : w.name);
   const pots = lh.pots || [];
+  // side pots with different winners: everybody who took something, the biggest first
+  if (pots.length > 1 && lh.winners.length > 1) {
+    return lh.winners.map((w, i) => `${name(w)} won ${fmt(w.amount)}${!i && w.hand_name ? ` with ${w.hand_name}` : ''}`).join(' \u00b7 ');
+  }
   // a pot split between two or more players is called out by name
   const split = pots.find(p => p.winners && p.winners.length > 1);
   if (split) {
@@ -396,7 +416,7 @@ export function resultText(view) {
     const hn = ws[0] && ws[0].hand_name;
     return `Split pot: ${ws.map(name).join(', ')}${hn ? ` with ${hn}` : ''}`;
   }
-  const w = lh.winners.find(x => x.seat === meSeat) || lh.winners[0];
+  const w = lh.winners.find(mine) || lh.winners[0];
   return `${name(w)} won ${fmt(w.amount)}${w.hand_name ? ` with ${w.hand_name}` : ''}`;
 }
 
@@ -454,6 +474,7 @@ export default function mount(el, casino) {
   let clockOffset = 0;        // Date.now() - server now
   let raiseTo = null, raiseKey = '';
   let buyOpen = false, betCtl = null, soloCtl = null;
+  let formHand = null, formUntil = 0;   // the top-up form: my bots wait up to a minute for it
   let nBots = 3;
   let lastHandSeen = undefined, lastStack = null;
   let reqSeq = 0, appliedSeq = 0;
@@ -539,16 +560,19 @@ export default function mount(el, casino) {
       if (due !== null) ms = Math.max(400, Math.min(POLL_MS, due - now + 80));
     }
     const hold = holdUntil - performance.now();
-    return hold > ms ? Math.min(hold + 30, 6000) : ms;
+    return hold > ms ? (V && V.solo ? hold + 30 : Math.min(hold + 30, 6000)) : ms;   // nobody else waits at a bot table
   }
   function onVis() {
     if (document.visibilityState === 'visible' && seated() && !pollTimer) poll();
   }
 
+  // a bot table deals when it's asked: not while I'm typing a top up
+  const toppingUp = () => !!(V && V.solo && buyOpen && !BETTING.includes(V.phase) && V.me && V.me.stack > 0
+    && formHand === V.hand_no && Date.now() < formUntil);
   async function poll() {
     pollTimer = null;
     if (!alive()) return;
-    if (busy) { schedule(); return; }
+    if (busy || toppingUp()) { schedule(); return; }
     const mine = ++reqSeq;
     try {
       const v = await casino.rpc('casino_holdem_state');
@@ -574,7 +598,7 @@ export default function mount(el, casino) {
     if (v.balance !== undefined && v.balance !== null) casino.setBalance(v.balance);
     if (!v.table_id) {
       const was = seated();
-      V = null; buyOpen = false; lastHandSeen = undefined; lastStack = null;
+      V = null; buyOpen = false; betCtl = null; lastHandSeen = undefined; lastStack = null;
       relink(); tellFloor();
       render();
       if (was) { casino.toast('You left the table'); casino.roundOver(); }   // a deferred stand-up finished
@@ -631,7 +655,7 @@ export default function mount(el, casino) {
     const amt = betCtl ? betCtl.value : 0;
     const r = await call('casino_holdem_buyin', { p_amount: amt });
     if (r) {
-      buyOpen = false;
+      buyOpen = false; betCtl = null;
       poke();
       casino.say(amt >= 5000 ? `${fmt(amt)} on the felt. Bold, for somebody with your track record.` : pick(QUIPS.buyin));
       apply(r);
@@ -650,7 +674,7 @@ export default function mount(el, casino) {
     }
     casino.setBalance(r.balance);
     const out = Number(r.cashed_out || 0);
-    V = null; buyOpen = false; lastHandSeen = undefined; lastStack = null;
+    V = null; buyOpen = false; betCtl = null; lastHandSeen = undefined; lastStack = null;
     clearTimeout(pollTimer); pollTimer = null;
     relink(); tellFloor();   // off the table's channel, and off its seat count
     casino.toast(out > 0 ? `Cashed out ${fmt(out)}` : 'You stood up');
@@ -716,6 +740,15 @@ export default function mount(el, casino) {
     const d = t - performance.now();
     if (d <= 0) return;
     setTimeout(() => { if (!alive()) return; epoch++; render(); }, d + 8);
+  }
+  // the showdown is still playing on the felt: nothing under it may tell how it ends
+  const settling = () => !!(shows && V && shows.hn === V.hand_no && (V.phase === 'showdown' || V.phase === 'waiting') && performance.now() < shows.resultAt);
+  // the board cards that have turned over on screen
+  function boardUp() {
+    const b = V.board || [], now = performance.now();
+    let n = 0;
+    while (n < b.length) { const f = sched.get(`${V.hand_no}:f${n}`); if (f !== undefined && now < f + FLIP_MS - 20) break; n++; }
+    return b.slice(0, n);
   }
   const later = (t, fn) => { const d = t - performance.now(); if (d <= 0) fn(); else setTimeout(() => { if (alive()) fn(); }, d); };
   const hold = t => { holdUntil = Math.max(holdUntil, t); };
@@ -973,6 +1006,7 @@ export default function mount(el, casino) {
       keys.mode = 'table';
       for (const k of Object.keys(keys)) if (k !== 'mode') keys[k] = null;
       buildTable();
+      casino.intoView?.(root);   // my cards and Fold / Call / Raise on one screen with the felt
       // sat down to a fresh hand: deal it on screen
       if (V.phase === 'preflop' && !(V.board || []).length && Number(V.pot_total) <= 30 && !reduced()) newHand({ board: [] }, V, performance.now());
     }
@@ -987,7 +1021,7 @@ export default function mount(el, casino) {
     const on = soundEnabled();
     region('top', `<div class="che-top">
         <span>Table <b data-testid="holdem-table-id">${V.table_id}</b></span>
-        <span>${V.solo ? `<b data-testid="holdem-seat-count">${n - 1}</b> bots` : `<b data-testid="holdem-seat-count">${n}</b> seated`}</span>
+        <span>${V.solo ? `<b data-testid="holdem-seat-count">${n - 1}</b> bot${n === 2 ? '' : 's'}` : `<b data-testid="holdem-seat-count">${n}</b> seated`}</span>
         <span>Hand <b data-testid="holdem-hand-no">${V.hand_no}</b></span>
         <span>Blinds <b>${V.blinds ? V.blinds.join('/') : '10/20'}</b></span>
         <button type="button" class="che-snd" data-a="snd" aria-pressed="${on}" aria-label="Table sound ${on ? 'on' : 'off'}" data-testid="holdem-sound">${SPEAKER(on)}</button></div>`,
@@ -1028,7 +1062,7 @@ export default function mount(el, casino) {
       const k = kOf(seat);
       const [x, y] = L.seats[k];
       const s = V.seats.find(z => z.seat === seat);
-      if (!taken.has(seat)) { h += `<div class="che-open" style="left:${x}%;top:${y}%">OPEN</div>`; continue; }
+      if (!taken.has(seat)) { if (!V.solo) h += `<div class="che-open" style="left:${x}%;top:${y}%">OPEN</div>`; continue; }
       const win = showing && s.won > 0 && pushed;
       const cls = ['che-seat', s.me && 'me', s.bot && 'bot', s.folded && s.in_hand && 'folded', (s.sitting_out || (!s.in_hand && hn > 0)) && 'out',
         win && 'win', betting && V.to_act === seat && 'turn'].filter(Boolean).join(' ');
@@ -1179,7 +1213,7 @@ export default function mount(el, casino) {
   function renderMe() {
     const me = meSeat();
     const cards = me && me.cards;
-    const label = cards ? describeFull([...cards, ...(V.board || [])]) : '';
+    const label = cards ? describeFull([...cards, ...boardUp()]) : '';
     const sh = shows && shows.hn === V.hand_no && V.phase === 'showdown' ? shows : null;
     const lit = !!(sh && sh.hiAt !== null && performance.now() >= sh.hiAt && sh.winners.has(me && me.seat));
     // my stack waits for the pot to land, like the plate on the felt
@@ -1192,7 +1226,7 @@ export default function mount(el, casino) {
       h = `<div class="che-me"><div class="che-hole">${cards.map((c, j) => {
         const hi = lit && sh.best.has(c) ? `che-hi ${anim(fx, `${V.hand_no}:mehi${j}`, 'che-hi-a', 500).cls}` : '';
         if (pk === null) return `<div class="che-cw">${cardHtml(c, { cls: `${out} ${hi}` })}</div>`;
-        return `<div class="che-cw"><div class="che-card${isRed(c) ? ' red' : ''} che-peek ${out}" style="--cw:62px;animation-delay:${pk + j * 120}ms" aria-label="${rankText(c)}${suitText(c)}">`
+        return `<div class="che-cw"><div class="che-card${isRed(c) ? ' red' : ''} che-peek ${out}" style="animation-delay:${pk + j * 120}ms" aria-label="${rankText(c)}${suitText(c)}">`
           + `<span class="r">${rankText(c)}</span><span class="u">${suitText(c)}</span><span class="p">${suitText(c)}</span>`
           + `<span class="bk" style="animation-delay:${pk + j * 120}ms"></span></div></div>`;
       }).join('')}</div>
@@ -1208,21 +1242,33 @@ export default function mount(el, casino) {
     const me = meSeat();
     const can = V.me && V.me.can;
     const betting = BETTING.includes(V.phase);
+    if (me && me.in_hand && !me.folded && settling()) {
+      const lh = V.last_hand;
+      region('bar', `<div class="che-msg">${lh && lh.shown === false ? 'Everybody folded.' : me.allin ? 'All in. Dealing it out.' : 'Showdown.'}</div>`, `settling|${me.allin}`);
+      return;
+    }
+    if (V.me && V.me.leaving && !betting) {
+      region('bar', '<div class="che-msg">That was your last hand. Cashing you out.</div>', 'leaving');
+      return;
+    }
     const needChips = me && me.stack === 0 && !(betting && me.in_hand && !me.folded);
     if (needChips) buyOpen = true;
+    else if (me && me.stack >= 10000) buyOpen = false;
     const canTopUp = me && !(betting && me.in_hand) && me.stack < 10000;
 
     if (buyOpen && canTopUp) {
       const key = `buy|${me.stack}|${busy}`;
       if (keys.bar === key) return;
       const max = 10000 - me.stack;
+      if (formHand !== V.hand_no) { formHand = V.hand_no; formUntil = Date.now() + 60000; }
+      const typed = betCtl ? betCtl.value : 0;   // a hand came in between, or the server said no: their amount stays
       region('bar', `<div class="che-msg">${me.stack === 0 ? 'Buy in to play: <b>400</b> to <b>10,000</b>.' : `Top up to as much as <b>10,000</b> on the table (you have ${fmt(me.stack)}).`}</div>
         <div data-buy></div>
         <div class="che-row"><button type="button" class="che-btn che-gold" data-a="buy" data-testid="holdem-buyin-go"${busy ? ' disabled' : ''}>${me.stack === 0 ? 'Buy in' : 'Top up'}</button>
         ${me.stack > 0 ? '<button type="button" class="che-btn che-ghost" data-a="buy-cancel">Not now</button>' : ''}</div>`, key);
       const slot = root.querySelector('[data-buy]');
       const min = me.stack === 0 ? 400 : 1;
-      betCtl = casino.betInput(slot, { min, initial: Math.max(min, Math.min(me.stack === 0 ? 2000 : max, max, Math.floor(casino.balance()))), testid: 'holdem-buyin', noCap: true, rebet: false, max });
+      betCtl = casino.betInput(slot, { min, initial: Math.max(min, Math.min(typed || (me.stack === 0 ? 2000 : max), max, Math.floor(casino.balance()))), testid: 'holdem-buyin', noCap: true, rebet: false, max });
       return;
     }
     if (myTurn() && can && can.fold) {
@@ -1287,11 +1333,14 @@ export default function mount(el, casino) {
     const betting = BETTING.includes(V.phase);
     const leaving = !!(V.me && V.me.leaving);
     const live = betting && me && me.in_hand && !me.folded;
-    const canTopUp = me && me.stack > 0 && me.stack < 10000 && !(betting && me.in_hand) && !buyOpen;
+    const showing = settling() && me && me.in_hand && !me.folded;
+    const inHand = betting && me && me.in_hand;
+    // tapped during a hand, the form comes up when it's over
+    const canTopUp = me && me.stack > 0 && me.stack < 10000 && !leaving && !showing && (inHand || !buyOpen);
     const label = leaving ? 'Leaving after this hand'
-      : live ? 'Fold and stand up' : `Stand up${me && me.stack > 0 ? ` (${fmt(me.stack)})` : ''}`;
-    const key = `${label}|${canTopUp}|${busy}`;
-    region('foot', `${canTopUp ? `<button type="button" class="che-btn che-ghost" data-a="topup" data-testid="holdem-topup"${busy ? ' disabled' : ''}>Top up</button>` : ''}
+      : live ? (me.allin ? 'Stand up after this hand' : 'Fold and stand up') : `Stand up${me && me.stack > 0 && !showing ? ` (${fmt(me.stack)})` : ''}`;
+    const key = `${label}|${canTopUp}|${inHand && buyOpen}|${busy}`;
+    region('foot', `${canTopUp ? `<button type="button" class="che-btn che-ghost" data-a="topup" aria-pressed="${!!(inHand && buyOpen)}" data-testid="holdem-topup"${busy ? ' disabled' : ''}>${inHand && buyOpen ? 'Top up after this hand' : 'Top up'}</button>` : ''}
       <button type="button" class="che-btn che-ghost" data-a="stand" data-testid="holdem-stand"${busy ? ' disabled' : ''}
         title="Cash out and leave">${label}</button>`, key);
   }
@@ -1352,8 +1401,8 @@ export default function mount(el, casino) {
     if (a === 'join') join();
     else if (a === 'solo') solo();
     else if (a === 'buy') buy();
-    else if (a === 'buy-cancel') { buyOpen = false; render(true); }
-    else if (a === 'topup') { buyOpen = true; render(true); }
+    else if (a === 'buy-cancel') { buyOpen = false; betCtl = null; render(true); }
+    else if (a === 'topup') { buyOpen = !buyOpen; betCtl = null; formHand = null; render(true); }
     else if (a === 'stand') { if (!(V && V.me && V.me.leaving)) stand(); }
     else if (a === 'back') act('back');
     else if (a === 'bet' || a === 'raise') act(a, clampRaise(raiseTo, V.me.can));

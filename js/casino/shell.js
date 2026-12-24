@@ -436,6 +436,7 @@ const casinoApi = {
   fresh: true,   // the games check this: no flag = an old cached shell (fresh.js)
   rpc, setBalance, say, toast, notify,
   roundOver: () => roundOver(true),
+  intoView: node => gameIntoView(node),   // phones: a table that needs the whole screen, right under the tabs
   held: () => vipHolding(),   // a Vegas throw-out is waiting on the hand: tables keep the last view up
   balance: () => till.balance(),
   hold: (stake, opts) => till.hold(stake, opts),   // hold.js: a round is playing out on screen
@@ -483,18 +484,25 @@ function setSubMode(tab, mode) {
 // On a phone a game tab is the whole screen: one compact header (room, balance,
 // Picky's line), the tabs, the game. The lobby (Leaderboard) keeps the banners.
 const phone = () => matchMedia('(max-width: 480px)').matches;
-function gameIntoView() {
+let viewNo = 0;
+function gameIntoView(node) {   // node: this part of the game right under the tabs, instead of the whole tab
   if (!phone()) return;
-  const hero = document.querySelector('.cz-hero');
+  const hero = document.querySelector('.cz-hero'), tabs = document.querySelector('.cz-tabs');
   if (!hero) return;
+  const no = ++viewNo;   // the latest one wins
   // the game mounts a moment later (the page may not be tall enough yet): try a few times
   let tries = 0;
   const go = () => {
-    const was = hero.style.position;
-    hero.style.position = 'static';   // its place in the page, not where it's stuck
-    const y = hero.getBoundingClientRect().top + scrollY;
-    hero.style.position = was;
-    if (Math.abs(scrollY - y) > 2) scrollTo({ top: y });
+    if (no !== viewNo || (node && !node.isConnected)) return;
+    let y;
+    if (node) y = Math.round(node.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(tabs).top) - tabs.offsetHeight);
+    else {
+      const was = hero.style.position;
+      hero.style.position = 'static';   // its place in the page, not where it's stuck
+      y = hero.getBoundingClientRect().top + scrollY;
+      hero.style.position = was;
+    }
+    if (Math.abs(scrollY - y) > 2) scrollTo({ top: y, behavior: 'instant' });   // the site's smooth scroll gets dropped by Safari while a table draws
     if (Math.abs(scrollY - y) > 2 && ++tries < 8) setTimeout(go, 150 * tries);
   };
   requestAnimationFrame(go);

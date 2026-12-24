@@ -313,6 +313,7 @@ export default function mount(el, casino) {
   injectCss();
   let game = GAME_IDS.includes(localStorage.getItem(GAME_KEY)) ? localStorage.getItem(GAME_KEY) : 'job';
   let coins = MAX_COINS;
+  let landing = false, landT = 0;   // cards still turning over
   let doubleOn = localStorage.getItem(DU_KEY) === '1';
   el.innerHTML = `
     <div class="cpk">
@@ -469,17 +470,21 @@ export default function mount(el, casino) {
 
   // every card in the list turns face down right now (the machine pulls them before it deals)
   function faceDown(idx) {
+    clearTimeout(landT); landing = false;
     idx.forEach(i => { cards[i] = null; });
     paintCards();
   }
 
   function paintMode() {
     const ph = phase();
+    // a won hand still turning over: the Draw button stays, dead, until the last card is up
+    const turning = landing && ph === 'won';
     dealBtn.hidden = ph === 'deal' || ph === 'won' || ph === 'double';
-    drawBtn.hidden = ph !== 'deal';
-    wonRow.hidden = ph !== 'won';
+    drawBtn.hidden = ph !== 'deal' && !(turning && !duCards);
+    wonRow.hidden = ph !== 'won' || turning;
     doubleBtn.disabled = busy || !(view && view.can_double);
-    dealBtn.disabled = drawBtn.disabled = collectBtn.disabled = busy;
+    dealBtn.disabled = collectBtn.disabled = busy;
+    drawBtn.disabled = busy || turning;
     bet.disable(!!ph || busy);
     // the game, coin and double-up selectors lock while a hand is out (and come back the moment it is over)
     el.querySelectorAll('[data-g],[data-coins]').forEach(b => { b.disabled = !!ph || busy; });
@@ -523,6 +528,11 @@ export default function mount(el, casino) {
   function show(v, flip = []) {
     view = v && v.status === 'open' ? v : null;
     const ph = phase();
+    // what the hand is worth waits for the cards: its name, the lit row, the message and the buttons
+    clearTimeout(landT);
+    landing = flip.length > 0 && (ph === 'deal' || ph === 'won');
+    handEl.textContent = '';
+    let landed = null;
     duCards = ph === 'double' || !!(ph === 'won' && v.double && v.double.result && v.double.cards);
     if (ph === 'double') {
       const d = v.double || {};
@@ -535,25 +545,26 @@ export default function mount(el, casino) {
       cards = v.cards.slice();
       held = new Set(v.held || []);
       const d = v.double;
-      duMsg.textContent = d && d.result ? (d.result === 'win' ? `Doubled! ${v.doubles} of 5` : 'Push, same card. Your win stands') : '';
+      duMsg.textContent = '';
       if (d && d.result && d.cards) cards = [d.dealer, ...d.cards];
-      handEl.textContent = v.hand_name || '';
-      hintEl.textContent = v.can_double ? 'Collect it, or double it' : 'Collect your win';
+      hintEl.textContent = '';
       resultEl.textContent = '';
       const t = `${v.hand_name || 'Win'}! +${fmt(v.pending)}`;
       const was = Number(String(winM.textContent).replace(/,/g, '')) || 0;
-      setTimeout(() => {
-        if (phase() !== 'won') return;
+      landed = () => {
+        duMsg.textContent = d && d.result ? (d.result === 'win' ? `Doubled! ${v.doubles} of 5` : 'Push, same card. Your win stands') : '';
+        handEl.textContent = v.hand_name || '';
+        hintEl.textContent = v.can_double ? 'Collect it, or double it' : 'Collect your win';
         resultEl.textContent = t; resultEl.classList.add('cpk-won');
         if (d && d.result === 'push') SND.push();
         else if (d && d.result === 'win') SND.win();
         else if (BIG[v.hand]) bigWin(v.hand); else SND.win();
         rollup(d && d.result ? was : 0, Number(v.pending), { coinValue: Number(v.bet) / Math.max(1, Number(v.coins) || 1) });
-      }, landMs(flip));
+      };
     } else if (ph === 'deal') {
       cards = v.cards.slice();
       held = new Set();
-      handEl.textContent = v.hand_name || (v.legacy ? v.hand : '') || '';
+      landed = () => { handEl.textContent = v.hand_name || (v.legacy ? v.hand : '') || ''; };
       hintEl.textContent = 'Tap cards to hold, then Draw';
       duMsg.textContent = '';
       resultEl.textContent = '';
@@ -561,8 +572,16 @@ export default function mount(el, casino) {
     }
     paintCards(flip);
     SND.flips(realFlips(flip));
-    paintPaytable(ph === 'deal' || ph === 'won' ? v.hand : null, ph === 'won');
+    const up = () => {
+      landing = false;
+      landed?.();
+      paintPaytable(ph === 'deal' || ph === 'won' ? v.hand : null, ph === 'won');
+      paintMode();
+    };
+    if (!landing) { up(); return; }
+    paintPaytable(null, false);
     paintMode();
+    landT = setTimeout(up, landMs(flip));
   }
 
   async function showDone(v, flip) {
@@ -657,7 +676,7 @@ export default function mount(el, casino) {
       casino.toast(err.message);
       await resume();
     } finally {
-      busy = false; paintMode(); paintPaytable(view ? view.hand : null, false);
+      busy = false; paintMode(); if (!landing) paintPaytable(view ? view.hand : null, false);
     }
   }
 
@@ -666,6 +685,7 @@ export default function mount(el, casino) {
     busy = true; paintMode();
     const before = cards.slice();
     handEl.textContent = '';
+    paintPaytable(null, false);
     faceDown([0, 1, 2, 3, 4].filter(i => !held.has(i)));
     const bal = casino.hold();
     try {
@@ -733,8 +753,8 @@ export default function mount(el, casino) {
       credit = casino.balance() || credit;
       seenJp = ((v && v.jackpots) || []).length;
       if (v.status === 'open') {
-        bet.value = v.bet;
         if (v.coins) coins = Number(v.coins);
+        bet.value = v.bet;
         show(v, []);
       } else {
         view = null;
@@ -762,6 +782,7 @@ export default function mount(el, casino) {
   el.querySelectorAll('[data-coins]').forEach(b => b.addEventListener('click', () => {
     if (phase() || busy) return;
     coins = Number(b.dataset.coins);
+    bet.refit();
     SND.coins(1);
     paintPaytable(null, false);
   }));

@@ -200,16 +200,12 @@ export function awardPots(players, board, button) {
     return { won, pots: [{ amount, eligible: [live[0].seat], winners: [live[0].seat]}], totals: ps };
   }
   const score = Object.fromEntries(live.map(p => [p.seat, rank7([...p.cards, ...board])]));
-  // folded chips above the top live layer ride with the last pot, all to its first winner (as in SQL)
-  const top = Math.max(...live.map(p => p.total));
-  const rest = ps.reduce((s, p) => s + Math.max(p.total - top, 0), 0);
+  // folded chips above the top live layer belong to the last pot, shared by its winners (as in SQL)
   const built = buildPots(ps);
-  const pots = built.map((pot, i) => {
+  const pots = built.map(pot => {
     const best = Math.max(...pot.eligible.map(s => score[s]));
     const winners = fromButton(pot.eligible.filter(s => score[s] === best), button);
-    const extra = i === built.length - 1 ? rest : 0;
-    for (const { seat, amount } of splitPot(pot.amount - extra, winners)) won[seat] += amount;
-    won[winners[0]] += extra;
+    for (const { seat, amount } of splitPot(pot.amount, winners)) won[seat] += amount;
     return { ...pot, winners };
   });
   return { won, pots, totals: ps };

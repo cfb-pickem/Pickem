@@ -453,7 +453,12 @@ do $$ declare v jsonb; t bigint := (select ids.v from ids where ids.k = 't1'); a
   perform pg_temp.check(v->>'phase' = 'preflop' and (v->>'to_act')::int = c, 'hand goes on: ' || v::text);
   v := pg_temp.act(uc, 'call');
   perform pg_temp.check(v->>'phase' = 'showdown', 'all in called, board run out: ' || v::text);
-  perform pg_temp.check(pg_temp.tbl(ua) is null and pg_temp.riding(ua) = 0, 'leaver cashed out and stood up at hand end');
+  -- the leaver keeps the seat until the showdown has been seen, then the next tick cashes them out
+  v := pg_temp.st(ua);
+  perform pg_temp.check(v->>'phase' = 'showdown' and (v->'me'->>'leaving')::boolean and pg_temp.tbl(ua) = t, 'leaver sees how it ended: ' || v::text);
+  update public.casino_tables set phase_at = now() where id = t;
+  perform pg_temp.st(uc);
+  perform pg_temp.check(pg_temp.tbl(ua) is null and pg_temp.riding(ua) = 0, 'leaver cashed out and stood up after the show');
   perform pg_temp.check((pg_temp.rpc(ua, 'public.casino_status()')->>'riding')::int = 0, 'casino_status riding 0 for the leaver');
   perform pg_temp.check((pg_temp.st(ua)->'table') = 'null'::jsonb, 'leaver sees no table');
 end $$;

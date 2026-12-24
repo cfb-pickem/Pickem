@@ -712,6 +712,21 @@ spin"). Every casino message goes through ONE line that never covers the game.
   an overflow of its own, so Chrome ignores the one on `body`.
 - Test: `phone.mjs` (`--engine webkit` for iPhone, `--part head,fold,cards,santa,load,polls`).
 
+## Poker fixes (2026-12-23, migration 20261224020000, `holdem.js`, `poker.js`)
+
+- All in: the label under my cards, the bar and Stand up wait for the board on screen (`settling`, `boardUp`). Video poker
+  names, lights and offers a hand only once its cards have turned over (`landing` in `show()`).
+- All in and Stand up: the seat stays until the showdown is over; `casino_holdem_stand_idle` cashes it out on the next tick.
+- Top up can be tapped any time. During a hand it waits for the end; a bot table then holds the next deal for up to a
+  minute while the form is open (the page just doesn't ask). The server takes a top up whenever no hand is being played.
+- No bet or raise when everybody else is all in (`can` in the view, and the bots). Three players down to two: the last big
+  blind gets the button. Chips left behind by someone who stood up are shared by the last pot's winners.
+- Phones: `casino.intoView(root)` puts the felt right under the tabs when a table opens, so my cards and Fold / Call /
+  Raise are on screen with it; short phones (720 px or less) get a flatter felt and one row for the amounts. Programmatic
+  scrolls use `behavior: 'instant'`: Safari drops the site's smooth scroll while a table draws.
+- Video poker: the bet follows the coins (100 on 3 coins is 99), `refit()` in ui.js.
+- Tests: `sql/poker_fixes.test.sql`, `poker-fixes.mjs local` (it feeds the deck; `--part lay,runout,leave,topup,vp`).
+
 ## Table chat (`js/casino/chat.js`, migration 20261213070000; phone rework 2026-12-23)
 
 Charlie: "formatting on mobile of the chat really sucks, kind of hard to use". Display only: same two RPCs

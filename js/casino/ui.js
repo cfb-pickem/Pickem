@@ -94,6 +94,12 @@ export function fitBet({ wanted, balance, cap = Infinity, min = 1, step = 1 }) {
 }
 const CAP = 50000;                 // casino_take_bet's max outside the High Roller Room
 
+/** Pure: a bet that goes in whole steps (video poker: the coins). Down to a step, or up when that's under the minimum. */
+export function snapBet(n, { step = 1, min = 1, top = Infinity } = {}) {
+  const d = Math.floor(n / step) * step;
+  return Math.min(d < Math.min(min, top) ? Math.ceil(min / step) * step : d, top);
+}
+
 export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true, max = 0 } = {}) {
   // max: the game's own limits, the same in every room (hold'em): no room minimum, no Club items
   const capNow = () => max || (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
@@ -159,11 +165,12 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   // After Clear the box shows the table minimum, but the next chip starts the
   // stack from zero: in Vegas Clear then +25K bets 25,000, not 30,000.
   let cleared = false;
-  const choose = v => { wanted = v; input.value = v; cleared = false; };
+  const toStep = n => (typeof step === 'function' ? snapBet(n, { step: stepNow(), min: minNow(), top: maxBet() }) : n);
+  const choose = v => { wanted = v; input.value = toStep(v); cleared = false; };
   // the balance moved: never leave a bet up that the wallet can't cover
   function fit() {
     if (!input.isConnected || casino.balance() == null || document.activeElement === input) return;   // never under their thumb; change clamps it
-    input.value = fitBet({ wanted, balance: casino.balance(), cap: noCap && !max ? Infinity : capNow(), min: minNow(), step: stepNow() });
+    input.value = toStep(fitBet({ wanted, balance: casino.balance(), cap: noCap && !max ? Infinity : capNow(), min: minNow(), step: stepNow() }));
   }
   document.addEventListener('casino:balance', fit);
   fit();
@@ -209,6 +216,8 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     get held() { return Date.now() < holdUntil; },
     get value() { return Math.floor(Number(input.value) || 0); },
     set value(n) { choose(n); },
+    /** The step changed (more or fewer coins): the bet they chose, in the new step. */
+    refit: fit,
     /** The game took this bet: Rebet and 2x work from it. */
     placed(n) {
       last = Math.floor(Number(n) || 0);

@@ -239,6 +239,7 @@ select pg_temp.hold((select v from ids where k = 'ta'));
 select pg_temp.buy(10, 1000), pg_temp.buy(11, 1000);
 -- seat 2 down to 15 chips (as postgres, wallet moved through the ledger)
 select public.casino_seat_settle((select id from public.casino_seats where user_id = pg_temp.u(11) and left_at is null), 985, 985, null);
+update public.casino_holdem_tables set bb_seat = null where table_id = (select v from ids where k = 'ta');  -- a new pair: nobody had the last big blind
 select public.casino_holdem_start_hand((select v from ids where k = 'ta'), '{}');
 do $$ declare v jsonb; begin
   v := pg_temp.st(10);
