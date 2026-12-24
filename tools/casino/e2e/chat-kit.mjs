@@ -31,7 +31,7 @@ export async function table(teamBase = 5200, game = 'blackjack', n = 1) {
   const A = await makeUser(cfg, n), B = await makeUser(cfg, n + 1);
   const sa = await session(cfg, A), sb = await session(cfg, B);
   const a = (fn, args) => rpcAs(cfg, sa, fn, args), b = (fn, args) => rpcAs(cfg, sb, fn, args);
-  for (const go of [a, b]) await go('casino_enter');
+  for (const go of [a, b]) { await go('casino_enter'); await go('casino_daily_claim'); }   // no chest over the chat
   if (game === 'blackjack') {
     await a('casino_sit', { p_game: 'blackjack', p_solo: true });
     await a('casino_here', { p_game: 'blackjack' });

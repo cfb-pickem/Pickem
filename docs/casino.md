@@ -252,11 +252,33 @@ there is shown and named ("Full House, Kings full of Fours"; `casino_holdem_hand
 Migration `20261212080000_casino_diamond_lord.sql` (additive).
 
 - **Tiers** live in one place, `casino_tiers()`: Diamond at 225 reloads (`broke_grants`) = wins at blackjack, slots, video poker and the races pay 5% more, one-tap certify reload (`casino_broke_tap`, Diamond+ only on the server), badge. Black Diamond at 500 = 10% (not stacked) + High Roller Room. The bonus is folded into the payout row in `casino_apply` (`note.diamond_bonus`). Each unlock popup shows once (`diamond_seen_at` / `black_seen_at`).
-- **Bet cap**: every bet is capped at 50,000 in `casino_take_bet` unless the player is in the High Roller Room (`casino_wallets.room = 'high'`, entered with `casino_room('high')`: Black Diamond or the commissioner; the Lord has no pass since migration 20261212150000). Table games only seat players with their own room (`casino_tables.room`). Hold'em keeps its own 10,000 buy-in cap.
+- **Bet cap**: every bet is capped at 50,000 in `casino_take_bet` unless the player is in the High Roller Room (`casino_wallets.room = 'high'`, entered with `casino_room('high')`: Black Diamond or the commissioner; the Lord has no pass since migration 20261212150000). Tables seat players from every room (see "Playing together"). Hold'em keeps its own 10,000 buy-in cap.
 - **Lord**: the first wallet to cross 1,000,000 is crowned, then the crown follows the richest (see the live Lord section below) (`casino_lord` + `reign`/`active`, history in `casino_lord_reigns`). The reload statement becomes "<Lord> is the smartest CFB Genius I have ever met" (`casino_reload_phrase()`). Commissioner: `casino_lord_admin('view' | 'reset')` (Leaderboard admin panel).
 - **Blackjack split**: same rank only (K-K, not K-J), `casino_bj_can_split`.
 - **Picky**: `server/casino.py` reads the active Lord each snapshot (phrase flips live), TONE_LORD roasts Chuck P as the fallen king, `tiers_fact` in the lore. Group posts for a new Diamond / Black Diamond / Lord (`tick_events`, keys `casino-diamond:<team>`, `casino-black:<team>`, `casino-lord:r<reign>`) are OFF until `PICKY_CASINO_GROUP_POSTS=1`; while off nothing is marked, so events wait.
 - Tests: `tools/casino/run.sh` (SQL), `node --test tools/casino/*.test.mjs`, `tools/casino/e2e/diamond.mjs` and `lord.mjs` (local stack only), `server/test_casino.py`.
+
+## Playing together from any room (2026-12-23, migration 20261223210000)
+
+Charlie: "Make it easier to play games together no matter what room or where people are at the casino if it's the same
+game they should be able to play together."
+
+- Blackjack, hold'em and the races: one table seats players from every room. Nobody changes room to sit down. The other
+  games (craps, roulette, slots, video poker, the daily chest, bowl rooms) have no shared tables.
+- **Each player keeps their OWN room**: its minimum, its maximum and its odds (`casino_take_bet`, `casino_diamond_bonus`
+  read the player's wallet, `casino_my_room`). Never the table's or the host's. `casino_tables.room` is still filled in
+  (the room of whoever opened the table) but decides nothing.
+- **Hold'em has one rule for everybody**, because the stacks play each other: 400 to 10,000 on the table, whatever the
+  room. No room minimum on a buy-in or a top up. It works from the $10 Million Club too.
+- Changing room (by hand, Vegas, thrown out, over or under 10M) doesn't stand anybody up. By hand it is still refused with
+  anything on the felt. Thrown out by losing at another game while a hand or race is on: that bet settles at the odds of
+  the room it was bet in (`casino_seats.bet_room`, set when the first chip goes down), the next one is a main floor bet.
+- Solo tables still need the host's "Let in". Sitting down mid-hand waits for the next hand. Six seats, then "Full".
+- The page: each of the three games lists the tables playing now (who, from which room, seats, Join) over its lobby, and
+  under the felt once you sit; there you can also **Invite** people who are elsewhere in the casino (a broadcast on
+  `casino-floor`, a notice with Join on their side, one a minute per person; nothing stored, no DMs, no posts).
+- Tests: `tools/casino/run.sh play_together`, `tools/casino/e2e/mp-fuzz.mjs` (six players in different rooms),
+  `tools/casino/e2e/play-together.mjs local --game blackjack|holdem|race [--rt off]`.
 
 ## Playing now + join a friend's table (migration 20261212110000)
 
@@ -267,8 +289,7 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
   keeps one row per player; the "Playing now" strip (`#cz-playing`, above the tabs,
   so it shows in the lobby and on the Leaderboard) lists everyone seen in the last
   45 s. Join shows only where `casino_join_why_not()` is null: a table game
-  (blackjack, races, hold'em), a free seat, the right room (High Roller tables take
-  Black Diamond / the Lord / the commissioner), and not a hold'em bot table.
+  (blackjack, races, hold'em), a free seat, and not a hold'em bot table (any room since 12-23).
 - `casino_join_request(p_presence)` -> the host's banner (`casino-join-banner`,
   Let in / No thanks, 30 s). One open request per requester; 60 s cooldown on the
   same host after a decline or a timeout. `casino_join_cancel()` takes it back.
@@ -276,7 +297,7 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
   granted by `casino_join_try_seat` (internal) for an accepted request, and only
   between hands: a solo blackjack / race table opens up (private -> shared, 6
   seats) once the host has nothing riding; the guest leaves their own seat only
-  with nothing riding (anywhere, if the move changes rooms). Either side's next
+  with nothing riding. Either side's next
   check-in retries; an accepted request that can't seat in 3 minutes expires.
 - Knobs: `casino_join_cfg()`. Tests: `tools/casino/run.sh join`,
   `node tools/casino/e2e/join.mjs local` (two browsers, mid-hand accept, decline,
@@ -309,8 +330,7 @@ again; the root cause of "I had to tap another button").
   `casino:seated` event makes the game screen fetch its state: seated in one tap
   (~350 ms locally). A friend at their own solo table: the Let in / No thanks
   request as before, but the screen goes to the game right away and seats you the
-  moment they let you in. Any failure of the direct seat (other room, a hand
-  riding) falls back to the request.
+  moment they let you in. A full table or a hand riding at my own table is said as it is.
 - **Links**: `casino.html?join=<name>` (for Picky DMs) joins that friend once they
   show on the list (20 s window); the param is removed from the address.
 - Tests: `join.mjs local` now also covers the header list one-tap seat and the
@@ -366,8 +386,7 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
 - "Balance" for every VIP rule is wallet + money on the felt (`casino_total`), so placing a bet never kicks anyone
   out; losing it does once the hand settles. `casino_vip_sync(uid)` runs from deferred constraint triggers on
   `casino_wallets`, `casino_seats` and `casino_rounds` (end of each transaction) and moves `casino_vip.status`:
-  none/out → invited at 100,000; invited → none below it; vegas/evil → out below it (kick_no + 1, VIP seats
-  stood up, room back to main). It never raises (a warning instead), so a VIP hiccup can't break a bet.
+  none/out → invited at 100,000; invited → none below it; vegas/evil → out below it (kick_no + 1, room back to main). It never raises (a warning instead), so a VIP hiccup can't break a bet.
 - `casino_vip_accept()` pays the gift once per invitation (`paid_invite`), opens the Vegas room, and makes the
   player a Players Club member for life. Re-crossing after a kick-out is a new invitation and a new gift.
 - Room odds fold into the Diamond bonus (`casino_diamond_bonus`): tier pct + room pct (Vegas 5→7, 10→12; Evil
@@ -414,8 +433,8 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   bets are built from items (`tenmItems.js`: diamond 100K, gold bar 250K, gold watch 500K, supercar key 1M,
   island deed 5M, superyacht 10M), the balance shows in Club terms, wins pour gold bars and diamonds, no max,
   100,000 minimum. Under 10,000,000 the room closes (toast + reload).
-  Since 20261223165000 `casino_vip_sync` also empties the Club seat and sets the room back to main, so climbing
-  back over 10M means the door again. No hold'em in the Club (its biggest buy-in is 10,000), so the welcome doesn't offer it.
+  Since 20261223165000 `casino_vip_sync` also sets the room back to main, so climbing
+  back over 10M means the door again.
 - Tests: `tools/casino/run.sh lord`, `node tools/casino/e2e/tenm.mjs local --shots DIR` (LOCAL ONLY: it crowns a
   Lord, which would show a coronation to the whole league on prod).
 - Fixed on the way: `body.cz-lord` (the Lord's flair) also matched the banner's `.cz-lord` rule in casino.html,
@@ -814,3 +833,35 @@ Charlie: "Casino looks like an AI slop mess." Every casino screen now draws from
   once ever (outbox key + `cfb-pickem-private/casino_arrest_post.json`), from the 5-minute `com.pickem.casino-bigloss` job.
   Never after an undo. See it: `casino_arrest.py status`. Off: `touch cfb-pickem-private/CASINO_ARREST_PAUSE`.
 - Off switches for the rest: `tools/casino/door.sh off` (nobody is checked), `door.sh undo <key>` (no scene, no post).
+
+## The Sportsbook (2026-12-23, migration 20261224000000, `js/casino/sportsbook.js` + `sportsLogic.js`)
+
+Charlie: "Add sports betting to Picky's casino." Play money, no real books, no branding. The Sports tab.
+
+- **What**: college football (every remaining bowl and the playoff), NFL, NBA, college basketball. All four are the same
+  ESPN scoreboard shape, read and settled by the same code; a league is a row in `casino_sports_leagues` (`active`).
+  Spread, moneyline ("To win"), total. One pick is a single, 2 to 6 picks from different games one parlay. Pregame only.
+- **Off switch**: `tools/casino/sportsbook.sh off` (`on`, `status`). No board, no bets; open tickets still settle.
+- **Lines**: `casino_sports_feed_tick()` in the minute tick reads up to 3 scoreboard days a minute from ESPN: every 2 to
+  3 minutes around kickoffs and live tickets, 10 for today and tomorrow, 30 further out. Both sides of a market must agree
+  or it isn't offered; a missing spread or total price is -110; a missing moneyline isn't offered. A line not re-read
+  within 45 minutes is hidden and can't be bet. Our first read decides who is "home", so a neutral-site swap can't flip a bet.
+- **Betting** (`casino_sports_bet` -> `casino_sports_place`): the page sends the line and price the player saw; if either
+  moved, or a game closed, nothing is taken and the current quotes come back. Closes at the scheduled kickoff by server
+  time, or at once when ESPN or the pool's own `all_games` says the game started. `key` makes a double tap one ticket. The
+  normal bet rules (`casino_take_bet`), the door, one ticket returns 1,000,000 at most, 20 open tickets per player.
+- **Rounding, once**: `casino_sports_payout()`, stake x exact odds of the winning legs, rounded down.
+- **Money**: ledger game `sportsbook`, one debit and at most one credit per ticket (unique index). Room, Diamond and bowl
+  bonuses and win boosts do NOT apply. While an offer's betting clock runs, sports bets are refused ("play your bonus at
+  the tables first"): a ticket can come back as a push days later.
+- **Riding**: `casino_riding()` includes open stakes, so at 0 with a live ticket a player isn't broke (no reload), and VIP,
+  the throw-out, the Lord, the heist ("finish first") and the house card behave; the leaderboard ranks by wallet + riding.
+  Bowl Mania's tiebreak still reads the wallet alone (Charlie's call). A seizure takes the wallet; open tickets finish. A lost ticket moves no
+  money, so a trigger on the ticket runs the VIP and Lord checks.
+- **Settling** (`casino_sports_settle`, every minute): only a final read twice, 4+ minutes apart. Push or called-off legs drop out of a
+  parlay; nothing left = the stake back. Overtime counts. No result 48 hours after kickoff = refund, but not while our own
+  reads are failing. All web reads come before any write in the feed job, so a known start is committed at once. A final that changes after payout is flagged (`casino_sports_health()`), never clawed back.
+- **Watchdog**: uptime services `sportsbook` (ticket overdue 8+ hours, or no good read in an hour) and `sportsbook-scores`
+  (a corrected final that would have graded a bet differently).
+- **Never reads picks**: of the pool's tables only `all_games."Status"`.
+- Tests: `tools/casino/run.sh sportsbook`, `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).

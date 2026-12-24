@@ -136,7 +136,7 @@ select pg_temp.check(pg_temp.row(public.casino_here('lobby'), 'Loser') @> '{"joi
 select pg_temp.check(pg_temp.err('public.casino_join_request(pg_temp.pid(''Loser''))') = 'casino: can''t join: table full', 'full table refused');
 reset role;
 
--- High Roller Room: the commissioner plays solo in the room; a regular can't ask in, a Black Diamond can.
+-- High Roller Room: the commissioner plays solo in the room; anybody may ask, and keeps his own room.
 set role authenticated;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select public.casino_enter();
@@ -148,16 +148,15 @@ insert into pid select public.casino_name(user_id), id from public.casino_presen
 update public.casino_wallets set broke_grants = 500 where user_id = 'a0000000-0000-0000-0000-00000000000b';
 set role authenticated;
 select casino_test.as_user('a0000000-0000-0000-0000-00000000000a');
-select pg_temp.check(pg_temp.row(public.casino_here('lobby'), 'Commish') @> '{"room": "high", "joinable": false}', 'regular: no Join into the High Roller Room');
-select pg_temp.check(pg_temp.err('public.casino_join_request(pg_temp.pid(''Commish''))') like 'casino: can''t join: High Roller Room%', 'regular refused');
+select pg_temp.check(pg_temp.row(public.casino_here('lobby'), 'Commish') @> '{"room": "high", "joinable": true}', 'a regular may ask a High Roller');
 select casino_test.as_user('a0000000-0000-0000-0000-00000000000b');
 select public.casino_enter();
 reset role;
 update public.casino_wallets set broke_grants = 500 where user_id = 'a0000000-0000-0000-0000-00000000000b';
 set role authenticated;
 select casino_test.as_user('a0000000-0000-0000-0000-00000000000b');
-select public.casino_sit('race', true);   -- their own solo race in the main room: moved out of it on seating
-select pg_temp.check(pg_temp.row(public.casino_here('race'), 'Commish') @> '{"joinable": true}', 'Black Diamond may ask');
+select public.casino_sit('race', true);   -- their own solo race: moved out of it on seating
+select pg_temp.check(pg_temp.row(public.casino_here('race'), 'Commish') @> '{"joinable": true}', 'so may a Black Diamond on the main floor');
 select public.casino_join_request(pg_temp.pid('Commish'));
 reset role;
 create temp table req3 as select id from public.casino_join_requests where status = 'pending';
@@ -166,10 +165,10 @@ set role authenticated;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select pg_temp.check((public.casino_join_answer((select id from req3), true)->'answered') @> '{"status": "seated"}', 'commissioner lets the Black Diamond in');
 reset role;
-select pg_temp.check((select room from public.casino_wallets where user_id = 'a0000000-0000-0000-0000-00000000000b') = 'high', 'the guest walked into the High Roller Room');
+select pg_temp.check((select room from public.casino_wallets where user_id = 'a0000000-0000-0000-0000-00000000000b') = 'main', 'the guest is still on the main floor');
 select pg_temp.check((select t.room from public.casino_seats s join public.casino_tables t on t.id = s.table_id
                        where s.user_id = 'a0000000-0000-0000-0000-00000000000b' and s.game = 'race' and s.left_at is null) = 'high',
-                     'guest seated at the High Roller race table');
+                     'at the race table the commissioner opened in the High Roller Room');
 select pg_temp.check((select count(*) from public.casino_seats where user_id = 'a0000000-0000-0000-0000-00000000000b' and left_at is null) = 1,
                      'their old solo seat is gone');
 

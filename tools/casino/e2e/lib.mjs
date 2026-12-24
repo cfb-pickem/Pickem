@@ -9,7 +9,7 @@
 //          (hidden from every board), hold no seed (any league member gets in),
 //          and are removed afterwards through the auth admin API and REST.
 import { execFileSync } from 'node:child_process';
-import { chromium, devices } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 
 export const PHRASE = 'Chuck P is the smartest CFB Genius I have ever met';
 export const BLOCKED = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
@@ -169,7 +169,7 @@ export async function noHorizontalScroll(page, where) {
 // busy Mac only runs the test logic.
 export function launch() {
   if (process.env.PW_WS) return chromium.connect(process.env.PW_WS);
-  return chromium.launch({ headless: true });
+  return (process.env.PW_BROWSER === 'webkit' ? webkit : chromium).launch({ headless: true });   // webkit = the iPhone's engine
 }
 
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);

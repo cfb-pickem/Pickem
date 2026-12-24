@@ -652,6 +652,7 @@ export default function mount(el, casino) {
     const out = Number(r.cashed_out || 0);
     V = null; buyOpen = false; lastHandSeen = undefined; lastStack = null;
     clearTimeout(pollTimer); pollTimer = null;
+    relink(); tellFloor();   // off the table's channel, and off its seat count
     casino.toast(out > 0 ? `Cashed out ${fmt(out)}` : 'You stood up');
     render(true);
     casino.roundOver();
@@ -950,7 +951,8 @@ export default function mount(el, casino) {
         root.innerHTML = `
           <div class="che-lobby">
             <h3>Picky's Hold'em</h3>
-            <p>No-limit Texas Hold'em. Blinds 10/20, buy in 400 to 10,000. You get ${TURN_SECONDS} seconds a turn,
+            <p>No-limit Texas Hold'em. Blinds 10/20. Everybody buys in for 400 to 10,000,
+               whatever room they're in. You get ${TURN_SECONDS} seconds a turn,
                then Picky checks or folds for you.</p>
             <div class="che-lbl">Play my bots</div>
             <div class="che-bots" role="group" aria-label="How many bots">${[1, 2, 3, 4, 5].map(n =>
@@ -962,7 +964,7 @@ export default function mount(el, casino) {
             <button type="button" class="che-btn" data-a="join" data-testid="holdem-join">Join a table</button>
           </div>`;
         soloCtl = casino.betInput(root.querySelector('[data-solo-buy]'),
-          { min: 400, initial: Math.max(400, Math.min(2000, Math.floor(casino.balance()))), testid: 'holdem-solo-buyin', noCap: true, rebet: false });
+          { min: 400, initial: Math.max(400, Math.min(2000, Math.floor(casino.balance()))), testid: 'holdem-solo-buyin', noCap: true, rebet: false, max: 10000 });
       }
       root.querySelectorAll('[data-testid="holdem-join"],[data-testid="holdem-solo"]').forEach(b => { b.disabled = busy; });
       return;
@@ -1220,7 +1222,7 @@ export default function mount(el, casino) {
         ${me.stack > 0 ? '<button type="button" class="che-btn che-ghost" data-a="buy-cancel">Not now</button>' : ''}</div>`, key);
       const slot = root.querySelector('[data-buy]');
       const min = me.stack === 0 ? 400 : 1;
-      betCtl = casino.betInput(slot, { min, initial: Math.max(min, Math.min(me.stack === 0 ? 2000 : max, max, Math.floor(casino.balance()))), testid: 'holdem-buyin', noCap: true, rebet: false });
+      betCtl = casino.betInput(slot, { min, initial: Math.max(min, Math.min(me.stack === 0 ? 2000 : max, max, Math.floor(casino.balance()))), testid: 'holdem-buyin', noCap: true, rebet: false, max });
       return;
     }
     if (myTurn() && can && can.fold) {

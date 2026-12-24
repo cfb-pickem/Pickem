@@ -15,6 +15,13 @@
 // game at once and you sit down the moment they let you in. A 'join' broadcast on
 // the same channel wakes the other side right away.
 //
+// PLAYING NOW (Charlie, 2026-12-23: "make it easier to play games together no matter
+// what room"): blackjack, hold'em and the races each show who is at that game right
+// now, at which table and from which room, with a Join. Everybody keeps their own
+// room: nobody moves to sit down. At a shared table with a free seat, the people who
+// are somewhere else get an Invite: a broadcast on this channel, a line with a Join
+// on their screen, nothing stored and nothing sent outside the casino.
+//
 // casino_here (the server's check-in: join requests, seat hand-offs, Picky's view
 // of who's around) now runs every 20 s instead of 4 s, every 3 s only while a
 // request of mine is open, and back at 4 s if Realtime can't connect.
@@ -27,6 +34,9 @@ const TAB = { blackjack: 'blackjack', race: 'racing', holdem: 'poker/holdem', sl
 const SLOW_MS = 20000;   // check-in while Realtime is up
 const FAST_MS = 4000;    // check-in without Realtime (the old cadence)
 const ASK_MS = 3000;     // while my join request is open
+const PANEL = { blackjack: 'blackjack', race: 'racing', holdem: 'holdem' };   // game -> its data-cz-game (shell.js)
+const ROOM = { high: 'High Roller Room', vegas: 'Vegas', evil: "Evil Picky's", tenm: '$10M Club' };
+const INVITE_MS = 60000;   // one invite per person a minute, both ways
 const TAB_OF = { blackjack: 'blackjack', race: 'racing', holdem: 'poker', poker: 'poker', slots: 'slots', tables: 'tables' };
 
 const CSS = `
@@ -68,6 +78,21 @@ const CSS = `
   .cz-hero .cz-here{grid-area:title;align-self:end;justify-self:start;min-width:0}
   body[data-cz-tab] .cz-hero.has-here .cz-title{font-size:.78rem;padding-top:1px}
 }
+/* the tables playing now, inside a game's own screen */
+.czj-tables{display:flex;flex-direction:column;gap:.35rem;margin:0 0 .75rem}
+.czj-tables.is-seated{margin:.75rem 0 0}
+.czj-tables[hidden]{display:none}
+.czj-tables h4{margin:.1rem 0;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e);text-align:left}
+.czj-tables .czj-who{white-space:normal;padding:.35rem .35rem .35rem .6rem;gap:.6rem;text-align:left;line-height:1.3}
+.czj-tables .czj-what{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.czj-tables .czj-where{display:block;font-size:.76rem}
+.czj-tables .czj-avs{display:inline-flex;flex:none}
+.czj-tables .lv-face+.lv-face{margin-left:-7px}
+.czj-tables .czj-join,.czj-tables .czj-inv{flex:none;min-height:44px;min-width:64px}
+.czj-inv{padding:0 .75rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:transparent;color:var(--cz-ivory,#efe8d6);
+  border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));font:600 .75rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.czj-inv[disabled]{opacity:.5;cursor:default}
+.czj-full{flex:none;padding:0 .6rem;font:500 .75rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
 .czj-banner{position:fixed;left:50%;top:max(.5rem,env(safe-area-inset-top));transform:translateX(-50%);z-index:9000;
   width:min(30rem,calc(100vw - 1rem));padding:.75rem 1rem;border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);
   border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));color:var(--cz-ivory,#efe8d6);
@@ -101,18 +126,18 @@ function hereGame() {
   return { blackjack: 'blackjack', racing: 'race', slots: 'slots', leaderboard: 'leaderboard' }[h] || 'lobby';
 }
 
+const roomTag = p => (ROOM[p.room] ? ` (${ROOM[p.room]})` : '');
 function whatLine(p) {
-  const room = p.room === 'high' ? 'High Roller Room ' : '';
-  if (p.table && p.solo) return `is playing ${room}${GAME[p.game] || p.game} solo`;
+  if (p.table && p.solo) return `is playing ${GAME[p.game] || p.game} solo${roomTag(p)}`;
   if (p.table) {
     const seats = p.seats ? `, ${p.seats} of ${p.max || 6} seats` : '';
-    return `is at ${room}${TABLE[p.game] || p.game} ${p.table}${seats}`;
+    return `is at ${TABLE[p.game] || p.game} ${p.table}${seats}${roomTag(p)}`;
   }
-  if (p.game === 'race') return `is at the ${room}races`;
-  if (p.game === 'slots') return `is at the ${room}slots`;
-  if (p.game === 'tables') return 'is at roulette and craps';
-  if (p.game === 'lobby' || p.game === 'leaderboard') return 'is in the lobby';
-  return `is playing ${room}${GAME[p.game] || p.game}`;
+  if (p.game === 'race') return `is at the races${roomTag(p)}`;
+  if (p.game === 'slots') return `is at the slots${roomTag(p)}`;
+  if (p.game === 'tables') return `is at roulette and craps${roomTag(p)}`;
+  if (p.game === 'lobby' || p.game === 'leaderboard') return `is in the lobby${roomTag(p)}`;
+  return `is playing ${GAME[p.game] || p.game}${roomTag(p)}`;
 }
 // the tab the page is showing, for the presence payload (finer than casino_here's)
 function floorGame() {
@@ -130,6 +155,7 @@ export function startPresence(casino, { openTab }) {
   let busy = false;
   let last = null;            // the last casino_here answer
   let me = { uid: null, name: null };
+  const invited = new Map();  // name -> when I last invited them (or they me: 'from:' + name)
   const tables = {};          // game -> { table, solo, seats, max } that my game screens reported
   let rt = new Map();         // presence key -> payload (everyone on the floor, me included)
   let rtOk = false, synced = false, ch = null, pollT = 0, trackT = 0;
@@ -210,6 +236,69 @@ export function startPresence(casino, { openTab }) {
       + `<span><b>${esc(p.name)}</b> <span class="czj-where">${esc(whatLine(p))}</span></span>${btn}</span>`;
   }
 
+  // ---------- the tables playing now, in the game's own screen ----------
+  // At a shared table: everybody there and the room each one is in. At a solo table: ask.
+  function askBtn(p, out) {
+    if (out && out.host === p.name) {
+      return out.status === 'pending'
+        ? '<button type="button" class="czj-join" data-cancel="1" data-testid="casino-join-cancel" aria-label="Take back the request">Asked ✕</button>'
+        : '<button type="button" class="czj-join" disabled>Next hand</button>';
+    }
+    return canJoin(p) ? `<button type="button" class="czj-join" data-join="${esc(p.name)}" data-testid="casino-table-join" aria-label="Join ${esc(p.name)}">${p.solo ? 'Ask' : 'Join'}</button>` : '';
+  }
+  function tablesHtml(game, ps, out) {
+    const mine = tables[game], at = new Map(), solo = [], away = [];
+    for (const p of ps) {
+      if (p.game !== game || !p.table) { away.push(p); continue; }
+      if (p.solo) { solo.push(p); continue; }
+      if (mine && mine.table === p.table) continue;
+      if (!at.has(p.table)) at.set(p.table, []);
+      at.get(p.table).push(p);
+    }
+    const seatsOf = w => Math.max(w.length, ...w.map(p => p.seats || 0));
+    let h = [...at.values()].sort((a, b) => seatsOf(b) - seatsOf(a)).map(w => {
+      const n = seatsOf(w), max = w[0].max || 6, open = w.find(canJoin);
+      return `<div class="czj-who" data-testid="casino-table-row" data-table="${esc(w[0].table)}">`
+        + `<span class="czj-avs">${w.slice(0, 3).map(p => face(p.name)).join('')}</span>`
+        + `<span class="czj-what"><b>Table ${esc(w[0].table)}</b>, ${n} of ${max} seats<span class="czj-where">${w.map(p => esc(p.name + roomTag(p))).join(', ')}</span></span>`
+        + (open ? askBtn(open, out) : '<span class="czj-full">Full</span>') + '</div>';
+    }).join('');
+    h += solo.map(p => `<div class="czj-who" data-testid="casino-table-row" data-table="${esc(p.table)}">${face(p.name)}`
+      + `<span class="czj-what"><b>${esc(p.name)}</b><span class="czj-where">${game === 'holdem' ? "Playing Picky's bots" : 'Solo table'}${esc(roomTag(p))}</span></span>${askBtn(p, out)}</div>`).join('');
+    if (h) h = `<h4>${mine ? 'Other tables' : 'Playing now'}</h4>${h}`;
+    if (rtOk && mine && !mine.solo && (mine.seats || 0) < (mine.max || 6) && away.length) {
+      h += `<h4>Invite to your table</h4>${away.map(p => {
+        const sent = Date.now() - (invited.get(p.name) || 0) < INVITE_MS;
+        return `<div class="czj-who" data-testid="casino-invite-row" data-name="${esc(p.name)}">${face(p.name)}`
+          + `<span class="czj-what"><b>${esc(p.name)}</b><span class="czj-where">${esc(whatLine(p))}</span></span>`
+          + `<button type="button" class="czj-inv" data-invite="${esc(p.name)}" data-testid="casino-invite"${sent ? ' disabled' : ''}>${sent ? 'Invited' : 'Invite'}</button></div>`;
+      }).join('')}`;
+    }
+    return h;
+  }
+  function drawTables(ps, out) {
+    for (const [game, key] of Object.entries(PANEL)) {
+      const panel = document.querySelector(`[data-cz-game="${key}"]`);
+      if (!panel) continue;
+      let box = panel.querySelector(':scope > .czj-tables');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'czj-tables';
+        box.dataset.testid = `casino-tables-${game}`;
+        box.addEventListener('click', onTap);
+      }
+      // over the game's lobby; under the felt once I'm sitting
+      const seated = !!tables[game];
+      if (!box.parentNode || box.classList.contains('is-seated') !== seated) {
+        box.classList.toggle('is-seated', seated);
+        if (seated) panel.append(box); else panel.prepend(box);
+      }
+      const h = tablesHtml(game, ps, out);
+      box.hidden = !h;
+      put(box, h);
+    }
+  }
+
   // rewrite a list only when it changed: a Join button is never swapped out under a tap
   const put = (el, html) => { if (el._czHtml !== html) { el._czHtml = html; el.innerHTML = html; } };
   let draw = function () {
@@ -227,6 +316,7 @@ export function startPresence(casino, { openTab }) {
       ? `<span class="czh-dot" aria-hidden="true"></span><span class="czh-avs">${ps.slice(0, 4).map(p => face(p.name)).join('')}</span>`
         + `<span data-testid="casino-here-count">${ps.length} here</span>`
       : '');
+    drawTables(ps, out);
     put(pop, `<h4>Here now</h4>${ps.length ? ps.map(p => row(p, out)).join('') : '<span class="czj-none">Just you.</span>'}`);
     // a count on each game tab: friends at that game right now
     const n = {};
@@ -347,6 +437,20 @@ export function startPresence(casino, { openTab }) {
   function nudge(name) {
     try { if (ch && rtOk) ch.send({ type: 'broadcast', event: 'join', payload: { to: name } }); } catch (_) { /* their poll catches up */ }
   }
+  // "come sit with me": only a name goes out. The other side finds my table by itself.
+  function invite(name) {
+    invited.set(name, Date.now());
+    setTimeout(() => draw(), INVITE_MS + 100);
+    try { ch.send({ type: 'broadcast', event: 'invite', payload: { to: name, from: me.name } }); casino.toast(`Invited ${name}.`); } catch (_) { /* shows as sent; they can still see the table */ }
+    draw();
+  }
+  function invitedBy(name) {
+    const k = `from:${name}`, p = people().find(x => x.name === name);
+    if (!p || !p.table || p.solo || !canJoin(p) || Date.now() - (invited.get(k) || 0) < INVITE_MS) return;
+    invited.set(k, Date.now());
+    casino.notify({ key: k, text: `${name} saved you a seat: ${TABLE[p.game]} ${p.table}`, kind: 'offer', ttl: 20000, testid: 'casino-invite-notice',
+      action: { label: 'Join', testid: 'casino-invite-join', run: () => { const q = people().find(x => x.name === name); if (q && canJoin(q)) return join(q, null); casino.toast(`${name} left that table.`); } } });
+  }
   // someone new on the floor: one check-in soon, so their Join (which needs the
   // server's say-so for a solo table) shows in a second or two, not up to 20 s
   let soonT = 0;
@@ -372,6 +476,7 @@ export function startPresence(casino, { openTab }) {
       });
       ch.on('presence', { event: 'join' }, ({ key, newPresences }) => { if (key !== me.uid) walkIn(newPresences && newPresences[0]); });
       ch.on('broadcast', { event: 'join' }, ({ payload: p }) => { if (p && p.to && p.to === me.name) tick(); });
+      ch.on('broadcast', { event: 'invite' }, ({ payload: p }) => { if (p && p.to && p.to === me.name && p.from) invitedBy(String(p.from)); });
       ch.subscribe(status => {
         if (status === 'SUBSCRIBED') { rtOk = true; track(); schedule(); }
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { rtOk = false; rt = new Map(); draw(); schedule(); }
@@ -400,8 +505,8 @@ export function startPresence(casino, { openTab }) {
       if (btn) btn.disabled = false;
     }
   }
-  // a shared table: anyone can sit, so sit right down. false = couldn't (another
-  // room, a hand riding at my own table): fall back to asking.
+  // a shared table: anyone can sit, whatever room they're in, so sit right down.
+  // Throws what to tell the player; false = couldn't, fall back to asking.
   async function sitWith(p) {
     const sit = () => casino.rpc('casino_sit', { p_game: p.game, p_solo: false, p_table: Number(p.table) });
     try {
@@ -410,7 +515,11 @@ export function startPresence(casino, { openTab }) {
         await casino.rpc('casino_leave', { p_game: p.game });
         await sit();
       }
-    } catch (_) { return false; }
+    } catch (e) {
+      if (/finish your hand/.test(e.message)) throw new Error(p.game === 'holdem' ? 'Stand up from your table first, then tap Join.' : 'Finish your hand first, then tap Join.');
+      if (/table full/.test(e.message)) { tick(); throw new Error('That table just filled up.'); }
+      return false;
+    }
     casino.toast(`Sat down with ${p.name}.`);
     goTo(p.game);
     nudge(p.name);
@@ -420,6 +529,8 @@ export function startPresence(casino, { openTab }) {
   async function onTap(e) {
     const j = e.target.closest('[data-join]');
     const c = e.target.closest('[data-cancel]');
+    const i = e.target.closest('[data-invite]');
+    if (i) { invite(i.dataset.invite); return; }
     if (!j && !c) return;
     if (j) { const p = people().find(x => x.name === j.dataset.join); if (p) join(p, j); return; }
     c.disabled = true;
@@ -453,6 +564,7 @@ export function startPresence(casino, { openTab }) {
     if (p && canJoin(p)) { wantJoin = null; join(p, null); }
   };
 
+  document.addEventListener('casino:mounted', () => draw());
   tick();
   connect();
   addEventListener('hashchange', () => { track(); tick(); });

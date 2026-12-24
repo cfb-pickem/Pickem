@@ -88,7 +88,7 @@ function enterClub(casino, btn, v) {
     cinematic({
       key: 'cz-cine-tenm', scenes: SCENES, ctx: { name: v?.last_name || 'Moneybags' }, theme: 'tenm',
       onHold: (id, me) => {
-        me.ui.innerHTML += `<div class="cv-picker" data-testid="casino-cine-picker">${[['blackjack', 'Blackjack'], ['slots', 'Slots'], ['poker/vp', 'Video poker'], ['racing', 'Racing']]
+        me.ui.innerHTML += `<div class="cv-picker" data-testid="casino-cine-picker">${[['blackjack', 'Blackjack'], ['slots', 'Slots'], ['poker/vp', 'Video poker'], ['poker/holdem', "Hold'em"], ['racing', 'Racing']]
           .map(([k, n]) => `<button type="button" class="cv-gold-btn" data-game="${k}">${n}</button>`).join('')}</div>`;
         me.ui.querySelectorAll('[data-game]').forEach(b => b.addEventListener('click', () => { me.finish(true); location.hash = b.dataset.game; location.reload(); }));
       },

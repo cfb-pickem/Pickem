@@ -479,7 +479,7 @@ function showCurb(v, casino, evil) {
         try { r = await casino.rpc('casino_rob'); held.land(r.balance); } catch (e) {
           held.release();
           ev.target.disabled = false;
-          casino.toast(/finish your hands/i.test(String(e?.message)) ? 'Finish your hands first. Even robbers have manners.'
+          casino.toast(/finish your hands/i.test(String(e?.message)) ? 'Finish your hands and let your sports bets settle first. Even robbers have manners.'
             : /one heist/i.test(String(e?.message)) ? 'One try per throw-out. Security remembers your face.' : 'The getaway driver flaked. Try again.');
           return;
         }
@@ -632,7 +632,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
     if (room === 'evil') x.textContent = `Evil odds: ${v.evil_pct}% on wins. Table minimum ${fmt(min)}, no max`;
   });
   if (room) {
-    document.querySelectorAll('.cbet-input').forEach(i => {
+    document.querySelectorAll('.cbet-input:not([data-own])').forEach(i => {   // hold'em has its own limits
       i.min = String(min);
       if (Number(i.value) < min) i.value = String(min);
     });
