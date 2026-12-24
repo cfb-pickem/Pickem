@@ -69,7 +69,8 @@ select pg_temp.push(pg_temp.g(1, 14, 7));
 select pg_temp.eq(pg_temp.bet(1, 'ml', 'home', null, -171, 1000, '00000000-0000-0000-0000-000000000001')->>'ok', 'true', 'asked');
 select pg_temp.push(pg_temp.g(1, 14, 7));
 select pg_temp.eq(pg_temp.ask(), 'waiting', 'nothing is decided before the wait is over');
-select pg_temp.eq(pg_temp.bal(), (select start from m), 'and nothing is taken');
+select pg_temp.eq(pg_temp.bal(), (select start - 1000 from m), 'the stake is in from the moment of asking');
+select pg_temp.eq(public.casino_riding(:L), 1000::bigint, 'and counts as riding: no reload while it waits');
 select pg_temp.eq(pg_temp.bet(1, 'ml', 'home', null, -171, 1000, '00000000-0000-0000-0000-000000000001') #>> '{ask,outcome}', null, 'a double tap is the same bet');
 select pg_temp.fails($$select pg_temp.bet(2, 'ml', 'home', null, -171, 100)$$, 'One live bet at a time');
 select pg_temp.pass(9);
@@ -133,12 +134,28 @@ select pg_temp.push(pg_temp.g(1, 21, 7));
 select pg_temp.fails($$select pg_temp.bet(1, 'ml', 'home', null, -171, 999999)$$, '');
 select pg_temp.fails($$select pg_temp.bet(1, 'ml', 'home', null, -171, 0)$$, 'missing something');
 select pg_temp.fails($$select pg_temp.bet(1, 'ml', 'home', null, -171, null)$$, 'missing something');
-select pg_temp.bet(1, 'ml', 'home', null, -171, pg_temp.bal());
-update public.casino_wallets set balance = balance - 500 where user_id = :L;
+-- the free look: everything on the bet, then try to spend it, or close the slip's key, during the wait. The bet goes in anyway.
+create temp table all_in as select pg_temp.bal() as b;
+select pg_temp.bet(1, 'ml', 'home', null, -171, pg_temp.bal(), '00000000-0000-0000-0000-0000000000f1');
+select pg_temp.eq(pg_temp.bal(), 0::bigint, 'nothing left to spend during the wait');
+select pg_temp.fails($$select public.casino_take_bet('11111111-1111-1111-1111-111111111111', 'slots', 1, '{}')$$, 'not enough');
+insert into public.casino_sports_tickets (user_id, key, stake, pays, status) values (:L, '00000000-0000-0000-0000-0000000000f1', 1, 2, 'lost');
 select pg_temp.pass(9); select pg_temp.push(pg_temp.g(1, 21, 7));
-select pg_temp.check(pg_temp.ask() like 'refused: %', 'spent elsewhere meanwhile: refused, not overdrawn (' || pg_temp.ask() || ')');
-select pg_temp.eq(pg_temp.bal(), (select b - 500 from before), 'only the 500');
-update public.casino_wallets set balance = balance + 500 where user_id = :L;
+select pg_temp.eq(pg_temp.ask(), 'placed', 'the bet goes in whatever the player did meanwhile');
+select pg_temp.eq(pg_temp.bal(), 0::bigint, 'taken once');
+-- the program died with a bet waiting: the stake comes back by itself, once
+update public.casino_wallets set balance = 5000 where user_id = :L;
+select pg_temp.push(pg_temp.g(3, 14, 7)); select pg_temp.bet(3, 'ml', 'home', null, -171, 5000);
+select pg_temp.pass(61); select public.casino_sports_asks_expire(); select public.casino_sports_asks_expire(); select public.casino_sports_live_decide();
+select pg_temp.eq(pg_temp.ask() || ' ' || pg_temp.bal() || ' ' || public.casino_riding(:L) - (select b from all_in), 'late 5000 1000', 'an expired bet is given back once');
+-- a bonus clock running: no in-game bets either
+select pg_temp.push(pg_temp.g(3, 14, 7));
+insert into public.casino_promo_offers (user_id, kind, mech, expires_at, wager_until) values (:L, 'test', 'chips', now(), now() + interval '5 minutes');
+select pg_temp.fails($$select pg_temp.bet(3, 'ml', 'home', null, -171, 100)$$, 'play your bonus at the tables first');
+update public.casino_promo_offers set settled_at = now() where kind = 'test';
+select public.casino_apply(:L, 'sportsbook', stake, jsonb_build_object('ticket', id, 'refund', true)) from public.casino_sports_tickets where user_id = :L and stake = (select b from all_in);
+update public.casino_wallets set balance = (select b from before) where user_id = :L;
+update public.casino_sports_tickets set status = 'refunded', settled_at = now() where user_id = :L and stake = (select b from all_in);
 
 -- ---------- the feed: one bad game, a swap at a neutral site, an old read, a finished game
 select pg_temp.eq((pg_temp.push(pg_temp.g(1, 21, 7), pg_temp.g(2, 14, 7, '["x", 1]'), pg_temp.g(3, 50, 48), pg_temp.g(99, 1, 0))->>'n')::int, 2, 'one bad game and one unknown: the rest go in');

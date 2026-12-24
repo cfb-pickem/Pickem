@@ -8,6 +8,7 @@
 // casino_sports_live_push(). It decides nothing about money. If it stops, in-game betting is off within 15 seconds.
 import { execFileSync } from 'node:child_process';
 import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair } from './logic.mjs';
+import { pregame } from './pregame.mjs';
 
 const ROUND_MS = 3000, FIND_MS = 120000, IDLE_MS = 60000, BEAT_MS = 60000;
 const LEAGUES = {
@@ -167,6 +168,8 @@ async function push(list) {
 
 // ---------- the loop
 process.on('unhandledRejection', e => { console.log('stopping:', e); process.exit(1); });   // launchd starts it again
+if (!dry) pregame({ get, quiet, log, leagues: LEAGUES,   // pregame prices against the market, on its own clock
+  push: p => quiet('refs push', get(`${DB}/rest/v1/rpc/casino_sports_refs_push`, { body: { p }, headers: { apikey: KEY, authorization: `Bearer ${KEY}` }, ms: 8000 })) });
 for (let n = 0; n < rounds; n++, turn++) {
   const t = Date.now(), playing = [...games.values()], soon = Object.values(next).some(x => x && x < t + 90000);
   const keys = Object.keys(LEAGUES).filter(k => playing.some(g => g.league === k) || turn % 20 === 0 || (next[k] && next[k] < t + 90000));

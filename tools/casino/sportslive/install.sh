@@ -1,11 +1,11 @@
 #!/bin/bash
-# Put the in-game feed on this Mac: copies run.mjs and logic.mjs to ~/sportslive and (re)starts com.pickem.sports-live.
-# Run it again after any change to those two files. Off: tools/casino/sportsbook.sh live-off (the program then only reads scores).
+# Put the in-game feed on this Mac: copies run.mjs, logic.mjs and pregame.mjs to ~/sportslive and (re)starts com.pickem.sports-live.
+# Run it again after any change to those files. Off: tools/casino/sportsbook.sh live-off (the program then only reads scores).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); to=$HOME/sportslive; label=com.pickem.sports-live; plist=$HOME/Library/LaunchAgents/$label.plist
 mkdir -p "$to"
 node --check "$here/run.mjs"
-cp "$here/run.mjs" "$here/logic.mjs" "$to/"
+cp "$here/run.mjs" "$here/logic.mjs" "$here/pregame.mjs" "$to/"
 cat > "$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

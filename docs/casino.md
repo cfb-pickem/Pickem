@@ -955,13 +955,30 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   - *Pauses*: after a football score (20 s, and until both feeds agree), feeds that disagree, play stopped, last two
     minutes of football, last minute of basketball, overtime. A quote older than 15 seconds doesn't exist, so when the
     program, the Mac or the market stops, in-game betting is off by itself and everything else goes on.
-  - *A bet* (`casino_sports_live_bet`) only asks. It waits 8 seconds (`live_delay`); `casino_sports_live_decide()`, run by the
+  - *A bet* (`casino_sports_live_bet`) only asks. It takes the stake, waits 8 seconds (`live_delay`); `casino_sports_live_decide()`, run by the
     next push, places it only on a read made after the wait with the same score, the same line, no pause and a price within
-    1.5 cents (`live_slack`, always smaller than the margin). Otherwise nothing is taken. The player can't pick the
+    1.5 cents (`live_slack`, always smaller than the margin). Otherwise the stake goes back. The player can't pick the
     moment, so knowing about a touchdown first is worth nothing. Undecided after 45 seconds: dead. Measured 12-23: the market
     moved 10 to 66 seconds before ESPN's scoreboard showed a score.
   - *Switches*: `tools/casino/sportsbook.sh live-off | live-on [league]`; one game: `casino_sports_games.live_off`.
     Watchdog: uptime service `sportsbook-live` restarts the program, and texts only if that didn't help for 30 minutes.
+- **Fair prices** (20261224160000, Charlie: "make sure all the odds are working perfectly so that no one arbitrages it").
+  - *Before a game* every price is checked against the betting market (`casino_sports_refs`, read by `sportslive/pregame.mjs`
+    every 20 seconds within 6 hours of a start, every minute further out). A price more than half a cent better for the player
+    than the market's middle, a line the market isn't quoting, or a check older than 3 minutes (75 seconds within 3 hours of
+    the start): that market is off the board and the server refuses it (`casino_sports_priced()`, inside every quote), ESPN is
+    asked again at once, and it comes back by itself. No check, no bet, so a game the market doesn't list isn't offered.
+    Measured 12-23: ESPN's lines cost 1 to 3 cents more than the market's middle, none could be sold back at a profit.
+  - *During a game* the stake is taken when the bet is asked and given back if it isn't placed (`casino_sports_asks.hold`, counted
+    as riding, expired by the minute tick when the program dies). Before that a player could spend the wallet during the wait
+    and the bet fell through: a free look. Nothing a player does during the wait may change whether a bet goes in.
+  - *No sure wins*: a bet that with the player's other open bets on that game pays back everything staked whatever the score is
+    refused (`casino_sports_sure_win()`: all markets, parlays, pregame and in-game; a trigger on `casino_sports_legs`, so a new way to bet
+    can't skip it). A smaller hedge is fine. A line moving after a bet is luck, and honest tickets are never touched.
+  - *Not covered on purpose*: two friends taking opposite sides at different times (each pays the margin), and hedging a parlay
+    across several games.
+  - Switch: `tools/casino/sportsbook.sh check-off | check-on`. Watchdog: uptime service `sportsbook-prices` (`casino_sports_price_health()`)
+    restarts the program, and texts only if that didn't help for 30 minutes. Test: `tools/casino/run.sh sportsbook_fair`.
 - **Never reads picks**: of the pool's tables only `all_games."Status"`.
 - Tests: `tools/casino/sportslive.test.mjs`, `tools/casino/sql/sportsbook_live.test.sql` (the touchdown attack, seven ways),
   `tools/casino/e2e/sportslive.mjs`, and `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).

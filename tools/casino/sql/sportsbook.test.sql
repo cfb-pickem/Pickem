@@ -25,8 +25,8 @@ create or replace function pg_temp.ev(id bigint, st text default 'STATUS_SCHEDUL
        'state', case when st in ('STATUS_SCHEDULED') then 'pre' when st = 'STATUS_IN_PROGRESS' then 'in' else 'post' end)),
     'competitions', jsonb_build_array(jsonb_build_object('timeValid', tv, 'status', jsonb_build_object('type', jsonb_build_object('shortDetail', st)),
       'competitors', jsonb_build_array(
-        jsonb_build_object('homeAway', 'home', 'score', hs::text, 'team', jsonb_build_object('id', home::text, 'abbreviation', 'H' || home, 'shortDisplayName', 'Home ' || home)),
-        jsonb_build_object('homeAway', 'away', 'score', a_s::text, 'team', jsonb_build_object('id', away::text, 'abbreviation', 'A' || away, 'shortDisplayName', 'Away ' || away))),
+        jsonb_build_object('homeAway', 'home', 'score', hs::text, 'team', jsonb_build_object('id', (id * 10 + home)::text, 'abbreviation', 'H' || home, 'shortDisplayName', 'Home ' || home)),
+        jsonb_build_object('homeAway', 'away', 'score', a_s::text, 'team', jsonb_build_object('id', (id * 10 + away)::text, 'abbreviation', 'A' || away, 'shortDisplayName', 'Away ' || away))),
       'odds', case when odds is null then null else jsonb_build_array(odds) end))) $$;
 create or replace function pg_temp.odds(sp text, sph text, spa text, tot text, o text, u text, mlh text, mla text) returns jsonb language sql as $$
   select jsonb_build_object(
@@ -91,7 +91,7 @@ select pg_temp.check((select spread_home is null and total = 45 from public.casi
 select pg_temp.check(not public.casino_sports_open(g, now()), 'kickoff to be announced: no bets') from public.casino_sports_games g where id = 24;
 select pg_temp.check((select read_at is not null and spread_home = -3 from public.casino_sports_games where id = 26), 'a junk event does not stop the rest');
 select pg_temp.board(jsonb_build_array(pg_temp.ev(26, home => 2, away => 1, odds => pg_temp.odds('+4', '-120', '-101', '45', '-110', '-110', '+140', '-160'))), now());
-select pg_temp.eq((select array[home_id::int, spread_home, spread_home_px, spread_away_px, ml_home, ml_away]::numeric[] from public.casino_sports_games where id = 26), array[1, -4, -101, -120, -160, 140]::numeric[], 'home and away swapped by the feed: our sides stay put');
+select pg_temp.eq((select array[home_id::int, spread_home, spread_home_px, spread_away_px, ml_home, ml_away]::numeric[] from public.casino_sports_games where id = 26), array[261, -4, -101, -120, -160, 140]::numeric[], 'home and away swapped by the feed: our sides stay put');
 
 -- ---------- singles: every market, win / lose / push, plus and minus prices ----------
 -- (game, market, pick, home score, away score) -> payout on 100

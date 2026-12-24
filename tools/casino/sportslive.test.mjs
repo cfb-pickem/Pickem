@@ -1,7 +1,8 @@
 // The in-game feed's decisions (tools/casino/sportslive/logic.mjs). Names and shapes are from real events of 2026-12-23.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, closing, agree, pause, fair } from './sportslive/logic.mjs';
+import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, closing, agree, pause, fair, chanceAt } from './sportslive/logic.mjs';
+import { reading } from './sportslive/pregame.mjs';
 
 const team = (displayName, name, location, abbreviation) => ({ displayName, name, location, shortDisplayName: location, abbreviation });
 const UNLV = team('UNLV Rebels', 'Rebels', 'UNLV', 'UNLV'), SDSU = team('San Diego State Aztecs', 'Aztecs', 'San Diego State', 'SDSU');
@@ -102,4 +103,22 @@ test('two prices to one chance', () => {
   assert.equal(fair('-110', '-110'), 0.5);
   assert.ok(Math.abs(fair('+150', '-180') - 0.3836) < 1e-3);
   assert.equal(fair('OFF', '-110'), null);
+});
+
+test('the market\'s chance for exactly our line: on it, between two, whole numbers, and nothing when it can\'t say', () => {
+  const r = (line, bid, ask) => ({ line, q: { bid, ask } });
+  assert.equal(chanceAt([r(null, 0.60, 0.62)], 'ml', null), 0.61);
+  assert.equal(chanceAt([r(-3.5, 0.48, 0.50), r(-2.5, 0.54, 0.56)], 'spread', -3.5), 0.49);
+  assert.equal(chanceAt([r(44.5, 0.54, 0.56), r(46.5, 0.48, 0.50)], 'total', 45.5), 0.52);        // a ladder two points apart
+  // -3: wins 49%, pushes 6%, so 52.1% when it doesn't push
+  assert.equal(chanceAt([r(-3.5, 0.48, 0.50), r(-2.5, 0.54, 0.56)], 'spread', -3), 0.5213);
+  assert.equal(chanceAt([r(44.5, 0.50, 0.52), r(45.5, 0.47, 0.49)], 'total', 45), 0.4948);
+  assert.equal(chanceAt([r(-3.5, 0.40, 0.55)], 'spread', -3.5), null, 'too wide');
+  assert.equal(chanceAt([r(-3.5, 0.48, 0.50)], 'spread', -7.5), null, 'nothing around it');
+  assert.equal(chanceAt([r(-9.5, 0.3, 0.32), r(-3.5, 0.48, 0.50)], 'spread', -6.5), null, 'too far apart');
+  assert.equal(chanceAt([], 'ml', null), null);
+  const g = { id: '7', home_id: '1', spread: '-3.5', total: null, markets: [{ kind: 'ml', line: null, token: 'm', flip: true }, { kind: 'spread', line: -3.5, token: 's', flip: false }] };
+  assert.deepEqual(reading(g, new Map([['m', { bid: 0.3, ask: 0.32, at: 1 }], ['s', { bid: 0.48, ask: 0.5, at: 1 }]]), 40), { id: '7', home_id: '1', age: 40, ml: 0.69, spread: [-3.5, 0.49], total: null });
+  assert.ok(sameTeam({ name: 'Hurricanes', alias: 'Miami (FL)' }, team('Miami Hurricanes', 'Hurricanes', 'Miami', 'MIA'), true));
+  assert.ok(!sameTeam({ name: 'RedHawks', alias: 'Miami (OH)' }, team('Miami Hurricanes', 'Hurricanes', 'Miami', 'MIA'), true));
 });

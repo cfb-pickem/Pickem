@@ -2,7 +2,7 @@
 // The market prices are Polymarket's public order books; scores and clocks are ESPN's. Which side of a price the house
 // takes, the margin and every bet decision are the database's (casino_sports_live_* in *_casino_sports_ingame.sql).
 
-export const norm = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and')
+export const norm = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and').replace(/\(fl\)/, '')
   .replace(/\bst\b\.?/g, 'state').replace(/[^a-z0-9]/g, '');
 
 /** Is this market team this ESPN team? The whole name ("Idaho Vandals"), or the nickname and, for a college, also the school. */
@@ -115,3 +115,23 @@ export function fair(a, b) {
   const x = p(a), y = p(b);
   return x == null || y == null ? null : x / (x + y);
 }
+
+/**
+ * The market's own chance for exactly our line, from the home side / the over: a book on that line, or read between the lines
+ * around it. A whole number can push, so there it's the chance to win when it doesn't. Too wide or too far apart: null.
+ * rows: [{line, q: {bid, ask}}]
+ */
+export function chanceAt(rows, kind, line) {
+  const ok = rows.filter(r => r.q && r.q.bid != null && r.q.ask != null && r.q.ask > r.q.bid && r.q.ask - r.q.bid <= 0.08).map(r => ({ line: r.line, p: (r.q.bid + r.q.ask) / 2 }));
+  if (kind === 'ml') return ok.length ? r4(ok[0].p) : null;
+  const at = x => {
+    const same = ok.find(r => r.line === x); if (same) return same.p;
+    const lo = ok.filter(r => r.line < x).sort((a, b) => b.line - a.line)[0], hi = ok.filter(r => r.line > x).sort((a, b) => a.line - b.line)[0];
+    return lo && hi && hi.line - lo.line <= 3 ? lo.p + (hi.p - lo.p) * (x - lo.line) / (hi.line - lo.line) : null;
+  };
+  if (Math.abs(line * 2) % 2 === 1) { const p = at(line); return p == null ? null : r4(p); }
+  // spread: laying half a point more is harder; total: the over needs half a point more
+  const hard = at(line + (kind === 'spread' ? -0.5 : 0.5)), easy = at(line + (kind === 'spread' ? 0.5 : -0.5));
+  return hard == null || easy == null || easy < hard - 0.02 ? null : r4(hard / (1 - Math.max(0, easy - hard)));
+}
+const r4 = x => Math.round(x * 1e4) / 1e4;

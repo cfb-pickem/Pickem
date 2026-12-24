@@ -3,6 +3,7 @@
 #   tools/casino/sportsbook.sh status      on or off, open tickets, overdue, corrected finals, feed reads
 #   tools/casino/sportsbook.sh off | on    the switch; takes effect at once, no deploy. Open tickets still settle.
 #   tools/casino/sportsbook.sh live-on | live-off [nfl|cfb|nba|cbb]   in-game betting: all of it, or one league
+#   tools/casino/sportsbook.sh check-on | check-off     pregame prices only while the betting market agrees (docs, "Fair prices")
 # SPORTS_DB=postgres://... runs it on another database (tests).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -22,9 +23,11 @@ case "${1:-status}" in
       nfl|cfb|nba|cbb) run "update public.casino_sports_leagues set live = $v where key = '$2' returning key, live" ;;
       *) echo "no such league: $2"; exit 1 ;;
     esac ;;
+  check-on|check-off) run "update public.casino_sports_cfg set price_check = $([[ $1 == check-on ]] && echo true || echo false) where id returning price_check" ;;
   status) run "select key as what, left(value::text, 300) as value from jsonb_each(public.casino_sports_health())
       union all select 'in-game: ' || key, value::text from jsonb_each(public.casino_sports_live_health())
+      union all select 'price check: ' || key, value::text from jsonb_each(public.casino_sports_price_health())
       union all select 'games on the board, ' || league, count(*)::text from public.casino_sports_games g where public.casino_sports_open(g, now()) group by league
       union all select 'failing read ' || league || ' ' || day, error from public.casino_sports_feed where error is not null and fetched_at > now() - interval '6 hours'" ;;
-  *) sed -n '2,6p' "$0"; exit 1 ;;
+  *) sed -n '2,7p' "$0"; exit 1 ;;
 esac

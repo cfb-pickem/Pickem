@@ -49,7 +49,7 @@ try {
   await odd('ml', 'home').click(); await t('sports-slip-open').click(); await t('sports-bet-amount').fill('100');
   await t('sports-place').evaluate(b => { b.click(); b.click(); });
   await page.waitForFunction(() => /checking the price/i.test(document.querySelector('[data-testid="sports-place"]').textContent));
-  ok(await bal() === 10000 && tickets() === '0', 'waiting: nothing taken');
+  ok(tickets() === '0' && sql(`select balance from casino_wallets where user_id = '${p.id}'`) === '9900', 'waiting: the stake is in, no ticket yet');
   await shot('2-waiting');
   await t('sports-bar').waitFor({ state: 'hidden', timeout: 20000 });
   await page.waitForTimeout(1200);
