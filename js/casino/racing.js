@@ -362,13 +362,22 @@ export default function mount(el, casino) {
     const v = await call('casino_race_state', {});
     if (v) apply(v);
   }
-  let inflight = false;
+  let inflight = false, lastPoll = 0;
   async function poll() {
     if (dead) return;
     if (!el.isConnected) { stop(); return; }
     if (document.hidden || inflight || busy) return;
     inflight = true;
     try { await refresh(); } finally { inflight = false; }
+  }
+
+  // The timer's look. With the phase's end known, only a shared table taking bets can change before it
+  // (and a poke brings that at once): otherwise a check-in every 4 s, and right when the phase ends.
+  function tick() {
+    const left = view && view.phase_ends_at ? Date.parse(view.phase_ends_at) - offset - Date.now() : 0;
+    if (left > 0 && (view.solo || view.phase !== 'betting') && Date.now() - lastPoll < 4000) return;
+    lastPoll = Date.now();
+    poll();
   }
 
   async function addBet() {
@@ -974,7 +983,7 @@ export default function mount(el, casino) {
     renderStatus();
   }
 
-  function startPolling() { if (!pollTimer && !dead) pollTimer = setInterval(poll, POLL_MS); }
+  function startPolling() { if (!pollTimer && !dead) pollTimer = setInterval(tick, POLL_MS); }
   function stopPolling() { clearInterval(pollTimer); pollTimer = 0; }
   function stop() {
     dead = true; tidyRide(null); stopPolling(); cancelAnimationFrame(raf);

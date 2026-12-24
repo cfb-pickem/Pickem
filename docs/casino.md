@@ -1123,7 +1123,8 @@ about futures, other sports, movies, politics, money, crypto and tech.
   than reading live odds. If they object: `markets.sh off` and unload the reader.
 - **The reader** is `tools/casino/markets/run.mjs`, LaunchAgent `com.pickem.markets` on the Mac (copy in `~/pickem-markets`,
   put there by `install.sh`). Plain code, no model. Every question about every 15 minutes, every price every 5, prices of what
-  somebody is looking at every 3 seconds, results of open tickets every 3 minutes. It hands everything to `casino_mkt_push()`,
+  somebody is looking at every 3 seconds, results of open tickets every 3 minutes. It asks for waiting bets in that
+  same call; with nobody at the board it says hello every 10 seconds, every 30 when nobody is in the casino at all. It hands everything to `casino_mkt_push()`,
   which decides everything about money. If it stops, the board empties itself within 15 minutes and nothing new can be bet.
 - **What's listed**: at least $5,000 on the book, $5,000 traded ever and $500 traded today; $50 or more waiting on both sides
   within 4 cents; a side that costs 3 to 95. Busiest first, repeats of one theme pushed down. The front is a few of each.
@@ -1240,3 +1241,15 @@ when there is one. It runs from its own copy in `~/bug-desk`; after changing `to
 - `~/bug-desk/run.log` has ids and fixed words only, because other programs read logs.
 - Tests: `tools/casino/run.sh bugs`, `python3 tools/bugs/test_bugs.py --box`, `tools/casino/e2e/bug-report.mjs`
   (`--engine webkit` too, lite stack), `bug-report-smoke.mjs prod` (the live form and desk), and the whole thing with real models on a private copy: `tools/bugs/rehearse.py`.
+
+## What a call costs
+
+The database is Supabase's free size: 407 MB of memory, already full, so the box swaps to disk and its disk budget is
+250 operations a second. Measured 12-24: writes are nothing (0.3 MB a minute), nearly all of the disk use is swap, and it
+grows with the number of API calls, whatever they do. So:
+
+- Before adding a timer, look for one that already runs. Nothing polls from a hidden tab.
+- A table where only I can change something (`solo`) checks in every 4 to 5 seconds and right when a clock runs out; a
+  shared one every 1.2. A table's chat waits for its poke and polls every 10 (4 when the socket is down).
+- A program on the Mac asks for everything in one call a round, and slows down when nobody is around.
+- Watchdog: uptime service `database-disk`.

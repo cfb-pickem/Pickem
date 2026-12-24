@@ -12,6 +12,7 @@ can reach the live model (a stray call would evict the league's prefix checkpoin
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -423,6 +424,58 @@ async def test_inflight_middleware():
     check("the watcher's /outbox poll doesn't count", gc.WARM["last"] == 0.0 and seen["inflight"] == 0, str(seen))
 
 
+def test_live_sig():
+    """The poller rewrites its cache every few seconds: only a pool game's score, line or state is a data change."""
+    g = {"state": "in", "away_score": 0, "home_score": 7, "clock": "9:00", "ts": 1.0, "odds": {"details": "UTAH -1.5", "total": 59.5}}
+    file = {"pool_ids": ["1"], "updated_ts": 1.0, "games": {"1": g, "2": dict(g)}}
+    with patch.object(gc.live_games, "load", lambda: file):
+        before = gc.live_sig()
+        file["updated_ts"] = g["ts"] = 9.0
+        g["clock"] = "8:12"
+        file["games"]["2"]["home_score"] = 14
+        check("a rewrite, the clock or another league's game: same signature", gc.live_sig() == before)
+        g["home_score"] = 14
+        check("a pool game's score: new signature", gc.live_sig() != before)
+        after = gc.live_sig()
+        g["odds"] = {"details": "UTAH -2.5", "total": 59.5}
+        check("a pool game's line: new signature", gc.live_sig() != after)
+    with patch.object(gc.live_games, "load", lambda: {}):
+        check("no cache file yet: fine", gc.live_sig() == [])
+
+
+async def test_side_reuse():
+    """Exam and side sidecars reuse a read for SIDE_REUSE_S; a live sidecar never does."""
+    calls = []
+
+    class R:
+        text = '[{"a": 1}]'
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return json.loads(self.text)
+
+    class C:
+        async def get(self, url, **kw):
+            calls.append(url)
+            return R()
+
+    check("live process: reuse is off", chat.SIDE_REUSE_S == 0)
+    await chat._rest_get(C(), "teams?x", "j")
+    await chat._rest_get(C(), "teams?x", "j")
+    check("live: every read goes to the database", len(calls) == 2)
+    calls.clear()
+    with patch.object(chat, "SIDE_REUSE_S", 120.0):
+        a = await chat._rest_get(C(), "teams?x", "j")
+        a[0]["a"] = "changed by the caller"
+        b = await chat._rest_get(C(), "teams?x", "j")
+        check("side: one read, and nobody gets another caller's edits", len(calls) == 1 and b == [{"a": 1}])
+        await chat._rest_get(C(), "teams?x", "someone else")
+        check("side: never shared between two sign-ins", len(calls) == 2)
+        chat._side_reads.clear()
+
+
 def test_log_levels():
     import logging
     check("warm re-prime logs at debug", gc.warm_log_level("primed abc123 in 0.3s", None) == logging.DEBUG)
@@ -447,6 +500,8 @@ async def main():
     await test_warm_once()
     await test_member_not_blocked()
     await test_inflight_middleware()
+    test_live_sig()
+    await test_side_reuse()
     test_log_levels()
 
 

@@ -1084,7 +1084,9 @@ export default function mount(el, casino) {
     // A solo table never moves without you, so it doesn't poll from another tab either.
     if (el.offsetParent === null && (view.solo || !riding(mySeat()))) return;
     drawClock();
-    if (!busy && !polling && Date.now() - lastPoll >= 1200) {
+    // ...and on this tab it only needs a check-in, unless one of its clocks has run out.
+    const due = [view.phase_ends_at, view.turn_ends_at].some(t => t && local(t) <= Date.now());
+    if (!busy && !polling && Date.now() - lastPoll >= (view.solo && !due ? 5000 : 1200)) {
       polling = true; lastPoll = Date.now();
       refresh().finally(() => { polling = false; });
     }

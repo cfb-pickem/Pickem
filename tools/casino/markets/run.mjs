@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { read, rankAll, top, result, settling } from './logic.mjs';
 
-const CATALOG_MS = 15 * 60000, BOOKS_MS = 5 * 60000, RESULTS_MS = 3 * 60000, LOOP_MS = 3000, IDLE_MS = 10000;
+const CATALOG_MS = 15 * 60000, BOOKS_MS = 5 * 60000, RESULTS_MS = 3 * 60000, LOOP_MS = 3000, NEAR_MS = 10000, IDLE_MS = 30000;   // looking at the board, in the casino, nobody around
 const LIQUID = 5000;   // dollars: thinner questions than this have prices nobody is watching
 const GAMMA = process.env.MARKETS_GAMMA || 'https://gamma-api.polymarket.com', CLOB = process.env.MARKETS_CLOB || 'https://clob.polymarket.com';
 const dry = process.argv.includes('--dry');
@@ -33,7 +33,7 @@ async function each(items, n, fn) { const q = [...items]; await Promise.all(Arra
 
 let board = new Map();        // id -> question on the board
 let held = [];                // questions somebody has an open ticket on: [{id, cond, token}]
-let work = { on: true, watching: false, asks: [], hot: [] };
+let work = { on: true, watching: false, near: false, asks: [], hot: [] };
 const sent = new Map();       // id -> what the database was last told about it
 
 // ---------- the database
@@ -88,6 +88,7 @@ async function books(list) {      // [{id, token}] -> [{id, bid, ask}] with how 
   });
   return out;
 }
+const quiet = p => p.catch(e => { log('hot', e.message); return []; });   // no books: still say hello and hear about bets
 const priced = (rows, shut = new Map()) => rows.map(r => ({ id: r.id, age: Date.now() - r.t, bid: r.bid, ask: r.ask, listed: board.has(r.id), shut: shut.get(r.id) ?? null }));
 const tok = id => ({ id, token: board.get(id).tokens[0] });
 async function allBooks() {
@@ -147,15 +148,18 @@ async function part(name, every, fn) {
 }
 for (;;) {
   const t = Date.now();
+  let failed = false, looked = work.hot.length > 0;
   try {
-    await push({});
+    // every push answers with the bets waiting, so one call a round does both: the prices somebody is looking at, or a hello
+    if (!work.asks.length) await push(work.hot.length ? { prices: priced(await quiet(books(work.hot))) } : {});
     if (work.asks.length) await decide();
     else {
-      if (work.hot.length) await push({ prices: priced(await books(work.hot)) });
       await part('results', RESULTS_MS, results);
       if (work.on) { await part('catalog', CATALOG_MS, async () => { await catalog(); next.books = 0; }); if (board.size) await part('books', BOOKS_MS, allBooks); }
       else if (held.length) await part('books', BOOKS_MS, allBooks);
     }
-  } catch (e) { log('loop', e.message); }
-  if (!work.asks?.length) await sleep(Math.max(200, (work.watching ? LOOP_MS : IDLE_MS) - (Date.now() - t)));
+  } catch (e) { log('loop', e.message); failed = true; work = { ...work, asks: [] }; }   // ask again what's waiting
+  if (failed) await sleep(LOOP_MS);
+  else if (!work.asks?.length && (looked || !work.hot?.length))   // somebody just opened a question: its prices now
+    await sleep(Math.max(200, (work.watching || work.hot?.length ? LOOP_MS : work.near ? NEAR_MS : IDLE_MS) - (Date.now() - t)));
 }

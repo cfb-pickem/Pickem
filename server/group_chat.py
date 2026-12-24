@@ -2370,13 +2370,22 @@ KEEP_WARM_EXAM_EVERY = float(os.environ.get("PICKY_KEEP_WARM_EXAM_EVERY", "300")
 WARM = {"inflight": 0, "last": 0.0, "hash": None, "at": 0.0, "built": 0.0, "task": None, "sig": None}
 
 
+def live_sig() -> list:
+    """Scores, lines and state of the pool's games in the live poller's cache. Not the file's mtime: the poller
+    rewrites it every few seconds, so that rebuilt the context (13 Supabase reads) every minute, all day."""
+    d = live_games.load()
+    pool = {str(i) for i in d.get("pool_ids") or []}
+    return sorted([gid, g.get("state"), g.get("away_score"), g.get("home_score"),
+                   (g.get("odds") or {}).get("details"), (g.get("odds") or {}).get("total")] for gid, g in (d.get("games") or {}).items() if gid in pool)
+
+
 def data_sig() -> tuple:
-    """Mtimes of the files a prefix is built from (review R3: rebuild on data change, not only a timer):
-    the live poller's cache (scores, lines, state), lore, game cards and the CFBD cache; plus the coach
+    """What a prefix is built from (review R3: rebuild on data change, not only a timer): the pool games in the
+    live poller's cache (scores, lines, state), mtimes of lore, game cards and the CFBD cache; plus the coach
     lessons block's hash (picky_coach.rules_block, in the prefix)."""
     cache = Path(chat.__file__).with_name("cache")
-    out = []
-    for p in (live_games.CACHE, cache / "lore.json", cache / "cfbd.sqlite"):
+    out = [json.dumps(live_sig())]
+    for p in (cache / "lore.json", cache / "cfbd.sqlite"):
         try:
             out.append(p.stat().st_mtime)
         except OSError:

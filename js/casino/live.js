@@ -34,7 +34,7 @@ export function tableLink(game, tableId, onPoke) {
     ch.subscribe();
   } catch (_) { ch = null; }
   try {
-    chat = openChat(tableId, () => { try { if (ch) ch.send({ type: 'broadcast', event: 'chat', payload: {} }); } catch (_) { /* polls catch up */ } }, game);
+    chat = openChat(tableId, () => { try { if (ch) ch.send({ type: 'broadcast', event: 'chat', payload: {} }); } catch (_) { /* polls catch up */ } }, game, () => !!ch && ch.state === 'joined');
   } catch (_) { chat = null; }
   return {
     poke() { try { if (ch) ch.send({ type: 'broadcast', event: 'poke', payload: {} }); } catch (_) { /* polls catch up */ } },

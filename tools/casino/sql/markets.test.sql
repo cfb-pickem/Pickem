@@ -342,6 +342,15 @@ end $$;
 
 -- ---------- two readers at once, a broken row among good ones, and who may call what
 select pg_temp.eq(pg_temp.cat(pg_temp.q('z1', 'Z'), pg_temp.q('z2', 'Z', '{"cat": "nonsense"}'), pg_temp.q('z3', 'Z'))->>'n', '2', 'one bad row costs one row');
+-- the reader slows down when the casino is empty, so it has to be told when it isn't
+do $$ begin
+  delete from public.casino_presence;
+  perform pg_temp.eq(public.casino_mkt_push('{}')->>'near', 'false', 'nobody in the casino');
+  insert into public.casino_presence (user_id, game, seen_at) select id, 'lobby', now() - interval '1 minute' from auth.users limit 1;
+  perform pg_temp.eq(public.casino_mkt_push('{}')->>'near', 'true', 'somebody in the casino');
+  update public.casino_presence set seen_at = now() - interval '10 minutes';
+  perform pg_temp.eq(public.casino_mkt_push('{}')->>'near', 'false', 'they left');
+end $$;
 select pg_temp.check(public.casino_mkt_push('{"prices": [{"id": "z1", "age": 0, "bid": 0.5, "ask": 0.51}, {"id": "zz", "age": "x"}]}')->>'error' is not null, 'and is mentioned');
 set role authenticated; select casino_test.as_user(pg_temp.u(1));
 do $$ declare f text; begin

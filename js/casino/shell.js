@@ -653,7 +653,7 @@ export async function startCasino() {
   startJackpots(casinoApi);
   refreshFeed();
   setInterval(refreshFeed, 15000);
-  watchTables(casinoApi);
+  watchTables(casinoApi, 12000);
   // A coronation or a Diamond unlock shows up for everyone in here within seconds.
   // Lord, Diamond and statement only: the balance stays with the games (a poll
   // must never show a win before the reels stop).

@@ -30,7 +30,7 @@ import { face, injectLiveCss } from './live.js';
 
 export const QUICK = ['Nice hand', 'Unreal', "Dealer's hot", 'Hit me', 'GG', '😂', '🔥'];
 export const MAX = 140;
-const POLL_MS = 4000;
+const POLL_MS = 4000, LIVE_POLL_MS = 10000;   // with the table's socket up, a poke brings every line at once: the poll is the backup
 const BUBBLE_MS = 4000;
 const KEEP = 200;
 const SEND_GAP_MS = 2100;
@@ -197,7 +197,7 @@ function timeLabel(ms) {
   return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { weekday: 'short' })} ${t}`;
 }
 
-export function openChat(tableId, poke = () => {}, game = '') {
+export function openChat(tableId, poke = () => {}, game = '', live = () => false) {
   injectCss();
   injectLiveCss();
   let msgs = [], last = 0, loaded = false, down = false, unread = 0, dead = false, pulling = false, again = false, timer = null;
@@ -473,10 +473,11 @@ export function openChat(tableId, poke = () => {}, game = '') {
     raf = requestAnimationFrame(follow);
   })();
 
+  let pulledAt = 0;
   async function pull() {
     if (dead) return;
     if (pulling) { again = true; return; }
-    pulling = true;
+    pulling = true; pulledAt = Date.now();
     try {
       const { data, error } = await supabase.rpc('casino_chat', { p_table: tableId, p_after: last });
       if (error) throw error;
@@ -640,7 +641,7 @@ export function openChat(tableId, poke = () => {}, game = '') {
   vv?.addEventListener('scroll', layout);
 
   pull();
-  timer = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, POLL_MS);
+  timer = setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - pulledAt >= (live() ? LIVE_POLL_MS : POLL_MS) - 100) pull(); }, 2000);
   const mounter = setInterval(mount, 500);
 
   return {

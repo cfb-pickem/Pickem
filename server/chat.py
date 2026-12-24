@@ -947,13 +947,27 @@ def _auth_headers(jwt: str) -> dict:
     return {"apikey": SUPABASE_ANON, "Authorization": f"Bearer {jwt}"}
 
 
+# Exam and side sidecars ask the same league reads thousands of times a night (21,000 calls on 12-24), and every call
+# costs the small database box disk IO. They reuse an answer for this long; the live sidecars always read fresh.
+SIDE_REUSE_S = 120.0 if (os.environ.get("PICKY_SIDE", "") not in ("", "0")
+                         or os.environ.get("PICKY_GROUP_EXAM") == "1") else 0.0
+_side_reads: dict[tuple, tuple[float, str]] = {}
+
+
 async def _rest_get(
     client: httpx.AsyncClient, path: str, jwt: str
 ) -> list[dict] | dict:
+    hit = _side_reads.get((path, jwt)) if SIDE_REUSE_S else None
+    if hit and time.monotonic() - hit[0] < SIDE_REUSE_S:
+        return json.loads(hit[1])
     r = await client.get(
         f"{REST}/{path}", headers=_auth_headers(jwt), timeout=8.0
     )
     r.raise_for_status()
+    if SIDE_REUSE_S:
+        if len(_side_reads) > 200:
+            _side_reads.clear()
+        _side_reads[(path, jwt)] = (time.monotonic(), r.text)
     return r.json()
 
 

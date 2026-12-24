@@ -558,6 +558,7 @@ export default function mount(el, casino) {
       if (ta && ta.bot && V.turn_ends_at) due = Date.parse(V.turn_ends_at);
       else if (V.phase === 'showdown' && V.next_hand_at) due = Date.parse(V.next_hand_at);
       if (due !== null) ms = Math.max(400, Math.min(POLL_MS, due - now + 80));
+      else if (V.solo && ta && ta.me && V.turn_ends_at) ms = Math.max(400, Math.min(5000, Date.parse(V.turn_ends_at) - now + 80));   // bots only: nothing moves until I do
     }
     const hold = holdUntil - performance.now();
     return hold > ms ? (V && V.solo ? hold + 30 : Math.min(hold + 30, 6000)) : ms;   // nobody else waits at a bot table
