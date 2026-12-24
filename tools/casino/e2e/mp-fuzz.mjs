@@ -45,6 +45,9 @@ const int = (a, b) => a + Math.floor(rnd() * (b - a + 1));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const problems = new Map(), stats = {};
 const problem = m => problems.set(m, (problems.get(m) || 0) + 1);
+// once in thousands of polls: two moves cross (the page sends a lost deadlock again), or a seat moves under a poll
+// (the next one, a second later, is right). More than 3 of either in a run is a problem.
+const passing = new Map(), rare = (kind, m) => { passing.set(kind, (passing.get(kind) || 0) + 1); log('  rare:', m.slice(0, 120)); if (passing.get(kind) > 3) problem(`${passing.get(kind)} x ${kind}`); };
 const count = k => { stats[k] = (stats[k] || 0) + 1; };
 
 // ---- what a player may see
@@ -60,7 +63,8 @@ function look(game, v, who) {
   if (/"deck"/.test(s)) problem(`${game}: the deck is in the answer`);
   if (/"(uid|user_id|seat_id)"/.test(s)) problem(`${game}: an internal id is in the answer`);
   if (seats.length > 6) problem(`${game}: ${seats.length} seats`);
-  if (me.length !== 1) problem(`${game}: ${me.length} seats of mine at my table`);
+  if (me.length === 0) rare('a poll without my seat', `${game} ${who}`);
+  if (me.length > 1) problem(`${game}: ${me.length} seats of mine at my table (${who})`);
   if (seats.some((x, i) => i && x.seat <= seats[i - 1].seat)) problem(`${game}: seats out of order`);
   if (game === 'blackjack') {
     const live = ['playing', 'insurance'].includes(v.phase), h = `blackjack ${v.table_id}:${v.hand_no}`;
@@ -95,6 +99,7 @@ async function call(p, game, fn, args) {
   try {
     const { status, body } = await rpc(p, fn, args, cut);
     if (status === 200) { const v = JSON.parse(body); look(game, v, p.name); return v; }
+    if (/"40P01"/.test(body)) { rare('deadlock', fn); return null; }
     if (status !== 400 || !/"P0001"/.test(body)) problem(`${fn} -> ${status} ${body.slice(0, 200)}`);
   } catch (e) {
     if (cut) count('cut off');

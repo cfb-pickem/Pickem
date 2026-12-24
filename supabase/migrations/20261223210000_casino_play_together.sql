@@ -474,3 +474,33 @@ begin
 exception when others then
   raise warning 'casino_vip_sync(%): %', p_uid, sqlerrm;
 end $$;
+
+-- the races' poll: a seat that moved while the answer waited is looked up again
+create or replace function public.casino_race_state()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $$
+declare u uuid; me public.casino_seats; t public.casino_tables; r public.casino_rounds;
+begin
+  u := public.casino_require_loser();
+  me := public.casino_my_seat(u, 'race');
+  if me.id is null then
+    select * into r from public.casino_rounds where user_id = u and game = 'race' and status = 'done'
+     order by id desc limit 1;
+    return jsonb_build_object('table', null,
+      'balance', (select balance from public.casino_wallets where user_id = u))
+      || case when r.state ? 'horses' and r.created_at > now() - interval '10 minutes' then
+           jsonb_build_object('last_result', jsonb_build_object('table_id', r.state->'table_id', 'race_no', r.state->'race_no',
+             'horses', r.state->'horses', 'order', r.state->'order', 'winner', (r.state->'order'->>0)::int, 'seed', r.state->'seed',
+             'bets', jsonb_build_array(jsonb_build_object('me', true, 'name', r.state->'name', 'horse', r.state->'horse',
+               'bets', r.state->'bets', 'bet', r.bet, 'payout', r.payout, 'bonus', r.state->'bonus'))))
+         else '{}'::jsonb end;
+  end if;
+  perform 1 from public.casino_tables where id = me.table_id for update;
+  update public.casino_seats set last_seen = now() where id = me.id and left_at is null;
+  if not found then return public.casino_race_state(); end if;   -- stood up or moved to a friend's table while this waited
+  t := public.casino_race_tick(me.table_id);
+  return public.casino_race_view(t.id, u);
+end $$;
