@@ -5,17 +5,22 @@
 // feed), which one is featured (closest score, then the later kickoff), which room the
 // player is in (their pick while it's live, else the featured one = "Main floor"), and
 // every bonus (a ledger trigger after a win; small, capped, logged). This file only:
-//   * shows the Bowl Night strip: one chip per live bowl with its score, plus "Main
-//     floor" when two or more are on; tapping a chip picks that room
+//   * shows the Bowl Night strip in the lobby: a score card per live bowl (scorebug.js), then
+//     what just finished and what's next. With two or more on, a card is also the way into that
+//     bowl's room, and "Closest game" is the main floor. While you play a game the score of your
+//     room's bowl sits in the room bar, where the casino's name was (tap: the lobby)
+//   * asks every 10 s while a bowl is on and you're looking, every minute otherwise. Scores show
+//     at once; anything that could give a hand away waits for it (hold.js)
 //   * reskins the casino to the room's bowl (js/bowlmania/themes.js colors, Picky in that
 //     bowl's costume from js/bowlmania/art.js, felt tint + the bowl's item on the felt,
 //     Picky on the classic reels in costume)
 //   * plays the bowl's gag when one of the player's bonuses lands
-// Nothing shows when no bowl is live. prefers-reduced-motion: no rain.
+// Nothing shows on a day without bowls. prefers-reduced-motion: no rain.
 
 import { fmt } from './ui.js';
 import { afterReveal, till } from './hold.js';
 import { bowlWipe } from './travel.js';
+import { scoreRow, scoreLine, gameState, isStale, addScoreCss } from './scorebug.js';
 import { themeFor } from '../bowlmania/themes.js';
 import { pickyCostume, ITEMS } from '../bowlmania/art.js';
 
@@ -26,18 +31,34 @@ const CSS = `
 .czb-night{margin:0 0 .5rem;padding:.5rem .75rem;border-radius:var(--cz-r,10px);border:1px solid var(--cz-line,rgba(233,222,193,.14));
   border-left:3px solid var(--bowl-a,#1b2a4a);background:var(--cz-panel,#131815);color:var(--cz-ivory,#efe8d6)}
 .czb-night[hidden]{display:none}
-.czb-top{display:flex;align-items:center;gap:.5rem;min-width:0}
-.czb-tag{flex:0 0 auto;padding:.1rem .35rem;border-radius:4px;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
-  font:500 .62rem/1.3 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
-.czb-rooms{display:flex;gap:.35rem;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1 1 auto;-webkit-overflow-scrolling:touch}
+.czb-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:32px}
+.czb-tag{font:600 1rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
+.czb-main{position:relative;min-height:32px;padding:0 .7rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;
+  color:var(--cz-ivory,#efe8d6);font:500 .78rem/1 'Oswald',sans-serif;letter-spacing:.04em;touch-action:manipulation}
+.czb-main::after{content:"";position:absolute;inset:-6px 0}
+.czb-main[aria-pressed="true"]{border-color:var(--cz-line-strong,rgba(201,162,74,.6));color:var(--cz-brass-hi,#dfbd6e)}
+.czb-main[hidden]{display:none}
+.czb-rooms{display:flex;gap:.5rem;margin:.35rem -.75rem 0;padding:0 .75rem .1rem;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:0 .75rem;-webkit-overflow-scrolling:touch}
 .czb-rooms::-webkit-scrollbar{display:none}
-.czb-room{flex:0 0 auto;display:flex;align-items:center;gap:.25rem;min-height:32px;padding:0 .5rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;
-  border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;color:inherit;font:500 .74rem/1.1 'Oswald',sans-serif;white-space:nowrap;
-  touch-action:manipulation}
-.czb-room[aria-pressed="true"]{background:var(--cz-panel-2,#1a201c);border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
-.czb-room .czb-sc{font-size:.9rem;font-variant-numeric:tabular-nums}
-.czb-room .czb-q{font-size:.62rem;color:var(--cz-muted,#a29d8e);font-variant-numeric:tabular-nums}
-.czb-bonus{margin-top:.25rem;font-size:.75rem;line-height:1.25;color:var(--cz-muted,#a29d8e);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.czb-game{flex:0 0 auto;box-sizing:border-box;width:min(17rem,80vw);padding:.5rem .65rem .55rem;border-radius:var(--cz-r-sm,6px);scroll-snap-align:start;
+  border:1px solid var(--cz-line,rgba(233,222,193,.14));background:var(--cz-panel-2,#1a201c);color:inherit;touch-action:manipulation}
+.czb-game.is-one:only-child{width:100%;padding:0;border:0;background:none}
+.czb-game:not(.czb-room){width:min(13rem,62vw)}
+button.czb-game{cursor:pointer}
+button.czb-game[aria-pressed="true"]{border-color:var(--cz-brass,#c9a24a)}
+.czb-go{margin-top:.35rem;padding-top:.35rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14));font:500 .75rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e)}
+button.czb-game[aria-pressed="true"] .czb-go{color:var(--cz-brass-hi,#dfbd6e)}
+.czb-mini{display:none;min-width:0;padding:0;border:0;background:none;cursor:pointer;text-align:left;color:var(--cz-ivory,#efe8d6);font:600 .84rem/1.1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.czb-mini small{display:block;font:500 .66rem/1.2 'Oswald',sans-serif;letter-spacing:.03em;color:var(--cz-brass-hi,#dfbd6e)}
+.czb-mini i{font-style:normal;color:var(--cz-muted,#a29d8e)}
+.czb-mini.is-new{animation:csbNew 1.2s ease-out}
+.cz-hero.has-score .czb-mini{position:relative;display:block}
+.cz-hero.has-score .czb-mini::after{content:"";position:absolute;inset:-8px -6px}
+.cz-hero.has-score .cz-title{display:none!important}
+@media (max-width:480px){.cz-hero .czb-mini{grid-area:title;align-self:center;justify-self:start}
+  .cz-hero.has-here .czb-mini{align-self:start;font-size:.78rem}.cz-hero.has-here .czb-mini small{display:none}}
+.czb-bonus{margin-top:.45rem;font-size:.75rem;line-height:1.25;color:var(--cz-muted,#a29d8e);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.czb-bonus:empty{display:none}
 .czb-bonus b{font:500 .75rem 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-ivory,#efe8d6)}
 #cz-casino.cz-bowl .cz-hero{background:color-mix(in srgb,var(--bowl-a) 30%,var(--cz-panel,#131815))}
 #cz-casino.cz-bowl .cz-picky{width:62px}
@@ -58,11 +79,12 @@ const CSS = `
 @keyframes czb-in{0%{transform:translateX(-50%) scale(.6);opacity:0}100%{transform:translateX(-50%) scale(1);opacity:1}}
 @keyframes czb-dunk{0%{transform:translateY(-12px)}45%{transform:translateY(18px)}60%{transform:translateY(14px)}100%{transform:translateY(0)}}
 .csl-s-picky.czb-costumed svg{max-width:104px}
-@media (prefers-reduced-motion:reduce){.czb-rain{display:none}.czb-pop,.czb-pop.is-dunk .czb-pk{animation:none}}
+@media (prefers-reduced-motion:reduce){.czb-rain{display:none}.czb-pop,.czb-pop.is-dunk .czb-pk{animation:none}.czb-mini.is-new{animation:none}}
 `;
 
 let api = null;
-let data = null;           // last casino_bowls answer
+let data = null;           // last casino_bowls answer, as shown
+let got = 0;               // when the scores in it arrived
 let strip = null;
 let lastSeen = null;       // newest bonus id already shown (null until the first answer)
 let busy = false;
@@ -71,6 +93,7 @@ let skin = null;           // game_id the page is dressed for
 let pickyHome = null;      // the header Picky's own art, to put back
 
 function addCss() {
+  addScoreCss();
   if (document.getElementById('czb-css')) return;
   const s = document.createElement('style');
   s.id = 'czb-css';
@@ -81,7 +104,9 @@ function addCss() {
 const themeOf = g => themeFor(g.bowl, { cfp: g.kind === 'cfp' });
 const itemSvg = th => (ITEMS[th.gag?.item] || ITEMS.confetti)(th.gag?.color);
 const svgUrl = svg => `url("data:image/svg+xml,${encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" opacity="0.13" '))}")`;
-const quarter = g => (g.period ? (g.period > 4 ? 'OT' : `Q${g.period}`) : '') + (g.clock ? ` ${g.clock}` : '');
+const short = g => themeOf(g).short || g.bowl;
+const aged = g => (g.age == null ? g : { ...g, age: g.age + Math.round((Date.now() - got) / 1000) });   // it keeps getting older between answers
+const put = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };          // no redraw (or flash) for the same thing
 
 function ensureStrip() {
   if (strip) return strip;
@@ -89,9 +114,10 @@ function ensureStrip() {
   strip.className = 'czb-night';
   strip.dataset.testid = 'casino-bowl-night';
   strip.hidden = true;
-  strip.innerHTML = `<div class="czb-top"><span class="czb-tag">Bowl Night</span>
-    <div class="czb-rooms" role="group" aria-label="Live bowl rooms"></div></div>
-    <div class="czb-bonus" data-testid="casino-bowl-bonus" aria-live="polite"></div>`;
+  strip.innerHTML = `<div class="czb-top"><span class="czb-tag"></span>
+    <button type="button" class="czb-main" data-room="main" data-testid="casino-bowl-main" hidden>Closest game</button></div>
+    <div class="czb-rooms" role="group" aria-label="Bowl games today"></div>
+    <div class="czb-bonus" data-testid="casino-bowl-bonus"></div>`;
   const after = document.getElementById('cz-lord') || document.querySelector('.cz-hero');
   if (after) after.insertAdjacentElement('afterend', strip);
   strip.addEventListener('click', e => {
@@ -101,35 +127,62 @@ function ensureStrip() {
   return strip;
 }
 
-function chip(g, pressed) {
-  const th = themeOf(g);
-  return `<button type="button" class="czb-room" data-room="${g.game_id}" data-testid="casino-bowl-room" data-bowl="${esc(th.key)}"
-    aria-pressed="${pressed}" aria-label="${esc(th.short)}: ${esc(g.away)} ${g.away_pts}, ${esc(g.home)} ${g.home_pts}">
-    <span>${esc(th.short.replace(/ Bowl$/, ''))}</span><span class="czb-sc">${g.away_pts}-${g.home_pts}</span><span class="czb-q">${esc(quarter(g))}</span></button>`;
+// The score in the room bar while a game is open (casino.html hides the strip there on a phone).
+let mini = null, miniWas = '';
+function paintMini(g) {
+  const hero = document.querySelector('.cz-hero');
+  if (!hero) return;
+  if (!mini) {
+    mini = document.createElement('button');
+    mini.type = 'button';
+    mini.className = 'czb-mini';
+    mini.dataset.testid = 'casino-bowl-mini';
+    mini.addEventListener('click', () => { document.querySelector('.cz-tab[data-tab="leaderboard"]')?.click(); strip?.scrollIntoView({ block: 'center' }); });
+    hero.querySelector('.cz-titles')?.prepend(mini);
+  }
+  const tab = document.body.dataset.czTab;
+  hero.classList.toggle('has-score', !!g && !!tab && tab !== 'leaderboard');
+  if (!g) { miniWas = ''; return; }
+  const ab = (g, side) => g[`${side}_abbr`] || String(g[side] || '').slice(0, 4).toUpperCase();
+  put(mini, `${esc(ab(g, 'away'))} ${g.away_pts} <i>·</i> ${esc(ab(g, 'home'))} ${g.home_pts}<small>${esc(isStale(g) ? 'Score delayed' : gameState(g))}</small>`);
+  mini.setAttribute('aria-label', `${scoreLine(g)}, ${gameState(g)}. All the scores`);
+  const now = `${g.game_id}:${g.away_pts}-${g.home_pts}`;
+  if (miniWas && now !== miniWas && now.split(':')[0] === miniWas.split(':')[0]) {
+    mini.classList.remove('is-new'); void mini.offsetWidth; mini.classList.add('is-new');
+  }
+  miniWas = now;
+}
+
+function paintScores() {
+  const el = ensureStrip();
+  const live = (data?.live || []).map(aged), done = data?.final || [], next = data?.next || [];
+  const pickedRoom = data?.room != null && live.some(g => g.game_id === data.room) ? data.room : null;
+  const cur = live.find(g => g.game_id === data?.current) || live[0] || null;
+  paintMini(cur);
+  if (!live.length && !done.length && !next.length) { el.hidden = true; return cur; }
+  el.querySelector('.czb-tag').textContent = live.length ? 'Bowl Night' : 'Bowl games';
+  const main = el.querySelector('.czb-main'), many = live.length > 1;
+  main.hidden = !many;
+  main.setAttribute('aria-pressed', String(pickedRoom == null));
+  const rooms = el.querySelector('.czb-rooms');
+  put(rooms, live.map(g => {
+    const here = g.game_id === cur.game_id, row = scoreRow(g, { title: short(g) });
+    if (!many) return `<div class="czb-game czb-room is-one" data-testid="casino-bowl-room" data-game="${g.game_id}" data-bowl="${esc(themeOf(g).key)}">${row}</div>`;
+    return `<button type="button" class="czb-game czb-room" data-room="${g.game_id}" data-testid="casino-bowl-room" data-bowl="${esc(themeOf(g).key)}"
+      aria-pressed="${here}" aria-label="${esc(`${short(g)}: ${scoreLine(g)}, ${gameState(g)}`)}">${row}<div class="czb-go">${here ? 'You\'re in this room' : 'Go to this room'}</div></button>`;
+  }).join('') + [...done, ...next].map(g => `<div class="czb-game" data-testid="casino-bowl-${g.status === 'final' ? 'final' : 'next'}">${scoreRow(g, { title: short(g) })}</div>`).join(''));
+  el.dataset.current = cur ? String(cur.game_id) : '';
+  el.dataset.count = String(live.length);
+  el.hidden = false;
+  return cur;
 }
 
 function paint() {
-  const el = ensureStrip();
-  const live = data?.live || [];
-  if (!live.length) { el.hidden = true; dress(null); return; }
-  const picked = data.room != null && live.some(g => g.game_id === data.room) ? data.room : null;
-  const cur = live.find(g => g.game_id === data.current) || live[0];
-  const chips = [];
-  if (live.length > 1) {
-    const feat = live.find(g => g.featured) || live[0];
-    chips.push(`<button type="button" class="czb-room" data-room="main" data-testid="casino-bowl-main" aria-pressed="${picked == null}">
-      Main floor<span class="czb-q">${esc(themeOf(feat).short.replace(/ Bowl$/, ''))}</span></button>`);
-  }
-  live.forEach(g => chips.push(chip(g, live.length === 1 || picked === g.game_id)));
-  el.querySelector('.czb-rooms').innerHTML = chips.join('');
-  const th = themeOf(cur);
-  const b = cur.bonus || {};
-  el.querySelector('.czb-bonus').innerHTML = `${esc(cur.away)} ${cur.away_pts}, ${esc(cur.home)} ${cur.home_pts}. <b>${esc(b.name)}</b>: ${esc(b.line)}`
-    + ` <span data-testid="casino-bowl-mine">${fmt(cur.mine || 0)} / ${fmt(cur.player_cap || 0)} this bowl</span>`;
-  el.dataset.current = String(cur.game_id);
-  el.dataset.count = String(live.length);
-  el.hidden = false;
-  dress(cur, th);
+  const cur = paintScores();
+  const b = cur?.bonus || {};
+  put(ensureStrip().querySelector('.czb-bonus'), cur ? `<b>${esc(b.name)}</b>: ${esc(b.line)}`
+    + ` <span data-testid="casino-bowl-mine">${fmt(cur.mine || 0)} of ${fmt(cur.player_cap || 0)} so far this bowl</span>` : '');
+  dress(cur, cur && themeOf(cur));
 }
 
 // Dress the page for the room's bowl (or undress it).
@@ -237,21 +290,38 @@ async function refresh() {
   busy = true;
   try {
     const at = picked, v = await api.rpc('casino_bowls');
+    if (at !== picked) return;
+    got = Date.now();
+    if (data) {   // the scores now; the rest (a room change, what a bonus paid) with everything else below
+      data = { ...v, room: data.room, current: data.current, recent: data.recent,
+        live: v.live.map(g => ({ ...g, mine: data.live.find(x => x.game_id === g.game_id)?.mine ?? 0 })) };
+      paintScores();
+    }
     afterReveal('bowls', () => { if (at !== picked) return; data = v; paint(); newBonuses(); }, { hand: true });   // a bonus rides a win: not before the win shows
-  } catch (e) { /* decoration: the casino works without it */ }
+  } catch (e) { /* the last scores stay up and say how old they are */ }
   finally { busy = false; }
 }
 
+// Every 10 s while a bowl is on (that's how often the feed moves), or about to kick off; else once a minute.
+let asked = 0;
+function tick() {
+  if (document.hidden) return;
+  const ct = new Date(Date.now() + 10 * 6e4).toLocaleString('sv-SE', { timeZone: 'America/Chicago' }).replace(' ', 'T');
+  const soon = data?.live?.length || (data?.next || []).some(g => g.kickoff <= ct);
+  if (Date.now() - asked >= (soon ? 9500 : 59500)) { asked = Date.now(); refresh(); }
+  else if (data?.live?.some(g => isStale(aged(g)))) paintScores();
+}
+
 async function enter(gameId) {
-  const go = async () => { data = await api.rpc('casino_bowl_enter', { p_game_id: gameId }); picked++; };
+  const go = async () => { data = await api.rpc('casino_bowl_enter', { p_game_id: gameId }); got = Date.now(); picked++; };
   const g = (data?.live || []).find(x => (gameId == null ? x.featured : x.game_id === gameId));
   try {
     // a hand on the table: just change the room, nothing slides over it
     if (!g || g.game_id === data.current || till.busy()) { await go(); paint(); }
     else {
       const th = themeOf(g), [a, b] = th.bg || ['#1b2a4a', '#0d1526'];
-      await bowlWipe({ key: `bowl:${th.key}`, a, b, picky: pickyCostume(th.costume), kick: gameId == null ? 'Main floor' : 'Now entering',
-        sign: th.short, score: `${g.away} ${g.away_pts}, ${g.home} ${g.home_pts}` }, go, paint);
+      await bowlWipe({ key: `bowl:${th.key}`, a, b, picky: pickyCostume(th.costume), kick: gameId == null ? 'Closest game' : 'Now entering',
+        sign: th.short, score: scoreLine(g) }, go, paint);
     }
     const cur = (data.live || []).find(g => g.game_id === data.current);
     if (cur) api.say(`Welcome to the ${themeOf(cur).short} room. ${cur.bonus?.name} is on.`);
@@ -265,6 +335,7 @@ let balTimer = null;
 export function startBowls(casinoApi) {
   api = casinoApi;
   addCss();
+  asked = Date.now();
   refresh();
   // a win just settled: a bowl bonus may have landed with it
   // (tables announce the balance on every poll, so only a number that moved counts)
@@ -275,5 +346,7 @@ export function startBowls(casinoApi) {
     clearTimeout(balTimer); balTimer = setTimeout(refresh, 1200);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+  setInterval(tick, 5000);
+  // a game opened or closed: the score moves between the lobby and the room bar
+  new MutationObserver(() => { if (data) paintScores(); }).observe(document.body, { attributes: true, attributeFilter: ['data-cz-tab'] });
 }

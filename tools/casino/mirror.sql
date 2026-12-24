@@ -35,7 +35,9 @@ create table if not exists public.all_games ("GameId" bigint primary key, cfb_se
 -- (20261213050000_bowlmania.sql): the casino's bowl rooms read both.
 alter table public.all_games add column if not exists "Status" text, add column if not exists "Away" text,
   add column if not exists "Home" text, add column if not exists "AwayPts" bigint, add column if not exists "HomePts" bigint,
-  add column if not exists "Period" integer, add column if not exists "Clock" text;
+  add column if not exists "Period" integer, add column if not exists "Clock" text,
+  add column if not exists status_name text, add column if not exists possession text, add column if not exists is_red_zone boolean,
+  add column if not exists home_espn_id integer, add column if not exists "SourceUpdatedAt" timestamptz;
 create table if not exists public.bowlmania_games (
   game_id bigint primary key, season integer not null, bowl text not null,
   kind text not null default 'bowl' check (kind in ('bowl', 'cfp')), start_ct timestamp,

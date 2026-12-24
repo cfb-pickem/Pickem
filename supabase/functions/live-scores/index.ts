@@ -77,6 +77,35 @@ function trim(body: any) {
   return { events };
 }
 
+// Bowl Night in the casino: the down, the last play and the team abbreviations of the games being
+// played (supabase/migrations/20261224050000). Only after the scores are in, and it can't fail them.
+// deno-lint-ignore no-explicit-any
+function situations(body: any) {
+  // deno-lint-ignore no-explicit-any
+  return (body?.events ?? []).filter((ev: any) => ev?.status?.type?.state === "in").map((ev: any) => {
+    const c = ev?.competitions?.[0] ?? {};
+    const side = (h: string) => {
+      // deno-lint-ignore no-explicit-any
+      const s = (c.competitors ?? []).find((x: any) => x?.homeAway === h);
+      return { id: s?.id, abbr: s?.team?.abbreviation };
+    };
+    return {
+      id: ev?.id, home: side("home"), away: side("away"),
+      down: c.situation?.downDistanceText, play: c.situation?.lastPlay?.text,
+    };
+  });
+}
+
+async function putSituations(live: ReturnType<typeof situations>) {
+  if (!live.length) return;
+  try {
+    const { error } = await sb.rpc("casino_bowl_now_put", { p: live });
+    if (error) console.error("bowl situation failed", error.message);
+  } catch (e) {
+    console.error("bowl situation failed", String(e));
+  }
+}
+
 async function pass(dates: string[], verbose = false) {
   let checked = 0, updated = 0;
   const errors: string[] = [];
@@ -84,7 +113,8 @@ async function pass(dates: string[], verbose = false) {
     try {
       const r = await fetch(ESPN + d, { headers: ESPN_HEADERS, signal: AbortSignal.timeout(6000) });
       if (!r.ok) { errors.push(d + ": espn " + r.status); continue; }
-      const body = trim(await r.json());
+      const raw = await r.json();
+      const body = trim(raw);
       const { data, error } = await sb.rpc("apply_espn_scoreboard", { body });
       if (error) {
         console.error("apply failed", d, error.message);
@@ -94,6 +124,7 @@ async function pass(dates: string[], verbose = false) {
       const row = Array.isArray(data) ? data[0] : data;
       checked += row?.checked ?? 0;
       updated += row?.updated ?? 0;
+      await putSituations(situations(raw));
     } catch (e) {
       console.error("pass failed", d, String(e));
       errors.push(d + ": " + String(e));

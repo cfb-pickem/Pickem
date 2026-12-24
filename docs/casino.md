@@ -635,10 +635,23 @@ While a bowl game is live the casino dresses as that bowl, with a small bonus pe
 - Live = `bowlmania_games` (Bowl Mania's bowl list, `bowl` and `cfp`) joined to `all_games."Status" =
   'in_progress'` (the site's score feed, sync_espn_scores). `casino_bowls_live()` lists them, FEATURED first:
   closest score, ties to the later kickoff.
-- MULTIPLE BOWLS: each live bowl is its own room. The Bowl Night strip (`casino-bowl-night`) lists them with live
-  scores; "Main floor" (`casino-bowl-main`, shown when 2+ are live) follows the featured bowl; tapping a chip
-  (`casino-bowl-room`) calls `casino_bowl_enter(game_id)` (null = main floor; only a live bowl). A picked room that
-  goes final falls back to the main floor. Bonuses come only from the room you're in (`casino_bowl_room_of`).
+- MULTIPLE BOWLS: each live bowl is its own room. With two or more on, a score card (`casino-bowl-room`) is also the
+  door: tapping it calls `casino_bowl_enter(game_id)`; "Closest game" (`casino-bowl-main`, null) is the main floor and
+  follows the featured bowl. A picked room that goes final falls back to the main floor. Bonuses come only
+  from the room you're in (`casino_bowl_room_of`).
+- SCORES (2026-12-23, migration 20261224050000, `js/casino/scorebug.js`): the Bowl Night strip in the lobby has a card
+  per live bowl (teams, score, quarter and clock, who has the ball, the down, the last play in plain words), then
+  finals from the last three hours and the next kickoffs in Central time. A score that goes up flashes and shows "+7".
+  While a game is open the room's score sits in the room bar where the casino's name was (`casino-bowl-mini`; tap: the
+  lobby). `scoreRow(g)` is the one way the casino draws a football score: reuse it.
+  - Feed: `live-scores` (edge function, every 10 s in game windows) applies the scores as before, then sends the
+    situation to `casino_bowl_now_put` (service role only, own table `casino_bowl_now`, never `all_games`). If that part
+    dies, scores carry on without the down and the play.
+  - Freshness, measured on two bowls on 12-23: ESPN to our database 5 s in the middle, 35 s at worst. The page used to
+    add up to 30 s; it now asks every 10 s while a bowl is on (and in the last 10 minutes before one), else each minute,
+    never in a hidden tab. A live score nobody has looked at for 90 s says "Updated N min ago" and drops the ball, the
+    down and the play.
+  - Scores show at once, even mid-hand. The bonus total, the room and the pop-up still wait for the hand (`hold.js`).
 - `casino_bowl_bonuses`: one row per bowl (regex on the ESPN name, `default` for the rest): Mayo Dunk, Toaster Pop,
   Hot Potato, Elvis Tip, Gator Chomp, Onion Tears, Peach Pit, Orange Squeeze, Rose Toss, Sugar Rush, Cotton Candy,
   Piñata Smash, Trophy Polish (title), Bowl Bonus. A winning payout of slots / video poker / blackjack / racing /
@@ -651,7 +664,7 @@ While a bowl game is live the casino dresses as that bowl, with a small bonus pe
 - Page: `js/casino/bowls.js` uses Bowl Mania's `js/bowlmania/themes.js` (colors, costume, gag item) and
   `art.js` (Picky in costume, items): hero + felt tint with the bowl's item on the felt, the header Picky and Picky
   on the classic reels in costume, a slow drift of the bowl's item, a bonus pop + gag (`casino-bowl-pop`; the Mayo
-  room dunks). prefers-reduced-motion: no drift, no rain. Polls `casino_bowls` every 30 s and 1.2 s after any
+  room dunks). prefers-reduced-motion: no drift, no rain. Asks `casino_bowls` as above and 1.2 s after any
   balance change.
 - Picky: `server/casino.py` lore (daily chest, budget, Bowl Night) and the live rooms from
   `casino_bowls_public()` (service role).

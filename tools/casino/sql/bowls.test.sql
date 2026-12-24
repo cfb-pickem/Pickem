@@ -198,3 +198,44 @@ begin
   perform pg_temp.check(not has_table_privilege('authenticated', 'public.casino_bowl_bonuses', 'update'), 'bonus table locked');
 end $$;
 select 'bowls guard + grants: passed';
+
+-- ---------- what the score row reads (20261224050000) ----------
+do $$
+declare L uuid := '11111111-1111-1111-1111-111111111111'; v jsonb; g jsonb; ct timestamp := now() at time zone 'America/Chicago'; n integer;
+begin
+  update public.all_games set "Status" = 'void' where "GameId" in (select game_id from public.bowlmania_games);
+  perform pg_temp.live(201, 'Alamo Bowl', 'bowl', 14, 10, to_char(ct - interval '1 hour', 'YYYY-MM-DD HH24:MI'));
+  update public.all_games set status_name = 'STATUS_IN_PROGRESS', possession = 'home', is_red_zone = true, home_espn_id = 7,
+         "SourceUpdatedAt" = now() - interval '10 minutes' where "GameId" = 201;
+  g := pg_temp.as_call(L, 'public.casino_bowls()') #> '{live,0}';
+  perform pg_temp.check((g->>'age')::int between 600 and 700 and g->>'down' is null and g->>'possession' = 'home', 'no situation yet: old score says so');
+  -- the feed: ESPN has our home team (7) on the away side; a game that isn't a bowl is ignored
+  n := public.casino_bowl_now_put('[{"id":"201","home":{"id":"9","abbr":"AWY"},"away":{"id":"7","abbr":"HOM"},"down":"3rd & 7 at HOM 38","play":"rush for 2"},
+    {"id":"999999","home":{"id":"1","abbr":"A"},"away":{"id":"2","abbr":"B"}}]');
+  perform pg_temp.check(n = 1, 'one bowl stored');
+  g := pg_temp.as_call(L, 'public.casino_bowls()') #> '{live,0}';
+  perform pg_temp.check(g->>'home_abbr' = 'HOM' and g->>'away_abbr' = 'AWY', 'abbreviations follow our home team');
+  perform pg_temp.check(g->>'down' = '3rd & 7 at HOM 38' and g->>'last_play' = 'rush for 2' and (g->>'red_zone')::boolean, 'down and last play');
+  perform pg_temp.check((g->>'age')::int < 30 and (g->>'away_pts')::int = 14, 'fresh again, score untouched');
+  perform public.casino_bowl_now_put('[{"id":"201","home":{"id":"9","abbr":"AWY"},"away":{"id":"7","abbr":"HOM"}}]');
+  perform pg_temp.check(pg_temp.as_call(L, 'public.casino_bowls()') #>> '{live,0,down}' is null, 'between plays: no down');
+  perform pg_temp.check(public.casino_bowl_now_put(null) = 0 and public.casino_bowl_now_put('{}') = 0, 'nothing in, nothing out');
+  -- next: today's kickoffs, soonest first; not tomorrow night's
+  insert into public.bowlmania_games (game_id, season, bowl, away, home) values (202, 2026, 'Sun Bowl', 'A', 'B'), (203, 2026, 'Gator Bowl', 'C', 'D'), (204, 2026, 'Peach Bowl', 'E', 'F');
+  insert into public.all_games ("GameId", cfb_season, "Status", "Start (CT)") values
+    (202, 2026, 'scheduled', to_char(ct + interval '5 hours', 'YYYY-MM-DD HH24:MI')), (203, 2026, 'scheduled', to_char(ct + interval '2 hours', 'YYYY-MM-DD HH24:MI')),
+    (204, 2026, 'scheduled', to_char(ct + interval '30 hours', 'YYYY-MM-DD HH24:MI'));
+  v := pg_temp.as_call(L, 'public.casino_bowls()');
+  perform pg_temp.check(jsonb_path_query_array(v, '$.next[*].game_id') = '[203, 202]', 'next: ' || (v->>'next'));
+  perform pg_temp.check(v #>> '{next,0,kickoff}' = to_char(ct + interval '2 hours', 'YYYY-MM-DD"T"HH24:MI'), 'kickoff in Central time');
+  -- final: stays up three hours
+  update public.all_games set "Status" = 'final', "SourceUpdatedAt" = now() - interval '1 hour' where "GameId" = 201;
+  v := pg_temp.as_call(L, 'public.casino_bowls()');
+  perform pg_temp.check(v->'live' = '[]' and v #>> '{final,0,game_id}' = '201' and v->'room' is not null, 'just finished');
+  update public.all_games set "SourceUpdatedAt" = now() - interval '4 hours' where "GameId" = 201;
+  perform pg_temp.check(pg_temp.as_call(L, 'public.casino_bowls()')->'final' = '[]', 'old news');
+  perform pg_temp.check(not has_function_privilege('authenticated', 'public.casino_bowl_now_put(jsonb)', 'execute')
+    and not has_function_privilege('anon', 'public.casino_bowl_now_put(jsonb)', 'execute'), 'only the feed writes');
+  perform pg_temp.check(not has_table_privilege('authenticated', 'public.casino_bowl_now', 'select'), 'table locked');
+end $$;
+select 'bowls scores: passed';

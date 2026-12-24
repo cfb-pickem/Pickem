@@ -33,8 +33,12 @@ const BONUS = {
   orange: { key: 'orange', name: 'Orange Squeeze', line: 'Picky squeezes the house for a winner (1 in 5 wins, +4%).', hit: 'Fresh squeezed.', chance_pct: 20, pct: 4, cap: 500 },
 };
 const game = (id, bowl, kind, a, h, bonus, featured) => ({ game_id: id, bowl, kind, away: 'Away U', home: 'Home St', away_pts: a, home_pts: h,
-  period: 2, clock: '7:12', featured, bonus: BONUS[bonus], mine: 0, player_cap: 2500 });
+  status: 'in_progress', status_name: 'STATUS_IN_PROGRESS', possession: 'home', red_zone: false, away_abbr: 'AWY', home_abbr: 'HOM', age: 3,
+  down: '3rd & 7 at HOM 38', last_play: '(07:20) Shotgun #20 M.Ford rush middle for 1 yard gain to the HOM38 (#59 T.Smith)', period: 2, clock: '7:12', featured, bonus: BONUS[bonus], mine: 0, player_cap: 2500 });
 const MAYO = game(101, "Duke's Mayo Bowl", 'bowl', 14, 10, 'mayo', true);
+const NEXT = { game_id: 201, bowl: 'Isleta New Mexico Bowl', kind: 'bowl', away: 'Wyoming', home: 'Tulane', status: 'scheduled',
+  kickoff: `${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' })}T23:59` };
+const DONE = { game_id: 202, bowl: 'AWM New Orleans Bowl', kind: 'bowl', away: 'Louisiana', home: 'Jacksonville State', away_pts: 24, home_pts: 27, period: 5, status: 'final' };
 const POTATO = game(102, 'Famous Idaho Potato Bowl', 'bowl', 21, 20, 'potato', true);
 const ORANGE = game(103, 'College Football Playoff Quarterfinal at the Capital One Orange Bowl', 'cfp', 7, 28, 'orange', false);
 
@@ -42,7 +46,7 @@ function scenario(over = {}) {
   return {
     balance: 10000, firstVisit: false,
     daily: { day: '2026-12-13', claimed: false, amount: null, paused: false, streak: 1, next_streak: 2, next_amount: 1000, ladder: LADDER },
-    live: [], room: null, recent: [], calls: [],
+    live: [], next: [], final: [], room: null, recent: [], calls: [],
     ...over,
   };
 }
@@ -52,7 +56,7 @@ function bowlsView() {
   const live = S.live;
   const feat = live.find(g => g.featured);
   const pick = live.some(g => g.game_id === S.room) ? S.room : null;
-  return { live, room: S.room, current: pick ?? feat?.game_id ?? null, recent: S.recent };
+  return { live, next: S.next, final: S.final, room: S.room, current: pick ?? feat?.game_id ?? null, recent: S.recent };
 }
 
 function rpc(fn, args) {
@@ -114,7 +118,7 @@ function session() {
 }
 
 async function open(browser, base, { reduced = false } = {}) {
-  const ctx = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], ...(process.env.VP ? { viewport: { width: +process.env.VP.split('x')[0], height: +process.env.VP.split('x')[1] } } : {}), reducedMotion: reduced ? 'reduce' : 'no-preference' });
   await ctx.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); } catch (_) {} }, [KEY, session()]);
   const page = await ctx.newPage();
   page.on('pageerror', e => console.log('  pageerror:', e.message));
@@ -124,6 +128,8 @@ async function open(browser, base, { reduced = false } = {}) {
   return { ctx, page };
 }
 
+const SHOTS = process.env.SHOTS;
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
 const fitsWidth = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const inView = async (page, sel) => {
   const b = await page.locator(sel).boundingBox();
@@ -192,13 +198,48 @@ try {
     const { ctx, page } = await open(browser, site.base);
     await page.waitForSelector('[data-testid="casino-bowl-night"]:not([hidden])', { timeout: 8000 });
     ok(await page.locator('[data-testid="casino-bowl-room"]').count() === 1, '1 live: one room chip');
-    ok(await page.locator('[data-testid="casino-bowl-main"]').count() === 0, '1 live: no Main floor chip');
+    ok(await page.locator('[data-testid="casino-bowl-main"]').isHidden(), '1 live: nothing to choose');
     ok(await page.locator('#cz-casino').getAttribute('data-bowl') === 'mayo', '1 live: dressed for the Mayo Bowl');
     ok(await page.locator('#cz-picky-head .bm-picky-svg').count() === 1, 'header Picky in costume');
     ok((await page.textContent('[data-testid="casino-bowl-bonus"]')).includes('Mayo Dunk'), 'bonus line: Mayo Dunk');
     ok(await page.locator('.czb-drift').count() === 0, 'no looping drift over the header');
     const h = (await page.locator('[data-testid="casino-bowl-night"]').boundingBox()).height;
-    ok(h <= 90, `strip is compact (${Math.round(h)}px)`);
+    ok(h <= 260, `strip is compact (${Math.round(h)}px)`);
+    await page.locator('[data-testid="casino-bowl-night"]').scrollIntoViewIfNeeded();
+    await shot(page, 'one');
+    // the score at a glance
+    const card = () => page.locator('[data-testid="casino-bowl-room"]').innerText();
+    let t = await card();
+    ok(/Away U\s+14\s+Home St\s+10/.test(t) && /Q2 7:12/i.test(t), 'teams, score, quarter and clock');
+    ok(/3rd & 7 at HOM 38/.test(t) && /M\. Ford rush middle for 1 yard gain to the HOM 38$/m.test(t), 'down and distance, the last play in plain words');
+    ok(await page.locator('.csb-t:nth-of-type(3) .csb-ball').count() === 1 && await page.locator('.csb-ball').count() === 1, 'the ball is with the home team');
+    // somebody scores: it shows within the 10 s check, with a flash
+    S.live = [{ ...MAYO, home_pts: 17, clock: '6:50' }];
+    const t0 = Date.now();
+    await page.locator('.csb-plus').waitFor({ timeout: 16000 });
+    ok(true, `a touchdown is on screen ${((Date.now() - t0) / 1000).toFixed(1)} s later`);
+    ok(await page.locator('.csb-t.is-new', { hasText: 'Home St' }).count() === 1 && await page.textContent('.csb-plus') === '+7', 'the side that scored is marked +7');
+    await shot(page, 'one-scored');
+    // a game is open: the score is in the bar, the strip is not
+    await page.click('.cz-tab[data-tab="slots"]');
+    await page.waitForSelector('[data-testid="casino-bowl-mini"]', { timeout: 3000 });
+    ok(/AWY 14 · HOM 17\s*Q2 6:50/i.test(await page.innerText('[data-testid="casino-bowl-mini"]')), 'the score rides in the bar during a game');
+    ok(await page.locator('[data-testid="casino-bowl-night"]').isHidden(), 'phone: no strip over a game');
+    await page.waitForTimeout(700);
+    await shot(page, 'one-mini');
+    await page.click('[data-testid="casino-bowl-mini"]');
+    ok(await page.locator('[data-testid="casino-bowl-night"]').isVisible(), 'tapping it opens the scores');
+    // nobody has looked at the score for five minutes
+    S.live = [{ ...MAYO, home_pts: 17, age: 300 }];
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(() => /Updated 5 min ago/.test(document.querySelector('.czb-rooms').innerText), null, { timeout: 4000 });
+    t = await card();
+    ok(!/3rd|M\. Ford/.test(t) && await page.locator('.csb-ball').count() === 0, 'an old score says how old it is and drops the down and the ball');
+    await shot(page, 'one-stale');
+    S.live = [{ ...MAYO, status_name: 'STATUS_HALFTIME', clock: '0:00', down: null, last_play: 'End of Half.' }];
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(() => /Halftime/i.test(document.querySelector('.czb-rooms').innerText), null, { timeout: 4000 });
+    ok(await page.locator('.csb-ball').count() === 0, 'halftime: nobody has the ball');
     ok(await fitsWidth(page), '1 live: no sideways scroll');
     // a bonus lands with the next settle
     S.recent = [{ id: 501, amount: 36, bonus: 'mayo', name: 'Mayo Dunk', game_id: 101, at: new Date().toISOString() }];
@@ -213,12 +254,15 @@ try {
   }
   // ---------- 3 live bowls: rooms ----------
   {
-    S = scenario({ daily: { ...scenario().daily, claimed: true }, live: [POTATO, { ...MAYO, featured: false }, ORANGE] });
+    S = scenario({ daily: { ...scenario().daily, claimed: true }, live: [POTATO, { ...MAYO, featured: false }, ORANGE], final: [DONE], next: [NEXT] });
     const { ctx, page } = await open(browser, site.base, { reduced: true });
     await page.waitForSelector('[data-testid="casino-bowl-night"]:not([hidden])', { timeout: 8000 });
     ok(await page.locator('[data-testid="casino-bowl-room"]').count() === 3, '3 live: three room chips');
     ok(await page.locator('[data-testid="casino-bowl-main"][aria-pressed="true"]').count() === 1, 'main floor selected');
     ok(await page.locator('#cz-casino').getAttribute('data-bowl') === 'potato', 'main floor = closest score (Potato)');
+    ok(/Final\/OT/i.test(await page.innerText('[data-testid="casino-bowl-final"]')) && /11:59 PM CT/i.test(await page.innerText('[data-testid="casino-bowl-next"]')), 'what just finished and what is next');
+    await page.locator('[data-testid="casino-bowl-night"]').scrollIntoViewIfNeeded();
+    await shot(page, 'three');
     ok((await page.textContent('[data-testid="casino-bowl-bonus"]')).includes('Hot Potato'), 'Hot Potato on the main floor');
     await page.click('[data-testid="casino-bowl-room"][data-room="101"]');
     await page.waitForFunction(() => document.getElementById('cz-casino').dataset.bowl === 'mayo');
@@ -237,7 +281,12 @@ try {
     ok(await page.locator('.czb-rain').count() === 0, 'reduced motion: no rain, just the pop');
     ok(await fitsWidth(page), '3 live: no sideways scroll on iPhone');
     // the bowl ends: back to normal clothes
-    S.live = []; S.room = null;
+    S.live = []; S.room = null; S.final = [];
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="casino-bowl-room"]').length === 0, null, { timeout: 5000 });
+    ok(await page.locator('[data-testid="casino-bowl-next"]').isVisible() && !await page.textContent('[data-testid="casino-bowl-bonus"]'), 'none live: just the next kickoff');
+    await shot(page, 'next');
+    S.next = [];
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForSelector('[data-testid="casino-bowl-night"]', { state: 'hidden', timeout: 5000 });
     ok(!(await page.locator('#cz-casino').getAttribute('data-bowl')), 'all final: undressed');
