@@ -18,10 +18,10 @@ const BAD_TAGS = new Set(['geopolitics', 'military', 'military-strikes', 'war', 
 const w = s => new RegExp(`\\b(?:${s})\\b`);
 const BAD = [
   ['death', w("die|dies|died|dying|deaths?|dead|deadly|deceased|kill(?:s|ed|er|ing|ings)?|murder\\w*|suicid\\w*|assassin\\w*|funeral|obituar\\w*|casualt\\w*|fatal\\w*|alive|executed|execution|euthan\\w*|life support|passes away|passed away|homicid\\w*|manslaughter|massacre|genocide")],
-  ['war', w("wars?|warfare|wartime|invade[sd]?|invasion|invading|military|militar\\w*|militia|missiles?|airstrikes?|air strikes?|drones?|troops?|soldiers?|ceasefires?|truce|hostages?|captur\\w*|occup(?:y|ies|ied|ation)|blockades?|bomb\\w*|nukes?|nuclear|warheads?|combat|battle(?:field|front)|offensive operation|boots on the ground|clash(?:es)?|coup|regime|rebels?|insurgen\\w*|mobiliz\\w*|martial law|insurrection act|hamas|hezbollah|houthis?|isis|taliban|idf|kidnap\\w*|abduct\\w*|gaza|west bank|kyiv|kharkiv|donbas|crimea|hormuz|enrich(?:ment|ed)?")],
+  ['war', w("wars?|warfare|wartime|invade[sd]?|invasion|invading|military|militar\\w*|militia|missiles?|airstrikes?|air strikes?|drones?|troops?|soldiers?|ceasefires?|truce|hostages?|captur\\w*|occup(?:y|ies|ied|ation)|blockades?|bomb\\w*|nukes?|nuclear|warheads?|combat|battle(?:field|front)|offensive operation|boots on the ground|clash(?:es)?|coup|regime|de facto|rebels?|insurgen\\w*|mobiliz\\w*|martial law|insurrection act|hamas|hezbollah|houthis?|isis|taliban|idf|kidnap\\w*|abduct\\w*|gaza|west bank|kyiv|kharkiv|donbas|crimea|hormuz|enrich(?:ment|ed)?")],
   ['war', /\bstrikes? (?:on|against|in|iran|israel|by|another|\d+)\b|\b(?:us|u\.s\.|israel\w*|iran\w*|russia\w*|military) (?:x \w+ )?(?:strikes?|attacks?)\b/],
   ['terror', w("terror\\w*|shooters?|mass shooting|shootings|gunman|gunmen|attack(?:s|ed|er)?|explosions?|hijack\\w*|stabb\\w*|sabotag\\w*")],
-  ['disaster', w("earthquakes?|quakes?|magnitude|hurricanes?|cyclones?|typhoons?|tornado\\w*|wildfires?|floods?|flooding|tsunamis?|volcan\\w*|erupt\\w*|pandemics?|epidemics?|outbreaks?|measles|covid\\w*|bird flu|h5n1|virus\\w*|ebola|mpox|disease|infections?|plane crash|crash(?:es|ed)?|derail\\w*|disasters?|famine|sinks?|sank|landslides?|landfall|named storms?|blackouts?|meltdown|asteroid|national emergency")],
+  ['disaster', w("earthquakes?|quakes?|magnitude|hurricanes?|cyclones?|typhoons?|tornado\\w*|wildfires?|floods?|flooding|tsunamis?|volcan\\w*|erupt\\w*|pandemics?|epidemics?|outbreaks?|measles|covid\\w*|bird flu|h5n1|virus\\w*|ebola|mpox|disease|infections?|plane crash|crash(?:es|ed)?|derail\\w*|disasters?|famine|sinks?|sank|landslides?|landfall|named storms?|blackouts?|meltdown|asteroid|national emergency|state of emergency")],
   ['sexual', w("sex|sexual\\w*|sexiest|porn\\w*|nudes?|nudity|naked|onlyfans|affairs?|mistress|escorts?|rap(?:e|ed|ist)|molest\\w*|pedo\\w*|epstein|maxwell|diddy|orgy|penis|vagina|boobs?|gay|lesbian|bisexual|transgender|trans")],
   ['crime', w("arrest\\w*|charged|charges|indict\\w*|convict\\w*|guilty|plead\\w*|sentenc\\w*|prison\\w*|jail\\w*|custody|detained|detention|on trial|trial|trials|verdict|jury|bail|pardon\\w*|clemency|commut\\w*|extradit\\w*|felon\\w*|fraud\\w*|crimes?|criminal\\w*|investigat\\w*|subpoena\\w*|contempt|lawsuits?|sued?|suing|impeach\\w*|deport\\w*|denaturaliz\\w*|smuggl\\w*|cartels?|gangs?|scandal\\w*|embezzl\\w*|launder\\w*|bribe\\w*|corrupt\\w*|robber\\w*|heist|stolen|thief|leaked|doxx\\w*|unmask\\w*|hack(?:s|ed|er|ers)?|exploit(?:s|ed)?|missing|manhunt|serial")],
   ['private life', w("pregnan\\w*|bab(?:y|ies)|gives? birth|birth|divorc\\w*|marr(?:y|ies|ied|iage)|weddings?|engag(?:ed|ement)|dating|break ?ups?|broke up|split up|girlfriend|boyfriend|relationship|romance|couple|kiss\\w*|custody battle|rehab|sober|drugs?|drug test|overdose|hospital\\w*|surgery|cancer|diagnos\\w*|illness|sick|health|medical|dementia|cognitive|coma|lose weight|ozempic|plastic surgery|circumcis\\w*|bald|height|personal life|kids|children|daughter|son|wife|husband|mother|father|minors?|underage|teen(?:ager)?s?")],
@@ -34,7 +34,7 @@ const BAD_RULE = /\b(?:die|dies|died|death|deceased|killed|assassinat\w*|incapac
 // Teams are called Hurricanes, Cyclones, Rebels and Raptors: in sports the war and weather words are only names.
 const NAMES = new Set(['war', 'disaster']), SPORT = new Set(['football', 'sports']);
 // Someone leaving office "by" a date can also be a death. Teams, parties and films don't hold office.
-const LEAVES = /\bout (?:as|by|before|in|this)\b|\b25th amendment\b|\bremoved from office\b|\b(?:leaves?|leaving|resigns?|departs?|exits?|steps? down|cease\w*)\b.*\b(?:administration|office|cabinet|president|minister|leader|ceo|before|by)\b/;
+const LEAVES = /\bout (?:as|by|before|in|this)\b|\b25th amendment\b|\bresign(?!ed with\b)\w*|\bremov(?:ed|al)\b|\boust\w*|\b(?:leaves?|leaving|departs?|exits?|steps? down|cease\w*)\b.*\b(?:administration|office|cabinet|president|minister|leader|ceo|before|by)\b/;
 
 /** Why this question isn't for us, or null. */
 export function unfit(m) {
@@ -95,7 +95,7 @@ export function read(m, now) {
     game: Boolean(start), order: Number(m.groupItemThreshold) || 0, volume: Math.round(Number(m.volumeNum) || 0), day: Math.round(Number(m.volume24hr) || 0) };
   if (!q.rule) return { skip: 'no rule' };
   if (q.day < BUSY) return { skip: 'hardly traded' };
-  if (/poly ?market/i.test(m.description || '') && /\bodds\b|\bflips?\b/i.test(`${title} ${question}`)) return { skip: 'about the market itself' };
+  if (/\bodds\b/i.test(title) || (/poly ?market/i.test(m.description || '') && /\bodds\b|\bflips?\b/i.test(question))) return { skip: 'about the market itself' };
   if (/^(?:M|W)\d{2,3} |^UTR/.test(question)) return { skip: 'fringe tennis' };
   const why = unfit(q); if (why) return { skip: why, bad: true };
   if ((start ?? end) <= now) return { skip: 'started or over' };

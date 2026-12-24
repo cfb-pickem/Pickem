@@ -29,7 +29,7 @@ test('nothing on a game the Games board has, not even a prop; other games need a
 test('left out: deaths, war, terror, disasters, sex, crimes, private lives', () => {
   for (const q of ['Will X die in 2026?', 'Will the ayatollah be assassinated?', 'US x Iran ceasefire by March?', 'Will Israel strike Lebanon?', 'Russia captures Kupiansk?', 'Will there be a terrorist attack at the final?', 'Magnitude 7 earthquake by June?',
     'Will a hurricane make landfall?', 'New pandemic in 2027?', 'Will the couple divorce?', 'Is she pregnant?', 'Will he be arrested?', 'Will he be found guilty?', 'Epstein files released?', 'Will the CEO be sentenced?', 'Will X say the N-word?', 'Plane crash in January?',
-    'Will he leave office before 2027?', 'Putin out by June?', 'Milei out as President before 2027?', '25th Amendment invoked?', 'Will she get cancer?', 'Will they get engaged?', 'Will Trump be impeached?', 'Will Maduro be captured?']) assert.ok(said(q).bad, q);
+    'Will he leave office before 2027?', 'Putin out by June?', 'CEO resigned or removed by June?', 'Jensen Huang resigned or removed & Nvidia above $4T end of 2026?', 'Another board member announced resignation by June?', 'De facto leader of X at the end of 2026?', 'France declares state of emergency by May?', 'Milei out as President before 2027?', '25th Amendment invoked?', 'Will she get cancer?', 'Will they get engaged?', 'Will Trump be impeached?', 'Will Maduro be captured?']) assert.ok(said(q).bad, q);
   for (const t of ['geopolitics', 'israel', 'ukraine', 'military-strikes', 'epstein', 'earthquakes', 'pandemics', 'celebrity-relationships']) assert.ok(said('A harmless headline?', ['politics', t]).bad, t);
   assert.ok(said('Who wins the primary?', ['politics'], 'If the candidate dies, this resolves to No.').bad, 'a rule that pays on a death');
   assert.ok(said('Who WÍLL be Ássassinated?').bad, 'accents and capitals');
@@ -37,6 +37,7 @@ test('left out: deaths, war, terror, disasters, sex, crimes, private lives', () 
 test('and not what only sounds like it', () => {
   for (const [q, ...t] of [['Will the Carolina Hurricanes win the Stanley Cup?', 'nhl'], ['Will Ole Miss Rebels make the playoff?', 'cfb'], ['Fed decision in January?', 'economy'], ['Which movie wins Best Picture?', 'movies'], ['Who will be the next minister of foreign affairs?', 'politics'], ['How much snow in Chicago this week?', 'weather']]) assert.ok(!said(q, t).skip, `${q}: ${said(q, t).skip}`);
 });
+test('questions about a betting market itself are out', () => assert.match(said('Presidential odds leader on December 31?').skip, /market itself/));
 test('no brand, no links in what we show', () => {
   const q = read(row({ description: 'See [the page](https://x.com/a) on Polymarket.com. **Pays** if so.\n\n\nOk' }), NOW);
   assert.equal(q.rule, 'See the page on the market. Pays if so.\nOk');
