@@ -9,8 +9,8 @@
 // lands on it, and a horse is always drawn with its NOSE at its place on the track, so the wire can't lie.
 import { oddsText, raceTime, pos, standings, TRACK_M, lengthsText } from './racingLogic.js';
 import { at, LAP, WIDTH, FINISH_S, onTurn, postW, racePaths, smooth, mix } from './downsTrack.js';
-import { pose, GAIT, BONES, NOSE, LEG, toeOf, lenOf, stepsOf, strideAt, readMesh, groups } from './downsHorse.js';
-import { buildWorld, buildGate, buildDoor, buildCrowd, buildTrees, TREES, SH, SIGN, TOTE } from './downsWorld.js';
+import { pose, man, GAIT, BONES, NOSE, LEG, toeOf, lenOf, stepsOf, strideAt, readMesh, groups, hair } from './downsHorse.js';
+import { buildWorld, buildGate, buildDoor, buildAmbulance, buildRope, buildCrowd, buildTrees, TREES, SH, SIGN, TOTE } from './downsWorld.js';
 import { Lens, SunMap } from './downsLens.js';
 import { OPS, wob, follow, cover } from './downsCam.js';
 import { Broadcast, looksOf, hashStr, TOWEL, TOWEL_INK, COAT, raceTimeText } from './downs2d.js';
@@ -31,9 +31,9 @@ const SKIES = {
   day: { img: 'day', g: 3.2, az: 214.2, sun: [.60, .70, -.42], sunC: [3.05, 2.80, 2.35], ambT: [.34, .45, .68], ambH: [.42, .47, .55], fog: [.50, .58, .68], glow: [.30, .27, .22], E: 1.04, toe: .10, knee: .66, cloud: 1, fogD: .00036, soft: .011, night: 0, grade: { sat: 1.08, gain: [1.01, 1, .985], lift: [0, .001, .003], glow: .30, vig: .12, grain: .018, sharp: .5 }, dof: .55 },
   gold: { img: 'gold', g: 1.9, az: 220.3, sun: [-.80, .30, -.50], sunC: [4.30, 2.75, 1.55], ambT: [.32, .40, .60], ambH: [.58, .48, .42], fog: [.60, .50, .43], glow: [.55, .33, .15], E: 1.16, toe: .10, knee: .62, cloud: .5, fogD: .00018, soft: .018, night: 0, grade: { sat: 1.06, gain: [1.03, 1, .95], lift: [.001, 0, .004], glow: .45, vig: .13, grain: .018, sharp: .45 }, dof: .55 },
   gray: { img: 'gray', g: 2.3, az: 168, sun: [.35, .85, -.30], sunC: [.20, .20, .20], ambT: [1.10, 1.14, 1.20], ambH: [.72, .74, .77], fog: [.80, .82, .84], glow: [0, 0, 0], E: .90, toe: .13, knee: .70, fogD: .0010, soft: .06, night: 0, grade: { sat: .96, gain: [.99, 1, 1.015], lift: [0, .001, .003], glow: .25, vig: .11, grain: .018, sharp: .5 }, dof: .5 },
-  night: { img: 'gray', g: .016, az: 168, sun: [.34, .62, -.62], sunC: [1.5, 1.5, 1.54], ambT: [.034, .040, .064], ambH: [.028, .030, .042], fog: [.011, .011, .014], glow: [0, 0, 0], E: 1.0, toe: .10, knee: .60, lamp: 2.75, fogD: .0010, soft: .07, night: 1, grade: { sat: 1.04, gain: [.99, 1, 1.02], lift: [0, 0, .003], glow: 1.0, vig: .18, grain: .032, sharp: .4 }, dof: .5 },
+  night: { img: 'gray', g: .016, az: 168, sun: [.34, .62, -.62], sunC: [1.5, 1.5, 1.54], ambT: [.034, .040, .064], ambH: [.028, .030, .042], fog: [.011, .011, .014], glow: [0, 0, 0], E: 1.0, toe: .10, knee: .60, lamp: 2.75, fogD: .0010, soft: .035, night: 1, grade: { sat: 1.04, gain: [.99, 1, 1.02], lift: [0, 0, .003], glow: .5, vig: .18, grain: .032, sharp: .4 }, dof: .5 },
   snow: { img: 'snow', g: 2.6, az: 209.5, sun: [.55, .52, -.40], sunC: [.50, .47, .43], ambT: [.80, .86, .97], ambH: [.74, .78, .84], fog: [.76, .79, .84], glow: [0, 0, 0], E: .84, toe: .12, knee: .70, fogD: .0017, soft: .06, night: 0, snow: 1, grade: { sat: .94, gain: [.985, 1, 1.02], lift: [0, .001, .005], glow: .22, vig: .10, grain: .018, sharp: .45 }, dof: .5 },
-  snownight: { img: 'gray', g: .030, az: 168, sun: [.34, .62, -.62], sunC: [1.2, 1.2, 1.24], ambT: [.11, .12, .16], ambH: [.10, .105, .13], fog: [.020, .022, .030], glow: [0, 0, 0], E: .66, toe: .10, knee: .58, lamp: 2.4, fogD: .0022, soft: .07, night: 1, snow: 1, grade: { sat: .94, gain: [.98, 1, 1.03], lift: [0, .001, .004], glow: .9, vig: .15, grain: .03, sharp: .4 }, dof: .5 },
+  snownight: { img: 'gray', g: .030, az: 168, sun: [.34, .62, -.62], sunC: [1.2, 1.2, 1.24], ambT: [.11, .12, .16], ambH: [.10, .105, .13], fog: [.020, .022, .030], glow: [0, 0, 0], E: .66, toe: .10, knee: .58, lamp: 2.4, fogD: .0022, soft: .035, night: 1, snow: 1, grade: { sat: .94, gain: [.98, 1, 1.03], lift: [0, .001, .004], glow: .5, vig: .15, grain: .03, sharp: .4 }, dof: .5 },
 };
 for (const s of Object.values(SKIES)) {   // what the ground sends back up: the dirt (or the snow) lit by that sun and sky, less the horse's own shade
   const G = s.snow ? [.44, .43, .43] : [.27, .185, .115], y = s.sun[1] / Math.hypot(...s.sun); s.ambB = G.map((g, i) => g * ((s.lamp || s.sunC[i] * y) * .6 + s.ambT[i]));
@@ -72,7 +72,7 @@ export class Downs extends Broadcast {
     const gl = this.gl, rest = () => new Promise(r => setTimeout(r, 0)); this.prog = {};
     for (const k of Object.keys(SH)) { this.prog[k] = this.program(k, SH[k]); await rest(); }
     this.lens = new Lens(gl, (n, x) => this.program(n, x)); this.sunMap = new SunMap(gl); await rest();
-    const W = buildWorld({ xmas: this.xmas }); this.world_ = this.mesh(W); this.haloN = W.lamps.length / 3; this.haloVao = gl.createVertexArray(); gl.bindVertexArray(this.haloVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, W.lamps, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); await rest(); this.gate = this.mesh(buildGate()); this.door = this.mesh(buildDoor());
+    const W = buildWorld({ xmas: this.xmas }); this.world_ = this.mesh(W); this.haloN = W.lamps.length / 3; this.haloVao = gl.createVertexArray(); gl.bindVertexArray(this.haloVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, W.lamps, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); await rest(); this.gate = this.mesh(buildGate()); this.door = this.mesh(buildDoor()); this.amb = this.mesh(buildAmbulance()); this.rope = this.mesh(buildRope());
     await this.bodies(); await rest(); this.crowdM(); this.treeM(); this.noise(); await rest(); this.textures(); await this.pictures(); if (this.lost) throw new Error('context lost');
     this.dotBuf = gl.createBuffer(); this.dotVao = gl.createVertexArray(); this.dotData = new Float32Array(900 * 12);
     gl.bindVertexArray(this.dotVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dotBuf); gl.bufferData(gl.ARRAY_BUFFER, this.dotData.byteLength, gl.DYNAMIC_DRAW);
@@ -103,7 +103,7 @@ export class Downs extends Broadcast {
       [[0, 3, gl.SHORT, true, 0], [1, 2, gl.UNSIGNED_BYTE, false, 6], [2, 4, gl.UNSIGNED_BYTE, null, 8], [3, 4, gl.UNSIGNED_BYTE, true, 12], [4, 2, gl.UNSIGNED_SHORT, true, 16], [5, 4, gl.BYTE, true, 20]].forEach(([l, n, t, z, o]) => { gl.enableVertexAttribArray(l); if (z === null) gl.vertexAttribIPointer(l, n, t, 24, o); else gl.vertexAttribPointer(l, n, t, z, 24, o); });
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.STATIC_DRAW); gl.bindVertexArray(null); return { v, n: m.i.length }; };
     const [h, j, hn, hm, jn] = await Promise.all([get('horse'), get('jockey'), picture('horse-n'), picture('horse-m'), picture('jockey-n')]); if (this.lost) return;
-    this.hm = h.map(vao); this.jm = j.map(m => { const at = groups(m); return { ...vao(m), at }; }); this.tex(15, jn, { mip: true }); this.tex(13, hn, { mip: true }); this.tex(14, hm, { mip: true });
+    this.hm = h.map((m, k) => { const f = hair(m, k ? .5 : 1); return { ...vao(f), body: f.body }; }); this.jm = j.map(m => { const at = groups(m); return { ...vao(m), at }; }); this.tex(15, jn, { mip: true }); this.tex(13, hn, { mip: true }); this.tex(14, hm, { mip: true });
   }
   crowdM() {
     const gl = this.gl, d = buildCrowd(), v = gl.createVertexArray(); gl.bindVertexArray(v);
@@ -198,7 +198,7 @@ export class Downs extends Broadcast {
     this.coats = lk.concat([null]).map((L, i) => {   // the seventh is the outrider's grey pony
       const out = !L, K = COATS[out ? 3 : L.coat], c = new Float32Array(18), shade = L ? .74 + (hashStr(`${v.horses[i].name}coat`) % 100) / 100 * .62 : 1; [K.body.map(x => x * shade), K.belly.map(x => x * shade), K.points, K.mane, out ? [.1, .1, .1] : lin(L.c1), this.sky.snow ? [.20, .155, .115] : [.21, .15, .10]].forEach((x, j) => c.set(x, j * 3));
       const pal = new Float32Array(15); [out ? [.42, .02, .02] : lin(['hoops', 'stars', 'dots'].includes(L.pat) ? L.c2 : L.c1), out ? [.012, .012, .014] : lin(L.cap ? L.c2 : L.c1), i % 3 === 1 ? [.20, .10, .055] : [.46, .26, .18], [[.55, .54, .50], [.03, .04, .09], [.40, .38, .34]][i % 3], [[.045, .022, .012], [.020, .016, .014], [.50, .48, .44]][i % 3]].forEach((x, j) => pal.set(x, j * 3));
-      return { c, pal, sock: [0, 1, 2, 3].map(j => (L && (L.socks >> j) & 1 ? [.34, .27, .42, .30][(i + j) % 4] : 0)), blaze: L && L.blaze ? 1 : 0, dapple: K.dapple || 0, hood: L && L.blinkers ? 1 : 0 };
+      return { c, pal, sock: [0, 1, 2, 3].map(j => (L && (L.socks >> j) & 1 ? [.34, .27, .42, .30][(i + j) % 4] : 0)), blaze: L && L.blaze ? 1 : 0, dapple: K.dapple || 0, body: bodyOf(out ? 'pony' : v.horses[i].name, out), hood: L && L.blinkers ? 1 : 0 };
     });
     return lk;
   }
@@ -256,8 +256,8 @@ export class Downs extends Broadcast {
     const f = nrm([tgt[0] - eye[0] + z * wob(t * 10, 1), tgt[1] - eye[1] + z * wob(t * 10, 2), tgt[2] - eye[2]]), r0 = nrm(cross(f, [0, 1, 0])), u0 = cross(r0, f), r = r0.map((x, j) => x * cr + u0[j] * sr), u = u0.map((x, j) => x * cr - r0[j] * sr);
     const n = Math.max(0.12, Math.min(2, 0.015 * Math.hypot(tgt[0] - eye[0], tgt[2] - eye[2]))), F = 2600, s = 1 / Math.tan(this.fov / 114.6), A = (F + n) / (n - F), B = 2 * F * n / (n - F), d = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
     const sx = s / a, V = this.VP, dr = d(r), du = d(u), df = d(f);
-    for (let j = 0; j < 3; j++) { V[j * 4] = r[j] * sx; V[j * 4 + 1] = u[j] * s; V[j * 4 + 2] = -f[j] * A; V[j * 4 + 3] = f[j]; }
-    V[12] = dr * sx; V[13] = du * s; V[14] = -df * A + B; V[15] = df; this.bas = { f, r, u, tan: [a / s, 1 / s] };
+    for (let j = 0; j < 3; j++) { V[j * 4] = r[j] * sx + f[j] * (this.side || 0); V[j * 4 + 1] = u[j] * s; V[j * 4 + 2] = -f[j] * A; V[j * 4 + 3] = f[j]; }
+    V[12] = dr * sx + df * (this.side || 0); V[13] = du * s; V[14] = -df * A + B; V[15] = df; this.bas = { f, r, u, tan: [a / s, 1 / s] };
   }
   scr(p) { const V = this.VP, w = V[3] * p[0] + V[7] * p[1] + V[11] * p[2] + V[15]; if (w < 0.1) return null; return [(V[0] * p[0] + V[4] * p[1] + V[8] * p[2] + V[12]) / w * this.W / 2 + this.W / 2, this.H / 2 - (V[1] * p[0] + V[5] * p[1] + V[9] * p[2] + V[13]) / w * this.H / 2, w]; }
 
@@ -274,29 +274,38 @@ export class Downs extends Broadcast {
       ['uNoise', 'uSign', 'uTote', 'uInk', 'uTex', 'uDirt', 'uGrass', 'uShMap'].forEach((n, j) => u[n] && gl.uniform1i(u[n], j)); return u;
     };
     for (const h of S.horses) {
-      const L = h.B || (h.B = new Float32Array(BONES * 4)); h.Q = h.Q || new Float32Array(BONES * 4); pose(L, { gait: h.gait, p: h.p, t, stride: h.stride, lead: h.lead, launch: h.launch, crouch: h.crouch, push: h.push, whip: h.whip, punch: h.punch, seed: h.i * 1.7, headUp: h.up }, h.Q);
-      const nose = L[20] * NOSE[0] - L[21] * NOSE[1] + L[22]; h.M = this.model(h.s - nose, h.w, h.yaw || 0); h.nose = nose;
+      const b = this.coats[h.out ? 6 : h.i].body, L = h.B || (h.B = new Float32Array(BONES * 4)); h.Q = h.Q || new Float32Array(BONES * 4); pose(L, { gait: h.gait, p: h.p, t, stride: h.stride && h.stride / b.k, lead: h.lead, launch: h.launch, crouch: h.crouch, push: h.push, whip: h.whip, punch: h.punch, seed: h.i * 1.7, headUp: (h.up || 0) + b.up, act: b.act }, h.Q);
+      const N = [1.193 + (NOSE[0] - 1.193) * b.v[3], 1.665 + (NOSE[1] - 1.665) * b.v[3]], nose = (L[20] * N[0] - L[21] * N[1] + L[22]) * b.k; h.M = this.model(h.s - nose, h.w, h.yaw || 0); for (const j of [0, 2, 4, 5, 6, 8, 10]) h.M[j] *= b.k;
     }
+    // anyone on foot: the jockey's mesh without the horse, in other clothes
+    const folk = S.folk || []; for (const f of folk) { f.B = new Float32Array(BONES * 4); f.Q = new Float32Array(BONES * 4); man(f.B, { t, ...f }, f.Q); f.M = this.model(f.s, f.w, f.yaw); for (const j of [0, 2, 4, 5, 6, 8, 10]) f.M[j] *= f.k || 1.06; f.M[13] = f.y || 0; }
+    const people = (u, far) => { const m = this.jm[far ? 1 : 0], [a, n] = m.at.man; gl.bindVertexArray(m.v); gl.uniform1f(u.uMan, 1); for (const f of folk) { gl.uniformMatrix4fv(u.uModel, false, f.M); gl.uniform4fv(u.uB, f.Q); if (u.uPal) { gl.uniform4f(u.uMark, 0, 0, .15, 0); gl.uniform3fv(u.uPal, FOLK[f.look]); gl.uniform1f(u.uRow, 7); gl.uniform1f(u.uSelf, 0); gl.uniform1f(u.uWind, .06); } gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, a * 2); } gl.uniform1f(u.uMan, 0); };
     const gate = (u, draw) => {
       gl.uniformMatrix4fv(u.uModel, false, this.model(0, 0, 0)); gl.bindVertexArray(this.gate.v); gl.drawElements(gl.TRIANGLES, this.gate.n, gl.UNSIGNED_INT, 0); gl.bindVertexArray(this.door.v); const a = Math.min(1, S.gate) * 1.75;
       for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { gl.uniformMatrix4fv(u.uModel, false, this.model(0.05, postW(i) + s * 0.6, 0, s * a, s > 0)); gl.drawElements(gl.TRIANGLES, this.door.n, gl.UNSIGNED_INT, 0); }
     };
     const body = (h, u, far, kit) => {
-      const m = (kit ? this.jm : this.hm)[far ? 1 : 0], c = this.coats[h.out ? 6 : h.i]; gl.uniformMatrix4fv(u.uModel, false, h.M); gl.uniform4fv(u.uB, h.Q); if (u.uMark) gl.uniform4f(u.uMark, c.blaze, h.wet || 0, h.mud || 0, c.dapple);
-      if (u.uCoat) { gl.uniform3fv(u.uCoat, c.c); gl.uniform4fv(u.uSock, c.sock); gl.uniform1f(u.uHoodOn, c.hood); } if (u.uPal) { gl.uniform3fv(u.uPal, c.pal); gl.uniform1f(u.uRow, h.out ? 6 : h.i); gl.uniform1f(u.uSelf, h.self ? 1 : 0); gl.uniform1f(u.uWind, h.gait === 'gallop' ? 1 : 0.06); }
-      gl.bindVertexArray(m.v); if (!kit) return gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
+      const m = (kit ? this.jm : this.hm)[far ? 1 : 0], c = this.coats[h.out ? 6 : h.i]; gl.uniformMatrix4fv(u.uModel, false, h.M); gl.uniform4fv(u.uB, h.Q); gl.uniform4fv(u.uBody, c.body.v); if (u.uMark) gl.uniform4f(u.uMark, c.blaze, h.wet || 0, h.mud || 0, c.dapple);
+      if (u.uCoat) { gl.uniform3fv(u.uCoat, c.c); gl.uniform4fv(u.uSock, c.sock); gl.uniform1f(u.uHoodOn, c.hood); gl.uniform1f(u.uGloss, c.body.gloss); const gal = h.gait === 'gallop' ? 1 : 0; gl.uniform4f(u.uSway, gal * .05 * Math.sin(t * 5.1 + h.i * 1.7), t, gal, h.p); gl.uniform2f(u.uEar, gal ? .5 + .3 * (h.whip || 0) : .5 * smooth(Math.sin(t * 1.3 + h.i * 2.1) * 4 - 3), c.body.left); } if (u.uPal) { gl.uniform3fv(u.uPal, c.pal); gl.uniform1f(u.uRow, h.out ? 6 : h.i); gl.uniform1f(u.uSelf, h.self ? 1 : 0); gl.uniform1f(u.uWind, h.gait === 'gallop' ? 1 : 0.06); }
+      gl.bindVertexArray(m.v); if (!kit) {   // the hair goes last, its soft edges spread over the antialiasing samples
+        gl.drawElements(gl.TRIANGLES, m.body, gl.UNSIGNED_SHORT, 0); if (u.uCoat) { gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, false); } gl.drawElements(gl.TRIANGLES, m.n - m.body, gl.UNSIGNED_SHORT, m.body * 2); if (u.uCoat) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, true); } return;
+      }
       for (const g of h.gar ? ['man', 'tack', 'roses'] : ['man', 'tack']) gl.drawElements(gl.TRIANGLES, m.at[g][1], gl.UNSIGNED_SHORT, m.at[g][0] * 2);
     };
     // the horses that can be in the picture; the sun map is fitted to them
     const seen = S.horses.filter(h => { const p = this.scr([h.M[12], 1.2, h.M[14]]), d = Math.hypot(h.M[12] - this.eye[0], h.M[14] - this.eye[2]); return d < 7 || (p && p[0] > -this.W * .8 && p[0] < this.W * 1.8); }), near = seen.length ? seen : S.horses.slice(0, 1);
     const xs = near.map(h => h.M[12]), zs = near.map(h => h.M[14]), c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2], R = Math.max(5, Math.min(34, Math.hypot(Math.max(...xs) - c[0], Math.max(...zs) - c[1]) + 4.5));
     this._r = this._r && !cut && Math.abs(this._r - R) < 3 ? this._r + (R - this._r) * .1 : R;
-    const cast = VP => { let u = use('horseSun', VP); for (const h of near) { gl.uniform1f(u.uK, 2); body(h, u, true); gl.uniform1f(u.uK, 2.4); body(h, u, true, true); } u = use('worldSun', VP); gl.uniformMatrix4fv(u.uModel, false, IDENT); if (!lit) { gl.bindVertexArray(this.world_.v); gl.drawElements(gl.TRIANGLES, this.world_.near, gl.UNSIGNED_INT, this.world_.at * 4); } if (S.gate >= 0) gate(u); };
+    const cast = VP => { let u = use('horseSun', VP); for (const h of near) { gl.uniform1f(u.uK, 2); body(h, u, true); gl.uniform1f(u.uK, 2.4); body(h, u, true, true); } people(u, true); u = use('worldSun', VP); gl.uniformMatrix4fv(u.uModel, false, IDENT); if (!lit) { gl.bindVertexArray(this.world_.v); gl.drawElements(gl.TRIANGLES, this.world_.near, gl.UNSIGNED_INT, this.world_.at * 4); } if (S.gate >= 0) gate(u); };
     sm.begin(); if (lit) lit.forEach((l, k) => { const V = this.LM.subarray(k * 16, k * 16 + 16); sm.aim(l.d, c, this._r, V, sm.n / 2); sm.tile(k); if (l.c > .06) cast(V); }); else { sm.aim(sun, c, this._r); cast(sm.VP); } sm.end();
     this.lens.size(this.glcv.width, this.glcv.height, this.level); this.lens.begin(); gl.activeTexture(gl.TEXTURE0 + 7); gl.bindTexture(gl.TEXTURE_2D, sm.t); gl.activeTexture(gl.TEXTURE0 + 11); gl.bindTexture(gl.TEXTURE_2D, this.skyT);
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    let u = use('horse'); gl.uniform1i(u.uHN, 13); gl.uniform1i(u.uHM, 14); for (const h of seen) body(h, u, this.size(h) < 110); u = use('kit'); gl.uniform1i(u.uJN, 15); gl.uniform1i(u.uTex, 4); for (const h of seen) body(h, u, this.size(h) < 110, true);
-    u = use('world'); gl.uniformMatrix4fv(u.uModel, false, IDENT); gl.bindVertexArray(this.world_.v); gl.drawElements(gl.TRIANGLES, this.world_.n, gl.UNSIGNED_INT, 0); if (S.gate >= 0) gate(u);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    let u = use('horse'); gl.uniform1i(u.uHN, 13); gl.uniform1i(u.uHM, 14); for (const h of seen) body(h, u, this.size(h) < 110); u = use('kit'); gl.uniform1i(u.uJN, 15); gl.uniform1i(u.uTex, 4); for (const h of seen) body(h, u, this.size(h) < 110, true); people(u, folk.length && this.size(folk[0]) < 300);
+    u = use('world'); gl.uniformMatrix4fv(u.uModel, false, IDENT); gl.bindVertexArray(this.world_.v); gl.drawElements(gl.TRIANGLES, this.world_.n, gl.UNSIGNED_INT, 0); if (S.gate >= 0) gate(u); if (S.amb != null) { gl.uniformMatrix4fv(u.uModel, false, this.model(S.amb, 17.2, 0)); gl.bindVertexArray(this.amb.v); gl.drawElements(gl.TRIANGLES, this.amb.n, gl.UNSIGNED_INT, 0); }
+    if (S.rope) {   // the lead shank, from the groom's hand to the ring of the bit
+      const f = folk[0], h = S.horses[0], L = h.B, a = this.on(f, f.rh[0], f.rh[1], .17), b = this.on(h, L[20] * 1.44 - L[21] * 1.40 + L[22], L[21] * 1.44 + L[20] * 1.40 + L[23], .06), d = b.map((x, j) => x - a[j]), l = Math.hypot(d[0], d[2]) || 1;
+      gl.uniformMatrix4fv(u.uModel, false, [...d, 0, 0, 1, 0, 0, -d[2] / l, 0, d[0] / l, 0, ...a, 1]); gl.bindVertexArray(this.rope.v); gl.drawElements(gl.TRIANGLES, this.rope.n, gl.UNSIGNED_INT, 0);
+    }
     if (this.folk) { u = use('crowd'); gl.uniform1i(u.uPpl, 16); gl.uniform1f(u.uRoar, S.roar || 0); gl.bindVertexArray(this.cr.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.cr.n); }
     if (this.woods) { u = use('tree'); gl.uniform1i(u.uTree, 12); gl.uniform1fv(u.uAsp, TREES.map(t => t[0])); gl.bindVertexArray(this.tr.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.tr.n); }
     if (this.woods && !lit) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); u = use('treeSun'); gl.uniform1i(u.uTree, 12); gl.uniform1f(u.uHard, sky.cloud ? 1 : 0); gl.uniform1fv(u.uAsp, TREES.map(t => t[0])); gl.bindVertexArray(this.tr.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.tr.n); gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); gl.depthMask(true); }
@@ -307,6 +316,7 @@ export class Downs extends Broadcast {
     for (const h of seen) { this.contact(h, C); gl.uniformMatrix4fv(u.uModel, false, h.M); gl.uniform4fv(u.uC, C); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     for (const h of S.horses) if (h.dust) this.kick(h);
+    if (sky.snow || sky.night) for (const h of seen) if (S.gate !== 0 || h.s < -4) this.breath(h, t);
     this.puffs(use);
     if (lit) { gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); use('halo'); gl.bindVertexArray(this.haloVao); gl.drawArrays(gl.POINTS, 0, this.haloN); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
     if (sky.snow) { u = use('snow'); gl.uniform3fv(u.uDrift, [t * 1.1, -t * 1.9, t * 0.6]); gl.bindVertexArray(this.none); gl.drawArrays(gl.POINTS, 0, 700); }
@@ -330,7 +340,7 @@ export class Downs extends Broadcast {
     const M = new Float32Array(16); M[0] = fx; M[2] = fz; M[4] = fz * roll; M[5] = 1; M[6] = -fx * roll; M[8] = -fz * k; M[10] = fx * k; M[12] = x; M[14] = z; M[15] = 1; return M;
   }
   // a point on a horse's body (its own meters) in the world
-  on(h, x, y, z) { const M = h.M; return [M[0] * x + M[4] * y + M[8] * z + M[12], y, M[2] * x + M[6] * y + M[10] * z + M[14]]; }
+  on(h, x, y, z) { const M = h.M; return [M[0] * x + M[4] * y + M[8] * z + M[12], M[5] * y, M[2] * x + M[6] * y + M[10] * z + M[14]]; }
 
   toteUp(T) {
     const key = JSON.stringify(T) + (T.lamp === 'PHOTO' ? Math.floor(this.last / 280) % 2 : ''); if (key === this.toteKey || (this.toteAt && this.last - this.toteAt < 120)) return; this.toteKey = key; this.toteAt = this.last;
@@ -356,6 +366,12 @@ export class Downs extends Broadcast {
       if (hit(on)) { const q = this.on(h, .5, 0, 0), d = Math.hypot(q[0] - this.eye[0], this.eye[1], q[2] - this.eye[2]); this.jolt = Math.min(1, (this.jolt || 0) + .06 / (1 + (d / 3) ** 2)); }
     }
   }
+  // breath in the cold: a long one now and then at a walk, one a stride at a gallop
+  breath(h, t) {
+    const gal = h.gait === 'gallop', u = gal ? (h.p + .85) % 1 : (t * .36 + h.i * .37) % 1; if (u > (gal ? .22 : .24) || Math.random() > this.dt * (gal ? 26 : 20)) return;
+    const [, , dx, dz] = at(h.s, h.w), B = h.B, q = this.on(h, B[20] * 1.50 - B[21] * 1.36 + B[22], B[21] * 1.50 + B[20] * 1.36 + B[23], (Math.random() - .5) * .10), v = gal ? (h.sp || 18) * .72 : 1.9;
+    this.add(q, [dx * v, -.25, dz * v], gal ? .5 : 1.3, .035, gal ? .55 : .34, [.55, .56, .60], gal ? .16 : .20, -.10);
+  }
   confetti(c) {   // torn-up tickets and a little gold, thumbnail sized, never right in front of the lens
     const r = Math.random, C = [[.60, .58, .52], [.60, .58, .52], [.45, .42, .34], [.60, .30, .04], [.34, .012, .016]];
     for (let k = 0; k < 2; k++) { const p = [c[0] + (r() - .5) * 16, 4.6 + r() * 2.5, c[2] + (r() - .5) * 12]; if (Math.hypot(p[0] - this.eye[0], p[2] - this.eye[2]) > 4.5) this.add(p, [(r() - .5) * .8, -.9 - r() * .5, (r() - .5) * .8], 5.5, .022 + r() * .012, 0, C[(r() * 5) | 0], 2 + r(), 0); }
@@ -373,13 +389,21 @@ export class Downs extends Broadcast {
   }
 
   // ------------------------------------------------------------------ graphics over the picture
-  chip(h, text, gold) {
+  // used: where the tags already are ([x, y, width, draw it]): a new one climbs clear of them on a thin stem, and tags() draws the lot
+  chip(h, text, gold, used) {
     const p = this.scr(this.on(h, 0.3, 2.62, 0)); if (!p || p[0] < -20 || p[0] > this.W + 20) return;
-    const g = this.g, x = p[0], y = Math.max(16, p[1] - 6), w = gold ? 30 : 16; g.fillStyle = gold ? '#F0C75E' : TOWEL[h.i]; g.strokeStyle = '#111'; g.lineWidth = 1;
-    g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - 13, w, 14, 3) : g.rect(x - w / 2, y - 13, w, 14); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x - 3.5, y + 1); g.lineTo(x + 3.5, y + 1); g.lineTo(x, y + 5); g.fill();
-    g.fillStyle = gold ? '#111' : TOWEL_INK[h.i]; g.font = "700 10px 'Oswald',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y - 5.5);
+    const g = this.g, x = p[0], w = gold ? 30 : 16, y0 = Math.max(16, p[1] - 6); let y = y0;
+    const put = () => {
+      g.fillStyle = gold ? '#F0C75E' : TOWEL[h.i]; g.strokeStyle = '#111'; g.lineWidth = 1;
+      g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - 13, w, 14, 3) : g.rect(x - w / 2, y - 13, w, 14); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x - 3.5, y + 1); g.lineTo(x + 3.5, y + 1); g.lineTo(x, y + 5); g.fill();
+      g.fillStyle = gold ? '#111' : TOWEL_INK[h.i]; g.font = "700 10px 'Oswald',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y - 5.5);
+    };
+    if (!used) return put();
+    while (used.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 1 && Math.abs(q[1] - y) < 16) && y > 30) y -= 4;
+    if (y0 - y > 5) { g.strokeStyle = 'rgba(17,17,17,.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x, y0 + 4); g.stroke(); }
+    used.push([x, y, w, put]);
   }
-  tags(hs, all) { const o = hs.filter(h => !h.out).sort((a, b) => (this.scr(this.on(b, 0, 2, 0)) || [0, 0, 0])[2] - (this.scr(this.on(a, 0, 2, 0)) || [0, 0, 0])[2]); if (all) for (const h of o) if (!h.mine) this.chip(h, String(h.n)); const at = []; for (const h of o.slice().reverse()) if (h.mine && !h.self) { const p = this.scr(this.on(h, .3, 2.62, 0)); if (p && at.some(q => Math.abs(q[0] - p[0]) < 32 && Math.abs(q[1] - p[1]) < 16)) continue; if (p) at.push(p); this.chip(h, 'YOU', true); } }   // two of yours side by side: one tag, not a pile
+  tags(hs, all) { const o = hs.filter(h => !h.out).sort((a, b) => (this.scr(this.on(b, 0, 2, 0)) || [0, 0, 0])[2] - (this.scr(this.on(a, 0, 2, 0)) || [0, 0, 0])[2]); const used = all ? [] : null; if (all) for (const h of o.slice().reverse()) if (!h.mine) this.chip(h, String(h.n), false, used); const at = []; for (const h of o.slice().reverse()) if (h.mine && !h.self) { const p = this.scr(this.on(h, .3, 2.62, 0)); if (p && at.some(q => Math.abs(q[0] - p[0]) < 32 && Math.abs(q[1] - p[1]) < 16)) continue; if (p) at.push(p); this.chip(h, 'YOU', true, used); } for (const q of used || []) q[3](); }   // two of yours side by side: one tag, not a pile
   map(fr, mine) {   // the whole oval, the way it lies from the stands
     const g = this.g, W = this.W, mw = Math.min(104, W * 0.27), sc = mw / 770, mh = 330 * sc, ox = W - mw - 7, oy = 7, q = (s, w) => { const a = at(s, w); return [ox + (a[0] + 481) * sc, oy + (a[1] + 293) * sc]; };
     this.panel(ox - 3, oy - 3, mw + 6, mh + 6, 0.55); g.strokeStyle = '#b48a5c'; g.lineWidth = 4; g.beginPath(); for (let k = 0; k <= 60; k++) { const [x, y] = q(k / 60 * (LAP - 0.01), 11); k ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.stroke();
@@ -413,8 +437,8 @@ export class Downs extends Broadcast {
     for (let i = 0; i < 6; i++) { const k = Math.max(0, Math.min(1, (tw - 0.05 - i * 0.24) / 1.7)), s = mix(-6.2, -0.12, smooth(k)), go = k > 0 && k < 1; hs.push({ i, n: i + 1, s, w: postW(i), gait: go ? 'walk' : 'stand', p: (s / 1.75 + i * 0.3 + 9) % 1, crouch: k >= 1 ? smooth((tw - 2.2) / 0.8) * 0.75 : 0, mine: info.mine.has(i + 1), up: 0.9 }); }
     if (tw < 2.1) this.look(P(-10.5 + tw * 0.8, -1.8 + tw * 0.5, 3.1 - tw * 0.2), P(0, 4.6, 1.5), this.fit(10.5, 10, 30, 62), this.cut('load') ? 0 : 6);
     else if (tw < intro - 1.15) { const n = [...info.mine][0] || 1 + (Number(v.race_no) % 6), h = hs[n - 1]; this.look(P(4.2, h.w - 0.62, 2.0), P(-0.7, h.w, 1.72), this.fit(1.9, 4.6), this.cut('stall') ? 0 : 6); }
-    else this.look(P(12.5, 0.9, 1.35), P(-0.6, 4.6, 1.75), this.fit(9.4, 12.4, 20, 56) - (tw - intro + 1.15) * 1.5, this.cut('flag') ? 0 : 6);
-    this.draw({ horses: hs, gate: 0, tote: info.tote, roar: 0.12 }); this.tags(hs, false);
+    else this.look(P(12.5, -2.3, 2.75), P(-0.6, 4.4, 1.6), this.fit(9.8, 13.4, 20, 56) - (tw - intro + 1.15) * 1.5, this.cut('flag') ? 0 : 6);
+    this.draw({ horses: hs, folk: crew(true), gate: 0, tote: info.tote, roar: 0.12 }); this.tags(hs, false);
     const flag = tw > intro - 1.1; this.bug(`RACE ${v.race_no} \u00b7 6 FURLONGS \u00b7 DIRT`, flag ? 'FLAG IS UP' : 'LOADING', '');
     if (tw < 2.1) this.third(`RACE ${v.race_no} AT PICKY DOWNS`, "Six furlongs on the dirt. They're loading.", Math.min(1, tw / 0.3, (2.1 - tw) / 0.3)); else if (flag) this.third('THE FLAG IS UP', 'All in line...', Math.min(1, (tw - intro + 1.1) / 0.2));
   }
@@ -433,7 +457,7 @@ export class Downs extends Broadcast {
     this.direct(hs, st, m, lead, t, rt, t0, A);
     const T = A.tote(t, rt, photo), roar = 0.12 + 0.88 * smooth((lead - 820) / 300);
     if (photo && rt > (A.wire || t0) + 0.2) return this.photoPrint(v, plan, hs, rt - (A.wire || t0), A);
-    this.draw({ horses: hs, gate: lead < 700 ? Math.min(1, rt / 0.16) : -1, tote: T, roar });
+    this.draw({ horses: hs, folk: lead < 60 ? crew(rt < .1) : null, amb: Math.max(-24, Math.min(...m) - 75 - Math.max(0, lead - 560) * .4), gate: lead < 700 ? Math.min(1, rt / 0.16) : -1, tote: T, roar });
     this.tags(hs, this.mode === 'blimp' || this.shot === 'drone');
     if (photo) this.flash(0.9 * (1 - (rt - (A.wire || t0)) / 0.2));
     // graphics
@@ -452,7 +476,7 @@ export class Downs extends Broadcast {
     const W = n => hs[n - 1].w, pts = [[lead + 0.8, W(st[0])]]; for (const n of [...st.slice(0, 3), ...st.filter(n => A.horsesMine.has(n) && lead - m[n - 1] < 15)]) if (lead - m[n - 1] < 11 || A.horsesMine.has(n)) pts.push([m[n - 1] - 2.7, W(n)], [m[n - 1], W(n)]);
     const c = lead - 5.2, wm = st.slice(0, 3).reduce((a, n) => a + W(n), 0) / 3; A.w = A.w == null ? wm : mix(A.w, wm, 1 - Math.exp(-this.dt * 2)); const w = A.w;
     // the break: off the front of the gate, and they come by. (Every camera but the jockey's: behind the gate there is nothing to see.)
-    if (t < 2.5 && mode !== 'jockey' && mode !== 'blimp') { const k = this.cut('break') ? 0 : 7; return this.look(P(12.5 + t * 1.2, 0.9 - 2.9 * smooth(t / 0.9), 1.35 + 0.3 * t), P(Math.max(-0.6, (lead + Math.min(...m)) / 2 - 0.6), 4.3, 1.35), this.fit(9.6, 11, 30, 56), k); }
+    if (t < 2.5 && mode !== 'jockey' && mode !== 'blimp') { const k = this.cut('break') ? 0 : 7; return this.look(P(12.5 + t * 1.2, -2.3, 2.75), P(Math.max(-0.6, (lead + Math.min(...m)) / 2 - 0.6), 4.3, 1.35), this.fit(9.8, 12, 30, 56), k); }
     // over his tail, high enough that nobody closing from behind can ride through the camera
     if (mode === 'horse') { const s = me.s; return this.aim(P(s - 10.6, me.w + 0.5, 3.85), P(s + 2.5, me.w, 0.95), 37, 'drone', this.cut('horse')); }
     if (mode === 'jockey') return this.helmet(me);
@@ -471,7 +495,7 @@ export class Downs extends Broadcast {
     // the stretch: a planted camera that swings with them, so the stands streak past behind
     if (L < 1183) return this.hold(P(mix(1085, c + 3, 0.72), -19, 3.7), pts, 9, 'tower', this.cut('drive'), 0.24);
     // the wire: planted on the line, so what you see there is what the camera sees
-    if (L > FINISH_S + 13 && t > t0 + 0.2) {   // he's won it: ride out with the winner
+    if (L > FINISH_S + 8.5 && t > t0 + 0.2) {   // he's won it: ride out with the winner
       const h = hs[st[0] - 1]; return this.aim(P(h.s + 5.6, h.w - 6.4, 2.1), P(h.s - 1.9, h.w + 0.4, 1.75), 40, 'hand', this.cut('out'));
     }
     this.cut('wire'); const past = Math.max(0, L - FINISH_S); return this.frame(P(FINISH_S + 0.02, -17, 4.0), mix(L - 4, FINISH_S - 4.2, smooth((L - 1183) / 17)) * (past ? 0 : 1) + (past ? FINISH_S - 4.2 + Math.min(6, past * 0.55) : 0), 5, this.fit(15.5, 22.2, 20, 54), 0, 0.24);
@@ -486,10 +510,10 @@ export class Downs extends Broadcast {
   // The finish-line camera: a still off the wire, straight across the track.
   photoPrint(v, plan, hs, u, A) {
     const { W, H } = this, g = this.g, [w, sec] = plan.order, keep = this.sky; this.cut('photo'); this.sky = { ...keep, snow: 0 }; const gap = Math.max(0.4, hs[w - 1].s - hs[sec - 1].s);
-    this.look(P(FINISH_S + 0.001, -11.5, 2.9), P(FINISH_S, 4, 1.35), this.fit(Math.max(6.4, gap * 2 + 5), 15.5, 8, 50)); this.tgt[0] -= 1.1; this.dots = [];
+    this.look(P(FINISH_S + 0.001, -11.5, 7.4), P(FINISH_S, 4.4, 1.1), this.fit(Math.max(6.4, gap * 2 + 5), 17, 8, 50)); this.side = -.34; this.dots = [];   // up high, so the far horse's nose shows over the near one; the lens slides sideways, so the wire stays straight up and down
     this.draw({ horses: hs.map(h => ({ ...h, dust: 0, mine: false })), gate: -1, tote: null, roar: 0 }); this.sky = keep;
     g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(120,88,48,.40)'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(245,232,205,.14)'; g.fillRect(0, 0, W, H);
-    const x = (this.scr(P(FINISH_S, 4, 1)) || [W / 2])[0]; g.strokeStyle = 'rgba(200,20,20,.95)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
+    const x = (this.scr(P(FINISH_S, 4, 1)) || [W / 2])[0]; this.side = 0; g.strokeStyle = 'rgba(200,20,20,.95)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
     g.strokeStyle = '#f5efe0'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6); const f = W < 420 ? 10 : 12; g.fillStyle = 'rgba(20,16,10,.88)'; g.fillRect(6, 6, W - 12, f + 8);
     g.fillStyle = '#f5efe0'; g.font = `600 ${f}px 'Oswald',sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(`PHOTO FINISH \u00b7 RACE ${v.race_no} \u00b7 PICKY DOWNS`, 12, 6 + (f + 8) / 2);
     const on = Math.floor(u / 0.28) % 2 === 0; g.fillStyle = on ? '#ff3b30' : '#5a1310'; g.fillRect(W - 66, 6, 60, f + 8); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText('PHOTO', W - 36, 6 + (f + 8) / 2);
@@ -501,18 +525,31 @@ export class Downs extends Broadcast {
     this.begin(v, now); this.shake = 0; const u = (now - F.start) / 1000, w = plan.order[0], h = v.horses[w - 1], OUT = 2.4;
     if (u < OUT) {
       const wp = (A.paths || (A.paths = racePaths(plan, v.seed))), hs = [];
-      for (let i = 0; i < 6; i++) { const sp = F.v0[i] * Math.exp(-u / 3.2), s = F.m0[i] + F.v0[i] * 3.2 * (1 - Math.exp(-u / 3.2)); hs.push({ i, n: i + 1, s, w: wp.at(i, plan.end), gait: 'gallop', p: stepsOf(v.seed, i, s) % 1, stride: strideAt(s, lenOf(v.seed, i)), lead: onTurn(s), wet: 0.75, mud: i === w - 1 ? 0.12 : 0.7, push: 0, crouch: 0.75 - 0.5 * smooth(u / 2), punch: i === w - 1 ? 1 : 0, mine: F.mine.has(i + 1), sp, dust: sp / 22 }); }
+      for (let i = 0; i < 6; i++) { const sp = F.v0[i] * Math.exp(-u / 3.2), s = F.m0[i] + F.v0[i] * 3.2 * (1 - Math.exp(-u / 3.2)), len = lenOf(v.seed, i), d = s - F.m0[i], sh = .4 * (1 - Math.exp(-d / 14));   // pulling up: the stride shortens, the head comes up
+        hs.push({ i, n: i + 1, s, w: wp.at(i, plan.end), gait: 'gallop', p: (stepsOf(v.seed, i, s) + (.4 * d - 14 * sh) / len) % 1, stride: 1 / (1 / strideAt(s, len) + sh / len), up: .9 * smooth(u / 1.6), lead: onTurn(s), wet: 0.75, mud: i === w - 1 ? 0.12 : 0.7, push: 0, crouch: 0.75 - 0.5 * smooth(u / 2), punch: i === w - 1 ? 1 : 0, mine: F.mine.has(i + 1), sp, dust: sp / 22 }); }
       const x = hs[w - 1]; this.look(P(x.s + 5.8, x.w - 4.4, 2.0), P(x.s - 1, x.w, 1.55), this.fit(5.4, 7.4), this.cut('out') ? 0 : 12);
       this.draw({ horses: hs, gate: -1, tote: F.tote, roar: 1 - u * 0.12 }); this.tags(hs, false);
       if (u > OUT - 0.2) this.flash((u - OUT + 0.2) / 0.2 * 0.8);
     } else {
-      const q = u - OUT, s = 1214, x = { i: w - 1, n: w, s, w: 15.5, gait: 'stand', p: 0, crouch: 0, punch: Math.max(0, Math.sin(q * 2.2)) * Math.min(1, 6 / (q + 1)), gar: true, mine: F.mine.has(w), up: 0.35 }, a = 0.75 + q * 0.055, r = 5.6 + 0.7 * Math.sin(q * 0.18);
+      const q = u - OUT, s = 1214, x = { i: w - 1, n: w, s, w: 15.5, gait: 'stand', p: 0, crouch: 0, punch: Math.max(0, Math.sin(q * 2.2)) * Math.min(1, 6 / (q + 1)), gar: true, mine: F.mine.has(w), up: 0.35 }, a = 0.95 - 0.24 * Math.cos(q * 0.16), r = 5.6 + 0.7 * Math.sin(q * 0.18);
       this.look(P(s - 1 + Math.sin(a) * r * 0.9, 15.5 - Math.cos(a) * r, 1.95 + 0.25 * Math.sin(q * 0.2)), P(s - 0.85, 15.5, 1.55), this.fit(4.6, 5.6), this.cut('circle') ? 0 : 6);
-      if (q < 9 && Math.random() < 0.65) this.confetti(P(s - 0.8, 15.5, 0)); this.draw({ horses: [x], gate: -1, tote: F.tote, roar: Math.max(0.15, 0.8 - q * 0.08) }); this.tags([x], false); if (q < 0.25) this.flash(0.8 * (1 - q / 0.25));
+      if (q < 9 && Math.random() < 0.65) this.confetti(P(s - 0.8, 15.5, 0)); const folk = [{ s: s + .62, w: 16.05, yaw: -2.7, seed: 1, look: 2, rh: [.34, 1.14], lean: .02 }];   // the groom, holding him
+      this.draw({ horses: [x], folk, rope: true, gate: -1, tote: F.tote, roar: Math.max(0.15, 0.8 - q * 0.08) }); this.tags([x], false); if (q < 0.25) this.flash(0.8 * (1 - q / 0.25));
     }
     this.bug(`RACE ${v.race_no} \u00b7 OFFICIAL`, raceTimeText(F.time), F.fracs); this.third(h.name.toUpperCase(), `Winner \u00b7 ${raceTimeText(F.time)} \u00b7 ${oddsText(h.num, h.den)}`, Math.min(1, u / 0.4), w);
   }
 }
+// How this horse is built, from its name: height, barrel, belly, crest, head, how it carries its neck, how high it steps, how it
+// shines, which side its mane falls. Kept inside what real thoroughbreds measure (docs/race-realism.md); the outrider's pony is a stockier sort.
+function bodyOf(name, pony) {
+  const r = k => (hashStr(`${name}${k}`) % 1000) / 1000 * 2 - 1; if (pony) return { k: .95, v: [1.10, .05, .03, 1.03], up: .1, act: 1, gloss: .7, left: 0 };
+  return { k: .998 + .032 * r('k'), v: [1.005 + .07 * r('w'), .045 * r('b'), .01 + .04 * r('c'), 1 + .045 * r('h')], up: .32 * r('u'), act: 1.01 + .09 * r('a'), gloss: 1.05 + .45 * r('g'), left: r('m') > -.2 ? 1 : 0 };
+}
+// people on foot: [sleeves, cap, skin, trousers, jacket], linear: the gate crew's vests (0, 1), a groom
+const FOLK = [[.030, .034, .045, .012, .013, .016, .46, .26, .18, .045, .060, .105, .016, .050, .030], [.16, .15, .14, .016, .050, .030, .20, .10, .055, .050, .048, .045, .016, .050, .030], [.055, .075, .13, .30, .27, .22, .40, .22, .14, .16, .125, .080, .045, .060, .11]];
+// the men who load the gate: one on the ledge beside each horse's head, a hand on the bridle until the doors go
+const CREW = [0, 1, 2, 3, 4, 5].map(i => ({ s: -.72 - .1 * (i % 3), w: postW(i) + (i % 2 ? -1 : 1) * .47, yaw: i % 2 ? Math.PI / 2 : -Math.PI / 2, y: .76, seed: i * 2.3, look: i % 3 === 1 ? 1 : 0, lean: .12, k: 1.02 + .03 * (i % 3) }));
+const crew = held => CREW.map(c => ({ ...c, rh: held ? [.36, 1.02] : [.20, .95], lh: held && c.seed > 3 ? [.30, 1.12] : undefined, up: held ? 0 : .1 }));
 // Coats, in linear light: read off race photos against white cloth (docs/race-realism.md). Same order as COAT in downs2d.js.
 const COATS = [
   { body: [.108, .042, .019], belly: [.18, .088, .042], points: [.016, .013, .011], mane: [.018, .014, .012] },

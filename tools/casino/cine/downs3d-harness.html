@@ -34,7 +34,7 @@ window.frame = (scene, t) => {
   if (scene === 'parade') tv.paradeScene(v, now, { mine: new Set([3]), tote: tote('MTP 0:24'), bug: ['RACE 4 \u00b7 6 FURLONGS', 'MTP 0:24', ''] });
   else if (scene === 'gate') tv.gateScene(v, now, t, INTRO, { mine: A.horsesMine, tote: tote('LOADING') });
   else if (scene === 'race') tv.raceScene(v, now, t, A, plan);
-  else { if (!F) F = { start: now, v0: [19, 18, 19, 18, 18, 18], m0: [1206, 1208, 1214, 1203, 1209, 1205], mine: new Set([3]), time: 70.4, fracs: '', tote: tote('OFFICIAL') }; tv.finaleScene(v, clock + t * 1000, F, plan, A); }
+  else { if (!F) F = { start: clock, v0: [19, 18, 19, 18, 18, 18], m0: [1206, 1208, 1214, 1203, 1209, 1205], mine: new Set([3]), time: 70.4, fracs: '', tote: tote('OFFICIAL') }; tv.finaleScene(v, clock + t * 1000, F, plan, A); }
 };
 // run up to t in 60ths (the cameras chase), then hand back the picture. warm: how many seconds of run-up
 window.shot = (scene, t, { warm = 1.6, type = 'image/jpeg', q = 0.92 } = {}) => {

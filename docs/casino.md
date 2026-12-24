@@ -212,7 +212,7 @@ in its section below) so the Playwright run can drive it.
   plan must fit the server's 64 s; `tools/casino/downs.test.mjs` checks that, and that every race lands on its order.
 - `downs3d.js` is the 3D picture (raw WebGL2, no library): `downsTrack.js` is the oval and each horse's path,
   `downsHorse.js` how the horse and jockey move (their meshes are `img/downs/*.bin`), `downsWorld.js` the track, stands,
-  crowd and shaders, `downsLens.js` the shadow map and the lens. Why it looks the way it does, what it costs, how to draw
+  crowd and shaders, `downsCam.js` the camera operator's hands, `downsLens.js` the shadow map and the lens. Why it looks the way it does, what it costs, how to draw
   test frames and whose models are in it: `docs/race-realism.md`. About 2 MB, fetched only when racing opens. It extends the
   flat picture in `downs2d.js`, which shows while the 3D builds and stays on a phone without WebGL2 (or one that
   loses its GPU). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.

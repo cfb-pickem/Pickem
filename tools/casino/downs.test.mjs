@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { makeCard, drawOrder, racePlan, raceTime, wallTime, slowFinish, standings, pos, ticketNow, betPayout, oddsTable, raceCalls, mulberry32, NAMES, RACE_SECS } from '../../js/casino/racingLogic.js';
 import { racePaths, at, FINISH_S, LAP } from '../../js/casino/downsTrack.js';
-import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf, groups } from '../../js/casino/downsHorse.js';
+import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf, groups, hair, man } from '../../js/casino/downsHorse.js';
 import { OPS, follow, cover } from '../../js/casino/downsCam.js';
 import { footfalls } from '../../js/casino/raceSound.js';
 import { CUES } from '../../js/casino/raceVoice.js';
@@ -135,4 +135,19 @@ test('the rider, the tack and the roses can each be drawn alone, and nothing is 
     assert.deepEqual(tris(m.i), was); assert.equal(at_.man[1] + at_.tack[1] + at_.roses[1], m.i.length);
     for (let k = at_.roses[0]; k < at_.roses[0] + at_.roses[1]; k++) assert.equal(m.v[m.i[k] * 24 + 23], 16);
   }
+});
+
+test('mane and tail: every strip hangs from the horse, moves with its bones, and comes after the body in the list', () => {
+  const b = readFileSync(new URL('../../img/downs/horse.bin', import.meta.url));
+  readMesh(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).forEach((m, k) => {
+    const h = hair(m, k ? .5 : 1), d = new DataView(h.v.buffer), part = i => h.v[i * 24 + 23], xyz = i => [0, 2, 4].map(o => d.getInt16(i * 24 + o, true) / 32767 * 2);
+    assert.ok(h.v.length / 24 < 65536); assert.ok(h.body > 0 && h.body < h.i.length);
+    h.i.forEach((i, at) => { assert.ok(i < h.v.length / 24); assert.equal(part(i) === 1, at >= h.body); });
+    for (const i of h.i.slice(h.body)) { const [x, y, z] = xyz(i), w = [12, 13, 14, 15].reduce((a, o) => a + h.v[i * 24 + o], 0); assert.ok(w > 250 && w < 260); assert.ok(x < 0 ? x > -1.9 && y > .7 && y < 1.5 && Math.abs(z) < .16 : x > .1 && x < 1.45 && y > 1.35 && y < 1.86 && Math.abs(z) < .22, [x, y, z].join()); }
+  });
+});
+
+test('the men on foot stand on the ground, and their hands go where they are told', () => {
+  const B = new Float32Array(BONES * 4), Q = new Float32Array(BONES * 4), on = (b, q) => [B[b * 4] * q[0] - B[b * 4 + 1] * q[1] + B[b * 4 + 2], B[b * 4 + 1] * q[0] + B[b * 4] * q[1] + B[b * 4 + 3]];
+  for (let t = 0; t < 20; t += .7) { man(B, { t, seed: t, rh: [.36, 1.02], lean: .12 }, Q); assert.ok(B.every(Number.isFinite) && Q.every(Number.isFinite)); const foot = on(34, [.0384, 1.2812]), hand = on(38, [.5975, 1.6677]), head = on(31, [.5, 2.0]); assert.ok(Math.abs(foot[1] - .085) < .03, foot.join()); assert.ok(Math.hypot(hand[0] - .36, hand[1] - 1.02) < .03, hand.join()); assert.ok(head[1] > 1.4 && head[1] < 1.8, head.join()); }
 });

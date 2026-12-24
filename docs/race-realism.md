@@ -57,6 +57,37 @@ sounds. Code: `js/casino/downs*.js`, `raceSound.js`. How the race runs is in `do
 - When a phone can't keep up (`pace`, `GEARS`): focus falloff and half the antialiasing go first, then pixels, then glow.
   Never a horse. A phone held to 30 by Low Power Mode is not a slow phone, so a step that changes nothing is undone.
 
+## What the big games do, and our phone-sized version
+
+Second study, evening of 12-24-2026: how GTA V, Red Dead Redemption 2 and others get there, from developer talks, frame
+breakdowns and articles. Only techniques were learned; no model, texture or sound of theirs is here or was looked at in
+a game's files. Where no first-hand source exists it says so.
+
+| What they do | Where it is written down | What we do |
+|---|---|---|
+| RDR2's horses: 23 ways of moving, breeds that differ in more than looks; slowing down is its own pose (gathered, head up), not a gallop played slower | [Rockstar's GDC 2021 slides](https://gta.com.ua/img/news/making-horses-rdr2-gdc2021.pdf) | `bodyOf`: height, barrel, belly, crest, head, neck carriage, knee lift and gloss come from the horse's name, inside what [real thoroughbreds measure](https://pmc.ncbi.nlm.nih.gov/articles/PMC5048357). Past the wire the stride shortens and the head comes up |
+| Hair is thin strips with strands cut into them, darker at the root; never strands one by one | [Scheuermann, SIGGRAPH 2004](https://history.siggraph.org/wp-content/uploads/2022/12/2004-Talks-Scheuermann_Practical-Real-Time-Hair-Rendering-and-Shading.pdf); hair that doesn't vanish far off: [Wyman 2017](https://research.nvidia.com/sites/default/files/pubs/2017-02_Hashed-Alpha-Testing/Wyman2017Hashed.pdf) | `hair()` builds about 160 strips when the race opens (nothing to download); strands stay about 3 pixels wide at any distance; soft edges come free from the antialiasing (alpha to coverage) |
+| Separate layers for contact: shadow maps, small-gap shade, a map of the mud for hoofprints | [RDR2 frame study](https://imgeself.github.io/posts/2020-06-19-graphics-study-rdr2) | The ground needs no shadow bias (it isn't in the shadow map), so a shadow starts at the hoof and not 13 cm away. Hooves also block the sun by formula. Prints are part of the dirt's own pattern |
+| Night is lit lamp by lamp, dark colors drift to blue, and the rest goes black | [GTA V frame study](http://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study/), [Ghost of Tsushima, SIGGRAPH 2021](https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf) | Four lamps light the pack, each with its own shadow, handing over from mast to mast. Warm lamps over the barns |
+| A film curve with a toe (true blacks) as well as a shoulder | GTA V study above; [Hable](http://filmicworlds.com/blog/filmic-tonemapping-with-piecewise-power-curves/) | `tv()` |
+| Trees: leaf light bent round the whole crown, dark at the foot, a tint per plant | [GPU Gems 3, ch. 4 and 16](https://developer.nvidia.com/gpugems/gpugems3/) | Same three, still on flat cards |
+| A world that has a life besides you | No first-hand source found for GTA's clutter; real race photos instead | Gate crew at the horses' heads, stable hands, trucks and hay by the barns, the ambulance that follows every field ([model rule](https://rtip.arizona.edu)), a groom with the winner on a lead rope |
+| Dust that glows when you look toward the sun | [Wronski, SIGGRAPH 2014](https://advances.realtimerendering.com/s2014/) | `dots` |
+
+Not found: any first-hand source on GTA V's animals, on crowds in sports games, or on muscle simulation in RDR2's horses.
+
+**Rules that came out of it**
+- The camera has hands (`downsCam.js`): it leads, overshoots a little and breathes. It must also hold the leader's nose,
+  the next two and your horse in the picture (tested).
+- Anything seen small and often (pole, tractor, wreath, ambulance) needs its real size before it needs detail.
+- People on foot are the jockey's mesh in other clothes (`man()`, `stand()` in the shader). Keep them behind or beside a
+  horse: up close they are plain.
+- `Geo.box` has no texture coordinates; glass (`MAT.glass`) on a box is therefore one whole pane.
+- The wire picture is taken from high up (7 m), straight along the line, with the lens slid sideways (`side`) instead of
+  turned: the far horse's nose shows over the near one, and the line stays vertical.
+- Cloth baked in the racing crouch goes black in its creases when he sits up or stands; the kit shader opens them up.
+- Nothing may stand on the inside rail between a camera and the field.
+
 ## What it costs
 
 Measured 12-24 at iPhone size (375 wide, 2x): one full frame, before and after.
@@ -67,18 +98,20 @@ Measured 12-24 at iPhone size (375 wide, 2x): one full frame, before and after.
 | A laptop's built-in graphics | 0.8 to 0.9 ms | 1.5 to 2.2 ms |
 | Download, only when racing opens | 0 | about 2.0 MB |
 
+The second round (evening of 12-24), against the version before it on the same Mac: 0.95 to 1.6 ms a frame (was 0.8 to 2.2), 226 to 253 thousand triangles (was 233 to 237), graphics memory 88 MB (was 87), and 18 KB more code to download, no new pictures.
+
 Not measured on a real iPhone.
 
 ## Still not real
 
-Faces and hands up close, manes and tails (solid locks, not hair), trees are flat cards, the gate has no moving crew, and
-every horse is the same animal in a different coat.
+Faces and hands up close. The people on foot are plain and barely move. Trees are flat cards that turn with you. All the
+horses share one skeleton and one set of muscles: no flesh ripples when a foot lands. No fresh hoofprint is left behind.
 
 ## Looking at it
 
 `node tools/casino/cine/downsframes.mjs <dir>` draws the same moments every time (`--film car:0:12` for motion,
 `--bench` for frame time, `--root` for another checkout, `--engine webkit`). To go back to the look before this: revert
-the commit that added this file.
+the commit that added this file. The second round is its own commits after it (12-24 evening).
 
 ## Whose work is in it
 

@@ -6,7 +6,7 @@ import { at, R, STRAIGHT, TURN, LAP, WIDTH, FINISH_S, postW, mix } from './downs
 import { mulberry32 } from './racingLogic.js';
 import { TOWEL } from './downs2d.js';
 
-export const MAT = { plain: 0, dirt: 1, turf: 2, water: 3, glow: 4, sign: 5, tote: 6, leaf: 7, glass: 8, ink: 9, paint: 10, lamp: 11 };
+export const MAT = { plain: 0, dirt: 1, turf: 2, water: 3, glow: 4, sign: 5, tote: 6, leaf: 7, glass: 8, ink: 9, paint: 10, lamp: 11, wheel: 12 };
 const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 
 // pos 3f, normal 3i8 + material u8, color 3u8 + 1, uv 2f = 28 bytes a vertex
@@ -102,7 +102,8 @@ export function buildWorld({ xmas = false } = {}) {
   const cast1 = g.i.length;
   // the light masts: 32 to a row, outside the fence and in the infield (the shader's reach() has the same spacing); the stand's are on its roof
   const lamps = []; for (const [w, o] of [[30, 0], [-28, .5]]) for (let k = 0; k < 32; k++) {
-    const S0 = 234 + (k + o) * LAP / 32, [x, z, dx, dz] = at(S0, w); if ((w > 0 && z > 0 && x > -238 && x < 98) || (w < 0 && S0 > 490 && S0 < 700)) continue; const n = w > 0 ? 1 : -1, q = [dz * n, -dx * n];   // q: toward the track
+    const S0 = 234 + (k + o) * LAP / 32, [x, z, dx, dz] = at(S0, w); if ((w > 0 && z > 0 && x > -238 && x < 98) || (w < 0 && ((S0 > 490 && S0 < 700) || (z > -60 && Math.abs(x - TOTE.x) < 36)))) continue;   // none in the drone's way or before the tote board
+    const n = w > 0 ? 1 : -1, q = [dz * n, -dx * n];   // q: toward the track
     g.tube([x, 0, z], [x, 24, z], .22, .13, STEEL, 0, 6); g.box([x, 24.6, z], [2.5, 1, .14], [58, 62, 68], 0, [dx, dz]);
     for (let a = -2; a <= 2; a++) for (const y of [24.1, 25.1]) { const c = [x + dx * a * .98 + q[0] * .17, y, z + dz * a * .98 + q[1] * .17], h = .36, R_ = [-q[1] * h, q[0] * h]; g.quad([c[0] - R_[0], y - h, c[2] - R_[1]], [c[0] + R_[0], y - h, c[2] + R_[1]], [c[0] + R_[0], y + h, c[2] + R_[1]], [c[0] - R_[0], y + h, c[2] - R_[1]], [250, 248, 240], MAT.lamp, null, [q[0], 0, q[1]]); }
     lamps.push(x, 24.6, z);
@@ -111,12 +112,13 @@ export function buildWorld({ xmas = false } = {}) {
   // ---- the grandstand side
   g.quad([-300, 0.03, 36.6], [150, 0.03, 36.6], [150, 0.03, WIDTH + 3], [-300, 0.03, WIDTH + 3], [132, 130, 126], MAT.plain, null, [0, 1, 0]);   // the apron
   { const z = WIDTH + 3.1; for (let x = -300, k = 0; x < 150; x += 9, k++) { g.quad([x + 9, 0.02, z], [x, 0.02, z], [x, 1.02, z], [x + 9, 1.02, z], [24, 46, 36], 0, null, [0, 0, -1]); if (k % 3 === 1) g.quad([x + 7.6, 0.12, z - 0.03], [x + 1.4, 0.12, z - 0.03], [x + 1.4, 0.94, z - 0.03], [x + 7.6, 0.94, z - 0.03], WHITE, MAT.sign, uvOf(SIGN.rail), [0, 0, -1]); } g.tube([-300, 1.05, z], [150, 1.05, z], 0.035, 0.035, STEEL); }   // the fence the crowd leans on
-  // behind the first row of trees it is simply dark: one ragged wall
-  for (const [s0, s1, w] of [[-70, STRAIGHT + 10, WIDTH + 58], [STRAIGHT + 10, STRAIGHT + TURN + 84, WIDTH + 34], [2 * STRAIGHT + TURN + 24, LAP - 71, WIDTH + 42]]) for (let S = s0, h0 = 2.8; S < s1; S += 3) { const h1 = 2.2 + r() * 1.2, a = P(S, w), b = P(S + 3, w); g.quad([a[0], 0, a[2]], [b[0], 0, b[2]], [b[0], h1, b[2]], [a[0], h0, a[2]], [19, 26, 19], MAT.leaf, null, [(b[2] - a[2]) / 3, .2, -(b[0] - a[0]) / 3]); h0 = h1; }
+  // behind the first row of trees: an overgrown hedge, so there is no bare horizon between the trunks
+  for (const [s0, s1, w] of [[-70, STRAIGHT + 10, WIDTH + 58], [STRAIGHT + 10, STRAIGHT + TURN + 84, WIDTH + 34], [2 * STRAIGHT + TURN + 24, LAP - 71, WIDTH + 42]]) for (let S = s0, h0 = 2.8; S < s1; S += 1.6) { const h1 = 2.2 + r() * 1.9, a = P(S, w), b = P(S + 1.6, w), k = 1; g.quad([a[0], 0, a[2]], [b[0], 0, b[2]], [b[0], h1, b[2]], [a[0], h0, a[2]], [70 * k, 78 * k, 50 * k], MAT.leaf, [[S, .01], [S + 1.6, .01], [S + 1.6, 1], [S, 1]], [(b[2] - a[2]) / 1.6, .5, -(b[0] - a[0]) / 1.6]); h0 = h1; }
   const S = STAND, SW = S.x1 - S.x0, xc = (S.x0 + S.x1) / 2;
   for (let k = 0; k < S.rows; k++) {
     const z = S.z0 + k * S.dz, y = S.y0 + k * S.dy, c = k % 2 ? [112, 118, 128] : [98, 104, 116];
     g.quad([S.x0, y - S.dy, z], [S.x0, y, z], [S.x1, y, z], [S.x1, y - S.dy, z], [84, 90, 100], 0, null, [0, 0, -1]);
+    for (let x = S.x0; x < S.x1 - 2; x += 27.5) g.quad([x + 27.5, y + .06, z + .98], [x + 1.6, y + .06, z + .98], [x + 1.6, y + .50, z + 1.06], [x + 27.5, y + .50, z + 1.06], k % 2 ? [44, 62, 88] : [40, 56, 80], 0, null, [0, .2, -1]);   // the seat backs, with the aisles left open
     g.quad([S.x0, y, z + S.dz], [S.x1, y, z + S.dz], [S.x1, y, z], [S.x0, y, z], c, 0, null, [0, 1, 0]);
   }
   const zb = S.z0 + S.rows * S.dz, yb = S.y0 + S.rows * S.dy;
@@ -152,16 +154,50 @@ export function buildWorld({ xmas = false } = {}) {
     q(x - 23, x + 23, 3.72, 4.02, 0.62, TR); for (const e of [-21.9, 21.7]) q(x + e, x + e + 0.25, 0, 3.8, 0.04, TR);   // the white trim
     for (let j = -5; j <= 5; j++) { const c = x + j * 3.8, shut = r() < .35; q(c - 1.05, c + 1.05, 0, 2.62, 0.04, TR); q(c - 0.9, c + 0.9, 0.05, 2.5, 0.06, shut ? [84, 44, 38] : [22, 18, 17]); if (!shut) { q(c - 0.9, c + 0.9, 0.05, 1.25, 0.08, [84, 44, 38]); if (r() < .4) q(c - 0.34, c + 0.34, 1.0, 1.95, 0.09, [[74, 40, 24], [30, 22, 20], [96, 56, 32]][(r() * 3) | 0], MAT.plain); } if (r() < .5) q(c + 1.2, c + 1.75, 2.3, 2.42, 0.2, [60, 50, 44]); }
   }
+  // what stands about back there: a lamp over the shed row, trucks, a trailer, hay; and lights on the road round the far turn (porch() lights what's near them)
+  { const zb = -2 * R - WIDTH - 13, z = zb + 6.2; for (let k = 0; k < 7; k++) for (const e of [-7.6, 7.6]) { const x = -300 + k * 62 + e; g.box([x, 3.42, zb + .62], [.16, .09, .14], [250, 226, 170], MAT.lamp); if (r() < .8) for (let j = 0; j < 3; j++) g.box([x + 2.4 + j * .52, .24 + (j === 1 ? .46 : 0), zb + .5], [.25, .22, .42], [150, 126, 74]); }
+    [[-338, [150, 154, 158]], [-271, [34, 44, 62]], [-207, [188, 186, 178]], [-166, [96, 24, 26]], [-92, [44, 46, 48]], [-31, [176, 178, 176]], [22, [60, 72, 58]]].forEach(([x, c], j) => pickup(g, [x + r() * 8, 0, z + r()], [j % 3 ? 1 : -1, 0], c));
+    g.box([-128, 1.55, z + .4], [3.4, 1.15, 1.15], [206, 206, 200]); g.box([-128, 1.3, z + 1.56], [3.4, .1, .01], [120, 34, 34]); for (const x of [-127.2, -126.1]) wheel(g, [x, .4, z + 1.45], .4, .24, 'z'); g.box([-132.3, .62, z + .4], [1, .06, .08], STEEL);
+    for (let k = 0; k < 7; k++) { const f = (k + .5) * .43, p = P(STRAIGHT + f * R, 29.5), i = P(STRAIGHT + f * R, 28.3); g.tube([p[0], 0, p[2]], [p[0], 6.6, p[2]], .08, .05, STEEL, 0, 6); g.tube([p[0], 6.6, p[2]], [i[0], 6.75, i[2]], .04, .04, STEEL, 0, 5); g.box([i[0], 6.68, i[2]], [.26, .06, .26], [255, 214, 150], MAT.lamp); } }
   return { ...g.done(), at: cast0, near: cast1 - cast0, lamps: new Float32Array(lamps) };
 }
 
 // a wheel with sides to it (a tube has none). ax: the way the axle points
 function wheel(g, c, r, w, ax, rim = [150, 152, 152], tire = [40, 38, 36]) {
   const o = ax === 'x' ? [w / 2, 0, 0] : [0, 0, w / 2], a = c.map((v, k) => v - o[k]), b = c.map((v, k) => v + o[k]);
-  g.tube(a, b, r, r, tire, 0, 16); for (const [p, s] of [[a, -1], [b, 1]]) { const q = k => p.map((v, j) => v + (o[j] ? s * k : 0)); g.tube(p, q(.03), r, r * .82, tire, 0, 16); g.tube(q(.03), q(.01), r * .82, r * .56, tire, 0, 16); g.tube(q(.01), q(-.05), r * .56, r * .2, rim, 0, 12); g.tube(q(-.05), q(.02), r * .2, 0, rim, 0, 8); }
+  const M = MAT.wheel; g.tube(a, b, r, r, tire, M, 16); for (const [p, s] of [[a, -1], [b, 1]]) { const q = k => p.map((v, j) => v + (o[j] ? s * k : 0)); g.tube(p, q(.03), r, r * .82, tire, M, 16); g.tube(q(.03), q(.01), r * .82, r * .56, tire, M, 16); g.tube(q(.01), q(-.05), r * .56, r * .2, rim, M, 12); g.tube(q(-.05), q(.02), r * .2, 0, rim, M, 8); }
 }
 // anything on wheels is built along +u (forward) from a ground point; d: its heading
 const cart = (g, o, d) => ({ P: (u, y, v) => [o[0] + d[0] * u - d[1] * v, y, o[2] + d[1] * u + d[0] * v], ax: Math.abs(d[0]) > .5 ? 'z' : 'x', box(u, y, v, hu, hy, hv, c, m = 0) { g.box(this.P(u, y, v), [hu, hy, hv], c, m, d); } });
+// a car body: its side drawn as a convex outline [u, y], pulled in by `tuck` toward the top (the greenhouse), hw wide
+function hull(g, P, pts, hw, col, m = 0, top = hw) {
+  const ys = pts.map(p => p[1]), y0 = Math.min(...ys), y1 = Math.max(...ys), W = y => hw + (top - hw) * (y - y0) / (y1 - y0), cu = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = (y0 + y1) / 2, O = P(0, 0, 0), dir = (u, y, v) => P(u, y, v).map((x, k) => x - O[k]);
+  for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[(k + 1) % pts.length]; for (const s of [-1, 1]) g.quad(P(cu, cy, s * W(cy)), P(a[0], a[1], s * W(a[1])), P(b[0], b[1], s * W(b[1])), P(b[0], b[1], s * W(b[1])), col, m, null, dir(0, (hw - top) / (y1 - y0), s));
+    let n = [b[1] - a[1], a[0] - b[0]]; if (n[0] * ((a[0] + b[0]) / 2 - cu) + n[1] * ((a[1] + b[1]) / 2 - cy) < 0) n = [-n[0], -n[1]]; g.quad(P(a[0], a[1], -W(a[1])), P(b[0], b[1], -W(b[1])), P(b[0], b[1], W(b[1])), P(a[0], a[1], W(a[1])), col, m, null, dir(n[0], n[1], 0)); }
+}
+// four wheels set into dark arches in the sides
+function axles(g, P, us, r, hw) { for (const u of us) for (const s of [-1, 1]) { const c = P(u, r, s * (hw - .10)), e = P(u, r + .03, s * (hw + .006)), f = P(u, r + .03, s * (hw - .2)); g.tube(f, e, r * 1.22, r * 1.22, [16, 16, 17], 0, 16); g.tube(e, P(u, r + .03, s * (hw + .005)), r * 1.22, 0, [12, 12, 13], 0, 16); wheel(g, c, r, .24, 'z'); } }
+const SHADE = [30, 25, 18], DARK = [24, 30, 36], TRIM = [30, 31, 33];
+// a pickup, 5.6 m long, and the ambulance that follows every field (Type I, 7.7 m); both face +u
+function pickup(g, o, d, c) {
+  const P = (u, y, v) => [o[0] + d[0] * u, y, o[2] + d[0] * v], roof = c.map(x => x * .96);
+  g.quad(P(-.05, .045, 1), P(5.65, .045, 1), P(5.65, .045, -1), P(-.05, .045, -1), SHADE, MAT.leaf, null, [0, 1, 0]);
+  hull(g, P, [[.05, .52], [5.45, .50], [5.56, .72], [5.5, 1.0], [4.1, 1.12], [.02, 1.12]], .97, c, 0, .93); hull(g, P, [[.2, .38], [5.3, .38], [5.3, .54], [.2, .54]], .84, TRIM);
+  hull(g, P, [[1.92, 1.10], [4.22, 1.10], [3.42, 1.70], [2.10, 1.70]], .90, DARK, MAT.glass, .72); hull(g, P, [[2.06, 1.69], [3.46, 1.69], [3.36, 1.77], [2.14, 1.77]], .75, roof, 0, .68);
+  for (const s of [-1, 1]) { g.tube(P(4.24, 1.1, s * .90), P(3.44, 1.7, s * .73), .035, .035, c, 0, 5); g.tube(P(1.9, 1.1, s * .90), P(2.08, 1.7, s * .73), .06, .05, c, 0, 5); g.tube(P(3.0, 1.1, s * .90), P(2.96, 1.7, s * .73), .035, .035, c, 0, 5); g.box(P(4.0, 1.2, s * 1.05), [.06, .08, .09], TRIM); g.box(P(5.5, .86, s * .72), [.05, .08, .17], [206, 208, 204]); g.box(P(.02, .92, s * .84), [.03, .12, .06], [130, 24, 22]); }
+  g.box(P(.98, 1.125, 0), [.86, .006, .78], [22, 22, 23]); g.box(P(5.56, .58, 0), [.07, .09, .9], [120, 122, 122]); g.box(P(-.02, .56, 0), [.07, .08, .9], [120, 122, 122]); axles(g, P, [1.05, 4.62], .39, .97);
+}
+export function buildAmbulance() {
+  const g = new Geo(), W = [222, 222, 216], O = [196, 62, 30], P = (u, y, v) => [u - 7.8, y, v], b = (u, y, v, hu, hy, hv, c, m = 0) => g.box(P(u, y, v), [hu, hy, hv], c, m);
+  g.quad(P(-.1, .045, 1.25), P(7.8, .045, 1.25), P(7.8, .045, -1.25), P(-.1, .045, -1.25), SHADE, MAT.leaf, null, [0, 1, 0]);
+  hull(g, P, [[.05, .56], [4.3, .56], [4.3, 2.78], [4.2, 2.86], [.1, 2.86], [0, 2.8]], 1.2, W, 0, 1.17); hull(g, P, [[4.3, .54], [7.55, .54], [7.68, .8], [7.6, 1.16], [6.2, 1.36], [4.3, 1.36]], .99, W, 0, .95); hull(g, P, [[.2, .38], [7.4, .38], [7.4, .56], [.2, .56]], .86, TRIM);
+  hull(g, P, [[4.32, 1.34], [6.28, 1.34], [5.62, 2.0], [4.32, 2.0]], .93, DARK, MAT.glass, .80); hull(g, P, [[4.3, 1.99], [5.66, 1.99], [5.4, 2.1], [4.3, 2.1]], .84, W, 0, .76);
+  for (const s of [-1, 1]) { g.tube(P(6.3, 1.34, s * .93), P(5.64, 2, s * .81), .04, .04, W, 0, 5); g.tube(P(5.16, 1.34, s * .93), P(5.1, 2, s * .81), .05, .05, W, 0, 5); g.quad(P(.1, 1.28, s * 1.206), P(4.22, 1.28, s * 1.206), P(4.22, 1.52, s * 1.204), P(.1, 1.52, s * 1.204), O, 0, null, [0, 0, s]); g.quad(P(4.34, .98, s * .985), P(7.4, .92, s * .985), P(7.4, 1.06, s * .985), P(4.34, 1.16, s * .985), O, 0, null, [0, 0, s]);
+    g.quad(P(2.5, 1.68, s * 1.206), P(3.7, 1.68, s * 1.206), P(3.7, 2.3, s * 1.196), P(2.5, 2.3, s * 1.196), DARK, MAT.glass, null, [0, 0, s]); b(5.95, 1.45, s * 1.05, .06, .15, .08, TRIM); b(7.64, .96, s * .74, .04, .1, .16, [250, 246, 228], MAT.glow); }
+  b(7.68, .94, 0, .03, .16, .5, TRIM); b(7.72, .6, 0, .08, .12, 1.0, [150, 152, 152]); b(4.36, 2.66, 0, .05, .08, .95, [200, 30, 30], MAT.glow); axles(g, P, [1.35, 6.62], .42, 1.0); for (const s of [-1, 1]) wheel(g, P(1.35, .42, s * 1.08), .42, .26, 'z'); return g.done();
+}
+// a slack rope along x from 0 to 1; whoever draws it stretches it between two hands
+export function buildRope() { const g = new Geo(), q = k => [k / 10, -.10 * Math.sin(k / 10 * Math.PI), 0]; for (let k = 0; k < 10; k++) g.tube(q(k), q(k + 1), .009, .009, [120, 98, 66], 0, 5); return g.done(); }
 // a farm tractor at its real size (4.9 x 2.6 x 2.9 m); u = 0 is the hitch
 function tractor(g, o, d) {
   const f = cart(g, o, d), G = [44, 92, 42], Y = [196, 164, 44], K = [34, 34, 34];
@@ -198,7 +234,7 @@ export function buildGate() {
     for (const x of [-.1, -3.1]) g.box([x, 1.72, z], [.07, 1.48, .07], S); for (const y of [3.24, 4]) g.box([xc, y, z], [1.5, .05, .05], S);
     g.box([-1.7, 1.18, z], [1.25, .36, .12], PAD); g.box([-1.7, .72, z], [1.3, .04, .17], [60, 62, 64]); g.box([-1.7, .30, z], [1.45, .14, .10], ALU);   // the pad, the ledge a man stands on, the steel it rides on
     for (let j = 0; j < 9; j++) g.box([-2.6 + j * .22, 1.95, z], [.012, .4, .012], S); g.box([-1.72, 2.36, z], [1, .025, .025], S); }
-  for (const [z, s] of [[w0 - .72, -1], [z1 + .72, 1]]) { for (const x of [-.5, -2.7]) wheel(g, [x, .52, z], .52, .3, 'z', S, [52, 48, 44]); g.box([xc, 1.12, z], [1.55, .05, .5], S); g.box([xc, .8, z], [1.2, .12, .12], S); g.box([-2.4, 1.42, z], [.4, .25, .28], S); for (const x of [-.4, -2.8]) g.tube([x, 1.15, z + s * .4], [x, 3.25, z - s * .62], .045, .045, S, 0, 6); }
+  for (const [z, s] of [[w0 - .42, -1], [z1 + .72, 1]]) { for (const x of [-.5, -2.7]) wheel(g, [x, .52, z], .52, .3, 'z', S, [52, 48, 44]); g.box([xc, 1.12, z], [1.55, .05, s < 0 ? .3 : .5], S); g.box([xc, .8, z], [1.2, .12, .12], S); g.box([-2.4, 1.42, z], [.4, .25, .26], S); for (const x of [-.4, -2.8]) g.tube([x, 1.15, z + s * (s < 0 ? .25 : .4)], [x, 3.25, z - s * (s < 0 ? .32 : .62)], .045, .045, S, 0, 6); }
   for (let k = 0; k < 6; k++) { const z = w0 + (k + .5) * D, c = hex(TOWEL[k]); for (const [x, s] of [[.02, 1], [-3.22, -1]]) { g.box([x, 3.6, z], [.05, .3, .27], c); g.quad([x + s * .06, 3.33, z + s * .25], [x + s * .06, 3.33, z - s * .25], [x + s * .06, 3.87, z - s * .25], [x + s * .06, 3.87, z + s * .25], [255, 255, 255], MAT.ink, [[k / 6, 1], [(k + 1) / 6, 1], [(k + 1) / 6, 0], [k / 6, 0]], [s, 0, 0]); } }
   const y0 = 3.26, z = w0 - .1; g.quad([-.2, y0, z], [-3, y0, z], [-3, y0 + .68, z], [-.2, y0 + .68, z], WHITE, MAT.sign, uvOf(SIGN.gate), [0, 0, -1]);
   tractor(g, [xc, 0, z1 + 1.35], [0, 1]); g.box([xc, .62, z1 + 1.1], [.08, .06, .5], S);   // hitched to the outside end, ready to pull it clear
@@ -215,7 +251,7 @@ const LOUD = [[164, 34, 36], [30, 74, 150], [206, 160, 46], [36, 104, 66], [98, 
 export function buildCrowd(n = 1) {
   const r = mulberry32(77), out = [], S = STAND, G = () => (r() + r() + r() + r() - 2) * .87;
   // tone and sit belong to the party, with a few who don't go along; one in twenty is a kid
-  const put = (x, y, z, sit, tone) => { const t = r() < .75 ? tone : r(), c = t < .12 ? LOUD[(r() * LOUD.length) | 0] : WEAR[Math.min(WEAR.length - 1, ((t - .12) / .88 * WEAR.length + r() * 3) | 0)], k = .72 + r() * .4, kid = r() < .05; out.push(x, y, z, c[0] * k / 255, c[1] * k / 255, c[2] * k / 255, r(), (kid ? .62 + r() * .18 : 1 + G() * .055) * (sit ? -1 : 1)); };
+  const put = (x, y, z, sit, tone) => { const t = r() < .42 ? tone : r(), c = t < .12 ? LOUD[(r() * LOUD.length) | 0] : WEAR[Math.min(WEAR.length - 1, ((t - .12) / .88 * WEAR.length + r() * 3) | 0)], k = .58 + r() * .62, kid = r() < .05; out.push(x, y, z, c[0] * k / 255, c[1] * k / 255, c[2] * k / 255, r(), (kid ? .62 + r() * .18 : 1 + G() * .055) * (sit ? -1 : 1)); };
   // the seats: parties of one to seven, and bald patches where nobody bought
   const holes = Array.from({ length: 26 }, () => [S.x0 + r() * (S.x1 - S.x0), r() * S.rows, 1.2 + r() * 3.2]);
   for (let k = 0; k < S.rows; k++) for (let x = S.x0 + 1 + r() * 2; x < S.x1 - 1;) {
@@ -226,6 +262,7 @@ export function buildCrowd(n = 1) {
   // the rail: knots two and three deep, touching, then bare fence; thickest at the wire
   for (let x = -285; x < 145;) { const m = 2 + ((r() * r() * 9) | 0), tone = r(), w = m * .3; if (r() < .42 + .55 * Math.exp(-((x / 85) ** 2))) for (let j = 0; j < m; j++) { const deep = r() < .55 ? 0 : r() < .7 ? 1 : 2; put(x + w * (j + .5) / m * 1.6 + (r() - .5) * .22, .03, WIDTH + 3.45 + deep * .62 + r() * .28, false, tone); } x += w * 1.6 + .25 + r() * r() * 5; }
   for (let k = 0; k < 170; k++) { const x = -280 + r() * 420, tone = r(), z = WIDTH + 6 + r() * 7; put(x, .03, z, false, tone); if (r() < .6) put(x + .5 + r() * .2, .03, z + r() * .3, false, tone); }   // and the ones walking about behind
+  for (let k = 0; k < 34; k++) { const x = -330 + r() * 410, tone = r(); put(x, .03, -2 * 128 - WIDTH - 5 - r() * 7, false, tone); if (r() < .5) put(x + .6 + r() * .3, .03, -2 * 128 - WIDTH - 6 - r() * 5, false, tone); }   // stable hands
   return new Float32Array(out);
 }
 
@@ -267,9 +304,12 @@ float cloud(vec3 p){ if(uCloud<=0.) return 1.; vec2 q=(p.xz+uSun.xz/max(uSun.y,.
 // night: 32 masts a row; how much of their light gets here (bright pools that zigzag from rail to rail, nothing past the outside fence)
 float along(vec2 p){ vec2 q=abs(p+vec2(96.,128.)); return min(q.x,234.)+atan(max(q.x-234.,0.),q.y+.001)*128.; }
 float reach(vec3 p){ float w=lane(p.xz),c=cos(along(p.xz)*.115536); return (.035+.965*exp(-pow(max(0.,abs(w-8.)-14.)/9.,2.)))*(1.+.24*c*(2.*smoothstep(0.,22.,w)-1.)); }
+// at night: the lamps over the shed row, and the road lights round the far turn
+vec3 porch(vec3 p){ float k=0.; if(p.z<-281.&&p.x>-326.&&p.x<96.){ vec3 d=vec3(mod(mod(p.x+331.,62.)-31.,15.2)-7.6,p.y-3.2,p.z+290.2); k=1.5/(1.+dot(d,d)*.30); }
+ else if(p.x<-338.){ vec2 q=-(p.xz+vec2(330.,128.)); float r=length(q),f=atan(q.x,q.y); f-=(floor(f/.43)+.5)*.43; vec3 d=vec3(f*r,(p.y-6.)*.6,r-156.5); k=1.1/(1.+dot(d,d)*.035); } return vec3(1.,.62,.30)*k*step(.5,uNight); }
 vec3 lamps(vec3 p,vec3 n,float wrap,float push,float bias,bool map){ vec3 s=vec3(0.); float a=6.2832*ign(gl_FragCoord.xy); gVis=0.;
  for(int i=0;i<4;i++){ float nl=dot(n,uLd[i])*(1.-wrap)+wrap,v=1.; vec3 q=(uLM[i]*vec4(p+n*push,1.)).xyz*.5+.5; vec2 e=abs(q.xy-.5);
-  if(map&&nl>0.&&max(e.x,e.y)<.48&&q.z<1.){ vec2 r=vec2(cos(a),sin(a))*uSoft,o=vec2(float(i&1),float(i>>1)); v=.5*(texture(uShMap,vec3((q.xy+r+o)*.5,q.z-bias))+texture(uShMap,vec3((q.xy-r+o)*.5,q.z-bias))); }
+  if(map&&nl>0.&&max(e.x,e.y)<.48&&q.z<1.){ vec2 r=vec2(cos(a),sin(a))*uSoft,o=vec2(float(i&1),float(i>>1)); v=.25*(texture(uShMap,vec3((q.xy+r+o)*.5,q.z-bias))+texture(uShMap,vec3((q.xy-r+o)*.5,q.z-bias))+texture(uShMap,vec3((q.xy+vec2(-r.y,r.x)*.6+o)*.5,q.z-bias))+texture(uShMap,vec3((q.xy+vec2(r.y,-r.x)*.6+o)*.5,q.z-bias))); a+=.8; }
   s+=uLc[i]*max(nl,0.)*v; if(i==0) gVis=v; } float h=reach(p); gVis*=h; return s*h; }
 // everything that comes straight from the sun or the lamps. gVis: how much of it gets through, for the highlights
 vec3 beam(vec3 p,vec3 n,float wrap,float push,float bias,float own){ if(uNight>.5) return lamps(p,n,wrap,push,bias,true);
@@ -282,13 +322,20 @@ const LIGHTV = `uniform vec3 uSun; uniform float uHard;`;
 const VLIGHT = `uniform vec3 uSun,uEye; uniform float uTime; float fixedVis(vec3 p){ vec2 d=uSun.xz/max(uSun.y,.08); vec2 r=p.xz+d*(25.6-p.y); float v=1.; if(p.y<25.) v=1.-smoothstep(-.3,.3,r.y-35.)*(1.-smoothstep(73.6,74.4,r.y))*step(abs(r.x+70.),168.); return v; }`;
 // a bone is half an angle and half a slide (downsHorse.js): summed by weight they bend a joint without pinching it
 const BONE = `uniform vec4 uB[40]; vec2 turn(vec2 r,vec2 p){ return vec2(r.x*p.x-r.y*p.y,r.y*p.x+r.x*p.y); }
-vec4 bend(uvec4 b,vec4 w){ vec4 s=uB[b.x]*w.x+uB[b.y]*w.y+uB[b.z]*w.z+uB[b.w]*w.w; float k=1./dot(s.xy,s.xy); return vec4(s.x*s.x-s.y*s.y,2.*s.x*s.y,2.*turn(s.xy,s.zw))*k; }`;
+vec4 bend(uvec4 b,vec4 w){ vec4 s=uB[b.x]*w.x+uB[b.y]*w.y+uB[b.z]*w.z+uB[b.w]*w.w; float k=1./dot(s.xy,s.xy); return vec4(s.x*s.x-s.y*s.y,2.*s.x*s.y,2.*turn(s.xy,s.zw))*k; }
+// no two horses are built alike: barrel width, tuck of the belly, crest and size of the head. leg: 4 and up is the trunk; h: how high up the leg
+uniform float uMan; vec3 stand(vec3 q,uvec4 b,vec4 w){ float k=0.; for(int i=0;i<4;i++) k+=w[i]*(b[i]==32u?-.14*clamp((q.x+.10)/.38,0.,1.):b[i]==33u||b[i]==34u?-.14:b[i]==36u||b[i]==38u?.13*clamp((q.x-.355)/.243,0.,1.):0.); if(uMan<.5) return q; float s=sign(q.z),z=abs(q.z); uint m=b.x;   // on foot: a loose jacket and trousers over the same bones, knees together, hands apart
+ vec4 a=m==29u||m==30u?vec4(-.10,1.66,.436,1.784):m==32u?vec4(-.10,1.66,.279,1.603):m==33u?vec4(.279,1.603,.038,1.281):m==35u||m==37u?vec4(.436,1.784,.355,1.584):vec4(0.); if(a.w>0.){ vec2 u=a.zw-a.xy; float l=length(u); u/=l; float t=clamp(dot(q.xy-a.xy,u)/l,0.,1.); vec2 p=vec2(-u.y,u.x); float d=dot(q.xy-a.xy,p),c=m==32u?mix(.09,.24,t):m==33u?.24:m==29u||m==30u?0.:.20,g=m==32u?1.22:m==33u?1.34:m==29u?1.32:m==30u?mix(1.26,1.04,smoothstep(.3,1.,t)):1.2; q.xy+=p*d*(g-1.); z=c+(z-c)*g; } q.z=s*(z+k); return q; }
+uniform vec4 uBody; vec3 build(vec3 q,float leg,float h){ float t=leg<3.5?smoothstep(.60,.95,h):1.,tr=t*smoothstep(1.05,.75,q.x)*smoothstep(-1.15,-.95,q.x); q.z*=1.+(uBody.x-1.)*tr;
+ q.y-=uBody.y*tr*smoothstep(1.25,.85,q.y)*smoothstep(-.55,-.2,q.x)*smoothstep(.6,.2,q.x); q.y+=uBody.z*smoothstep(.6,.85,q.x)*smoothstep(1.15,.95,q.x)*smoothstep(1.45,1.7,q.y);
+ float k=1.+(uBody.w-1.)*smoothstep(1.08,1.22,q.x)*step(1.2,q.y)*t; q.xy=vec2(1.193,1.665)+(q.xy-vec2(1.193,1.665))*k; q.z*=k; return q; }`;
 // a horse's coat: two soft highlights stretched across the lie of the hair (Scheuermann), the sky on the topline
 const COAT = `vec2 turn(vec2 r,vec2 p){ return vec2(r.x*p.x-r.y*p.y,r.y*p.x+r.x*p.y); }
 float lobe(vec3 n,vec3 T,vec3 H,float al,float ac){ vec3 B=normalize(cross(n,T)); T=cross(B,n); float nh=max(dot(n,H),.05),a=dot(T,H)/al,b=dot(B,H)/ac; return exp(-(a*a+b*b)/(nh*nh)); }
-vec3 coat(vec3 b,vec3 n,vec3 V,vec3 T,vec3 L,float vis,float ao,float hair,float wet,float dry,float k){ T=normalize(T-n*dot(T,n)); vec3 H=normalize(uSun+V); float nl=dot(n,uSun);
+vec3 coat(vec3 b,vec3 n,vec3 V,vec3 T,vec3 L,float vis,float ao,float hair,float wet,float dry,float k,float gl){ T=normalize(T-n*dot(T,n)); vec3 H=normalize(uSun+V); float nl=dot(n,uSun);
  float r1=lobe(n,normalize(T+n*(.10+.25*hair)),H,mix(.30,.18,wet),mix(.62,.42,wet)),r2=lobe(n,normalize(T-n*(.12-.30*hair)),H,.46,.90);
- vec3 c=b*(amb(n)*ao+L*mix(1.,ao,.35)); c+=uSunC*vis*max(nl,0.)*dry*ao*k*(vec3(mix(.040,.13,wet))*r1+b*.50*r2);
+ vec3 c=b*(amb(n)*ao+L*mix(1.,ao,.35)); c+=uSunC*vis*max(nl,0.)*dry*ao*k*gl*(mix(vec3(mix(.040,.13,wet)),b*.6,.35)*r1+b*.50*r2); c+=b*amb(n)*pow(1.-max(dot(n,V),0.),3.)*.8*(1.-wet)*dry;   // short hair glows at the rim, plastic doesn't
+
  float g=pow(1.-max(dot(n,V),0.),4.); return c+amb(reflect(-V,n))*ao*dry*(.022+.24*g*smoothstep(-.55,.15,n.y))*(1.+1.2*wet); }`;
 export const SH = {
   world: [`#version 300 es
@@ -310,36 +357,42 @@ void main(){ vec3 n=normalize(vN), b=vC; vec3 V=normalize(uEye-vP); float ao=1.,
    ao=mix(1.,.55+.9*t.a,.6); b=mix(b,vec3(.72,.75,.80),uSnow*.55*smoothstep(.50,.78,g2.g*.6+t2.r*.4)*(1.-path*.7)); vis=uNight>.5?1.:railVis(vP); }
  else if(vM==2){ vec2 q=vP.xz; vec4 t=texture(uGrass,q*.55), t2=texture(uGrass,q.yx*.13+.2), g=texture(uNoise,q*.006), g2=texture(uNoise,q*.06); float ln=lane(q), crs=step(-24.2,ln)*step(ln,-6.8), mow=mix(.5,smoothstep(.44,.56,abs(fract(ln/4.8+.012*g2.r)-.5)*2.),crs);
    float l=(t.r-.5)*.9+(t2.r-.5)*.8; vec3 lo=vec3(.030,.052,.014),hi=vec3(.115,.150,.046); b=mix(lo,hi,clamp(.42+l+.20*(g.r-.5)*2.+.20*(mow-.5),0.,1.2)); b=mix(b,vec3(.17,.14,.07),smoothstep(.50,.80,g.g*.55+g2.g*.45)*.38); b*=mix(vec3(.72,.80,.86),vec3(1.28,1.18,.98),smoothstep(.3,.7,texture(uNoise,q*.0017+.3).r));   // tired patches, and the slow drift a big lawn has
-   if(q.y<20.) b=mix(b,vec3(.050,.036,.020)*(.6+.8*t.r),.85*smoothstep(14.,24.,ln-22.+(g2.r-.5)*8.));   // leaf litter under the wood
+   if(q.y<20.) b=mix(b,vec3(.105,.078,.046)*(.6+.8*t.r),.85*smoothstep(14.,24.,ln-22.+(g2.r-.5)*8.));   // leaf litter under the wood
    b=mix(b,vec3(.27,.196,.128),.55*smoothstep(1.1,0.,abs(ln-11.)-11.4+(g2.g-.5)*1.4));   // dirt thrown over the rail
    n=normalize(vec3((t.g-.5)*1.1,1.,(t.b-.5)*1.1)); ao=.62+.55*t.a; vis=uNight>.5?1.:railVis(vP);
    b=mix(b,vec3(.72,.77,.85)*(.88+.24*t2.r),uSnow*smoothstep(.10,.28,g.r*.4+g2.g*.4+t.r*.12)); }
  else if(vM==3){ vec2 q=vP.xz*.08; vec3 r=vec3(texture(uNoise,q+uTime*.01).r-.5,0.,texture(uNoise,q.yx-uTime*.012).g-.5); n=normalize(vec3(0.,1.,0.)+r*.22); float f=.03+.97*pow(1.-max(dot(n,V),0.),4.); vec3 R=reflect(-V,n); b=mix(vec3(.02,.03,.03)*(uAmbT+uSunC*.2),mix(uFog,uAmbT,smoothstep(0.,.5,R.y)),f); float sp=pow(max(dot(R,uSun),0.),220.); o=vec4(finish(b+uSunC*sp*6.,vP),far()); return; }
  else if(vM==4){ o=vec4(finish(b*(1.1+uNight*7.),vP),far()); return; }
- else if(vM==11){ o=vec4(uNight>.5?vec3(1.):finish(vec3(.30,.31,.32)*(amb(n)+uSunC*max(dot(n,uSun),0.)),vP),far()); return; }
+ else if(vM==11){ o=vec4(uNight>.5?min(vec3(1.),vC*1.1):finish(vec3(.30,.31,.32)*(amb(n)+uSunC*max(dot(n,uSun),0.)),vP),far()); return; }
  else if(vM==5) b=pow(texture(uSign,vU).rgb,vec3(2.2))*.8;
  else if(vM==6){ vec3 t=pow(texture(uTote,vU).rgb,vec3(2.2)); vec2 L=fract(vU*vec2(192.,62.))-.5; t*=mix(1.,smoothstep(.62,.25,length(L))*1.7,1.-smoothstep(.2,.7,fwidth(vU.x*192.))); o=vec4(finish(t*mix(1.5,1.1,uNight)+vec3(.004),vP),far()); return; }
  else if(vM==10){ float w=texture(uNoise,vP.xz*.9).r*.55+texture(uNoise,vP.xz*.21).g*.45,k=texture(uDirt,vP.xz*.46).r; b=mix(vec3(.17,.12,.078)*(.6+.9*k),vec3(.62,.60,.55)*(.7+.5*k),.35+.6*smoothstep(.20,.42,w)); }
  else if(vM==9){ vec4 t=texture(uInk,vU); b=pow(t.rgb,vec3(2.2)); }
- else if(vM==7){ float a=texture(uNoise,vP.xz*.21+vP.y*.17).r,c=texture(uNoise,vP.xy*.9+vP.z*.6).g; b*=.45+.75*a+.45*c; }
- else if(vM==8){ vec2 id=floor(vU*vec2(1.,1.)); float f=step(.05,fract(vU.x))*step(.05,vU.y); vec3 R=reflect(-V,normalize(n+vec3((fract(sin(id.x*91.7)*437.)-.5)*.03,0.,0.))); float F=.06+.9*pow(1.-abs(dot(n,V)),4.); vec3 g=mix(vec3(.012,.016,.018),mix(uFog,uAmbT,clamp(R.y*2.,0.,1.)),F); g+=vec3(1.,.66,.34)*uNight*.55*step(.4,texture(uNoise,vec2(id.x*.137,.3)).r)*(.5+.5*vU.y); b=vec3(.5); vec3 fr=b*(amb(n)+uSunC*max(dot(n,uSun),0.)); o=vec4(finish(mix(fr,g,f),vP),far()); return; }
- else if(vM==0){ float a=texture(uNoise,vP.xy*.23+vP.z*.19).r,c=texture(uNoise,vec2(vP.x+vP.z,vP.y*.35)*.9).g; b*=.80+.24*a+.14*c; b=mix(b,vec3(.24,.175,.115),.55*smoothstep(.75,.0,vP.y+(c-.5)*.5)*step(abs(lane(vP.xz)-11.),14.)); ao=mix(.62,1.,smoothstep(0.,.5,vP.y+max(0.,n.y))); }   // weather on everything man made
- if(uSnow>0.&&vM!=1&&vM!=2&&vM!=10) b=mix(b,vec3(.74,.78,.86),uSnow*smoothstep(.35,.75,n.y+(vM==7?.12:0.)));
+ else if(vM==7){ float a=texture(uNoise,vP.xz*.21+vP.y*.17).r,c=texture(uNoise,vP.xy*.9+vP.z*.6).g; b*=.45+.75*a+.45*c; if(vU.y>0.){ vec2 q=vec2(vU.x,vP.y); float k=texture(uNoise,q*vec2(.055,.075)).r*.6+texture(uNoise,q*.21).g*.4,m=texture(uNoise,q*.55).b; if(vU.y>.30+.95*k+.35*(m-.5)) discard; b*=mix(.30,1.15,smoothstep(.0,.85,vU.y))*(.35+1.5*smoothstep(.36,.66,k*.55+m*.45)); } }   // the hedge: ragged on top, dark at its foot, lit in clumps
+ else if(vM==8){ vec2 id=floor(vU*vec2(1.,1.)); float f=max(step(.05,fract(vU.x))*step(.05,vU.y),step(dot(vU,vU),0.)); vec3 R=reflect(-V,normalize(n+vec3((fract(sin(id.x*91.7)*437.)-.5)*.03,0.,0.))); float F=.06+.9*pow(1.-abs(dot(n,V)),4.); vec3 g=mix(vec3(.012,.016,.018),mix(uFog,uAmbT,clamp(R.y*2.,0.,1.)),F); g+=vec3(1.,.66,.34)*uNight*.55*step(.4,texture(uNoise,vec2(id.x*.137,.3)).r)*(.5+.5*vU.y); b=vec3(.5); vec3 fr=b*(amb(n)+uSunC*max(dot(n,uSun),0.)); o=vec4(finish(mix(fr,g,f),vP),far()); return; }
+ else if(vM==0||vM==12){ float a=texture(uNoise,vP.xy*.23+vP.z*.19).r,c=texture(uNoise,vec2(vP.x+vP.z,vP.y*.35)*.9).g; b*=.80+.24*a+.14*c; b=mix(b,vec3(.24,.175,.115),.55*smoothstep(.75,.0,vP.y+(c-.5)*.5)*step(abs(lane(vP.xz)-11.),14.)); ao=mix(.62,1.,smoothstep(0.,.5,vP.y+max(0.,n.y))); }   // weather on everything man made
+ if(uSnow>0.&&vM!=1&&vM!=2&&vM!=10&&vM!=12) b=mix(b,vec3(.74,.78,.86),uSnow*smoothstep(.35,.75,n.y+(vM==7?.12:0.)));
  if(vP.z>35.) ao*=mix(1.,.42,smoothstep(37.,60.,vP.z)*(1.-smoothstep(24.,27.,vP.y)));
  // the ground isn't in the shadow map, so a hoof's shadow can start right at the hoof
  bool gr=vM==1||vM==2||vM==10; vec3 G=normalize(vN),L; if(gr) L=beam(vP,vec3(0.,1.,0.),0.,.004,.00004,vis)*max(dot(n,uSun),0.)/max(uSun.y,.05); else L=beam(vP,G,0.,.035,.0007,vis)*(uNight>.5?1.:max(dot(n,uSun),0.)/max(dot(G,uSun),.05));
- o=vec4(finish(b*(amb(n)*ao*mix(1.,mix(.9,1.,gVis),uCloud)+L),vP),far()); }`],
+ o=vec4(finish(b*(amb(n)*ao*mix(1.,mix(.9,1.,gVis),uCloud)+L+porch(vP)*(.35+.65*clamp(gr?1.:n.z+abs(n.x)*.5,0.,1.))),vP),far()); }`],
   horse: [`#version 300 es
 precision highp float; precision highp int; layout(location=0) in vec3 aP; layout(location=1) in vec2 aK; layout(location=2) in uvec4 aB; layout(location=3) in vec4 aW; layout(location=4) in vec2 aU; layout(location=5) in vec4 aT;
-uniform mat4 uVP,uModel; uniform vec4 uSock; out vec3 vP,vL,vT; out vec2 vU,vR; out vec4 vK; ${BONE}
-void main(){ vec4 x=bend(aB,aW); vL=aP*2.; vec4 p=uModel*vec4(turn(x.xy,vL.xy)+x.zw,vL.z,1.); vP=p.xyz; vR=x.xy; vU=aU; vT=aT.xyz*1.008; int leg=int(aK.x+.5); vK=vec4(leg<4?uSock[leg]:0.,aK.y*1.2/255.,leg<4?0.:1.,aT.w*127.); gl_Position=uVP*p; }`,
+uniform mat4 uVP,uModel; uniform vec4 uSock,uSway; uniform vec2 uEar; out vec3 vP,vL,vT; out vec2 vU,vR; out vec4 vK; ${BONE}
+void main(){ vec4 x=bend(aB,aW); vL=aP*2.; vec3 q=build(vL,aK.x,aK.y*1.2/255.); if(aT.w>.5/127.&&aT.w<1.5/127.){ float k=aK.y/255.; if(vL.x<0.) q.z+=uSway.x*k*k+.02*k*sin(uSway.y*19.-k*6.); else { if(uEar.y>.5){ q.z=-q.z; vL.z=-vL.z; } q.y+=k*k*uSway.z*(.035+.055*sin(6.283*(uSway.w-.12)-k*2.2)); q.x-=.03*k*k*uSway.z; q.z+=.012*k*sin(uSway.y*23.+vL.x*17.)*uSway.z; } }
+ else if(vL.y>1.79&&vL.x>1.17) q.x-=uEar.x*(vL.y-1.79);
+ vec4 p=uModel*vec4(turn(x.xy,q.xy)+x.zw,q.z,1.); vP=p.xyz; vR=x.xy; vU=aU; vT=aT.xyz*1.008; int leg=int(aK.x+.5); vK=vec4(leg<4?uSock[leg]:0.,aK.y*1.2/255.,leg<4?0.:1.,aT.w*127.); gl_Position=uVP*p; }`,
   `#version 300 es
-precision highp float; in vec3 vP,vL,vT; in vec2 vU,vR; in vec4 vK; out vec4 o; uniform mat4 uModel; uniform sampler2D uHN,uHM; uniform vec3 uCoat[6]; uniform vec4 uMark; uniform float uHoodOn; ${LIGHT} ${COAT}
+precision highp float; in vec3 vP,vL,vT; in vec2 vU,vR; in vec4 vK; out vec4 o; uniform mat4 uModel; uniform sampler2D uHN,uHM; uniform vec3 uCoat[6]; uniform vec4 uMark; uniform float uHoodOn,uGloss; ${LIGHT} ${COAT}
 void main(){ vec3 V=normalize(uEye-vP); vec2 r=normalize(vR); vec4 m=texture(uHM,vU); vec3 bn=normalize(texture(uHN,vU).xyz*2.-1.), n=normalize(mat3(uModel)*vec3(turn(r,bn.xy),bn.z)); float px=length(fwidth(vP)), near=1.-smoothstep(.006,.022,px);
  vec3 T=mat3(uModel)*vec3(turn(r,vT.xy),vT.z); float part=vK.w, h=vK.y, trunk=vK.z; vec3 L=vL; float ao=m.g*m.g;
  vec4 nz=texture(uNoise,L.xy*vec2(.9,1.3)+L.z*.7), fz=texture(uNoise,L.xy*6.+L.z*4.); float hair=texture(uNoise,vec2(dot(L.xy,vT.xy)*3.,dot(L.xy,vec2(-vT.y,vT.x))*30.)+L.z).r-.5;
  if(part>1.5){ vec3 H=normalize(uSun+V); vec3 c=vec3(.010,.006,.004)*(amb(n)+uSunC*max(dot(n,uSun),0.)); c+=amb(reflect(-V,n))*(.03+.4*pow(1.-max(dot(n,V),0.),4.))+uSunC*.9*pow(max(dot(n,H),0.),180.); o=vec4(finish(c,vP),0.); return; }
- float mane=step(.5,part); if(mane>.5&&near>.3){ vec2 e=normalize(vT.xy+1e-4); float k=texture(uNoise,vec2(dot(L.xy,e)*.9+L.z,dot(L.xy,vec2(-e.y,e.x))*15.+L.z*9.)).r; if(k<.36) discard; }
+ // mane and tail: strips (downsHorse.js hair) cut into strands about three pixels wide at any distance, dark at the root, thin at the edges and tips
+ float mane=step(.5,part),cov=1.,al=1.; if(mane>.5){ float root=h/1.2,c=vU.x*4.,u=root*.18; c+=.004*sin(root*7.+c*50.); float l=log2(.30/max(px,.0004)),f0=exp2(floor(l));
+  float s0=textureLod(uNoise,vec2(u*.10+f0*.013,c*f0/64.),0.).b,s1=textureLod(uNoise,vec2(u*.10+f0*.026,c*f0/32.),0.).b,st=clamp((mix(s0,s1,fract(l))-.5)*1.7+.5,0.,1.),cl=textureLod(uNoise,vec2(u*.10+.36,c*1.7),0.).b; cov=st*.55+cl*.45;
+  float ed=abs(vU.y*2.-1.); al=smoothstep(-.09,.09,cov-(.24+.34*ed*ed*ed+.24*smoothstep(.45,1.,root)+.30*smoothstep(.10,.0,root)*step(0.,L.x))); if(al<.02||uHoodOn>.5&&L.x>1.17) discard;
+  vec3 sm=normalize(vec3(turn(r,L.x<0.?vec2(-.25,(L.y-1.02-(L.x+1.6)*.42)*4.):vec2(-.25,.7)),L.z*(L.x<0.?18.:9.))),acr=normalize(cross(sm,vec3(turn(r,vT.xy),vT.z))); n=normalize(mat3(uModel)*(sm+acr*((st-.5)*1.1+(cl-.5)*.9))); hair=(st-.5)*1.6; ao=(.30+1.0*cov)*mix(.5,1.,smoothstep(0.,.4,root)); cov=st; h=root; }
  float head=trunk*(1.-mane)*smoothstep(0.,.06,L.x-1.08-(L.y-1.47)*.15);
  vec3 b=mix(uCoat[0],uCoat[1],trunk*(1.-head)*clamp(smoothstep(1.02,.76,L.y)+.55*smoothstep(.16,.0,length((L.xy-vec2(-.42,.93))*vec2(1.,.6))),0.,1.));
  b*=mix(.86,1.14,nz.r)*pow(m.r*2.,1.5)*(1.+.30*hair*near);
@@ -349,28 +402,33 @@ void main(){ vec3 V=normalize(uEye-vP); vec2 r=normalize(vR); vec4 m=texture(uHM
  vec2 fd=vec2(.6977,-.7164); float fu=dot(L.xy-vec2(1.193,1.665),fd)/.464; b=mix(b,vec3(.68,.57,.48),uMark.x*head*smoothstep(.45,.62,dot(bn.xy,vec2(.7164,.6977)))*(1.-smoothstep(.016,.024,abs(L.z)*(1.2-.35*fu)+rag*.35))*smoothstep(.14,.24,fu));   // a blaze
  float hoof=(1.-trunk)*smoothstep(.35,.6,m.b)*(1.-smoothstep(.135,.175,h)); b=mix(b,vec3(.125,.10,.08)*(.6+.8*m.r),hoof);
  float cloth=0.; if(uHoodOn>.5){ cloth=head*smoothstep(.50,.485,fu)*smoothstep(.034,.039,length(L.xy-vec2(1.318,1.613)))*(1.-smoothstep(1.765,1.785,L.y)); b=mix(b,uCoat[4]*(.85+.3*fz.g),cloth); }
- b=mix(b,uCoat[3]*(.55+.9*m.r),mane);
+ b=mix(b,uCoat[3]*(.35+1.0*cov)*mix(.75,1.25,h),mane);
+ b=mix(b,b*vec3(1.18,.98,.80),.5*smoothstep(.3,.8,nz.g)*(1.-mane));   // sun-faded patches
  float wet=uMark.y*smoothstep(.35,.75,nz.g+.35*smoothstep(.3,.7,L.x)); b*=1.-.42*wet*(1.-cloth);
  float fwd=max(dot(vec3(turn(r,bn.xy),bn.z),vec3(1.,.12,0.)),0.), low=(1.-trunk)*smoothstep(.62,.12,h); float d=uMark.z*(.75*fwd+1.05*low+.22*trunk*smoothstep(1.0,.75,L.y)), sp=fz.b*.6+texture(uNoise,L.xy*19.+L.z*7.).r*.4; d=smoothstep(.62,.38,sp+.38-d*.75)*(1.-mane*.6); b=mix(b,uCoat[5]*(.8+.4*fz.r),d*.85);
  vec3 bm=beam(vP,n,.14,.035,.0007,1.); float vis=gVis; ao*=mix(.62,1.,smoothstep(.0,.9,vP.y));
- vec3 c=coat(b,n,V,T,bm,vis,ao,hair*near,wet,(1.-d)*(1.-.75*cloth)*(1.-.5*hoof),mix(1.,1.5,mane)); o=vec4(finish(c,vP),0.); }`],
+ vec3 c=coat(b,n,V,T,bm,vis,ao,hair*near,wet,(1.-d)*(1.-.75*cloth)*(1.-.5*hoof),mix(1.,1.5,mane),mix(uGloss*(.45+2.4*nz.r*fz.g)*mix(1.,.45,smoothstep(1.,.8,L.y)*trunk),1.,mane)); o=vec4(finish(c,vP),mane*al); }`],
   // the jockey and the tack: one mesh, a number on every triangle saying what it is made of
   kit: [`#version 300 es
 precision highp float; precision highp int; layout(location=0) in vec3 aP; layout(location=1) in vec2 aK; layout(location=2) in uvec4 aB; layout(location=3) in vec4 aW; layout(location=4) in vec2 aU; layout(location=5) in vec4 aT;
 uniform mat4 uVP,uModel; uniform float uSelf,uWind,uTime; out vec3 vP,vL; out vec2 vU,vR,vK; out float vCut; flat out int vM; ${BONE}
-void main(){ vec4 x=bend(aB,aW); vM=int(aT.w*127.+.5); vL=aP*2.4; vec3 q=vL; float f=vM==1?.0045:vM==2?.003:vM==8?.006*aK.y/255.:0.; q.yz+=f*uWind*vec2(sin(q.x*38.+uTime*37.+q.z*9.),sin(q.x*31.+uTime*29.+q.y*14.));
- if(vM==14&&uWind<.5) q.z+=sign(q.z)*.10*4.*aW.x*(1.-aW.x)*step(.02,aW.y); vec4 p=uModel*vec4(turn(x.xy,q.xy)+x.zw,q.z,1.); vCut=0.; if(uSelf>.5&&vM<10&&vM!=8){ for(int i=0;i<4;i++) if(aB[i]!=36u&&aB[i]!=38u) vCut+=aW[i]; }
+void main(){ vec4 x=bend(aB,aW); vM=int(aT.w*127.+.5); vL=aP*2.4; vec3 q=aB.x<29u?build(vL,4.,1.):stand(vL,aB,aW); float f=vM==1?.0045:vM==2?.003:vM==8?.006*aK.y/255.:0.; q.yz+=f*uWind*vec2(sin(q.x*38.+uTime*37.+q.z*9.),sin(q.x*31.+uTime*29.+q.y*14.));
+ if(vM==14&&uWind<.5) q.z+=sign(q.z)*.10*4.*aW.x*(1.-aW.x)*step(.02,aW.y); if(vM==8){ q.z+=sign(q.z)*.012*smoothstep(.02,.10,abs(q.z)); q.y+=.010*(1.-smoothstep(.05,.25,abs(q.z))); } vec4 p=uModel*vec4(turn(x.xy,q.xy)+x.zw,q.z,1.); vCut=0.; if(uSelf>.5&&vM<10&&vM!=8){ for(int i=0;i<4;i++) if(aB[i]!=36u&&aB[i]!=38u) vCut+=aW[i]; } if(uSelf>.5&&vM==17||uMan>.5&&(vM==6||vM==9||vM==15)) vCut=1.;   // on his helmet: no head, and none of the bridle that only he could see edge on
+
  vP=p.xyz; vR=x.xy; vU=aU; vK=aK/255.; gl_Position=uVP*p; }`,
   `#version 300 es
 precision highp float; precision highp int; in vec3 vP,vL; in vec2 vU,vR,vK; in float vCut; flat in int vM; out vec4 o; uniform mat4 uModel; uniform sampler2D uJN,uTex; uniform vec3 uPal[5]; uniform vec4 uMark; uniform float uRow,uWind; ${LIGHT} ${COAT}
 void main(){ if(vCut>.5) discard; vec3 V=normalize(uEye-vP); vec2 r=normalize(vR); vec3 t=texture(uJN,vU,vM==1||vM==2?2.2:vM==3?1.2:0.).xyz*2.-1.; float len=length(t), ao=clamp((len-.42)/.58,.12,1.); t/=max(len,.01); float px=length(fwidth(vP));
  if(vM==1||vM==8){ float w=texture(uNoise,vL.xy*1.9).r*6., a=(1.-smoothstep(.01,.05,px))*uWind; t=normalize(t+vec3(.30*cos(vL.x*70.+w+uTime*31.),.16*cos(vL.x*44.+vL.y*31.+w-uTime*24.),0.)*a*(vM==1?1.:.45)); }
- vec3 n=normalize(mat3(uModel)*vec3(turn(r,t.xy),t.z)); vec4 fz=texture(uNoise,vL.xy*6.+vL.z*4.); vec3 b=vec3(.02); float gl=.03,pw=20.,fuzz=0.;
+
+ vec3 n=normalize(mat3(uModel)*vec3(turn(r,t.xy),t.z));
+ if(uWind<.5&&vM>0&&vM<4){ vec3 f=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(f,V)<0.) f=-f; n=normalize(mix(f,n,smoothstep(.45,.95,ao)*step(-.15,dot(n,V)))); ao=mix(ao,1.,.75); }   // baked in the racing crouch: sitting or standing, what was a deep crease is open cloth
+ vec4 fz=texture(uNoise,vL.xy*6.+vL.z*4.); vec3 b=vec3(.02); float gl=.03,pw=20.,fuzz=0.;
  if(vM==0){ b=uPal[2]; gl=.04; pw=12.; }
- else if(vM==1){ b=pow(texture(uTex,vec2(clamp(vK.x,.004,.996)*.5,(uRow+clamp(vK.y,.01,.99))/8.)).rgb,vec3(2.2))*.86; gl=.10; pw=14.; fuzz=.10; }
+ else if(vM==1){ b=uRow>6.5?uPal[4]:pow(texture(uTex,vec2(clamp(vK.x,.004,.996)*.5,(uRow+clamp(vK.y,.01,.99))/8.)).rgb,vec3(2.2))*.86; gl=.10; pw=14.; fuzz=.10; }
  else if(vM==2){ b=uPal[0]*.86; gl=.10; pw=14.; fuzz=.10; }
- else if(vM==3){ b=vec3(.68,.67,.69); gl=.02; pw=8.; fuzz=.08; }
- else if(vM==4){ b=vec3(.016,.015,.016); gl=.16; pw=34.; }
+ else if(vM==3){ b=uRow>6.5?uPal[3]*(.8+.4*fz.g):vec3(.68,.67,.69); gl=.02; pw=8.; fuzz=.08; }
+ else if(vM==4){ b=vec3(.016,.015,.016); gl=.16; pw=34.; if(uRow>6.5){ float s=smoothstep(1.315,1.305,vL.y); b=mix(uPal[3]*(.8+.4*fz.g),vec3(.045,.028,.018),s); gl=.03+.05*s; } }
  else if(vM==5){ b=uPal[1]*.86; gl=.10; pw=16.; fuzz=.06; }
  else if(vM==6){ b=vec3(.050,.022,.006); gl=1.2; pw=120.; }
  else if(vM==7){ b=vec3(.022); }
@@ -384,8 +442,8 @@ void main(){ if(vCut>.5) discard; vec3 V=normalize(uEye-vP); vec2 r=normalize(vR
  c+=uSunC*vis*max(nl,0.)*ao*(1.-d)*gl*(b*.5+.5*(vM==1||vM==2||vM==5?b+.12:vM==8?b:vec3(1.)))*pow(max(dot(n,H),0.),pw); float g=pow(1.-max(dot(n,V),0.),4.); c+=amb(reflect(-V,n))*ao*(1.-d)*(vM==6||vM==13?.24+g*.22:vM==4||vM==10?.02+g*.2:.008+g*.05)+b*amb(n)*fuzz*g*4.; o=vec4(finish(c,vP),0.); }`],
   // the sun's view: depth only
   horseSun: [`#version 300 es
-precision highp float; layout(location=0) in vec3 aP; layout(location=2) in uvec4 aB; layout(location=3) in vec4 aW; layout(location=5) in vec4 aT; uniform mat4 uVP,uModel; uniform float uK; ${BONE}
-void main(){ vec4 x=bend(aB,aW); gl_Position=uVP*uModel*vec4(turn(x.xy,aP.xy*uK)+x.zw,aP.z*uK,1.); }`,
+precision highp float; layout(location=0) in vec3 aP; layout(location=1) in vec2 aK; layout(location=2) in uvec4 aB; layout(location=3) in vec4 aW; uniform mat4 uVP,uModel; uniform float uK; ${BONE}
+void main(){ vec4 x=bend(aB,aW); vec3 q=aP*uK; q=aB.x>28u?stand(q,aB,aW):uK>2.1?build(q,4.,1.):build(q,aK.x,aK.y*1.2/255.); gl_Position=uVP*uModel*vec4(turn(x.xy,q.xy)+x.zw,q.z,1.); }`,
   `#version 300 es
 precision mediump float; void main(){}`],
   worldSun: [`#version 300 es
@@ -398,25 +456,26 @@ precision highp float; uniform mat4 uVP,uModel; uniform vec4 uC[7]; out vec3 vP;
   `#version 300 es
 precision highp float; in vec3 vP; out vec4 o; uniform vec4 uC[7]; ${LIGHT}
 float occ(vec3 p,vec3 c,float r){ vec3 v=c-p; float d=max(dot(v,v),r*r); return max(v.y,0.)/sqrt(d)*r*r/d; }
-void main(){ float a=1.,sh=1.; for(int i=0;i<7;i++) a*=1.-min(occ(vP,uC[i].xyz,uC[i].w)*(i<3?1.25:2.0),.92); vec3 S=beam(vP,vec3(0.,1.,0.),0.,.004,.00004,1.);
- if(uNight<.5) for(int i=3;i<7;i++){ vec3 v=uC[i].xyz-vP; float t=max(dot(v,uSun),0.); sh*=1.-.85*smoothstep(.085,.03,length(v-uSun*t))*smoothstep(.45,.1,t); }   // the hoof itself in the sun's way
+void main(){ float a=1.,sh=1.; for(int i=0;i<7;i++) a*=1.-min(occ(vP,uC[i].xyz,uC[i].w)*(i<3?1.25:1.6),.78); vec3 S=beam(vP,vec3(0.,1.,0.),0.,.004,.00004,1.);
+ if(uNight<.5&&uCloud>0.) for(int i=3;i<7;i++){ vec3 v=uC[i].xyz-vP; float t=max(dot(v,uSun),0.); sh*=1.-.60*smoothstep(.085,.03,length(v-uSun*t))*smoothstep(.45,.1,t); }   // the hoof itself in the sun's way
  o=vec4(pow((uAmbT*a+S*sh)/(uAmbT+S),vec3(.6)),1.); }`],
   tree: [`#version 300 es
 precision highp float; layout(location=0) in vec4 aI; layout(location=1) in vec4 aK; uniform mat4 uVP; uniform vec3 uEye; uniform float uAsp[8]; out vec2 vU; out vec3 vP,vN; out float vH; flat out float vS,vC; flat out vec3 vT; uniform vec3 uSun; uniform float uTime,uCloud,uCloudO; uniform sampler2D uNoise;
-void main(){ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); int k=int(aK.x+.5); vec2 cq=(aI.xz+uSun.xz/max(uSun.y,.25)*500.)*.0011+uTime*vec2(.0094,.0034)+uCloudO; vC=mix(1.,.34,uCloud*smoothstep(.53,.65,textureLod(uNoise,cq,1.).r)); vec3 d=uEye-aI.xyz; d.y=0.; d=normalize(d); vec3 r=vec3(d.z,0.,-d.x); float a=uAsp[k],m=max(a,1.); vec3 p=aI.xyz+r*(q.x-.5)*aI.w*m*1.02; p.y+=aI.w*m*1.02*q.y-(k==6?.10*aI.w:.12);
+void main(){ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); int k=int(aK.x+.5); vec2 cq=(aI.xz+uSun.xz/max(uSun.y,.25)*500.)*.0011+uTime*vec2(.0094,.0034)+uCloudO; vC=mix(1.,.34,uCloud*smoothstep(.53,.65,textureLod(uNoise,cq,1.).r)); vec3 d=uEye-aI.xyz; d.y=0.; d=normalize(d); vec3 r=vec3(d.z,0.,-d.x); float a=uAsp[k],m=max(a,1.); vec3 p=aI.xyz+r*(q.x-.5)*aI.w*m*1.02; p.y+=aI.w*m*1.02*q.y-(k==6?.10*aI.w:.12+.03*aI.w);   // the foot of the trunk goes into the ground
+
  vec2 c=vec2(aK.y>.5?1.-q.x:q.x,1.-q.y); vU=(vec2(float(k&3),float(k>>2))+c)/vec2(4.,2.); vN=r*(q.x-.5)*1.5+vec3(0.,(q.y-.35)*1.3,0.)+d*.55; vP=p; vS=aK.z; vH=k==6?1.:q.y; vT=mix(vec3(.80,.92,.74),vec3(1.16,1.03,.82),fract(sin(dot(floor(aI.xz/9.),vec2(12.99,78.2)))*43758.5)); gl_Position=uVP*vec4(p,1.); }`,
   `#version 300 es
 precision highp float; in vec2 vU; in vec3 vP,vN; in float vH; flat in float vS,vC; flat in vec3 vT; out vec4 o; uniform sampler2D uTree; ${LIGHT}
 void main(){ vec4 t=texture(uTree,vU); vec2 w=fwidth(vU)*vec2(1536.,768.); float lod=max(0.,log2(max(w.x,w.y))); if(t.a*(1.+lod*.28)<.45) discard; vec3 n=normalize(vN),b=pow(t.rgb,vec3(2.2))*1.55*vS; b=mix(vec3(dot(b,vec3(.3,.55,.15))),b,.72)*vT*mix(vec3(.46,.50,.44),vec3(1.),smoothstep(.02,.50,vH)); b=mix(b,vec3(.70,.75,.84),uSnow*smoothstep(.34,.80,n.y*.5+t.g*.55+.25*(texture(uTree,vU*3.1).g-.3))*.8);
- vec3 V=normalize(vP-uEye); float nl=max(dot(n,uSun)*.75+.25,0.), back=pow(max(dot(V,uSun),0.),3.)*.6; vec3 L=uNight>.5?lamps(vP,n,.25,0.,0.,false):uSunC*(nl*.75+back*vec3(1.1,1.15,.5))*vC*mix(.35,1.,smoothstep(.05,.50,vH)); o=vec4(finish(b*(amb(n)*mix(.55,1.,clamp(n.y+.6,0.,1.))+L),vP),far()); }`],
+ vec3 V=normalize(vP-uEye); float nl=max(dot(n,uSun)*.75+.25,0.), back=pow(max(dot(V,uSun),0.),3.)*.6; vec3 L=uNight>.5?lamps(vP,n,.25,0.,0.,false)+porch(vP)*3.:uSunC*(nl*.75+back*vec3(1.1,1.15,.5))*vC*mix(.35,1.,smoothstep(.05,.50,vH)); o=vec4(finish(b*(amb(n)*mix(.55,1.,clamp(n.y+.6,0.,1.))+L),vP),far()); }`],
   // what each tree lays on the grass: the same card, flat, away from the sun, soft toward the top; and a dark foot under the plant
   treeSun: [`#version 300 es
 precision highp float; layout(location=0) in vec4 aI; layout(location=1) in vec4 aK; uniform mat4 uVP; uniform float uAsp[8]; out vec2 vU,vQ; out vec3 vP; ${LIGHTV}
-void main(){ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); int k=int(aK.x+.5); vec2 a=normalize(-uSun.xz); vec3 r=vec3(-a.y,0.,a.x); float m=max(uAsp[k],1.),H=aI.w*m*1.02,L=H*min(length(uSun.xz)/max(uSun.y,.05),3.2)*uHard+H*.18*(1.-uHard);
- vec3 p=vec3(aI.x,.045,aI.z)+r*(q.x-.5)*H+vec3(a.x,0.,a.y)*L*(q.y-.03); vQ=q; vec2 c=vec2(aK.y>.5?1.-q.x:q.x,1.-q.y); vU=(vec2(float(k&3),float(k>>2))+c)/vec2(4.,2.); vP=p; gl_Position=uVP*vec4(p,1.); }`,
+void main(){ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); int k=int(aK.x+.5); vec2 a=normalize(-uSun.xz); vec3 r=vec3(-a.y,0.,a.x); float m=max(uAsp[k],1.),H=aI.w*m*1.02,L=H*min(length(uSun.xz)/max(uSun.y,.05),3.2)*uHard+H*.40*(1.-uHard);
+ vec3 p=vec3(aI.x,.045,aI.z)+r*(q.x-.5)*H+vec3(a.x,0.,a.y)*L*(q.y-mix(.5,.03,uHard)); vQ=q; vec2 c=vec2(aK.y>.5?1.-q.x:q.x,1.-q.y); vU=(vec2(float(k&3),float(k>>2))+c)/vec2(4.,2.); vP=p; gl_Position=uVP*vec4(p,1.); }`,
   `#version 300 es
 precision highp float; in vec2 vU,vQ; in vec3 vP; out vec4 o; uniform sampler2D uTree; uniform float uHard; ${LIGHT}
-void main(){ float t=textureLod(uTree,vU,1.5+2.5*vQ.y).a*uHard,k=mix(1.,.40,smoothstep(.15,.75,t)*mix(1.,.4,1.-cloud(vP))); vec2 f=vQ-vec2(.5,.03); k*=1.-.45*exp(-18.*dot(f,f)); k=mix(1.,k,exp(-length(vP-uEye)*uFogD*2.)); o=vec4(k*.95,k,mix(1.,k,.9),1.); }`],
+void main(){ float t=textureLod(uTree,vU,1.5+2.5*vQ.y).a*uHard,k=mix(1.,.55,smoothstep(.15,.75,t)*mix(1.,.4,1.-cloud(vP))); vec2 f=vQ-vec2(.5,mix(.5,.03,uHard)); k*=1.-.45*exp(-22.*dot(f,f)); k=mix(1.,k,smoothstep(0.,.03,vQ.y)); k=mix(1.,k,exp(-length(vP-uEye)*uFogD*2.)); o=vec4(k*.95,k,mix(1.,k,.9),1.); }`],
   // a person is a card cut from a rendered figure (img/downs/people.webp: 8 x 2 figures; the top half says what is jacket,
   // skin and trousers, the bottom half which way each spot faces and how open it is), dressed and lit here
   crowd: [`#version 300 es
@@ -429,7 +488,7 @@ precision highp float; in vec2 vU; in vec3 vC,vP,vR; flat in float vS,vV,vF; out
 void main(){ vec4 t=texture(uPpl,vU); vec2 e=fwidth(vU)*vec2(1024.,896.); float lod=max(0.,log2(max(e.x,e.y))); if(t.a*(1.+lod*.25)<.45) discard; t.rgb/=max(t.a,.05); vec4 l=texture(uPpl,vU+vec2(0.,.5)); l.rgb/=max(l.a,.05);
  vec3 skin=mix(vec3(.46,.26,.17),vec3(.13,.062,.038),smoothstep(.55,.9,fract(vS*13.))),hair=mix(vec3(.016,.011,.008),vec3(.22,.14,.075),fract(vS*47.)*fract(vS*29.)),low=mix(vec3(.018,.022,.034),vec3(.075,.085,.11),fract(vS*61.)*fract(vS*61.)); if(fract(vS*83.)>.8) low=vec3(.16,.13,.095);
  vec3 c=(vC*t.r+skin*t.g+low*t.b+hair*max(0.,1.-t.r-t.g-t.b)); vec2 m=l.xy*2.-1.; m.x*=vF; vec3 F=normalize(vec3(-vR.z,0.,vR.x)),n=normalize(vR*m.x+vec3(0.,m.y,0.)+F*sqrt(max(.05,1.-dot(m,m))));
- float back=smoothstep(37.,60.,vP.z),ao=mix(1.,.42,back)*(.25+.75*l.b)*mix(.42,1.,smoothstep(1.1,.35,fract(vU.y*4.)*2.24-.0)),in_=smoothstep(36.,38.,vP.z); vec3 L=uNight>.5?lamps(vP,n,.25,0.,0.,false)*(1.-in_)+vec3(1.,.80,.55)*.16*in_*(.5+.5*l.b):uSunC*max(dot(n,uSun)*.9+.1,0.)*vV*mix(.5,1.,l.b);
+ float back=smoothstep(37.,60.,vP.z),ao=mix(1.,.42,back)*(.25+.75*l.b)*mix(.42,1.,smoothstep(1.1,.35,fract(vU.y*4.)*2.24-.0)),in_=smoothstep(36.,38.,vP.z); vec3 L=uNight>.5?(lamps(vP,n,.25,0.,0.,false)+porch(vP))*(1.-in_)+vec3(1.,.80,.55)*.16*in_*(.5+.5*l.b):uSunC*max(dot(n,uSun)*.9+.1,0.)*vV*mix(.5,1.,l.b);
  o=vec4(finish(c*(amb(n)*ao+L),vP),far()); }`],
   sky: [`#version 300 es
 precision highp float; out vec2 q; void main(){ q=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2))*2.-1.; gl_Position=vec4(q,.9999,1.); }`,

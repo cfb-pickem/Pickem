@@ -74,10 +74,10 @@ const C1 = (p, at = 0) => Math.cos(PI2 * (p - at));       // peaks (+1) at phase
 const A = new Float32Array(BONES);                          // each bone's turn, unwrapped against its parent's
 
 // Fill B (BONES * 4 floats) and, for the shader, Q. o: { gait, p (stride phase), t (seconds, for the small stuff),
-// stride (this stride's length, m), lead 0 right .. 1 left, launch 0..1 (the first jumps), crouch, push, whip, punch 0..1, seed, headUp }
+// stride (this stride's length, m), lead 0 right .. 1 left, launch 0..1 (the first jumps), crouch, push, whip, punch 0..1, seed, headUp, act (how high it steps) }
 export function pose(B, o, Q = null) {
   const g = GAIT[o.gait] || GAIT.stand, k = K[o.gait] || K.stand, p = o.p, gal = o.gait === 'gallop' ? 1 : 0, wk = o.gait === 'walk' ? 1 : 0, still = 1 - gal - wk;
-  const t = o.t || 0, sd = o.seed || 0, go = (o.launch || 0) * gal, stride = o.stride || g.stride;
+  const t = o.t || 0, sd = o.seed || 0, act = o.act || 1, go = (o.launch || 0) * gal, stride = o.stride || g.stride;
   const set = (b, r, c, a, up = -1) => { if (up >= 0) a -= PI2 * Math.round((a - A[up]) / PI2); A[b] = a; const C = Math.cos(a), S = Math.sin(a); B[b * 4] = C; B[b * 4 + 1] = S; B[b * 4 + 2] = c[0] - (C * r[0] - S * r[1]); B[b * 4 + 3] = c[1] - (S * r[0] + C * r[1]); };
   const ap = (b, q) => { const C = B[b * 4], S = B[b * 4 + 1]; return [C * q[0] - S * q[1] + B[b * 4 + 2], S * q[0] + C * q[1] + B[b * 4 + 3]]; };
   // the trunk: highest in the air, nose down there; the croup travels three times as far as the withers
@@ -87,11 +87,11 @@ export function pose(B, o, Q = null) {
   set(MID, MIDJ, [MIDJ[0] + surge, MIDJ[1] + bob], pit);
   set(HIP, PELJ, ap(MID, PELJ), pit + flex * 0.8, MID); set(CHEST, CHJ, ap(MID, CHJ), pit - flex * 0.2, MID);
   // the neck is the counterweight: up in the air, down as the forefeet take the load
-  const nod = gal * 0.13 * C1(p, 0.84) + wk * 0.045 * Math.sin(PI2 * 2 * p) + still * 0.03 * Math.sin(t * 0.7 + sd * 2), up = o.headUp || 0;
+  const nod = gal * 0.13 * (1 + .12 * Math.sin(t * 1.3 + sd)) * C1(p, 0.84) + wk * 0.045 * Math.sin(PI2 * 2 * p) + still * 0.03 * Math.sin(t * 0.7 + sd * 2), up = o.headUp || 0;
   const n1 = mix(0.10, -0.185, gal) + nod + up * 0.18 + go * 0.20, n2 = mix(0.20, -0.09, gal) + nod * 1.3 + up * 0.10 + go * 0.12, h1 = mix(-0.14, -0.05, gal) + nod * 0.8 - up * 0.06 + go * 0.12 + still * 0.05 * Math.sin(t * 0.53 + sd * 3);
   set(NECK1, N1J, ap(CHEST, N1J), n1, CHEST); set(NECK2, N2J, ap(NECK1, N2J), n2, NECK1); set(HEAD, HDJ, ap(NECK2, HDJ), h1, NECK2);
   // the tail streams at a gallop with a wave running down it, and hangs and swishes at rest
-  if (gal) { const w = lag => 0.09 * C1(p, 0.81 + lag) + 0.03 * Math.sin(t * 7.3 + sd - lag * 9); set(T1, TJ[0], ap(HIP, TJ[0]), -0.03 + w(0) + go * 0.2, HIP); set(T2, TJ[1], ap(T1, TJ[1]), -0.06 + 1.6 * w(0.12), T1); set(T3, TJ[2], ap(T2, TJ[2]), -0.02 + 2.4 * w(0.25), T2); }
+  if (gal) { const w = lag => 0.09 * C1(p, 0.81 + lag) + 0.03 * Math.sin(t * 7.3 + sd - lag * 9); set(T1, TJ[0], ap(HIP, TJ[0]), -0.14 + w(0) + go * 0.2, HIP); set(T2, TJ[1], ap(T1, TJ[1]), -0.02 + 1.6 * w(0.12), T1); set(T3, TJ[2], ap(T2, TJ[2]), 0.16 + 2.4 * w(0.25), T2); }
   else { const sw = 0.10 * Math.sin(t * 2.1 + sd * 5) * Math.max(0, Math.sin(t * 0.6 + sd)); set(T1, TJ[0], ap(HIP, TJ[0]), 0.80 + sw * 0.5, HIP); set(T2, TJ[1], ap(T1, TJ[1]), 1.02 + sw, T1); set(T3, TJ[2], ap(T2, TJ[2]), 1.08 + sw * 1.6, T2); }
 
   // ---- legs. A planted toe is nailed to the dirt: it moves back exactly as fast as the horse goes forward.
@@ -100,6 +100,7 @@ export function pose(B, o, Q = null) {
     const w = still ? 0 : S * stride, X0 = kk.mid + w / 2;
     if (still || q < S) { const u = still ? 0.5 : q / S; return { st: 1, u, ...at(u, X0 - w * u) }; }
     const u = (q - S) / (1 - S), a0 = at(1, X0 - w), a1 = at(0, X0), sy = kk._ || (kk._ = kk.sy.slice()); sy[0] = a0.f[1]; sy[8] = a1.f[1];
+    for (let j = 1; j < 8; j++) sy[j] = kk.sy[j] * act;
     const a = key(kk.sp, u) * R, f = [mix(a0.f[0], a1.f[0], key(kk.sx, u)), key(sy, u)]; const h = a - mix(60, 36, smooth(u)) * R, dy = f[1] - Math.cos(a) * G.l3, dip = 0.03 * Math.sin(Math.PI * u) - (dy - Math.sin(h) * G.hoof[0] - Math.cos(h) * G.hoof[1]); if (dip > 0) f[1] += dip;   // a swinging toe clears the ground
     return { st: 0, u, a, h, f, d: [f[0] + Math.sin(a) * G.l3, f[1] - Math.cos(a) * G.l3] };
   };
@@ -134,10 +135,22 @@ export function pose(B, o, Q = null) {
   arm(JUPL, JLOL, rein);
   // the right hand: on the rein, up with the stick in a drive, or punching the air past the wire
   const wh = o.whip || 0, hi = [shd[0] - 0.20, shd[1] + 0.16], pt = [shd[0] + 0.12, shd[1] + 0.44];
-  let hr = [mix(rein[0], hi[0], wh), mix(rein[1], hi[1], wh)]; hr = [mix(hr[0], pt[0], pn), mix(hr[1], pt[1], pn)];
+  let hr = [mix(rein[0], hi[0], wh), mix(rein[1], hi[1], wh)]; hr = [mix(hr[0], pt[0], pn) + .26 * Math.sin(Math.PI * pn), mix(hr[1], pt[1], pn)];   // round the front of his face, not through it
   const got = arm(JUPR, JLOR, hr); set(WHIP, JR.hn, got, mix(mix(-2.6, 0.7, wh), 0.2, pn));
-  if (Q) for (let b = 0; b < BONES; b++) { const c = Math.cos(A[b] / 2), s = Math.sin(A[b] / 2), x = B[b * 4 + 2], y = B[b * 4 + 3]; Q[b * 4] = c; Q[b * 4 + 1] = s; Q[b * 4 + 2] = (x * c + y * s) / 2; Q[b * 4 + 3] = (y * c - x * s) / 2; }
+  if (Q) half(B, Q, 0);
   return B;
+}
+const half = (B, Q, b) => { for (; b < BONES; b++) { const c = Math.cos(A[b] / 2), s = Math.sin(A[b] / 2), x = B[b * 4 + 2], y = B[b * 4 + 3]; Q[b * 4] = c; Q[b * 4 + 1] = s; Q[b * 4 + 2] = (x * c + y * s) / 2; Q[b * 4 + 3] = (y * c - x * s) / 2; } };
+// The same man on his own two feet, for the gate crew and the people round the winner: he stands at 0 facing +x. o: { t, seed, lean (0
+// upright), lh, rh: where each hand is ([x, y], left out: hanging), up: looks up, step: feet apart }. The shader brings his knees together.
+export function man(B, o, Q) {
+  const t = o.t || 0, sd = o.seed || 0, sw = .012 * Math.sin(t * .9 + sd), st = o.step == null ? .10 : o.step, ln = (o.lean || 0) + .015 * Math.sin(t * 1.3 + sd * 2);
+  const set = (b, r, c, a, up = -1) => { if (up >= 0) a -= PI2 * Math.round((a - A[up]) / PI2); A[b] = a; const C = Math.cos(a), S = Math.sin(a); B.set([C, S, c[0] - (C * r[0] - S * r[1]), c[1] - (S * r[0] + C * r[1])], b * 4); };
+  const ap = (b, q) => { const C = B[b * 4], S = B[b * 4 + 1]; return [C * q[0] - S * q[1] + B[b * 4 + 2], S * q[0] + C * q[1] + B[b * 4 + 3]]; };
+  const hip = [sw - .10 * ln, .872 - .06 * ln], up = 1.27 - ln; set(J, JR.hip, hip, up); set(JCHEST, JR.waist, ap(J, JR.waist), up + .08 - ln * .3, J); set(JHEAD, JR.hd, ap(JCHEST, JR.hd), .06 + (o.up || 0) + .05 * Math.sin(t * .6 + sd * 3), JCHEST);
+  const ft = [st * -.3, .085], kn = ik(hip, ft, L_JT, L_JS, 1), a = ang(kn, ft); set(JTHIGH, JR.hip, hip, ang(hip, kn) - ang(JR.hip, JR.knee), J); set(JSHIN, JR.knee, kn, a - ang(JR.knee, JR.foot), JTHIGH); set(JFOOT, JR.foot, [kn[0] + Math.cos(a) * L_JS, kn[1] + Math.sin(a) * L_JS], 0, JSHIN);
+  const shd = ap(JCHEST, JR.sh), arm = (u, l, h) => { const e = ik(shd, h, L_JU, L_JF, -1); set(u, JR.sh, shd, ang(shd, e) - ang(JR.sh, JR.el), JCHEST); set(l, JR.el, e, ang(e, h) - ang(JR.el, JR.hn), u); }, hang = [shd[0] + .06, shd[1] - .45];
+  arm(JUPL, JLOL, o.lh || hang); arm(JUPR, JLOR, o.rh || hang); set(WHIP, JR.hn, [0, -60], 0); half(B, Q, J); return B;   // his stick is left in the tack room
 }
 // where a foot's toe is on the horse right now (for dirt, prints and contact shade), and whether it is on the ground
 export const toeOf = (B, n) => { const b = LEG[n] + 4, q = LG[n].toe; return [B[b * 4] * q[0] - B[b * 4 + 1] * q[1] + B[b * 4 + 2], B[b * 4 + 1] * q[0] + B[b * 4] * q[1] + B[b * 4 + 3]]; };
@@ -155,4 +168,41 @@ export function groups(m) {
   for (let t = 0; t < m.i.length; t += 3) { const k = m.v[m.i[t] * 24 + 23]; kind[k === 16 ? 2 : k === 8 || (k > 9 && k < 15) || k === 17 ? 1 : 0].push(m.i[t], m.i[t + 1], m.i[t + 2]); }
   ['man', 'tack', 'roses'].forEach((g, k) => { m.i.set(kind[k], n); at[g] = [n, kind[k].length]; n += kind[k].length; });
   return at;
+}
+// The mane and tail, the way games build hair: a few dozen thin strips laid over each other, which the shader cuts into strands.
+// They take the place of the solid locks the horse was sculpted with, and move with whatever those were tied to. Adds them to the end
+// of a horse mesh (readMesh) and says where they start. share: how many strips; fewer ones are wider.
+// A hair vertex: byte 7 is how far down the hair it is, aU = [where across the hair in meters / 4, where across its strip].
+const CREST = [[.28, 1.566], [.5, 1.612], [.65, 1.655], [.85, 1.722], [1, 1.749], [1.2, 1.777]], DOCK = [[-.84, 1.315], [-1, 1.275], [-1.1, 1.245], [-1.2, 1.20], [-1.3, 1.15], [-1.4, 1.09], [-1.5, 1.02], [-1.6, .95], [-1.72, .86]];
+const lerpY = (T, x) => { let k = 0; while (k < T.length - 2 && (T[k + 1][0] - x) * (T[1][0] - T[0][0]) < 0) k++; const [a, b] = [T[k], T[k + 1]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
+export function hair(m, share = 1) {
+  const d = new DataView(m.v.buffer, m.v.byteOffset), nv = m.v.length / 24, at = i => [0, 2, 4].map(o => d.getInt16(i * 24 + o, true) / 32767 * 2), old = [], skin = [], out = [], idx = [], body = [];
+  for (let i = 0; i < nv; i++) { const p = at(i); if (m.v[i * 24 + 23] === 1) old.push([i, ...p]); else if (m.v[i * 24 + 23] === 0 && p[0] > .2 && p[1] > 1.3 && p[2] > 0) skin.push(p); }
+  for (let t = 0; t < m.i.length; t += 3) if (m.v[m.i[t] * 24 + 23] !== 1) body.push(m.i[t], m.i[t + 1], m.i[t + 2]);
+  const near = p => { let b = 0, e = 9; for (const q of old) { const k = (q[1] - p[0]) ** 2 + (q[2] - p[1]) ** 2 + (q[3] - p[2]) ** 2; if (k < e) { e = k; b = q[0]; } } return b; };
+  const thick = (x, y) => { let z = 0; for (const p of skin) if (Math.abs(p[0] - x) < .05 && Math.abs(p[1] - y) < .03) z = Math.max(z, p[2]); return z; };   // how far out the neck is there
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, wide = .8 + .2 / share;
+  const strip = (pts, side, w, tie) => {   // pts: root to tip; side(k): which way its width runs
+    const base = nv + out.length, c0 = r() * 3.6, n = pts.length;
+    pts.forEach((p, k) => { const q = pts[Math.min(n - 1, k + 1)], o = pts[Math.max(0, k - 1)], t = p.map((_, j) => q[j] - o[j]), l = Math.hypot(...t) || 1, u = side(k), bone = tie == null ? near(p) : tie, W = w * (k ? 1 - .35 * (k / (n - 1)) ** 2 : .9);
+      for (const e of [-1, 1]) out.push([p.map((x, j) => x + u[j] * e * W / 2), Math.round(255 * k / (n - 1)), bone, [(c0 + (e + 1) / 2 * w) / 4, (e + 1) / 2], t.map(x => x / l)]);
+      if (k) { const a = base + k * 2; idx.push(a - 2, a - 1, a, a, a - 1, a + 1); } });
+  };
+  // the mane: combed over to the right, thrown back a little, no two locks the same length
+  const N = Math.round(84 * share); for (let k = 0; k < N; k++) {
+    const x0 = .30 + .80 * (k + r()) / N, y0 = lerpY(CREST, x0), L = (.12 + .07 * r()) * (.62 + .6 * Math.sin(Math.PI * (k + .5) / N) ** .7), back = .15 + .45 * r() - .5 * smooth((k / N - .85) / .15) * r(), lift = .006 + .022 * r(), side = r() < .97 ? 1 : -1, z0 = r(), pts = [];
+    for (let j = 0; j < 5; j++) { const u = j / 4, y = y0 + lift * Math.sin(Math.min(1, u * 2.2) * Math.PI * .7) - L * u ** 1.5 * .93 - .006, x = x0 - L * back * u; pts.push([x, y, side * (j ? Math.max(.012 + .02 * u, thick(x, Math.min(y, y0 - .012)) + .008 + .014 * r() * u) : .004 - .018 * z0)]); }
+    strip(pts, () => [.93, .36, 0], (.026 + .024 * r()) * wide, near([x0, y0, 0]));
+  }
+  // the forelock, between the ears and down the forehead
+  for (let k = 0; k < Math.round(12 * share) + 2; k++) { const z = (r() - .5) * .05, L = .09 + .07 * r(), tie = near([1.25, 1.77, z]), f = [.70, -.714], pts = []; for (let j = 0; j < 4; j++) { const u = j / 3; pts.push([1.215 + f[0] * L * u + .012 * Math.sin(u * 2.6), 1.783 + f[1] * L * u + .020 * Math.sin(u * 2.6), z * (1 + u * .8)]); } strip(pts, () => [0, 0, 1], .032 * wide, tie); }
+  // the tail: strips leave the dock all the way round and run down it together
+  const T = Math.round(60 * share); for (let k = 0; k < T; k++) {
+    const a = 6.283 * (k * .618 + r() * .2), x0 = -.845 - .22 * r() * r(), x1 = -1.42 - .30 * r(), fat = .5 + .5 * r(), wv = r() * 6.3, pts = [];
+    for (let j = 0; j < 7; j++) { const u = j / 6, x = x0 + (x1 - x0) * u, R = .012 + fat * .105 * Math.sin(Math.PI * Math.min(1, u * .74 + .08)) + .008 * Math.sin(u * 7 + wv); pts.push([x + .3 * R * Math.cos(a), lerpY(DOCK, x) + R * Math.cos(a) * .95, R * Math.sin(a) * .85]); }
+    strip(pts, () => [-.25 * Math.sin(a), -.95 * Math.sin(a), Math.cos(a)], (.036 + .026 * r()) * wide);
+  }
+  const v = new Uint8Array((nv + out.length) * 24), D = new DataView(v.buffer); v.set(m.v);
+  out.forEach(([p, h, bone, uv, t], k) => { const o = (nv + k) * 24; v.set(m.v.subarray(bone * 24, bone * 24 + 24), o); p.forEach((x, j) => D.setInt16(o + j * 2, Math.round(x / 2 * 32767), true)); v[o + 7] = h; uv.forEach((x, j) => D.setUint16(o + 16 + j * 2, Math.round(x * 65535), true)); t.forEach((x, j) => D.setInt8(o + 20 + j, Math.round(x * 126))); });
+  return { v, i: new Uint16Array(body.concat(idx)), body: body.length };
 }

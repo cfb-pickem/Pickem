@@ -23,7 +23,7 @@ const M = {
   parade: [{ sky: 'gold' }, 'parade', 10], paradewide: [{ sky: 'day' }, 'parade', 23], load: [{ sky: 'day' }, 'gate', 1.3], stall: [{ sky: 'day' }, 'gate', 2.9], flag: [{ sky: 'gold' }, 'gate', 4.4], break: [{ sky: 'day' }, 'race', 1.5],
   car: [{ sky: 'day' }, 'race', 6], heli: [{ sky: 'gold' }, 'race', 11.4], front: [{ sky: 'day' }, 'race', 16.5], turn: [{ sky: 'gold' }, 'race', 22], car2: [{ sky: 'snow' }, 'race', 28], head: [{ sky: 'day' }, 'race', 34.5],
   drive: [{ sky: 'day' }, 'race', 40], drivenight: [{ sky: 'night' }, 'race', 40], wire: [{ sky: 'gold' }, 'race', 'wire'], out: [{ sky: 'day' }, 'race', 'out'], photo: [{ sky: 'day', photo: true }, 'race', 'photo'],
-  mine: [{ sky: 'day', cam: 'horse' }, 'race', 14], jockey: [{ sky: 'day', cam: 'jockey' }, 'race', 14], blimp: [{ sky: 'gold', cam: 'blimp' }, 'race', 14], snownight: [{ sky: 'snownight' }, 'race', 7], circle: [{ sky: 'gold' }, 'final', 5],
+  mine: [{ sky: 'day', cam: 'horse' }, 'race', 14], jockey: [{ sky: 'day', cam: 'jockey' }, 'race', 14], blimp: [{ sky: 'gold', cam: 'blimp' }, 'race', 14], snownight: [{ sky: 'snownight' }, 'race', 7], pullup: [{ sky: 'gold' }, 'final', 1.7], circle: [{ sky: 'gold' }, 'final', 5], winner: [{ sky: 'day' }, 'final', 12],
 };
 const only = opt('--only', ''), names = opt('--film', '') ? [] : only ? only.split(',') : Object.keys(M); let last = '';
 const save = (f, d) => writeFileSync(join(dir, f), Buffer.from(d.split(',')[1], 'base64'));
