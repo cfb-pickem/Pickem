@@ -16,16 +16,17 @@ export function reading(game, books, age) {
   return { id: game.id, home_id: game.home_id, age, ml: chanceAt(rows('ml'), 'ml', null), spread: at('spread', game.spread), total: at('total', game.total) };
 }
 
-export async function pregame({ get, quiet, log, push, leagues, rounds = Infinity }) {
-  const teams = new Map(), found = new Map();     // ESPN id -> {start, home, away}; id -> its markets
+// found: ESPN id -> {home_id, markets}, shared with the cash out reads; extra(): more games to find, those with open tickets on them.
+export async function pregame({ get, quiet, log, push, leagues, found = new Map(), extra = () => [], rounds = Infinity }) {
+  const teams = new Map();                        // ESPN id -> {start, home, away}
   let want = [], lastFind = 0, lastFar = 0, fails = 0;
   for (let n = 0; n < rounds; n++) {
     const t = Date.now();
     try {
-      const fresh = want.filter(g => !found.has(g.id));
-      if (want.length && (t - lastFind > FIND_MS || (fresh.length && t - lastFind > 60000))) {
+      const all = [...want, ...extra().filter(x => !want.some(g => g.id === x.id))], fresh = all.filter(g => !found.has(g.id));
+      if (all.length && (t - lastFind > FIND_MS || (fresh.length && t - lastFind > 60000))) {
         lastFind = t;
-        const days = [...new Map(want.map(g => [`${g.league} ${g.day}`, g])).values()];
+        const days = [...new Map(all.map(g => [`${g.league} ${g.day}`, g])).values()];
         for (let i = 0; i < days.length; i += 5) await Promise.all(days.slice(i, i + 5).map(async d => {
           const L = leagues[d.league], b = L && await quiet(`espn teams ${d.league}`, get(`https://site.api.espn.com/apis/site/v2/sports/${L.path}/scoreboard?limit=400${L.params}&dates=${espnDay(d.day)}`, { ms: 10000 }));
           for (const e of b?.events || []) {
@@ -33,7 +34,7 @@ export async function pregame({ get, quiet, log, push, leagues, rounds = Infinit
             if (s('home') && s('away')) teams.set(e.id, { start: e.date, home: s('home'), away: s('away') });
           }
         }));
-        await Promise.all([...new Set(want.map(g => g.league))].map(async key => {
+        await Promise.all([...new Set(all.map(g => g.league))].map(async key => {
           const L = leagues[key], evs = []; if (!L) return;
           for (let off = 0; off < 1000; off += 100) {
             const e = await quiet(`market list ${key}`, get(`https://gamma-api.polymarket.com/events?tag_slug=${L.tag}&closed=false&limit=100&offset=${off}&end_date_min=${new Date(t - 432e5).toISOString()}&order=endDate&ascending=true`, { ms: 10000 }));
@@ -41,7 +42,7 @@ export async function pregame({ get, quiet, log, push, leagues, rounds = Infinit
             evs.push(...e.filter(x => x.gameId));
             if (e.length < 100) break;
           }
-          for (const g of want) {
+          for (const g of all) {
             const w = g.league === key && teams.get(g.id); if (!w) continue;
             const game = { league: key, start: w.start, home: w.home, away: w.away }, ev = matchEvent(game, evs, L.college);
             found.set(g.id, { home_id: w.home.id, markets: ev ? marketsOf(ev, game, L.college) : [] });

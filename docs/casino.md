@@ -1006,6 +1006,44 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
 - Tests: `tools/casino/sportslive.test.mjs`, `tools/casino/sql/sportsbook_live.test.sql` (the touchdown attack, seven ways),
   `tools/casino/e2e/sportslive.mjs`, and `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).
 
+## Cash out (2026-12-23, migration 20261225000000, `js/casino/cashout.js`)
+
+Charlie: "Make sure that there are always live cash out options". Every open ticket in My bets has a row that says what it
+pays right now: singles before and during a game, parlays with some legs decided, playoff bets. Polymarket questions have
+their own (`casino_mkt_sell`).
+
+- **What a ticket is worth**: stake x the odds of each leg x the chance the market would PAY for it now (what buyers bid, not
+  the middle). A won leg counts its exact odds, a push or a called-off game counts 1. `casino_cash_value()`.
+- **The house's part**: 4% x sqrt((1-p)/p) of it, legs added in squares, never over half: 2 cents on the dollar at even
+  chances, 5% of the value at 50%, 1.5% at 95%, 27% at 5%. Rounded down. `casino_cash_cfg.cut`.
+- **The prices** come from the Mac (`tools/casino/sportslive/cash.mjs`, inside `com.pickem.sports-live`), for exactly the lines
+  on open tickets: every 3 s while one is being played, 10 s before. A buyer of a harder line counts for an easier one. If a
+  line's own book is thin (over 5 cents apart in play, 8 before), basketball is read between the two nearest good lines at most
+  5 points apart, less 2 cents; football in play never is (hidden-book replay: too high 2 to 7% of the time there, 0.3% in
+  basketball). ESPN's own live odds aren't used: 4 cents or more off the market a quarter of the time.
+- **It works like a live bet**: ask, wait `live_delay` (8 s), decided by the next push on prices read AFTER the wait. Paid as
+  asked if the offer hasn't dropped by more than `slack` (75%) of the house's part, so what is paid is always under what the
+  market itself pays at that moment. Otherwise nothing happens and the bet stays on. No cancelling; dead after 45 s. A playoff
+  bet is worked out and paid on the spot, like the bet itself.
+- **When there's no amount**, the row says why: a football score until both feeds agree and 20 s more, feeds that disagree, a
+  read older than 15 s (60 before a game), a thin market, a final waiting to be counted, playoffs shut (`casino_title_shut`),
+  worth nothing. It stays open in the last minutes and overtime, unlike new bets.
+- **A price the market had already left** when the bet was taken (the pregame check can be a minute old): the first read after
+  the bet is kept (`casino_cash_start`) and that head start never comes back out.
+- **Money**: wallet, then ticket (`skip locked`, settling locks the other way round), status `cashed` and one credit in one
+  transaction; the ledger allows one credit per ticket. While it waits the ticket is open: it rides, it counts for the 20 and
+  for sure wins, and settling may beat it. Nothing changes about bonus clocks, VIP or the Lord: no bet is made.
+- **Off**: `tools/casino/sportsbook.sh cash-off` (`cash-on`, `status`). Bets go on as before. If the Mac stops, cash out pauses by
+  itself. `casino_cash_health()`: `wrong` must be 0.
+- **Measured 2026-12-23** (`~/cfb-pickem-private/cashout-20261223`): six games in play that night, every line people
+  would hold: an amount on 92% of the checks, 6% no fair price, 1.5% worth nothing, 1% waiting after a score; last two minutes
+  54% and 35% worth nothing. 88% of asks paid as shown. The house kept 7% on average, 5% typically, never less than 0.2%; no
+  payment more than 0.2 cents over that line's own buyers. 153 finished games by the minute: every simple rule (out at +20%,
+  at -20%, after a jump, after a drop, at any minute) gives back less than was staked. Football: the market moves 15 to 55 s
+  before ESPN's score does, so knowing 5 to 30 s before ESPN loses too.
+- Tests: `tools/casino/sql/cash_out.test.sql`, `cash_title.test.sql`, `tools/casino/cashout.test.mjs`,
+  `tools/casino/cashout-race.mjs` and `e2e/cashout.mjs` (lite stack).
+
 ## The big board (2026-12-23, migration 20261224200000, `js/casino/markets.js` + `marketsLogic.js`)
 
 Charlie: "Can we let them bet on anything polymarket can". Sports tab, "Markets": single play-money bets on open questions

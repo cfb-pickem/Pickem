@@ -9,6 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair } from './logic.mjs';
 import { pregame } from './pregame.mjs';
+import { cash } from './cash.mjs';
 
 const ROUND_MS = 3000, FIND_MS = 120000, IDLE_MS = 60000, BEAT_MS = 60000;
 const LEAGUES = {
@@ -39,6 +40,7 @@ async function get(url, { body, headers, ms = 4000 } = {}) {
 const quiet = (kind, p) => p.catch(e => { log(kind, e.message); return null; });
 
 const games = new Map();      // ESPN id -> what we know of a game being played
+const states = new Map();     // ESPN id -> {state: pre|in|post, at}, every game on a board we read
 const next = {};              // league -> when its next game starts
 let on = new Set(Object.keys(LEAGUES)), lastFind = 0, lastPush = 0, turn = 0;
 
@@ -54,6 +56,7 @@ async function board(key) {
     if (day === days.at(-1)) next[key] = starts.length ? Math.min(...starts) : null;
     for (const e of b.events) {
       const c = e.competitions?.[0], side = s => c?.competitors?.find(x => x.homeAway === s), h = side('home'), a = side('away');
+      states.set(e.id, { state: e.status?.type?.state, at: t });
       if (e.status?.type?.state !== 'in' || !h || !a) { games.delete(e.id); continue; }
       const g = games.get(e.id) || { id: e.id, league: key, day, start: e.date, homeTeam: h.team, awayTeam: a.team, last: {}, q: {} };
       const home = Number(h.score), away = Number(a.score);
@@ -168,8 +171,12 @@ async function push(list) {
 
 // ---------- the loop
 process.on('unhandledRejection', e => { console.log('stopping:', e); process.exit(1); });   // launchd starts it again
-if (!dry) pregame({ get, quiet, log, leagues: LEAGUES,   // pregame prices against the market, on its own clock
-  push: p => quiet('refs push', get(`${DB}/rest/v1/rpc/casino_sports_refs_push`, { body: { p }, headers: { apikey: KEY, authorization: `Bearer ${KEY}` }, ms: 8000 })) });
+const rpc = (kind, fn, p) => quiet(kind, get(`${DB}/rest/v1/rpc/${fn}`, { body: { p }, headers: { apikey: KEY, authorization: `Bearer ${KEY}` }, ms: 8000 }));
+const found = new Map(), held = { games: [] };   // markets of games not started yet; games with open tickets on them
+if (!dry) {
+  pregame({ get, quiet, log, leagues: LEAGUES, found, extra: () => held.games, push: p => rpc('refs push', 'casino_sports_refs_push', p) });   // pregame prices against the market, on its own clock
+  cash({ get, quiet, log, games, states, found, held, pmScores, push: p => rpc('cash push', 'casino_cash_push', p) });                      // what open tickets are worth, on its own clock too
+}
 for (let n = 0; n < rounds; n++, turn++) {
   const t = Date.now(), playing = [...games.values()], soon = Object.values(next).some(x => x && x < t + 90000);
   const keys = Object.keys(LEAGUES).filter(k => playing.some(g => g.league === k) || turn % 20 === 0 || (next[k] && next[k] < t + 90000));
