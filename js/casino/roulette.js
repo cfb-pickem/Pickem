@@ -106,7 +106,7 @@ const CSS = `
   .crl-dot{min-width:1.05rem;height:1.05rem;flex:none;font-size:.6rem}.crl-dot.now{font-size:.66rem}
   .crl-split{margin-top:2px;height:2px}
   .crl-modes{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;margin:.2rem 0;scrollbar-width:none}
-  .crl-modes button{min-height:30px;padding:0 .55rem;font-size:.6rem;flex:none}
+  .crl-modes button{min-height:30px;min-width:34px;padding:0 .25rem;font-size:.6rem;letter-spacing:.03em;flex:1 0 auto}   /* all seven in one row */
   .crl-felt{display:grid;grid-template-columns:24px minmax(0,1fr) 30px;grid-template-areas:"z g c" ". d ." ". e .";gap:2px;padding:4px;border-width:2px;border-radius:10px}
   .crl-felt .crl-c{min-height:0;font-size:.66rem;border-radius:3px}
   .crl-z{grid-area:z;grid-template-columns:1fr!important;grid-auto-rows:1fr;margin:0;gap:2px}

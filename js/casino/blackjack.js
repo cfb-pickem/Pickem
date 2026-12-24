@@ -310,6 +310,7 @@ const SFX = {
 const CSS2 = `
 .cbj{position:relative}
 .cbj-lobby{margin-top:.2rem}
+.cbj:has(>.cbj-lobby:not([hidden]))>.cbj-top{display:none}   /* nothing in it until you sit */
 .cbj-table{position:relative;margin:.1rem -.15rem 0;padding:.25rem .3rem 1rem;border-radius:16px 16px 50% 50% / 16px 16px 26px 26px;
   background:radial-gradient(ellipse 58% 42% at 50% 0%,rgba(255,238,196,.22),rgba(255,238,196,0) 72%),
     radial-gradient(ellipse 125% 95% at 50% 24%,rgba(0,0,0,0) 55%,rgba(0,0,0,.42) 100%),

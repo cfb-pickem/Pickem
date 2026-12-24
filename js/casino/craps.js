@@ -337,6 +337,7 @@ const CSS = `
 .ccr-help summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
 @media (max-width:480px){
   .ccr-pit{margin:0 auto .2rem;border-radius:10px}
+  .ccr-bet{margin-bottom:.25rem}
   .ccr-felt{padding:4px;border-width:2px;border-radius:10px}
   .ccr-lay{gap:3px}
   .ccr-pts,.ccr-two{gap:3px}

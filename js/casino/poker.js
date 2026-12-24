@@ -176,8 +176,9 @@ const CSS = `
 .cpk-machine .cz-fx{border-radius:20px}
 @media (min-width:600px){.cpk-pay{font-size:.92rem}.cpk-pay td{padding:3px 12px}.cpk-machine{padding:16px}.cpk-cards{gap:10px}}
 /* iPhone portrait: paytable, cards, result, bet and Deal / Draw in one screen (Charlie, 2026-12-12) */
+@media (max-width:350px){.cpk-games.cpk-games button{padding:0 .15rem;font-size:.55rem;letter-spacing:0}}
 @media (max-width:480px){
-  .cpk-games{flex-wrap:nowrap;gap:.25rem;margin-bottom:4px}.cpk-games button{min-height:32px;padding:0 .4rem;font-size:.62rem;flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cpk-games{flex-wrap:nowrap;gap:.25rem;margin-bottom:4px}.cpk-games button{min-height:32px;padding:0 .3rem;font-size:.62rem;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cpk-jp{display:none}
   .cpk-machine{padding:5px 5px 6px;border-radius:16px}
   .cpk-title{display:none}
