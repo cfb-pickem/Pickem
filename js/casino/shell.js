@@ -6,6 +6,7 @@
 // flow. It never decides money: every number shown came back from an RPC.
 
 import { supabase } from '../supabaseClient.js';
+import { trail } from '../bugTrail.js';
 import { betInput, fmt } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
@@ -146,6 +147,7 @@ async function rpc(fn, args, again = false) {
     return rpc(fn, args, 'scene');
   }
   if (error) {
+    trail(`${fn}: ${error.message || error}`);   // goes with a bug report
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
     throw Object.assign(new Error(cleanError(error)), { code: error.code, raw: String(error.message || '') });
   }
@@ -668,6 +670,9 @@ export async function startCasino() {
     } catch (e) { /* decoration */ }
   }, 8000);
   if (!entered.first_visit) roundOver();
+  let waiting = false;   // a bug report of mine without an answer yet (js/bugReport.js)
+  try { waiting = !!localStorage.getItem('cfb_bug_news'); } catch (e) { /* private mode */ }
+  if (waiting) setTimeout(() => import('../bugReport.js').then(m => m.bugNews(casinoApi)).catch(() => {}), 4000);
   // Back online, or back to this tab (maybe after playing in another one): the
   // header re-reads the balance from the server.
   addEventListener('online', roundOver);

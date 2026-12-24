@@ -45,7 +45,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Roboto:wght@400;500;700&family=Teko:wght@400;500;600;700&family=Creepster&family=Mountains+of+Christmas:wght@700&family=Rye&family=Bangers&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/base.css?v=69a45703">
+  <link rel="stylesheet" href="./css/base.css?v=9c8e99de">
   <link rel="stylesheet" href="./css/theme-halloween.css?v=3087f7f6">
   <link rel="stylesheet" href="./css/theme-thanksgiving.css?v=e6e45cfb">
   <link rel="stylesheet" href="./css/theme-christmas.css?v=2973ba3d">
@@ -140,6 +140,9 @@
     .cz-sub button + button { border-left: 1px solid var(--cz-line); }
     .cz-sub button[aria-pressed="true"] { background: var(--cz-panel-2); color: var(--cz-ivory); box-shadow: inset 0 -2px 0 var(--cz-brass); }
 
+    .cz-bug { display: block; width: 100%; min-height: 44px; margin-top: 1rem; padding: .5rem 1rem; border: 1px solid var(--cz-line); border-radius: var(--cz-r);
+      background: none; color: var(--cz-muted); font: 400 .84rem/1.3 'Roboto', sans-serif; text-align: center; cursor: pointer; }
+    .cz-bug:hover { color: var(--cz-ivory); border-color: var(--cz-line-strong); }
     .cz-feed { margin-top: 1rem; padding: .75rem 1rem; border-radius: var(--cz-r); background: var(--cz-panel);
       border: 1px solid var(--cz-line); font-size: .82rem; color: var(--cz-ivory); }
     .cz-feed h3 { font: 500 .72rem 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--cz-muted); margin-bottom: .4rem; }
@@ -369,6 +372,7 @@
         <section class="cz-panel" data-panel="racing" role="tabpanel" hidden></section>
         <section class="cz-panel" data-panel="sportsbook" role="tabpanel" hidden></section>
 
+        <button type="button" class="cz-bug" data-bug-report data-testid="casino-bug">Something broken? Report it. Real bugs pay 20,000.</button>
         <aside class="cz-feed" aria-label="Casino floor">
           <h3>On the casino floor</h3>
           <ul id="cz-feed" data-testid="casino-feed"></ul>
@@ -412,7 +416,7 @@
        the casino down with it). -->
   <script>
     (function () {
-      var CASINO_MODULES = ['js/casino/arrest.js', 'js/casino/human.js', 'js/cfpBracket.js', 'js/holidayVideo.js', 'js/nav.js', 'js/newyear.js', 'js/newyearLogic.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
+      var CASINO_MODULES = ['js/casino/arrest.js', 'js/casino/human.js', 'js/bugReport.js', 'js/bugTrail.js', 'js/cfpBracket.js', 'js/holidayVideo.js', 'js/nav.js', 'js/newyear.js', 'js/newyearLogic.js', 'js/prefetch.js', 'js/seasonalTreats.js', 'js/session.js', 'js/slotsound.js',
         'js/supabaseClient.js', 'js/utils.js', 'js/vendor/supabase.js', 'js/bowlmania/art.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js',
         'js/bowlmania/themes.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js', 'js/casino/bowls.js', 'js/casino/cashmany.js', 'js/casino/cashout.js',
         'js/casino/chat.js', 'js/casino/coronation.js', 'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/daily.js', 'js/casino/dealer.js',
@@ -424,7 +428,7 @@
         'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/title.js', 'js/casino/travel.js', 'js/casino/ui.js', 'js/casino/vegas.js',
         'js/casino/videoslots.js', 'js/casino/vpVariants.js'];
       // Loaded when their tab opens; everything else above is needed to open the doors.
-      var CASINO_LAZY = ['js/cfpBracket.js', 'js/utils.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js',
+      var CASINO_LAZY = ['js/bugReport.js', 'js/cfpBracket.js', 'js/utils.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js',
         'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/dealer.js', 'js/casino/fresh.js', 'js/casino/history.js', 'js/casino/holdem.js', 'js/casino/holdemLogic.js',
         'js/casino/leaderboard.js', 'js/casino/machines.js', 'js/casino/markets.js', 'js/casino/marketsLogic.js', 'js/casino/pace.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js', 'js/casino/racing.js', 'js/casino/racingLogic.js',
         'js/casino/downs2d.js', 'js/casino/downs3d.js', 'js/casino/downsHorse.js', 'js/casino/downsTrack.js', 'js/casino/downsWorld.js', 'js/casino/raceSound.js', 'js/casino/raceVoice.js',

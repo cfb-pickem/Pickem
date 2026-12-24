@@ -10,7 +10,7 @@ set -e
 export LC_ALL=${LC_ALL:-en_US.UTF-8}
 here=${0:A:h}; root=${here:h:h}; mig=$root/supabase/migrations
 PGBIN=${PGBIN:-/opt/homebrew/opt/postgresql@17/bin}
-data=$(mktemp -d /tmp/casino-pg.XXXXXX)
+data=$(mktemp -d ${CASINO_TMP:-/tmp}/casino-pg.XXXXXX)
 port=$((55400 + RANDOM % 500))
 $PGBIN/initdb -D $data -U postgres --auth=trust -E UTF8 >/dev/null
 $PGBIN/pg_ctl -D $data -o "-p $port -k $data -c listen_addresses=''" -l $data/log start >/dev/null
@@ -27,8 +27,9 @@ for m in $migs; do $P -d tpl -f $m >/dev/null; done
 one() {
   local t=$1 out t0=$SECONDS
   $PGBIN/createdb -h $data -p $port -U postgres -T tpl $2
-  if out=$($P -d $2 -f $t 2>&1); then print -r -- "PASS ${t:t} $((SECONDS - t0))s"; [[ -n $VERBOSE ]] && print -r -- "$out"; return 0
+  if out=$($P -d $2 -f $t 2>&1); then print -r -- "PASS ${t:t} $((SECONDS - t0))s"; [[ -n $VERBOSE ]] && print -r -- "$out"
   else print -r -- "FAIL ${t:t} $((SECONDS - t0))s"; print -r -- "$out" | tail -20; touch $data/failed; fi
+  $PGBIN/dropdb -h $data -p $port -U postgres $2 2>/dev/null || true     # 60 copies are over a gigabyte
 }
 n=0
 for t in $tests; do

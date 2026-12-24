@@ -38,6 +38,10 @@ checks ([casino.md](casino.md), "Money rules" and "The door").
 - What one member says in a DM stays out of the group and out of other people's DMs.
 - Privacy, reveal, slur and number checks run in code on the way out. The prompt alone is never the guard.
 
+**Bug reports.** A player's words and picture reach only a model without tools. Nothing that follows from a report runs
+outside a closed box, and plain code decides what is paid and what may ship ([casino.md](casino.md), "Report a bug").
+Never give those models a shell, a key or a connector, and widen `tools/bugs/guard.py` only by hand.
+
 **Repo.**
 - Never commit secrets, phone numbers, or members' messages, quoted or paraphrased ([docs/README.md](README.md)). Keys live in
   the Mac's keychain; real exchanges live in the private folder. Tests use 555 numbers and made-up asks.
@@ -52,5 +56,6 @@ checks ([casino.md](casino.md), "Money rules" and "The door").
 ## Proving it
 
 `tools/reveal-gate/run.sh` (picks stay hidden), `tools/casino/run.sh playoff_odds` (nor do the title odds hint at them), `tools/casino/e2e/adv-*.mjs` (casino access and money attacks, local),
-`server/test_privacy.py` and `test_picky_reveal.py` (Picky; both block a release), `tools/garak` (prompt attacks on Picky).
+`server/test_privacy.py` and `test_picky_reveal.py` (Picky; both block a release), `tools/garak` (prompt attacks on Picky),
+`tools/bugs/test_bugs.py --box` (the bug desk's guard and box).
 When to run what: the [verify skill](../.claude/skills/verify/SKILL.md).

@@ -1179,3 +1179,49 @@ Charlie: "let people bet picky bucks on live odds as to who will win our pickem 
 - **Futures**: a bet on one answer to one question is a `casino_sports_tickets` row without legs plus `casino_future_bets`,
   written by `casino_future_place()` and paid by `casino_future_settle()`.
 - Tests: `tools/casino/sql/playoff_odds.test.sql`, `tools/casino/title-crosscheck.mjs` and `e2e/title.mjs` (lite stack).
+
+## Report a bug (2026-12-24, migration 20261225100000, `js/bugReport.js`, `tools/bugs/`)
+
+Charlie: "add a user report bug feature where user gets 20 K if they report a bug to you and you identify is actually a bug
+and then you fix it without involving me".
+
+- **Where**: "Report a bug" in the site menu (signed in) and under the games in the casino. Words, an optional screenshot
+  (shrunk on the phone, deleted once the report is answered), and by itself: page, game, room, version, browser, screen size and the page's last errors with
+  anything like a name, address or id taken out (`js/bugTrail.js`). The player's own list shows received, checking,
+  confirmed and paid, fixed, or not a bug with one of ten fixed reasons. No model's words ever reach a player.
+- **The reward**: exactly 20,000 through `casino_apply`, game `bug`, so no tier or room odds on it. Once per bug
+  (`casino_bug_rewards`, one row per bug and per report, and a unique index on the ledger), to whoever reported it first:
+  reports are checked strictly in order. Nothing for duplicates, known bugs, wishes, bad luck or a page the player changed.
+- **Limits** (`casino_bug_cfg`): 3 reports a day per player (1 after four misses in a row), 40 for everyone; 8 checks and
+  4 automatic fixes a day. The rest wait for the next day.
+- **Off switches**, at once, no deploy: `tools/casino/bugs.sh off | on` is the whole feature, `fix-off | fix-on` only the
+  automatic fixes (bugs are still checked and paid, and wait). `status` shows what's waiting. A check or fix that is under
+  way stops before it pays or ships. `known "title" area` writes down a bug we know, so nobody is paid for it.
+
+**The bug desk** is `com.pickem.bug-desk` on the Mac: plain code that looks for a report once a minute and asks Claude only
+when there is one. It runs from its own copy in `~/bug-desk`; after changing `tools/bugs/`, run `tools/bugs/install.sh`.
+
+| Step | Who | What it sees | What it can do |
+|---|---|---|---|
+| Read | a model | the player's words and picture | answer with a short claim. No tools at all |
+| Reproduce | a model in a box | the claim, not the words | write one test that fails because of the bug |
+| Prove | code | the test | runs it twice in fresh boxes; no `BUG:` twice, no reward |
+| Judge | a model in a box | the test and the code | real or not, new or not, ordinary or protected |
+| Pay | code | | `casino_bug_confirm` |
+| Fix | a model in a box | the test and the judge's summary | change page code or a casino function |
+| Guard | code (`guard.py`) | the patch | refuses anything off its short list |
+| Check | code | the patch | the bug's test passes and nothing that passed before fails |
+| Review | a model in a box | the patch and the test | a last no |
+| Ship | code | | lock, migration, push, live look; takes it all back if the live site isn't healthy |
+
+- **The box** (`box.py`) is a throwaway copy of the public code under macOS `sandbox-exec`, closed by default: no home
+  folder, keychain, internet, other programs or production. The models get no other tool, no memory and no settings.
+- **Never fixed automatically**: sign-in, permissions, secrets, picks, pool results, anything that pays more or changes odds,
+  balances, limits and checks, stored data, other systems, the bug desk itself. Those bugs are still paid; if one lets
+  somebody take chips and an off switch covers it, the desk turns that off (`casino_bug_switch_off`).
+- **Charlie hears about** a protected bug, or a fix that failed or was taken back: one line, 8 AM to 10 PM, four a day at
+  most. What was found is in `~/bug-desk/state/bug-<id>/`, never in this repo.
+- An automatic fix is a commit "Bug desk: ..." with the bug's test in it, so the bug can't come back unnoticed.
+- `~/bug-desk/run.log` has ids and fixed words only, because other programs read logs.
+- Tests: `tools/casino/run.sh bugs`, `python3 tools/bugs/test_bugs.py --box`, `tools/casino/e2e/bug-report.mjs`
+  (`--engine webkit` too, lite stack), `bug-report-smoke.mjs prod` (the live form and desk), and the whole thing with real models on a private copy: `tools/bugs/rehearse.py`.

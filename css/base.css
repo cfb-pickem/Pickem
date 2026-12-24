@@ -1538,6 +1538,7 @@ header.cfp-card {
   letter-spacing: .1em; text-transform: uppercase;
   color: #cfd3d8; text-decoration: none;
 }
+button.nav-sheet-link{ width: 100%; background: none; border-width: 1px 0 0; cursor: pointer; }
 .nav-sheet-link:hover{ color: var(--cfp-ivory); background: rgba(233,185,73,.05); }
 .nav-sheet-link.is-active{
   color: var(--cfp-gold-2);

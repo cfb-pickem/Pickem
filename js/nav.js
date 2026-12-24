@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient.js';
 import { sessionInfo } from './session.js';
 import { initPrefetch } from './prefetch.js';
 import { initSeasonalTreats } from './seasonalTreats.js';
+import './bugTrail.js';
 
 const LINKS = [
   { href: './index.html',        key: 'leaderboard',  label: 'Leaderboard' },
@@ -108,11 +109,13 @@ export default async function initNav(){
             ${active ? '<span class="nav-sheet-dot" aria-hidden="true"></span>' : ''}
           </a></li>`;
         }).join('')}
+        ${signedIn ? '<li><button type="button" class="nav-sheet-link nav-bug" data-bug-report data-testid="nav-bug">Report a bug</button></li>' : ''}
       </ul>
 
       <!-- Desktop: horizontal nav (hidden on mobile) -->
       <ul class="hidden md:flex flex-wrap items-center gap-2 border-b border-[rgba(231,231,231,.08)]">
         ${items}
+        ${signedIn ? `<li><button type="button" class="block px-4 py-3 ${clsActive(false)} uppercase" data-bug-report data-testid="nav-bug-wide">Report a bug</button></li>` : ''}
         <li class="ml-auto ${signedIn ? 'hidden' : ''}" id="nav-signin">
           <a href="./signin.html" class="block px-4 py-3 text-gray-300 hover:text-[var(--cfp-ivory)] transition-colors">Sign Up / Sign In</a>
         </li>
@@ -193,8 +196,13 @@ export default async function initNav(){
     window.addEventListener('resize', () => { if (menuOpen) seatBelowBar(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen) setOpen(false); });
     // Tapping a link navigates, but close anyway so a cached back-nav is tidy.
-    mobileMenu.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setOpen(false)));
+    mobileMenu.querySelectorAll('a, button').forEach(a => a.addEventListener('click', () => setOpen(false)));
   }
+
+  // Report a bug (js/bugReport.js), from the menu or any [data-bug-report] button on the page. Loaded on the first tap.
+  document.addEventListener('click', e => {
+    if (e.target.closest?.('[data-bug-report]')) import('./bugReport.js').then(m => m.openBugReport()).catch(err => console.error('bug report form failed to load', err));
+  });
 
   // Wire sign-out (desktop)
   const signOutBtn = document.getElementById('sign-out-btn');

@@ -13,7 +13,7 @@
 //
 // Needs /tmp/czlite/bin/postgrest (github.com/PostgREST/postgrest releases, macos-aarch64)
 // and Homebrew postgresql@17. The site is served straight from --root, so an edit is live
-// on the next page load. Migrations are applied once, at the start.
+// on the next page load. Migrations are applied once, at the start. CZLITE_HOME moves /tmp/czlite (tools/bugs/box.py).
 import { execFileSync, spawn } from 'node:child_process';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -24,7 +24,7 @@ import path from 'node:path';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const here = import.meta.dirname, root = path.resolve(arg('--root', path.join(here, '../../..')));
 const PORT = Number(arg('--port', 8801)), PGPORT = PORT + 10000, RPORT = PORT + 20000;
-const PGBIN = '/opt/homebrew/opt/postgresql@17/bin', dir = `/tmp/czlite/${PORT}`, data = `${dir}/pg`;
+const PGBIN = '/opt/homebrew/opt/postgresql@17/bin', HOME = process.env.CZLITE_HOME || '/tmp/czlite', dir = `${HOME}/${PORT}`, data = `${dir}/pg`;
 const SECRET = 'casino-lite-stack-secret-with-32-characters-or-more', URL_ = `http://127.0.0.1:${PORT}`;
 const { wsServer: WebSocketServer } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle');
 
@@ -57,7 +57,7 @@ sql('grant all on all tables in schema public to service_role');
 
 // ---- PostgREST
 fs.writeFileSync(`${dir}/pgrst.conf`, `db-uri = "postgres://authenticator@127.0.0.1:${PGPORT}/postgres"\ndb-schemas = "public"\ndb-anon-role = "anon"\ndb-pool = 12\njwt-secret = "${SECRET}"\nserver-host = "127.0.0.1"\nserver-port = ${RPORT}\nlog-level = "error"\n`);
-const rest = spawn('/tmp/czlite/bin/postgrest', [`${dir}/pgrst.conf`], { stdio: ['ignore', fs.openSync(`${dir}/pgrst.log`, 'w'), fs.openSync(`${dir}/pgrst.log`, 'a')] });
+const rest = spawn(`${HOME}/bin/postgrest`, [`${dir}/pgrst.conf`], { stdio: ['ignore', fs.openSync(`${dir}/pgrst.log`, 'w'), fs.openSync(`${dir}/pgrst.log`, 'a')] });
 
 // ---- the site, auth, Realtime
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', woff2: 'font/woff2' };

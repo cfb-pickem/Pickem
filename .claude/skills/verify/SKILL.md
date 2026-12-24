@@ -17,6 +17,7 @@ worktree (`tools/release/mkwt.sh <dir> <ref>`), never the shared checkout.
 | Site logic (`js/`, `*.html`) | `node --test tools/*.test.mjs` | `npx serve .`, use the changed screen, no console errors |
 | Picks, reveal, standings, playoffs, tiebreakers, lines (SQL) | that rule's `run.sh`: `tools/{reveal-gate,tiebreaker-lock,playoff-tiebreakers,playoff-autopilot,pick-progress,espn-orientation}/run.sh`; `tools/bowlmania/run.sh` | the page as a member and signed out |
 | Casino | `node --test tools/casino/*.test.mjs`; `tools/casino/run.sh <name>` (one `tools/casino/sql/<name>.test.sql`); all of it: `tools/casino/test-all.sh` | the feature's `tools/casino/e2e/<name>.mjs` on a lite stack |
+| The bug desk (`tools/bugs/`) | `tools/casino/run.sh bugs`; `python3 tools/bugs/test_bugs.py --box` | `tools/bugs/rehearse.py start`, `work`, `rollback` (real models, private copy), then `tools/bugs/install.sh` |
 | Odds or payouts | the casino row plus `tools/casino/test-all.sh --long` | the result line, ledger and balance agree |
 | Picky (`server/`) | `tools/release/alltests.sh <worktree> test_<area>.py ...`; routing: `server/.venv/bin/python3 -I server/eval/lane_table.py check` | ask the real question on a side sidecar (`server/eval/genius/side.sh`), and again after release |
 

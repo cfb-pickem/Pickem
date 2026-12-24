@@ -158,7 +158,7 @@ test('shell: a deadlocked move (40P01) goes in once more, nothing else does', as
   const run = async codes => {
     let n = 0;
     const supabase = { rpc: async () => { const code = codes[n++]; return code ? { error: { code, message: 'x' } } : { data: 'ok' }; } };
-    const rpc = new Function('supabase', 'cleanError', 'resyncSoon', 'RIDE_GAMES', 'state', `${body}; return rpc;`)(supabase, e => e.message, () => {}, [], {});
+    const rpc = new Function('supabase', 'cleanError', 'resyncSoon', 'RIDE_GAMES', 'state', 'trail', `${body}; return rpc;`)(supabase, e => e.message, () => {}, [], {}, () => {});
     return [await rpc('casino_room', {}).catch(e => e.code), n];
   };
   assert.deepEqual(await run(['40P01', null]), ['ok', 2]);
