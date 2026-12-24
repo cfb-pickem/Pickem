@@ -5,11 +5,13 @@
 // and sends the new ones, and the button becomes "Take the new price". Lines, closing times, limits, payouts and
 // settling are all the server's (supabase/migrations/*_casino_sportsbook.sql, *_casino_sports_*.sql). The page asks again by
 // itself: every 15 seconds while a game is on, every 30 otherwise. One pick is a single, 2 to 6 a parlay.
+// In-game bets: casino_sports_live_state() is the live games' scores and prices, asked every 4 seconds. casino_sports_live_bet()
+// only asks; the server waits a few seconds and decides on a price read after that. Until then nothing has been taken.
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
-import { payout, priceText, spreadText, quote, pickText, toggle, requote, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, RESULT } from './sportsLogic.js';
+import { payout, priceText, spreadText, quote, pickText, take, requote, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, pauseText, RESULT } from './sportsLogic.js';
 
-const POLL_MS = 30000, POLL_LIVE_MS = 15000, MOVED_MS = 20000;
+const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
 
 const CSS = `
 .csb{max-width:44rem;margin:0 auto;color:var(--cz-ivory,#efe8d6);padding-bottom:6rem}
@@ -27,6 +29,10 @@ const CSS = `
 .csb-lv i{font-style:normal;font-size:.8rem;line-height:1.35;text-align:right;grid-column:3;grid-row:1/3;color:var(--cz-brass-hi,#dfbd6e)}
 .csb-lv .is-behind{color:var(--cz-muted,#a29d8e)}
 .csb-lv.is-over i{color:var(--cz-muted,#a29d8e)}
+.csb-on .csb-hd span:first-child{color:var(--cz-brass-hi,#dfbd6e);font-size:.8rem}
+.csb-tm{display:flex;justify-content:space-between;align-items:baseline;gap:.4rem;min-width:0}
+.csb-tm b{font:500 1.1rem/1.15 'Oswald',sans-serif;font-variant-numeric:tabular-nums}
+.csb-note{font-size:.78rem;line-height:1.35;color:var(--cz-muted,#a29d8e);margin:.4rem 0 0}
 .csb-o.is-moved{border-color:var(--cz-brass-hi,#dfbd6e)}
 .csb-g{background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r,10px);padding:.5rem .6rem .6rem;margin-bottom:.5rem}
 .csb-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,4.3rem));gap:.35rem;align-items:center}
@@ -70,7 +76,9 @@ const CSS = `
 
 const RULES = `<details class="csb-rules" data-testid="sports-rules"><summary>How it works</summary><ul>
 <li>Pick a side. One pick is a single bet. Two to six picks, from different games, make one parlay: every pick has to win.</li>
-<li>Your line and price lock when you place the bet. Betting closes at kickoff.</li>
+<li>Your line and price lock when you place the bet. Betting on the next games closes at kickoff.</li>
+<li>Some games can be bet while they're played, one pick at a time. Live lines are for the whole game, so the score so far counts. A live bet waits a few seconds and only goes in if the price and the score held. If not, nothing is taken.</li>
+<li>Live betting pauses after a score, and closes for the last two minutes of football, the last minute of basketball, and overtime.</li>
 <li>Lines and scores refresh by themselves. A price that just moved gets a gold edge.</li>
 <li>Overtime counts. A tie with the line is a push: a single gets its stake back, a parlay drops that pick and pays on the rest.</li>
 <li>A game that's called off, or has no result 48 hours after it was due to start, counts like a push.</li>
@@ -110,12 +118,15 @@ export default function mount(el, casino) {
   const bet = casino.betInput($('[data-bet]'), { testid: 'sports-bet' });
   const games = () => (st && st.games) || [];
   const gameOf = id => games().find(g => g.id === id);
+  const liveGame = id => ((st && st.live) || []).find(g => g.id === id);
+  const quoteOf = l => (l.live ? quote(liveGame(l.game), l.market, l.pick) : quote(gameOf(l.game), l.market, l.pick));
+  let waiting = false;   // a live bet is waiting out its few seconds
 
   // ---------- the board
   const btn = (g, market, pick, top) => {
-    const q = quote(g, market, pick), on = slip.some(l => l.game === g.id && l.market === market && l.pick === pick);
+    const q = quote(g, market, pick), live = g.status === 'in', on = slip.some(l => l.game === g.id && l.market === market && l.pick === pick);
     if (!q) return '<button type="button" class="csb-o" disabled aria-label="Not offered">-</button>';
-    return `<button type="button" class="csb-o${hot.get(`${g.id} ${market} ${pick}`) > Date.now() ? ' is-moved' : ''}" data-g="${g.id}" data-m="${market}" data-p="${pick}" aria-pressed="${on}"
+    return `<button type="button" class="csb-o${hot.get(`${g.id} ${market} ${pick}`) > Date.now() ? ' is-moved' : ''}" data-g="${g.id}"${live ? ' data-live="1"' : ''} data-m="${market}" data-p="${pick}" aria-pressed="${on}"
       aria-label="${esc(pickText({ market, pick, line: q.line }, g))} at ${priceText(q.price)}">${top ? `${top(q.line)}<small>${priceText(q.price)}</small>` : priceText(q.price)}</button>`;
   };
   const liveOf = lg => ((st && st.live) || []).filter(g => g.league === lg);
@@ -125,6 +136,16 @@ export default function mount(el, casino) {
     return `<article class="csb-g csb-lv${over ? ' is-over' : ''}" data-testid="sports-live">${side(g.away, g.away_score, d > 0)}<i>${
       over ? 'Final' : esc(g.detail || 'On now')}${old ? `<br>as of ${agoText(g.seen, serverNow())}` : ''}</i>${side(g.home, g.home_score, d < 0)}</article>`;
   };
+  // a game that can be bet while it's played: the pregame card, with the score on it
+  const liveCard = g => {
+    const d = g.home_score - g.away_score, why = pauseText(g.shut);
+    const short = (name, abbr) => (name.length > 10 && abbr) || name;      // the score shares the name's room
+    const row = (name, score, behind, side) => `<div class="csb-row"><span class="csb-tm"><span class="csb-t${behind ? ' is-behind' : ''}">${esc(name)}</span><b>${score}</b></span>${
+      btn(g, 'spread', side, spreadText)}${btn(g, 'ml', side)}${side === 'away' ? btn(g, 'total', 'over', n => `O ${n}`) : btn(g, 'total', 'under', n => `U ${n}`)}</div>`;
+    return `<article class="csb-g csb-on" data-testid="sports-live" data-shut="${esc(g.shut || '')}"><div class="csb-row csb-hd"><span>${esc(g.detail || 'On now')}</span><span>Spread</span><span>To win</span><span>Total</span></div>
+      ${row(short(g.away, g.away_abbr), g.away_score, d > 0, 'away')}${row(short(g.home, g.home_abbr), g.home_score, d < 0, 'home')}${why ? `<p class="csb-note" data-testid="sports-paused">${why}</p>` : ''}</article>`;
+  };
+  const showLive = g => (g.status === 'in' && (!g.shut || pauseText(g.shut)) ? liveCard(g) : liveRow(g));
   function emptyText() {
     const l = (st.leagues || []).find(x => x.key === league) || {};
     return l.next_at ? `${esc(l.label)}: no lines right now. The next game is ${dayTimeText(l.next_at)}. Lines usually go up the day before.`
@@ -140,7 +161,7 @@ export default function mount(el, casino) {
     // a day's lines are read together: its age is its oldest line's
     const oldest = gs => gs.reduce((t, g) => (g.lines_at < t ? g.lines_at : t), gs[0].lines_at);
     paint(!st.enabled ? '<p class="csb-none" data-testid="sports-closed">The sportsbook is closed right now. Bets already placed still pay.</p>'
-      : (on.length ? `<h3 class="csb-day">Scores</h3>${on.map(liveRow).join('')}` : '')
+      : (on.length ? `<h3 class="csb-day">Scores${on.some(g => g.status === 'in' && !g.shut) ? '<small>Live prices, updated every few seconds</small>' : ''}</h3>${on.map(showLive).join('')}` : '')
       + (!mine.length ? `<p class="csb-none" data-testid="sports-empty">${emptyText()}</p>`
       : byDay(mine).map(d => `<h3 class="csb-day">${d.label}<small data-testid="sports-age" data-at="${oldest(d.games)}"></small></h3>` + d.games.map(g => `<article class="csb-g" data-testid="sports-game">
         <div class="csb-row csb-hd"><span>${timeText(g.start_at)}</span><span>Spread</span><span>To win</span><span>Total</span></div>
@@ -167,32 +188,33 @@ export default function mount(el, casino) {
     bar.hidden = !n || view !== 'games';
     if (!n) { open = false; return; }
     const pays = payout(bet.value, slip.map(l => l.price));
-    const kind = n === 1 ? '1 pick' : `${n}-pick parlay`;
+    const live = slip.some(l => l.live), kind = live ? 'Live bet' : n === 1 ? '1 pick' : `${n}-pick parlay`;
     $('.csb-open').innerHTML = `<span>${kind}</span><b>${open ? 'Hide' : 'Open slip'}</b>`;
     $('.csb-open').setAttribute('aria-expanded', String(open));
     $('.csb-slip').hidden = !open;
     $('[data-legs]').innerHTML = slip.map(l => `<div class="csb-leg${l.closed ? ' is-closed' : ''}" data-testid="sports-leg">
-      <div><p>${esc(pickText(l, l))}</p><p>${l.closed ? '<span class="csb-moved">Closed. Take it off to go on.</span>'
+      <div><p>${esc(pickText(l, l))}</p><p>${l.closed ? `<span class="csb-moved">${l.live ? pauseText((liveGame(l.game) || {}).shut) || 'No price right now' : 'Closed. Take it off to go on.'}</span>`
         : l.was ? `<span class="csb-moved">Was ${l.market === 'spread' ? `${spreadText(l.was.line)} at ` : l.market === 'total' ? `${l.was.line} at ` : ''}${priceText(l.was.price)}</span>`
         : `${esc(l.away)} at ${esc(l.home)}`}</p></div>
       <span class="csb-px">${priceText(l.price)}</span>
       <button type="button" class="csb-x" data-off="${l.game}" aria-label="Take off ${esc(pickText(l, l))}">&times;</button></div>`).join('');
-    $('[data-odds]').textContent = n === 1 ? 'Single' : `${n} picks, all must win`;
+    $('[data-odds]').textContent = live ? 'Counts the whole game' : n === 1 ? 'Single' : `${n} picks, all must win`;
     $('[data-pays]').textContent = gone ? '-' : fmt(pays);
     $('[data-msg]').textContent = msg || (st && pays > st.max_payout ? `One ticket pays ${fmt(st.max_payout)} at most. Lower the bet.` : '');
     const go = $('[data-go]');
     go.disabled = busy || gone > 0;
-    go.textContent = busy ? 'Placing...' : moved ? `Take the new price: ${fmt(bet.value)}` : `Bet ${fmt(bet.value)}`;
+    go.textContent = waiting ? 'Checking the price...' : busy ? 'Placing...' : moved ? `Take the new price: ${fmt(bet.value)}` : `Bet ${fmt(bet.value)}`;
   }
   const setSlip = next => { slip = next; key = newKey(); msg = ''; drawSlip(); };
 
   // ---------- my bets
   const now = l => { const s = standing(l); return s ? `<span class="r-${s.kind}" data-testid="sports-standing">${s.text}</span>` : '<span></span>'; };
   const ticket = t => `<article class="csb-tk" data-testid="sports-ticket" data-status="${t.status}">
-    <header><b>${t.legs.length === 1 ? 'Single' : `${t.legs.length}-pick parlay`}</b><b class="${t.status}">${
+    <header><b>${t.live ? 'Live bet' : t.legs.length === 1 ? 'Single' : `${t.legs.length}-pick parlay`}</b><b class="${t.status}">${
       t.status === 'open' ? `${fmt(t.stake)} to get ${fmt(t.pays)}` : t.status === 'won' ? `Won ${fmt(t.payout)}` : t.status === 'refunded' ? `${fmt(t.payout)} back` : `Lost ${fmt(t.stake)}`}</b></header>
     ${t.legs.map(l => `<div class="csb-l"><span>${esc(pickText(l, l))} (${priceText(l.price)})</span>${l.result ? `<span class="r-${l.result}">${RESULT[l.result]}</span>` : now(l)}
-      <small>${esc(gameText(l))}</small></div>`).join('')}</article>`;
+      <small>${esc(gameText(l))}</small></div>`).join('')}${t.live ? `<p class="csb-note">Placed at ${esc(t.legs[0].away_abbr || t.legs[0].away)} ${t.live.away}, ${
+      esc(t.legs[0].home_abbr || t.legs[0].home)} ${t.live.home}${t.live.detail ? ` (${esc(t.live.detail)})` : ''}</p>` : ''}</article>`;
   function drawBets() {
     const o = (st && st.open) || [], s = (st && st.settled) || [];
     $('[data-view="bets"]').textContent = o.length ? `My bets (${o.length})` : 'My bets';
@@ -213,8 +235,43 @@ export default function mount(el, casino) {
     }
     casino.setBalance(st.balance, { bg: true });
     $('[data-maxpay]').textContent = fmt(st.max_payout); $('[data-maxopen]').textContent = st.max_open;
-    if (!busy) slip = requote(slip, l => quote(gameOf(l.game), l.market, l.pick));
+    if (!busy) slip = requote(slip, quoteOf);
     drawBoard(); drawBets(); drawSlip();
+  }
+
+  // the live games only: scores, prices, and what became of my last live bet
+  async function prices() {
+    const s = await casino.rpc('casino_sports_live_state');
+    if (!st) return s;
+    st.live = s.live; st.live_on = s.live_on; skew = new Date(s.now) - Date.now();
+    casino.setBalance(s.balance, { bg: true });
+    if (!busy) slip = requote(slip, quoteOf);
+    drawBoard(); drawSlip();
+    return s;
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const NOT_IN = { moved: 'The price moved. Nothing was bet.', closed: 'Betting paused on that game. Nothing was bet.', late: 'It took too long. Nothing was bet.' };
+  // One live bet: ask, wait, hear what the server decided. Answers the ticket, or null with the reason in msg.
+  async function placeLive(stake) {
+    const l = slip[0], r = await casino.rpc('casino_sports_live_bet', { p_game: l.game, p_market: l.market, p_pick: l.pick, p_line: l.line, p_price: l.price, p_stake: stake, p_key: key });
+    if (!r.ok) {
+      msg = r.open ? 'The price moved. Nothing was bet yet.' : 'Betting paused on that game. Nothing was bet.';
+      slip = requote(slip, () => (r.open ? { line: r.line ?? null, price: r.price } : null)); key = newKey();
+      return null;
+    }
+    let a = r.ask;
+    waiting = true; msg = 'Live bets wait a few seconds. It goes in if the price and the score hold.'; drawSlip();
+    for (let i = 0; !a.outcome && i < 25; i++) {
+      await sleep(i ? 2000 : Math.max(1, a.wait) * 1000);
+      try { const s = await prices(); if (s.ask && s.ask.key === key) a = s.ask; } catch { /* ask again */ }
+    }
+    waiting = false;
+    if (a.outcome === 'placed') return a.ticket;
+    if (!a.outcome) { msg = "Lost the connection. Look in My bets before you try again."; return null; }   // the key stays: it can't go in twice
+    msg = a.outcome === 'moved' && a.why ? 'Someone scored. Nothing was bet.' : NOT_IN[a.outcome] || a.why || 'Nothing was bet.';
+    key = newKey();
+    return null;
   }
 
   async function place() {
@@ -223,23 +280,24 @@ export default function mount(el, casino) {
     let placed = false;
     busy = true; msg = ''; bet.disable(true); drawSlip();
     try {
-      const r = await casino.rpc('casino_sports_bet', { p_key: key, p_stake: stake,
+      const live = slip[0].live, ticket = live ? await placeLive(stake) : null;
+      const r = live ? { ok: !!ticket, ticket } : await casino.rpc('casino_sports_bet', { p_key: key, p_stake: stake,
         p_legs: slip.map(({ game, market, pick, line, price }) => ({ game, market, pick, line, price })) });
       if (r.ok) {
         bet.placed(stake);
-        casino.setBalance(r.balance);
+        if (!live) casino.setBalance(r.balance);   // a live bet's balance came with the answer
         setSlip([]); open = false;
         casino.toast(`Bet placed: ${fmt(r.ticket.stake)} to get ${fmt(r.ticket.pays)}.`);
         casino.say(PLACED[Math.floor(Math.random() * PLACED.length)]);
         placed = true;
-      } else {   // nothing was taken: show what it is now and let them decide
+      } else if (!live) {   // nothing was taken: show what it is now and let them decide
         slip = requote(slip, l => { const q = r.legs.find(x => x.game === l.game); return q && q.open ? { line: q.line ?? null, price: q.price } : null; });
         msg = slip.some(l => l.closed) ? 'A game on your slip closed. Nothing was bet.' : 'The line moved. Nothing was bet yet.';
       }
     } catch (e) {
       msg = e.message;   // the key stays: trying again can't place it twice
     }
-    busy = false; bet.disable(false);
+    busy = waiting = false; bet.disable(false);
     drawSlip();
     await refresh();
     if (placed) casino.roundOver();   // the header's "riding" line, and the broke check
@@ -256,9 +314,9 @@ export default function mount(el, casino) {
       drawSlip(); refresh();
     } else if (b.dataset.lg) { league = b.dataset.lg; drawBoard();
     } else if (b.dataset.g && !busy) {
-      const g = gameOf(Number(b.dataset.g)), q = quote(g, b.dataset.m, b.dataset.p);
+      const live = !!b.dataset.live, g = (live ? liveGame : gameOf)(Number(b.dataset.g)), q = quote(g, b.dataset.m, b.dataset.p);
       if (!q) return;
-      const next = toggle(slip, { game: g.id, market: b.dataset.m, pick: b.dataset.p, ...q, home: g.home, away: g.away });
+      const next = take(slip, { game: g.id, market: b.dataset.m, pick: b.dataset.p, ...q, home: g.home, away: g.away, ...(live ? { live } : {}) });
       if (!next) { casino.toast('Six picks is the most on one ticket.'); return; }
       setSlip(next); drawBoard();
     } else if (b.dataset.off && !busy) { setSlip(slip.filter(l => l.game !== Number(b.dataset.off))); drawBoard();
@@ -274,6 +332,9 @@ export default function mount(el, casino) {
   const playing = () => ((st && st.live) || []).some(g => g.status === 'in');
   const again = () => setTimeout(async () => { try { if (showing() && !busy) await refresh(); } finally { again(); } }, playing() ? POLL_LIVE_MS : POLL_MS);
   again();
+  // live prices in between, only while there's a live game to bet and someone looking
+  const tick = () => setTimeout(async () => { try { if (st && st.live_on && playing() && view === 'games' && showing() && !busy) await prices(); } catch { /* the next one */ } finally { tick(); } }, PRICES_MS);
+  tick();
   setInterval(() => { if (showing()) ages(); }, 5000);
   document.addEventListener('visibilitychange', () => { if (showing() && !busy) refresh(); });
   document.querySelector('[data-tab="sportsbook"]')?.addEventListener('click', () => { if (st && !busy) refresh(); });

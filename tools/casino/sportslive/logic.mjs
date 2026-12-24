@@ -1,0 +1,117 @@
+// tools/casino/sportslive/logic.mjs: the in-game feed's decisions, pure (no network, no clock). Tests: tools/casino/sportslive.test.mjs
+// The market prices are Polymarket's public order books; scores and clocks are ESPN's. Which side of a price the house
+// takes, the margin and every bet decision are the database's (casino_sports_live_* in *_casino_sports_ingame.sql).
+
+export const norm = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and')
+  .replace(/\bst\b\.?/g, 'state').replace(/[^a-z0-9]/g, '');
+
+/** Is this market team this ESPN team? The whole name ("Idaho Vandals"), or the nickname and, for a college, also the school. */
+export function sameTeam(pm, es, college) {
+  const name = norm(pm && pm.name), alias = norm(pm && pm.alias), full = norm(es && es.displayName), nick = norm(es && es.name);
+  if (!name || !nick) return false;
+  if (name === full || alias + name === full) return true;
+  const school = [es.location, es.shortDisplayName].map(norm).includes(alias) && alias !== '';
+  if (college) return school && (name.endsWith(nick) || nick.endsWith(name));   // "Runnin' Rebels" and "Rebels"
+  return name === nick;
+}
+
+/** The one market event for an ESPN game: both teams, both ways round checked, and a start within 3 hours. Two candidates: none. */
+export function matchEvent(game, events, college) {
+  const hits = events.filter(e => {
+    if (!String(e.slug).startsWith(`${game.league}-`) || !e.gameId || !e.startTime || (e.teams || []).length !== 2) return false;
+    if (Math.abs(new Date(e.startTime) - new Date(game.start)) > 3 * 36e5) return false;
+    const [a, b] = e.teams;
+    return (sameTeam(a, game.home, college) && sameTeam(b, game.away, college)) || (sameTeam(b, game.home, college) && sameTeam(a, game.away, college));
+  }).filter(e => (e.markets || []).some(m => m.sportsMarketType === 'moneyline'));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+const list = x => { try { return Array.isArray(x) ? x : JSON.parse(x); } catch { return []; } };
+
+/** The event's usable markets seen from the ESPN home side: [{kind: ml|spread|total, line, token, flip}]. flip: the token is the away side's. */
+export function marketsOf(event, game, college) {
+  const out = [], side = label => {   // which team is this outcome? Exactly one must fit.
+    const t = event.teams.filter(x => [x.name, x.alias, x.abbreviation].map(norm).includes(norm(label)));
+    if (t.length !== 1) return null;
+    return sameTeam(t[0], game.home, college) ? 'home' : sameTeam(t[0], game.away, college) ? 'away' : null;
+  };
+  for (const m of event.markets || []) {
+    if (!m.acceptingOrders || m.closed) continue;
+    const names = list(m.outcomes), ids = list(m.clobTokenIds);
+    if (names.length !== 2 || ids.length !== 2) continue;
+    if (m.sportsMarketType === 'moneyline') {
+      const a = side(names[0]), b = side(names[1]);
+      if (a && b && a !== b) out.push({ kind: 'ml', line: null, token: ids[0], flip: a === 'away' });
+    } else if (m.sportsMarketType === 'spreads') {
+      const a = side(names[0]), b = side(names[1]), line = Number(m.line);
+      // the line belongs to the first outcome: ["Hawks", "Pistons"] at -4.5 is Hawks -4.5
+      if (a && b && a !== b && halfPoint(line)) out.push({ kind: 'spread', line: a === 'home' ? line : -line, token: ids[0], flip: a === 'away' });
+    } else if (m.sportsMarketType === 'totals') {
+      if (norm(names[0]) === 'over' && norm(names[1]) === 'under' && halfPoint(Number(m.line)) && Number(m.line) > 0) out.push({ kind: 'total', line: Number(m.line), token: ids[0], flip: false });
+    }
+  }
+  return out;
+}
+const halfPoint = n => Number.isFinite(n) && Math.abs(n * 2) % 2 === 1;   // -4.5 yes, -4 no: a half point can't push
+
+/** An order book -> {bid, ask, at}: the best prices with at least 50 shares behind them. */
+export function top(book, need = 50) {
+  const side = (rows, better) => {
+    const r = (rows || []).map(x => [Number(x.price), Number(x.size)]).filter(([p, s]) => p > 0 && p < 1 && s > 0).sort((x, y) => better * (x[0] - y[0]));
+    let sum = 0;
+    for (const [p, s] of r) { sum += s; if (sum >= need) return p; }
+    return null;
+  };
+  const bid = side(book.bids, -1), ask = side(book.asks, 1);
+  return { bid, ask, at: Number(book.timestamp) || 0 };
+}
+
+/** From the home side / the over. */
+export const seen = (q, flip) => (q.bid == null || q.ask == null ? null : flip ? { bid: 1 - q.ask, ask: 1 - q.bid, at: q.at } : q);
+
+/** The main line of a ladder: stay on the last one while it's within 40 to 60, else the nearest to even. */
+export function mainLine(rows, last) {
+  const ok = rows.filter(r => r.q && r.q.ask > r.q.bid && r.q.ask - r.q.bid <= 0.05).map(r => ({ ...r, off: Math.abs((r.q.bid + r.q.ask) / 2 - 0.5) }));
+  const same = ok.find(r => r.line === last);
+  if (same && same.off <= 0.1) return same;
+  return ok.sort((a, b) => a.off - b.off)[0] || null;
+}
+
+/** Too late to bet? Final two minutes and overtime in football, the last minute and overtime in basketball. */
+export function closing(league, period, clock) {
+  const sec = secs(clock), last = league === 'cbb' ? 2 : 4;
+  if (!(period >= 1)) return 'waiting for the clock';
+  if (period > last) return 'overtime';
+  if (period < last) return null;
+  if (sec == null) return 'waiting for the clock';
+  return sec <= (league === 'nfl' || league === 'cfb' ? 120 : 60) ? 'almost over' : null;
+}
+export const secs = c => { const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(String(c ?? '').trim()); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
+
+const HOLD_MS = { nfl: 20000, cfb: 20000, nba: 0, cbb: 0 };
+/** A price may be shown only if its book moved in the last minute and a half, and since the last score we know of. */
+export const alive = (q, scoreAt, now) => (q && q.bid != null && q.ask != null && q.at >= Math.max(now - 90000, scoreAt || 0) ? q : null);
+
+/** Why a game's prices are off right now, or null. g.prices: how many markets are alive. All times in ms. */
+export function pause(g, now) {
+  const late = closing(g.league, g.period, g.clock);
+  if (late) return late;
+  if (now - g.espnAt > 30000) return 'score feed is behind';
+  if (g.scoreAt && now - g.scoreAt < HOLD_MS[g.league]) return 'just scored';
+  if (g.pmScore && !agree(g)) return 'checking the score';
+  if (!g.prices) return 'no price';
+  if (g.ref != null && g.ml && Math.abs((g.ml.bid + g.ml.ask) / 2 - g.ref) > 0.15) return 'two feeds disagree';
+  return null;
+}
+/** The market's own score against ESPN's. Football: the same. Basketball moves too fast for that: within 4 points a side. */
+export function agree(g) {
+  const [h, a] = g.pmScore, slack = g.league === 'nfl' || g.league === 'cfb' ? 0 : 4;
+  return Math.abs(h - g.home) <= slack && Math.abs(a - g.away) <= slack;
+}
+
+/** Two American prices -> the first side's fair chance. */
+export function fair(a, b) {
+  const p = x => { const n = Number(x); return !Number.isFinite(n) || Math.abs(n) < 100 ? null : n > 0 ? 100 / (100 + n) : -n / (100 - n); };
+  const x = p(a), y = p(b);
+  return x == null || y == null ? null : x / (x + y);
+}

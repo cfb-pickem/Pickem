@@ -2,7 +2,7 @@
 // The payout numbers are the same hand-worked ones as sql/sportsbook.test.sql: page and server must agree.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payout, quote, pickText, toggle, requote, byDay, gameText, spreadText, priceText, standing, agoText, moved } from '../../js/casino/sportsLogic.js';
+import { payout, quote, pickText, toggle, requote, take, pauseText, byDay, gameText, spreadText, priceText, standing, agoText, moved } from '../../js/casino/sportsLogic.js';
 
 test('payouts match the server, rounded down', () => {
   for (const [stake, prices, want] of [[100, [-110], 190], [110, [-110], 210], [100, [150], 250], [100, [-358], 127], [100, [100], 200],
@@ -77,4 +77,26 @@ test('ages and moved lines', () => {
   assert.deepEqual([3, 42, 100, 1500, 7200, -5].map(at), ['just now', '40 sec ago', '2 min ago', '25 min ago', '2 hr ago', 'just now']);
   assert.deepEqual([...moved([g], [{ ...g, spread: { ...g.spread, line: -4 }, ml: { home: -180, away: 145 } }])], ['1 spread home', '1 spread away', '1 ml away']);
   assert.equal(moved([g], [g, { ...g, id: 2 }]).size, 0, 'a new game has not moved');
+});
+
+test('a live pick is a bet of its own, and its price just follows the market', () => {
+  const pre = { game: 1, market: 'ml', pick: 'home', line: null, price: -110 }, live = { game: 5, market: 'spread', pick: 'away', line: 3.5, price: -118, live: true };
+  assert.deepEqual(take([pre, { ...pre, game: 2 }], live), [live], 'replaces a parlay');
+  assert.deepEqual(take([live], live), [], 'the same tap takes it off');
+  assert.deepEqual(take([live], { ...live, pick: 'home' }), [{ ...live, pick: 'home' }]);
+  assert.deepEqual(take([live], pre), [pre], 'and a pregame pick replaces it');
+  assert.equal(take([pre], { ...pre, game: 2 }).length, 2, 'pregame picks still make a parlay');
+  const [a] = requote([live], () => ({ line: 3.5, price: -125 }));
+  assert.equal(a.price, -125); assert.equal(a.was, undefined);
+  const [b] = requote([live], () => ({ line: 6.5, price: -110 }));
+  assert.deepEqual(b.was, { line: 3.5, price: -118 }, 'another line is said out loud');
+  const [c] = requote([live], () => null);
+  assert.equal(c.closed, true);
+  assert.equal(requote([c], () => ({ line: 3.5, price: -118 }))[0].closed, false, 'and it opens again by itself');
+});
+
+test('why a live game is paused', () => {
+  assert.equal(pauseText('off'), ''); assert.equal(pauseText(null), ''); assert.equal(pauseText('no price for this game'), '');
+  assert.match(pauseText('just scored'), /scored/); assert.match(pauseText('overtime'), /overtime/);
+  assert.match(pauseText('two feeds disagree'), /fresh price/); assert.match(pauseText('no fresh price'), /fresh price/);
 });

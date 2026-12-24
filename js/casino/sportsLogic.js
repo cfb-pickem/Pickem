@@ -37,11 +37,19 @@ export function toggle(slip, leg, max = 6) {
   return slip.length >= max ? null : [...slip, leg];
 }
 
+/** The slip after a tap on any board. A live pick is always a bet of its own: it replaces the slip, and is replaced by the next tap. */
+export function take(slip, leg) {
+  if (!leg.live && !slip.some(l => l.live)) return toggle(slip, leg);
+  const had = slip[0];
+  return had && had.live === leg.live && had.game === leg.game && had.market === leg.market && had.pick === leg.pick ? [] : [leg];
+}
+
 /** The slip against fresh quotes (find(leg) -> {line, price} or null): a moved leg keeps what it was, a closed one is marked. */
 export function requote(slip, find) {
   return slip.map(l => {
     const q = find(l);
     if (!q) return { ...l, closed: true };
+    if (l.live && q.line === l.line) return { ...l, price: q.price, closed: false };   // a live price breathes: just show it
     if (q.price === l.price && q.line === l.line) return l.closed ? { ...l, closed: false } : l;
     return { ...l, line: q.line, price: q.price, closed: false, was: l.was || { line: l.line, price: l.price } };
   });
@@ -89,6 +97,13 @@ export function standing(l) {
   if (total && l.pick === 'over' && d <= 0) return { kind: 'even', text: `Needs ${Math.floor(-d) + 1} more` };   // not losing yet, just not there
   if (total && l.pick === 'under' && d >= 0) return { kind: d > 0 ? 'win' : 'even', text: `Winning, ${Math.ceil(d) - 1 < 0 ? 0 : Math.ceil(d) - 1} to spare` };
   return { kind, text: { win: 'Winning', lose: 'Losing', even: 'Tied with the line' }[kind] };
+}
+
+/** Why a live game can't be bet this second, for its card. '' when there's nothing to say (no live betting on it at all). */
+export function pauseText(shut) {
+  return !shut || shut === 'off' || shut === 'no price for this game' ? ''
+    : { 'just scored': 'Paused: someone just scored', 'checking the score': 'Paused: someone just scored', 'almost over': 'Closed: almost over', overtime: 'Closed for overtime',
+        'play is stopped': 'Paused: play is stopped' }[shut] || 'Paused: getting a fresh price';
 }
 
 /** "just now", "40 sec ago", "3 min ago", "2 hr ago" */

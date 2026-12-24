@@ -897,7 +897,7 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
 
 - **What**: college football (every remaining bowl and the playoff), NFL, NBA, college basketball. All four are the same
   ESPN scoreboard shape, read and settled by the same code; a league is a row in `casino_sports_leagues` (`active`).
-  Spread, moneyline ("To win"), total. One pick is a single, 2 to 6 picks from different games one parlay. Pregame only.
+  Spread, moneyline ("To win"), total. One pick is a single, 2 to 6 picks from different games one parlay. Parlays are pregame only.
 - **Off switch**: `tools/casino/sportsbook.sh off` (`on`, `status`). No board, no bets; open tickets still settle.
 - **Lines** (faster since 20261224100000): `casino_sports_feed_tick()` in the minute tick reads up to 8 scoreboard days a
   minute from ESPN (`casino_sports_due()`): every minute while a game is on, about to start (15 min) or waiting for its
@@ -936,5 +936,32 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
 - **Watchdog**: uptime services `sportsbook` (`casino_sports_health()->'problems'`: ticket overdue 8+ hours, no good read in an hour,
   the minute tick dead 30+ minutes, a day unreadable for over an hour, games in 4 hours with no lines at all) and `sportsbook-scores`
   (a corrected final that would have graded a bet differently).
+- **In-game betting** (20261224120000, Charlie: "pull in a poly market api or something ... live sports odds for free").
+  Spread, to win and total while a game is played, singles only, NFL, CFB, NBA and college basketball: whatever the market lists.
+  - *Source*: Polymarket's public order books (reads only: no account, key, wallet or trade; its name isn't shown on the
+    page). Checked 12-23: every NBA and NFL game, 26 of 28 bowls, 310 of 399 college basketball games in the next 12 days.
+    Half-point lines only, overtime counts, so it means the same bet as ours. Its terms allow reading data by API and bar
+    professional data users; there is also a general anti-scraping line, so it's a judgment call Charlie made by asking for
+    it. Kalshi's developer terms limit its API to its own members' trading: don't use it. ESPN's scoreboard drops odds at
+    kickoff; ESPN's DraftKings live moneyline (core API, provider 200) is only the cross-check.
+  - *The program*: `tools/casino/sportslive/run.mjs`, LaunchAgent `com.pickem.sports-live`, copy in `~/sportslive`
+    (`install.sh` after any change, log `~/sportslive/run.log`). No model. Every 3 seconds while a game is on: ESPN's
+    scores, the books, then `casino_sports_live_push()`. Fast scores land on the board and on tickets too. It never sends a
+    final. `run.mjs --dry 5` prints what it sees and touches nothing. `logic.mjs` is the pure part.
+  - *Matching*: both teams (nickname and, in college, school) and the start time, exactly one candidate, and then the
+    market's own score has to agree with ESPN's (football: the same; basketball: within 4).
+  - *Price*: what that side costs on the market + 2 cents (`live_margin`), rounded against the player. Not offered: a gap over
+    4 cents, no quote in 90 seconds or since the last score, a side under 4% or over 95%.
+  - *Pauses*: after a football score (20 s, and until both feeds agree), feeds that disagree, play stopped, last two
+    minutes of football, last minute of basketball, overtime. A quote older than 15 seconds doesn't exist, so when the
+    program, the Mac or the market stops, in-game betting is off by itself and everything else goes on.
+  - *A bet* (`casino_sports_live_bet`) only asks. It waits 8 seconds (`live_delay`); `casino_sports_live_decide()`, run by the
+    next push, places it only on a read made after the wait with the same score, the same line, no pause and a price within
+    1.5 cents (`live_slack`, always smaller than the margin). Otherwise nothing is taken. The player can't pick the
+    moment, so knowing about a touchdown first is worth nothing. Undecided after 45 seconds: dead. Measured 12-23: the market
+    moved 10 to 66 seconds before ESPN's scoreboard showed a score.
+  - *Switches*: `tools/casino/sportsbook.sh live-off | live-on [league]`; one game: `casino_sports_games.live_off`.
+    Watchdog: uptime service `sportsbook-live` restarts the program, and texts only if that didn't help for 30 minutes.
 - **Never reads picks**: of the pool's tables only `all_games."Status"`.
-- Tests: `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).
+- Tests: `tools/casino/sportslive.test.mjs`, `tools/casino/sql/sportsbook_live.test.sql` (the touchdown attack, seven ways),
+  `tools/casino/e2e/sportslive.mjs`, and `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).

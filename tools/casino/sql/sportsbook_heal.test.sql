@@ -155,7 +155,8 @@ select pg_temp.eq(public.casino_sports_heal()->'did', '[]'::jsonb, 'a lock held 
 -- (five minutes can''t pass in a test: the same function with the limit at 0)
 do $$ begin execute replace(pg_get_functiondef('public.casino_sports_heal'::regproc), 'interval ''5 minutes''', 'interval ''0 minutes'''); end $$;
 select pg_temp.check(public.casino_sports_heal()->>'did' like '%ended a hung read%read%', 'the hung session is ended and the read happens');
-select pg_temp.check((select count(*) = 0 from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid()), 'no lock left behind');
+select pg_temp.check((select count(*) = 0 from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid()
+  and database = (select oid from pg_database where datname = current_database())), 'no lock left behind');
 
 -- ---------- 4. a game that moved to another day ----------
 delete from public.asked;
