@@ -81,6 +81,8 @@ try {
     await wait(3000);
     must(await page.locator('[data-testid="casino-daily"]:visible').count() === 0, 'no chest over the race');
     await page.locator('.chr-result').waitFor({ state: 'visible', timeout: 60000 });
+    // the server pays on the first look after the post clock, a poll or two behind the picture
+    for (let i = 0; i < 40 && psql(`select count(*) from casino_ledger where user_id = '${A.id}' and game = 'race' and delta > 0`) === '0'; i++) await wait(500);
     await wait(2500);
     const paid = Number(psql(`select delta from casino_ledger where user_id = '${A.id}' and game = 'race' and delta > 0 order by id desc limit 1`));
     const bonus = Number(psql(`select note->>'diamond_bonus' from casino_ledger where user_id = '${A.id}' and game = 'race' and delta > 0 order by id desc limit 1`));
