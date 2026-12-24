@@ -28,7 +28,7 @@ const GAMES = [
   { name: 'video poker', open: ['poker', 'vp'], need: ['[data-testid="vp-card-0"]', '[data-testid="vp-card-4"]', '[data-testid="vp-result"]', '[data-testid="vp-bet-amount"]', '[data-testid="vp-bet-rebet"]', '[data-testid="vp-deal"]'] },
   { name: 'roulette', open: ['tables', 'roulette'], need: ['[data-testid="roulette-wheel"]', '[data-testid="roulette-result"]', '[data-testid="roulette-n-1"]', '[data-testid="roulette-n-36"]', '[data-testid="roulette-high"]', '[data-testid="roulette-chip-amount"]', '[data-testid="roulette-spin"]'] },
   { name: 'craps', open: ['tables', 'craps'], need: ['[data-testid="craps-die-1"]', '[data-testid="craps-result"]', '[data-testid="craps-pass"]', '[data-testid="craps-chip-amount"]', '[data-testid="craps-roll"]'] },
-  { name: 'racing', open: ['racing'], sit: 'race-solo', need: ['[data-testid="race-status"]', '.chr-canvas', '[data-testid="race-bet-amount"]', '[data-testid="race-bet-rebet"]', '[data-testid="race-go"]'] },
+  { name: 'racing', open: ['racing'], sit: 'race-solo', pick: 'race-horse-1', need: ['[data-testid="race-status"]', '.chr-canvas', '[data-testid="race-bet-amount"]', '[data-testid="race-bet-rebet"]', '[data-testid="race-go"]'] },
 ];
 
 const browser = await launch();
@@ -74,6 +74,8 @@ try {
         const b = page.getByTestId(g.sit);
         if (await b.isVisible().catch(() => false)) { await b.click(); await sleep(1500); }
       }
+      // racing: the horses come first, on screen, and picking one opens the bet panel
+      if (g.pick) { const r = await page.getByTestId(g.pick).boundingBox(); rec(!!r && r.y + r.height <= page.viewportSize().height, `[${tag}] ${g.name}: the first pick is on screen`, r ? `${Math.round(r.y)}` : 'missing'); await page.getByTestId(g.pick).click(); }
       // the player taps a tab: the page lands with the game in view
       await sleep(600);
       const m = await page.evaluate(need => {

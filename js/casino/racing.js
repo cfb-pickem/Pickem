@@ -88,7 +88,7 @@ const CSS = `
 .chr-wrap.is-race .chr-comm{box-sizing:border-box;height:6.1rem}
 @media (max-width:539px){.chr-wrap.is-race .chr-comm{height:7.5rem}}
 @media (max-width:480px){.chr-wrap.is-race .chr-comm{height:2.9rem}}
-@media (max-width:424px){.chr-wrap.is-race .chr-comm{height:3.9rem}}
+@media (max-width:379px){.chr-wrap.is-race .chr-comm{height:3.9rem}}
 @media (prefers-reduced-motion:reduce){.chr-comm div:last-child{animation:none}}
 .chr-lead{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;margin:.35rem 0;min-height:4.1rem}
 @media (min-width:560px){.chr-lead{grid-template-columns:repeat(6,minmax(0,1fr));min-height:2.1rem}}
@@ -174,7 +174,16 @@ const CSS = `
   .chr-acts{gap:.3rem}.chr-acts .chr-btn{min-height:40px;font-size:.8rem}.chr-go{min-height:40px}
   .chr-slip{max-height:5.5rem;overflow-y:auto}.chr-tick{min-height:34px;font-size:.7rem}.chr-x{min-height:30px;min-width:34px}
   .chr-note{font-size:.62rem}.chr-note:empty{display:none}
+  /* until you pick a horse the bet panel is one line, so the whole card can be read and tapped above it */
+  .chr-betbox.is-idle .chr-bet,.chr-betbox.is-idle [data-act="add"],.chr-betbox.is-bare .chr-acts,.chr-betbox.is-bare .chr-note{display:none}
+  .chr-betbox.is-idle .chr-acts{grid-template-columns:1fr}.chr-betbox.is-bare{padding-top:.3rem}
+  /* the race on one screen: picture, cameras, call, your bets, all six horses */
+  .chr-wrap .chr-lead.is-order{height:calc(6 * 1.72rem)}.chr-wrap .is-order .chr-lp{height:1.6rem;font-size:.78rem;transform:translateY(calc(var(--r) * 1.72rem))}
+  .chr-wrap .is-order .chr-sw{width:19px;height:19px;font-size:.74rem;line-height:17px}
+  .chr-ride{margin:.25rem 0;padding:.25rem .5rem}.chr-ride-t{min-height:1.45rem}.chr-camb{min-height:40px}
+  .chr-wrap{padding-bottom:.3rem}.chr-credit{margin:.7rem 0 .2rem}
 }
+@media (min-width:380px) and (max-width:424px){.chr-wrap.is-race .chr-comm{padding-left:2.5rem!important}.chr-wrap.is-race .chr-comm div:last-child{font-size:.7rem;line-height:1.32}}
 .chr-rail b{color:var(--cz-brass-hi,#dfbd6e);font:500 .75rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .chr-seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:.35rem;margin-top:.3rem}
 .chr-seat{position:relative;display:flex;align-items:center;gap:.4rem;padding:.3rem .45rem;border-radius:var(--cz-r-sm,6px);background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));min-width:0}
@@ -308,7 +317,7 @@ export default function mount(el, casino) {
   const statusEl = $('.chr-status'), leadEl = $('.chr-lead'), commEl = $('.chr-comm');
   const resultEl = $('.chr-result'), rowsEl = $('.chr-rows'), goBtn = $('.chr-go'), addBtn = $('[data-testid="race-add"]');
   const rideEl = $('.chr-ride');
-  const noteEl = $('.chr-note'), quoteEl = $('.chr-quote'), slipEl = $('.chr-slip');
+  const noteEl = $('.chr-note'), quoteEl = $('.chr-quote'), slipEl = $('.chr-slip'), boxEl = $('.chr-betbox');
   const leaveBtn = $('[data-testid="race-leave"]'), railEl = $('.chr-rail');
   const cv = $('.chr-canvas'), sndBtn = $('.chr-snd');
   // sound saved as on: the first tap starts it. An iPhone only counts the end of a tap, never pointerdown.
@@ -556,7 +565,7 @@ export default function mount(el, casino) {
     let under = 0;
     for (const e of document.querySelectorAll('.cz-hero, .cz-tabs')) if (getComputedStyle(e).position === 'sticky') under += e.offsetHeight;
     const r = $('.chr-screen').getBoundingClientRect();
-    if (visible() && (r.top < under || r.bottom > window.innerHeight - 120)) window.scrollBy({ top: r.top - under - 6, behavior });
+    if (visible() && (r.top < under || r.bottom > window.innerHeight - 120)) window.scrollBy({ top: r.top - under - 2, behavior });
   }
 
   function finishRace() {
@@ -771,7 +780,7 @@ export default function mount(el, casino) {
     addBtn.hidden = !rich(v);
     goBtn.disabled = busy || closed || (!valid && (!mine.length || ready || !rich(v)));
     goBtn.textContent = v.solo ? 'Post time' : ready && !valid ? 'Ready' : (valid && !rich(v) && mine.length ? 'Change bet' : 'I\'m ready');
-    bet.disable(busy || closed);
+    bet.disable(busy || closed); const idle = !picks.some(Boolean); boxEl.classList.toggle('is-idle', idle); boxEl.classList.toggle('is-bare', idle && !mine.length);
     leaveBtn.disabled = busy || (v.riding || 0) > 0;
     slipEl.querySelectorAll('.chr-x').forEach(x => { x.disabled = busy || closed; });
     const total = mine.reduce((a, b) => a + Number(b.cost || 0), 0);

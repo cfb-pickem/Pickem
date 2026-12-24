@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { makeCard, drawOrder, racePlan, raceTime, wallTime, slowFinish, standings, pos, ticketNow, betPayout, oddsTable, raceCalls, mulberry32, NAMES, RACE_SECS } from '../../js/casino/racingLogic.js';
 import { racePaths, at, FINISH_S, LAP } from '../../js/casino/downsTrack.js';
-import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf } from '../../js/casino/downsHorse.js';
+import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf, groups } from '../../js/casino/downsHorse.js';
+import { OPS, follow, cover } from '../../js/casino/downsCam.js';
 import { footfalls } from '../../js/casino/raceSound.js';
 import { CUES } from '../../js/casino/raceVoice.js';
 import { skyFor } from '../../js/casino/downs3d.js';
@@ -107,4 +108,31 @@ test('the announcer has a clip for every horse and every call he makes', () => {
     for (const c of raceCalls(plan, horses, mulberry32(r))) if (c.say) { said++; assert.ok(CUES[c.say[1] ? horses[c.say[1] - 1].name : 'race'][c.say[0]], `${c.say}`); }
   }
   assert.ok(said > 200 * 7 && CUES.race.flag);
+});
+
+test('the camera operator: a steady pan is followed without a lag, and the same at any frame rate', () => {
+  for (const [w, z] of Object.values(OPS)) {
+    const run = fps => { const o = {}; let a = 0; for (let k = 0; k <= 3 * fps; k++) a = follow(o, 0.4 * k / fps, 1 / fps, w, z); return a; };
+    assert.ok(Math.abs(run(60) - 1.2) < 0.01, `${w}: ${run(60)} behind a pan at 1.2`);
+    assert.ok(Math.abs(run(30) - run(120)) < 0.004);
+  }
+  const o = {}; follow(o, 3.1, 1 / 60, 7, 0.6); for (let k = 0; k < 120; k++) follow(o, -3.1, 1 / 60, 7, 0.6); assert.ok(Math.abs(o.a - (2 * Math.PI - 3.1)) < 0.02, 'takes the short way round');
+});
+
+test('the leader is always inside the picture, whatever the field does', () => {
+  const r = mulberry32(5);
+  for (let k = 0; k < 2000; k++) {
+    const lead = (r() - 0.5) * 6, side = r() < 0.5 ? 1 : -1, at_ = [lead, ...Array.from({ length: 5 }, () => lead + side * r() * 0.9)], [yaw, h] = cover(at_, 0.05, 0.5);
+    assert.ok(Math.abs(lead - yaw) <= h * 0.42, 'the leader has room'); assert.ok(h <= 0.5 && h >= 0.05);
+    if (Math.max(...at_) - Math.min(...at_) < 0.4) for (const x of at_) assert.ok(Math.abs(x - yaw) <= h * 0.5, 'and when they all fit, they all show');
+  }
+});
+
+test('the rider, the tack and the roses can each be drawn alone, and nothing is lost', () => {
+  const b = readFileSync(new URL('../../img/downs/jockey.bin', import.meta.url));
+  for (const m of readMesh(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))) {
+    const tris = i => { const o = []; for (let k = 0; k < i.length; k += 3) o.push(i.slice(k, k + 3).join()); return o.sort(); }, was = tris(m.i), at_ = groups(m);
+    assert.deepEqual(tris(m.i), was); assert.equal(at_.man[1] + at_.tack[1] + at_.roses[1], m.i.length);
+    for (let k = at_.roses[0]; k < at_.roses[0] + at_.roses[1]; k++) assert.equal(m.v[m.i[k] * 24 + 23], 16);
+  }
 });

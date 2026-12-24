@@ -56,6 +56,7 @@ try {
       if (path[1]) await page.locator(`[data-panel="${path[0]}"] [data-sub="${path[1]}"]`).click();
       await sleep(900);
       if (sit) { const b = page.getByTestId(sit); if (await b.isVisible().catch(() => false)) { await b.click(); await sleep(1500); } }
+      if (path[0] === 'racing') await page.getByTestId('race-horse-1').click();   // the bet panel opens when a horse is picked
       const input = page.getByTestId(amount);
       await input.waitFor({ state: 'visible', timeout: 20000 });
       await sleep(1500);   // the room status poll lands and swaps the chips

@@ -148,3 +148,11 @@ export function readMesh(buf) {
   for (let k = 0; k < 2; k++) { const vb = h[k * 2] * 24, ib = h[k * 2 + 1] * 2; out.push({ v: new Uint8Array(buf, at, vb), i: new Uint16Array(buf, at + vb, h[k * 2 + 1]) }); at += vb + ib + ((4 - (vb + ib) % 4) % 4); }
   return out;
 }
+// Which triangles are the rider, the tack and the winner's roses, so each can be drawn (or left out) on its own: sorts m.i in
+// place and says where each group starts and how long it is. The material is the last byte of a vertex.
+export function groups(m) {
+  const kind = [[], [], []], at = {}; let n = 0;
+  for (let t = 0; t < m.i.length; t += 3) { const k = m.v[m.i[t] * 24 + 23]; kind[k === 16 ? 2 : k === 8 || (k > 9 && k < 15) || k === 17 ? 1 : 0].push(m.i[t], m.i[t + 1], m.i[t + 2]); }
+  ['man', 'tack', 'roses'].forEach((g, k) => { m.i.set(kind[k], n); at[g] = [n, kind[k].length]; n += kind[k].length; });
+  return at;
+}

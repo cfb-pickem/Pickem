@@ -15,7 +15,7 @@ precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uSc; uniform v
 void main(){ vec4 s=vec4(0.); for(int i=0;i<4;i++){ vec4 t=texture(uSc,v+uPx*vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)); float w=smoothstep(.02,.2,t.a); s+=vec4(t.rgb*w,w); } o=s*.25; }`],
   bright: [VS, `#version 300 es
 precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uSc; uniform vec2 uPx;
-void main(){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec3 t=texture(uSc,v+uPx*vec2(float(i&1)*4.-2.,float(i>>1)*4.-2.)).rgb; s+=t*smoothstep(.80,1.,max(t.r,max(t.g,t.b))); } o=vec4(s*.25,1.); }`],
+void main(){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec3 t=texture(uSc,v+uPx*vec2(float(i&1)*4.-2.,float(i>>1)*4.-2.)).rgb; s+=t*smoothstep(.87,1.,max(t.r,max(t.g,t.b))); } o=vec4(s*.25,1.); }`],
   blur: [VS, `#version 300 es
 precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uSc; uniform vec2 uPx;
 void main(){ o=texture(uSc,v)*.227; vec2 a=uPx*1.385,b=uPx*3.231; o+=(texture(uSc,v+a)+texture(uSc,v-a))*.3162+(texture(uSc,v+b)+texture(uSc,v-b))*.0703; }`],
@@ -88,11 +88,12 @@ export class SunMap {
     this.f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   // c: the middle of what matters [x, z]; r: meters around it
-  aim(sun, c, r) {
-    const f = [-sun[0], -sun[1], -sun[2]], l = Math.hypot(f[0], f[2]) || 1, s = [-f[2] / l, 0, f[0] / l], u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]], V = this.VP, D = 90, t = 2 * r / this.n;
+  aim(sun, c, r, V = this.VP, n = this.n) {
+    const f = [-sun[0], -sun[1], -sun[2]], l = Math.hypot(f[0], f[2]) || 1, s = [-f[2] / l, 0, f[0] / l], u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]], D = 90, t = 2 * r / n;
     const o = [c[0], 0, c[1]], dot = a => a[0] * o[0] + a[1] * o[1] + a[2] * o[2], cs = Math.round(dot(s) / t) * t, cu = Math.round(dot(u) / t) * t, cf = dot(f); this.r = r;
     for (let j = 0; j < 3; j++) { V[j * 4] = s[j] / r; V[j * 4 + 1] = u[j] / r; V[j * 4 + 2] = f[j] / D; V[j * 4 + 3] = 0; } V[12] = -cs / r; V[13] = -cu / r; V[14] = -cf / D; V[15] = 1;
   }
   begin() { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, this.f); gl.viewport(0, 0, this.n, this.n); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); }
+  tile(k) { const m = this.n / 2; this.gl.viewport((k & 1) * m, (k >> 1) * m, m, m); }   // four lamps share the map at night
   end() { this.gl.disable(this.gl.POLYGON_OFFSET_FILL); }
 }
