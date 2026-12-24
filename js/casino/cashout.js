@@ -41,11 +41,10 @@ export const missText = a => (a.outcome === 'settled' ? 'The game was over first
   : a.outcome === 'late' ? 'It took too long. Your bet is still on.'
   : `${a.why === 'just scored' ? 'Someone scored' : 'The price dropped'} before it went in. Your bet is still on.`);
 
-/** pane: My bets. showing(): is it on screen. onDone(): a ticket closed, read everything again. */
-export function mountCashout(pane, casino, { showing, onDone }) {
+/** pane: My bets. steady: nothing under a finger is redrawn (sportsbook.js). showing(): is it on screen. onDone(): a ticket closed, read everything again. */
+export function mountCashout(pane, casino, { steady, showing, onDone }) {
   if (!document.getElementById('casino-cash-css')) document.head.appendChild(Object.assign(document.createElement('style'), { id: 'casino-cash-css', textContent: CSS }));
-  let st = null, sure = 0, ask = null, busy = false, finger = 0, late = false, seen = Date.now();
-  const held = () => Date.now() - finger < 8000;                              // a lift can get lost: never stuck
+  let st = null, sure = 0, ask = null, busy = false, seen = Date.now();
   const msgs = new Map(), of = id => st && st.tickets.find(t => t.id === id);
 
   function row(id) {
@@ -60,15 +59,13 @@ export function mountCashout(pane, casino, { showing, onDone }) {
   }
   // Only what changed, and never under a finger: a tap must not lose its button, or land on another number than it saw.
   function paint() {
-    if (held()) { late = true; return; }
+    if (steady.held(paint)) return;
     for (const d of pane.querySelectorAll('[data-cash]')) {
       const h = row(Number(d.dataset.cash));
       d.classList.add('cco');
       if (d._cash !== h) { const f = d.contains(document.activeElement) && document.activeElement.dataset.testid; d.innerHTML = h; d._cash = h; if (f) d.querySelector(`[data-testid="${f}"]`)?.focus({ preventScroll: true }); }
     }
   }
-  pane.addEventListener('pointerdown', () => { finger = Date.now(); });
-  for (const up of ['pointerup', 'pointercancel']) document.addEventListener(up, () => { const f = finger; if (f) setTimeout(() => { if (finger === f) finger = 0; if (late && !finger) { late = false; paint(); } }, 300); });
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function read() {
@@ -83,7 +80,7 @@ export function mountCashout(pane, casino, { showing, onDone }) {
   async function take(id, amount) {
     if (busy) return;
     const key = crypto.randomUUID(); let a = null, r = null;
-    busy = true; sure = 0; msgs.delete(id); ask = { ticket: id, amount }; finger = 0; paint();
+    busy = true; sure = 0; msgs.delete(id); ask = { ticket: id, amount }; paint();
     // the same key until there's an answer: a lost connection can't cash it out twice, and can't lose track of it
     for (let i = 0; i < 6 && !r; i++) {
       try { r = await casino.rpc('casino_cash_out', { p_ticket: id, p_amount: amount, p_key: key }); }
@@ -108,10 +105,10 @@ export function mountCashout(pane, casino, { showing, onDone }) {
 
   pane.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    finger = 0; late = false;
+    steady.release();
     if (b.dataset.cashAsk) { sure = Number(b.dataset.cashAsk); msgs.delete(sure); paint(); } else if (b.dataset.cashNo) { sure = 0; paint(); } else if (b.dataset.cashGo) take(Number(b.dataset.cashGo), Number(b.dataset.amount));
   });
   const again = () => setTimeout(async () => { try { if (!busy && showing() && pane.querySelector('[data-cash]')) await read(); } catch { paint(); } finally { again(); } }, POLL_MS);
   again();
-  return { paint, refresh: () => (busy || !pane.querySelector('[data-cash]') ? null : read().catch(paint)), busy: () => busy, held };
+  return { paint, refresh: () => (busy || !pane.querySelector('[data-cash]') ? null : read().catch(paint)) };
 }

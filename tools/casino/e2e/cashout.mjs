@@ -95,7 +95,7 @@ try {
   await page.waitForFunction(s => !document.querySelector(s), box(0), { timeout: 20000 }).catch(() => {});
   ok(st(0) === `cashed ${want}` && bal() === b0 + want, `in: ${want}, the amount shown, once`);
   ok(await page.waitForFunction(b => document.querySelector('[data-testid="casino-balance"]').innerText.replace(/\D/g, '') === String(b), bal(), { timeout: 8000 }).then(() => true, () => false), 'and the balance on the page is right');
-  ok(/Cashed out/i.test(await page.locator('[data-pane="bets"]').innerText()), 'it moves to Settled as "Cashed out"'); await page.waitForTimeout(500); await shot('6-done');
+  await tap('[data-bets="settled"]'); ok(/Cashed out/i.test(await page.locator('[data-testid="sports-bets"]').innerText()), 'it is under Settled as "Cashed out"'); await page.waitForTimeout(500); await shot('6-done'); await tap('[data-bets="open"]');
   // the answer gets lost on the way: the same ask again, paid once
   await until(1, /cash out/); await tap(`${box(1)} button`); want = num(await txt(1)); b0 = bal(); let lost = 0;
   await page.route('**/rpc/casino_cash_out', async r => { if (lost++) { await r.continue(); return; } await r.fetch(); await r.abort('connectionreset'); });

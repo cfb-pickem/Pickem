@@ -13,6 +13,7 @@ import { mountSlip } from './slip.js';
 import { priceText, combine, spreadText, quote, pickText, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, pauseText, RESULT } from './sportsLogic.js';
 import mountMarkets from './markets.js';
 import { mountTitle } from './title.js';
+import { mountCashout } from './cashout.js';
 
 const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
 
@@ -77,7 +78,8 @@ const RULES = `<details class="csb-rules" data-testid="sports-rules"><summary>Ho
 <li>A game that's called off, or has no result 48 hours after it was due to start, counts like a push.</li>
 <li>Payouts round down to a whole Picky Buck. One ticket pays <span data-maxpay></span> at most, and you can have <span data-maxopen></span> open.</li>
 <li>The room and Diamond bonuses don't apply here. Bets pay the posted price.</li>
-<li>Bets pay a few minutes after the game goes final.</li></ul></details>`;
+<li>Bets pay a few minutes after the game goes final.</li>
+<li>Cash out is in My bets. The amount is what your bet is worth right now, less a small cut for the house. It waits a few seconds like a live bet, and pays the amount shown or nothing. It pauses for a moment after a score.</li></ul></details>`;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -249,6 +251,7 @@ export default function mount(el, casino) {
     const pane = $('[data-pane="bets"]'), rows = new Map([...pane.querySelectorAll('[data-cash]')].map(x => [x.dataset.cash, x]));
     pane.innerHTML = shownBets = html;
     pane.querySelectorAll('[data-cash]').forEach(x => { const was = rows.get(x.dataset.cash); if (was) x.replaceWith(was); });   // a cash out being confirmed stays put
+    cashOut.paint();
   }
 
   async function refresh() {
@@ -267,7 +270,7 @@ export default function mount(el, casino) {
     drawBoard(); drawBets(); slip.requote();
     if (view === 'title') title.refresh();
     if (view === 'markets') markets.show();
-    if (view === 'bets') markets.mine();
+    if (view === 'bets') { markets.mine(); cashOut.refresh(); }
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -283,6 +286,7 @@ export default function mount(el, casino) {
 
   const markets = mountMarkets($('[data-pane="markets"]'), casino, { slip, clear, tickets: $('[data-testid="mkt-bets"]'), onCount: n => { if (n !== nBoard) { nBoard = n; drawBets(); } } });
   const title = mountTitle($('[data-pane="title"]'), casino, { slip, steady, clear });
+  const cashOut = mountCashout($('[data-pane="bets"]'), casino, { steady, showing: () => showing() && view === 'bets', onDone: async paid => { await refresh(); if (paid) casino.roundOver(); } });
   function show(v) {
     view = v;
     el.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.view === v)));
