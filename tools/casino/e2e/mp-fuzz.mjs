@@ -233,7 +233,7 @@ async function group(P) {
   }
   if (GAMES.includes('race')) {
     await none('races paid twice', `select count(*) from (select 1 from casino_rounds where user_id in (${ids}) and game = 'race' group by user_id, state->>'table_id', state->>'race_no' having count(*) > 1) q`);
-    await none('race ledger minus race rounds', `select (select coalesce(sum(delta), 0) from casino_ledger where user_id in (${ids}) and game = 'race') - (select coalesce(sum(payout - bet), 0) from casino_rounds where user_id in (${ids}) and game = 'race')`);
+    await none('race ledger minus race rounds and their room bonus', `select (select coalesce(sum(delta), 0) from casino_ledger where user_id in (${ids}) and game = 'race') - (select coalesce(sum(payout - bet + coalesce((state->>'bonus')::bigint, 0)), 0) from casino_rounds where user_id in (${ids}) and game = 'race')`);
   }
   if (GAMES.includes('holdem')) await none('hold\'em is not zero-sum', `select coalesce(sum(delta), 0) from ${led} and game = 'holdem'`);
   for (const p of P.filter(x => x.room !== 'hop')) {
