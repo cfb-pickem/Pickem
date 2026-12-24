@@ -9,6 +9,7 @@
 // only asks; the server waits a few seconds and decides on a price read after that. Until then nothing has been taken.
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
+import mountMarkets from './markets.js';
 import { TENM_MIN } from './tenmItems.js';
 import { payout, mostStake, priceText, spreadText, quote, pickText, take, requote, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, pauseText, RESULT } from './sportsLogic.js';
 import { mountTitle } from './title.js';
@@ -106,11 +107,14 @@ export default function mount(el, casino) {
     <div class="cz-sub" role="group" aria-label="Sportsbook">
       <button type="button" data-view="games" aria-pressed="true" data-testid="sports-view-games">Games</button>
       <button type="button" data-view="title" aria-pressed="false" data-testid="sports-view-title">Our playoffs</button>
+      <button type="button" data-view="markets" aria-pressed="false" data-testid="sports-view-markets">Markets</button>
       <button type="button" data-view="bets" aria-pressed="false" data-testid="sports-view-bets">My bets</button>
     </div>
     <div data-pane="games"><div class="csb-lg" role="group" aria-label="Sport"></div><div data-board><div class="cz-loading">Getting the lines...</div></div>${RULES}</div>
     <div data-pane="title" hidden data-testid="sports-title"></div>
+    <div data-pane="markets" hidden data-testid="sports-markets"></div>
     <div data-pane="bets" hidden data-testid="sports-bets"></div>
+    <div data-pane="bets" hidden data-testid="mkt-bets"></div>
     <div class="csb-bar" hidden data-testid="sports-bar"><div class="csb-in">
       <button type="button" class="csb-open" data-testid="sports-slip-open" aria-expanded="false"></button>
       <div class="csb-slip" hidden data-testid="sports-slip"><div class="csb-legs" data-legs></div><div data-bet style="margin-top:.6rem"></div>
