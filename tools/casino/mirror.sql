@@ -38,6 +38,76 @@ alter table public.all_games add column if not exists "Status" text, add column 
   add column if not exists "Period" integer, add column if not exists "Clock" text,
   add column if not exists status_name text, add column if not exists possession text, add column if not exists is_red_zone boolean,
   add column if not exists home_espn_id integer, add column if not exists "SourceUpdatedAt" timestamptz;
+-- What the playoff odds read (20261224150000_casino_playoff_odds.sql): lines, results, picks and the site's one reveal
+-- rule, word for word (20261201120000 picks_open_for_game, 20261205020000 picks_revealed_for_game).
+alter table public.all_games add column if not exists line numeric, add column if not exists winner text,
+  add column if not exists line_live numeric, add column if not exists line_live_kind text, add column if not exists line_live_at timestamptz;
+create table if not exists public.picks (team_id bigint, game_id bigint, week bigint, pick text, by_slots boolean, jackpot boolean,
+  primary key (team_id, game_id));
+create table if not exists public.playoff_autopilot (season integer primary key, army_navy_used boolean);
+create table if not exists public.reveal_overrides (cfb_season integer, week integer, reveal_at timestamptz, primary key (cfb_season, week));
+create or replace function public.picks_open_for_game(p_game_id bigint)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+           when g.week is null or g."Start (CT)" is null then false   -- unknown: closed
+           when g.week > 15 then
+             (g."Start (CT)")::timestamp > (now() at time zone 'America/Chicago')
+           -- a regular-season tiebreaker: its own kickoff, like a playoff game
+           when coalesce(g.tiebreaker, false) then
+             (g."Start (CT)")::timestamp > (now() at time zone 'America/Chicago')
+           else not exists (
+             select 1
+               from public.all_games x
+              where x.cfb_season = g.cfb_season
+                and x.week = g.week
+                and (coalesce(x.picked,false) or coalesce(x.tiebreaker,false))
+                and x."Start (CT)" is not null
+                and (x."Start (CT)")::timestamp <= (now() at time zone 'America/Chicago')
+           )
+         end
+    from public.all_games g
+   where g."GameId" = p_game_id;
+$$;
+create or replace function public.picks_revealed_for_game(p_game_id bigint)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+           when g.week is null or g."Start (CT)" is null then false   -- unknown: hidden
+           -- playoffs and tiebreakers reveal at their own kickoff, which is their lock
+           when g.week > 15 or coalesce(g.tiebreaker, false) then
+             not public.picks_open_for_game(g."GameId")
+           -- a regular pick never shows while it can still change
+           when public.picks_open_for_game(g."GameId") then false
+           else exists (
+                  select 1
+                    from public.all_games x
+                   where x.cfb_season = g.cfb_season
+                     and x.week = g.week
+                     and coalesce(x.picked, false)
+                     and not coalesce(x.tiebreaker, false)
+                     and x."Start (CT)" is not null
+                     and (x."Start (CT)")::timestamp <= (now() at time zone 'America/Chicago')
+                )
+             or exists (
+                  select 1
+                    from public.reveal_overrides r
+                   where r.cfb_season = g.cfb_season
+                     and r.week = g.week
+                     and r.reveal_at <= now()
+                )
+         end
+    from public.all_games g
+   where g."GameId" = p_game_id;
+$$;
 create table if not exists public.bowlmania_games (
   game_id bigint primary key, season integer not null, bowl text not null,
   kind text not null default 'bowl' check (kind in ('bowl', 'cfp')), start_ct timestamp,

@@ -10,6 +10,7 @@
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { payout, priceText, spreadText, quote, pickText, take, requote, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, pauseText, RESULT } from './sportsLogic.js';
+import { mountTitle } from './title.js';
 
 const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
 
@@ -101,9 +102,11 @@ export default function mount(el, casino) {
   el.innerHTML = `<div class="csb" data-testid="sportsbook">
     <div class="cz-sub" role="group" aria-label="Sportsbook">
       <button type="button" data-view="games" aria-pressed="true" data-testid="sports-view-games">Games</button>
+      <button type="button" data-view="title" aria-pressed="false" data-testid="sports-view-title">Our playoffs</button>
       <button type="button" data-view="bets" aria-pressed="false" data-testid="sports-view-bets">My bets</button>
     </div>
     <div data-pane="games"><div class="csb-lg" role="group" aria-label="Sport"></div><div data-board><div class="cz-loading">Getting the lines...</div></div>${RULES}</div>
+    <div data-pane="title" hidden data-testid="sports-title"></div>
     <div data-pane="bets" hidden data-testid="sports-bets"></div>
     <div class="csb-bar" hidden data-testid="sports-bar"><div class="csb-in">
       <button type="button" class="csb-open" data-testid="sports-slip-open" aria-expanded="false"></button>
@@ -215,11 +218,18 @@ export default function mount(el, casino) {
     ${t.legs.map(l => `<div class="csb-l"><span>${esc(pickText(l, l))} (${priceText(l.price)})</span>${l.result ? `<span class="r-${l.result}">${RESULT[l.result]}</span>` : now(l)}
       <small>${esc(gameText(l))}</small></div>`).join('')}${t.live ? `<p class="csb-note">Placed at ${esc(t.legs[0].away_abbr || t.legs[0].away)} ${t.live.away}, ${
       esc(t.legs[0].home_abbr || t.legs[0].home)} ${t.live.home}${t.live.detail ? ` (${esc(t.live.detail)})` : ''}</p>` : ''}</article>`;
+  // futures: one question, one answer picked (title.js and whatever else comes)
+  const future = t => `<article class="csb-tk" data-testid="sports-future" data-status="${t.status}"><header><b>${esc(t.label)}</b><b class="${t.status}">${
+      t.status === 'open' ? `${fmt(t.stake)} to get ${fmt(t.pays)}` : t.status === 'won' ? `Won ${fmt(t.payout)}` : t.status === 'refunded' ? `${fmt(t.payout)} back` : `Lost ${fmt(t.stake)}`}</b></header>
+    <div class="csb-l"><span>${esc(t.title)} (${priceText(t.price)})</span><span></span>${t.why || t.ties > 1 ? `<small>${esc(t.why || `Shared by ${t.ties}, so it pays that share.`)}</small>` : ''}</div></article>`;
+  const card = t => (t.legs ? ticket(t) : future(t));
   function drawBets() {
-    const o = (st && st.open) || [], s = (st && st.settled) || [];
+    const f = (st && st.futures) || [], newest = at => (a, b) => new Date(b[at]) - new Date(a[at]);
+    const o = [...((st && st.open) || []), ...f.filter(t => t.status === 'open')].sort(newest('placed_at'));
+    const s = [...((st && st.settled) || []), ...f.filter(t => t.status !== 'open')].sort(newest('settled_at'));
     $('[data-view="bets"]').textContent = o.length ? `My bets (${o.length})` : 'My bets';
     $('[data-pane="bets"]').innerHTML = !o.length && !s.length ? '<p class="csb-none">No bets yet. Pick a game and lose something.</p>'
-      : (o.length ? `<h3 class="csb-day">Open</h3>${o.map(ticket).join('')}` : '') + (s.length ? `<h3 class="csb-day">Settled</h3>${s.map(ticket).join('')}` : '');
+      : (o.length ? `<h3 class="csb-day">Open</h3>${o.map(card).join('')}` : '') + (s.length ? `<h3 class="csb-day">Settled</h3>${s.map(card).join('')}` : '');
   }
 
   async function refresh() {
@@ -237,6 +247,7 @@ export default function mount(el, casino) {
     $('[data-maxpay]').textContent = fmt(st.max_payout); $('[data-maxopen]').textContent = st.max_open;
     if (!busy) slip = requote(slip, quoteOf);
     drawBoard(); drawBets(); drawSlip();
+    if (view === 'title') title.refresh();
   }
 
   // the live games only: scores, prices, and what became of my last live bet
@@ -250,6 +261,7 @@ export default function mount(el, casino) {
     return s;
   }
 
+  const title = mountTitle($('[data-pane="title"]'), casino, { onPlaced: () => refresh() });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const NOT_IN = { moved: 'The price moved. Nothing was bet.', closed: 'Betting paused on that game. Nothing was bet.', late: 'It took too long. Nothing was bet.' };
   // One live bet: ask, wait, hear what the server decided. Answers the ticket, or null with the reason in msg.

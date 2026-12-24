@@ -965,3 +965,35 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
 - **Never reads picks**: of the pool's tables only `all_games."Status"`.
 - Tests: `tools/casino/sportslive.test.mjs`, `tools/casino/sql/sportsbook_live.test.sql` (the touchdown attack, seven ways),
   `tools/casino/e2e/sportslive.mjs`, and `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).
+
+## Who wins the pick'em playoffs (2026-12-23, migration 20261224150000, `js/casino/title.js`)
+
+Charlie: "let people bet picky bucks on live odds as to who will win our pickem playoffs". Sports tab, "Our playoffs".
+
+- **The chance** is the leaderboard's own "Chance to Win" (`js/playoffWinOdds.js`), worked out exactly in SQL instead of
+  simulated (`casino_title_input` -> `casino_title_odds`): graded games, picks that have shown, the live score and line for a
+  game being played, the market's move off our line for one about to start, then the league's playoff tiebreakers. Change one,
+  change both: `tools/casino/title-crosscheck.mjs` compares them.
+- **Hidden picks are never used.** `casino_title_input` is the only function that reads picks, only through
+  `picks_revealed_for_game()`. A game still hidden is the same coin flip for all four, whoever has or hasn't picked. The
+  test changes the hidden picks five ways and every answer, price, refusal and stored row stays the same.
+- **Who may bet on whom**: still in it, only on yourself. Out, on anybody. A correction that puts someone back in refunds
+  their bets on others, once it has stood for 5 minutes.
+- **Price**: chance + 2.5 points each (all four add up to 110%), rounded against the player. None under 2%. Past 93% for
+  anyone, betting is over.
+- **Shut** from 10 minutes before a playoff kickoff until that game is graded, 5 minutes after any fact changes (result,
+  pick, new game, correction), and when the minute tick is 5 minutes late. Prices still move on the page. The bet works the
+  price out again itself, after the wallet lock and on the real clock, and takes that price or nothing.
+- **Limits**: the casino's bet rules and bonus clock, 20 open tickets with the rest of the sportsbook, 1,000,000 back at
+  most on all of a player's title bets together, and no covering every contender for a sure win.
+- **Paying**: nothing in the pick'em records a champion, so it's the graded games plus the tiebreakers, the same answer for 30
+  minutes running. A tie nothing breaks waits 48 hours for `tools/casino/title.sh champion <team_id>`, then pays as a dead
+  heat. Seeds changed: those bets go back. No champion 30 days after the last kickoff: all go back. A change after
+  paying is reported, never clawed back.
+- **It only reads the pick'em.** Casino chips aren't a playoff tiebreaker (The Pit's chips are separate). Bowl Mania's first
+  tiebreak is the casino wallet, so winnings count there like any others; nothing flows back.
+- **Every season by itself**: it opens when four seeds exist. Off: `tools/casino/title.sh off` (`on`, `status`).
+- **Watchdog**: `casino_title_problems()` is part of `casino_sports_health()`; `casino_sports_heal()` restarts its step.
+- **Futures**: a bet on one answer to one question is a `casino_sports_tickets` row without legs plus `casino_future_bets`,
+  written by `casino_future_place()` and paid by `casino_future_settle()`.
+- Tests: `tools/casino/sql/playoff_odds.test.sql`, `tools/casino/title-crosscheck.mjs` and `e2e/title.mjs` (lite stack).
