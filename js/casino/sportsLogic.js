@@ -18,6 +18,18 @@ export function mostStake(max, prices) {
   return lo;
 }
 
+/** Several prices as one American price, for show (the payout itself is exact). */
+export function combine(prices) {
+  const d = prices.reduce((x, p) => x * (p > 0 ? 1 + p / 100 : 1 - 100 / p), 1);
+  return d >= 2 ? Math.round((d - 1) * 100) : -Math.round(100 / (d - 1));
+}
+
+/** Is `now` a worse deal than `was`? dir: 1 when a higher line is better for the player, -1 when a lower one is. */
+export function worse(was, now, dir = 0) {
+  const pay = p => (p > 0 ? p / 100 : -100 / p), d = ((now.line ?? 0) - (was.line ?? 0)) * dir;
+  return pay(now.price) < pay(was.price) || d < 0 || (!dir && (now.line ?? null) !== (was.line ?? null));
+}
+
 export const priceText = p => (p > 0 ? `+${p}` : String(p));
 export const spreadText = n => (Number(n) === 0 ? 'PK' : Number(n) > 0 ? `+${Number(n)}` : String(Number(n)));
 
@@ -34,32 +46,6 @@ export function pickText(leg, g) {
   if (leg.market === 'total') return `${leg.pick === 'over' ? 'Over' : 'Under'} ${Number(leg.line)}`;
   const team = leg.pick === 'home' ? g.home : g.away;
   return leg.market === 'ml' ? `${team} to win` : `${team} ${spreadText(leg.line)}`;
-}
-
-/** The slip after a tap: one pick per game, the same tap takes it off, six at most (null: full). */
-export function toggle(slip, leg, max = 6) {
-  const had = slip.find(l => l.game === leg.game);
-  if (had && had.market === leg.market && had.pick === leg.pick) return slip.filter(l => l !== had);
-  if (had) return slip.map(l => (l === had ? leg : l));
-  return slip.length >= max ? null : [...slip, leg];
-}
-
-/** The slip after a tap on any board. A live pick is always a bet of its own: it replaces the slip, and is replaced by the next tap. */
-export function take(slip, leg) {
-  if (!leg.live && !slip.some(l => l.live)) return toggle(slip, leg);
-  const had = slip[0];
-  return had && had.live === leg.live && had.game === leg.game && had.market === leg.market && had.pick === leg.pick ? [] : [leg];
-}
-
-/** The slip against fresh quotes (find(leg) -> {line, price} or null): a moved leg keeps what it was, a closed one is marked. */
-export function requote(slip, find) {
-  return slip.map(l => {
-    const q = find(l);
-    if (!q) return { ...l, closed: true };
-    if (l.live && q.line === l.line) return { ...l, price: q.price, closed: false };   // a live price breathes: just show it
-    if (q.price === l.price && q.line === l.line) return l.closed ? { ...l, closed: false } : l;
-    return { ...l, line: q.line, price: q.price, closed: false, was: l.was || { line: l.line, price: l.price } };
-  });
 }
 
 /** [{day, label, games}] in the viewer's own time zone. */

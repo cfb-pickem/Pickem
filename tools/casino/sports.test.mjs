@@ -2,7 +2,8 @@
 // The payout numbers are the same hand-worked ones as sql/sportsbook.test.sql: page and server must agree.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mostStake, payout, quote, pickText, toggle, requote, take, pauseText, byDay, gameText, spreadText, priceText, standing, agoText, moved } from '../../js/casino/sportsLogic.js';
+import { mostStake, payout, quote, pickText, combine, worse, pauseText, byDay, gameText, spreadText, priceText, standing, agoText, moved } from '../../js/casino/sportsLogic.js';
+import { flip, meet, noParlay } from '../../js/casino/slip.js';
 
 test('payouts match the server, rounded down', () => {
   for (const [stake, prices, want] of [[100, [-110], 190], [110, [-110], 210], [100, [150], 250], [100, [-358], 127], [100, [100], 200],
@@ -24,24 +25,42 @@ test('each side sees the line from its own point of view', () => {
   assert.equal(spreadText(0), 'PK'); assert.equal(priceText(150), '+150'); assert.equal(priceText(-110), '-110');
 });
 
-test('the slip: one pick per game, six at most', () => {
-  const a = { game: 1, market: 'spread', pick: 'home', line: -3.5, price: -105 };
-  let s = toggle([], a);
-  assert.equal(s.length, 1);
-  s = toggle(s, { ...a, pick: 'away', line: 3.5, price: -115 });
-  assert.deepEqual([s.length, s[0].pick], [1, 'away'], 'the other side replaces it');
-  assert.deepEqual(toggle(s, s[0]), [], 'the same tap takes it off');
-  for (let i = 2; i <= 6; i++) s = toggle(s, { ...a, game: i });
+const pick = (game, market = 'spread', side = 'home', o = {}) => ({ id: `game:${game}:${market}:${side}`, q: `game:${game}:${market}`, game, line: -3.5, price: -105, dir: 1, ...o });
+
+test('the slip: one answer per question, six at most', () => {
+  let s = flip([], pick(1));
+  s = flip(s, pick(1, 'spread', 'away'));
+  assert.deepEqual(s.map(p => p.id), ['game:1:spread:away'], 'the other side takes its place');
+  assert.deepEqual(flip(s, s[0]), [], 'the same tap takes it off');
+  for (let i = 2; i <= 6; i++) s = flip(s, pick(i));
   assert.equal(s.length, 6);
-  assert.equal(toggle(s, { ...a, game: 7 }), null);
+  assert.equal(flip(s, pick(7)), null, 'full');
+  assert.equal(flip(s, pick(1, 'spread', 'home')).length, 6, 'but a change of mind still fits');
 });
 
-test('a moved line shows what it was; a closed game is marked', () => {
-  const s = [{ game: 1, market: 'spread', pick: 'home', line: -3.5, price: -105 }, { game: 2, market: 'ml', pick: 'home', line: null, price: -150 }];
-  const r = requote(s, l => (l.game === 1 ? { line: -4, price: -110 } : null));
-  assert.deepEqual(r[0], { ...s[0], line: -4, price: -110, closed: false, was: { line: -3.5, price: -105 } });
-  assert.equal(r[1].closed, true);
-  assert.equal(requote(s, l => ({ line: l.line, price: l.price }))[0], s[0], 'nothing moved: untouched');
+test('what can be one parlay', () => {
+  assert.equal(noParlay([pick(1), pick(2)]), '');
+  assert.match(noParlay([pick(1), pick(1, 'total', 'over')]), /same game/);
+  assert.match(noParlay([pick(1), pick(2, 'ml', 'home', { single: true, why: 'A live bet always goes in alone.' })]), /^A live bet always goes in alone\. So these are separate bets\.$/);
+});
+
+test('a moved line shows what it was, once accepted it starts over; a closed game is marked', () => {
+  const p = pick(1);
+  assert.equal(meet(p, { line: -3.5, price: -105 }), p, 'nothing moved: untouched');
+  const a = meet(p, { line: -4, price: -110 }), b = meet(a, { line: -4.5, price: -110 });
+  assert.deepEqual([b.line, b.price, b.was], [-4.5, -110, { line: -3.5, price: -105 }], 'against what they picked, not the step before');
+  assert.equal(meet(p, null).closed, true);
+  assert.equal(meet(meet(p, null), { line: -3.5, price: -105 }).closed, false, 'and it opens again by itself');
+});
+
+test('better or worse for the player', () => {
+  const at = (line, price) => ({ line, price });
+  assert.equal(worse(at(null, -110), at(null, -115)), true); assert.equal(worse(at(null, -110), at(null, 100)), false); assert.equal(worse(at(null, 120), at(null, 125)), false);
+  assert.equal(worse(at(-3.5, -110), at(-4, -110), 1), true); assert.equal(worse(at(-3.5, -110), at(-3, -110), 1), false);
+  assert.equal(worse(at(48.5, -110), at(49, -110), -1), true, 'over a higher total is harder'); assert.equal(worse(at(48.5, -110), at(49, -110), 1), false, 'under it is easier');
+  assert.equal(worse(at(-3.5, -110), at(-3, -120), 1), true, 'a better line at a worse price is a question');
+  assert.equal(worse(at(1, -110), at(2, -110)), true, 'which way is better is not known: ask');
+  assert.deepEqual([combine([-110, -110]), combine([150]), combine([-200]), combine([-1000, -1000])], [264, 150, -200, -476]);
 });
 
 test('days and scores', () => {
@@ -79,20 +98,11 @@ test('ages and moved lines', () => {
   assert.equal(moved([g], [g, { ...g, id: 2 }]).size, 0, 'a new game has not moved');
 });
 
-test('a live pick is a bet of its own, and its price just follows the market', () => {
-  const pre = { game: 1, market: 'ml', pick: 'home', line: null, price: -110 }, live = { game: 5, market: 'spread', pick: 'away', line: 3.5, price: -118, live: true };
-  assert.deepEqual(take([pre, { ...pre, game: 2 }], live), [live], 'replaces a parlay');
-  assert.deepEqual(take([live], live), [], 'the same tap takes it off');
-  assert.deepEqual(take([live], { ...live, pick: 'home' }), [{ ...live, pick: 'home' }]);
-  assert.deepEqual(take([live], pre), [pre], 'and a pregame pick replaces it');
-  assert.equal(take([pre], { ...pre, game: 2 }).length, 2, 'pregame picks still make a parlay');
-  const [a] = requote([live], () => ({ line: 3.5, price: -125 }));
-  assert.equal(a.price, -125); assert.equal(a.was, undefined);
-  const [b] = requote([live], () => ({ line: 6.5, price: -110 }));
-  assert.deepEqual(b.was, { line: 3.5, price: -118 }, 'another line is said out loud');
-  const [c] = requote([live], () => null);
-  assert.equal(c.closed, true);
-  assert.equal(requote([c], () => ({ line: 3.5, price: -118 }))[0].closed, false, 'and it opens again by itself');
+test('a live price just follows the market; another line is said out loud', () => {
+  const live = pick(5, 'spread', 'away', { line: 3.5, price: -118, waits: true });
+  const a = meet(live, { line: 3.5, price: -125 });
+  assert.deepEqual([a.price, a.was], [-125, undefined]);
+  assert.deepEqual(meet(live, { line: 6.5, price: -110 }).was, { line: 3.5, price: -118 });
 });
 
 test('why a live game is paused', () => {

@@ -74,7 +74,7 @@ try {
   await noHorizontalScroll(page, 'the slip');
   await shot('2-slip');
   await t('sports-place').evaluate(b => { b.click(); b.click(); });
-  await t('sports-bar').waitFor({ state: 'hidden' });
+  await t('sports-done-ok').click(); await t('sports-bar').waitFor({ state: 'hidden' });
   await page.waitForTimeout(1500);
   ok(await bal() === 9900, 'one stake left the wallet');
   ok(sql(`select count(*) from casino_sports_tickets where user_id = '${p.id}'`) === '1', 'a double tap is one ticket');
@@ -82,10 +82,10 @@ try {
 
   // a parlay whose line moves while the slip is open, then a game that starts early
   await odd(0, 'total', 'over').click(); await t('sports-slip-open').click();   // put away, it stays away while the next picks go in
-  await odd(1, 'ml', 'away').click(); await odd(1, 'spread', 'home').click(); await odd(2, 'spread', 'away').click();
+  await odd(1, 'spread', 'away').click(); await odd(1, 'spread', 'home').click(); await odd(2, 'spread', 'away').click();
   ok(await t('sports-slip').isHidden() && /3-pick parlay/.test(await t('sports-slip-open').innerText()), 'a hidden slip counts the picks and stays out of the way');
   await t('sports-slip-open').click();
-  ok(await t('sports-leg').count() === 3, 'one pick per game: the second tap on a game replaces the first');
+  ok(await t('sports-leg').count() === 3, 'the other side of the same bet takes its place');
   await t('sports-bet-amount').fill('1000');
   feed([ev(1, { sp: -4.5, px: -105 })]);
   await t('sports-place').click();
@@ -100,11 +100,11 @@ try {
   await shot('4-closed');
   await page.locator('.csb-leg.is-closed .csb-x').click();
   await t('sports-place').click();
-  await t('sports-bar').waitFor({ state: 'hidden' });
+  await t('sports-done-ok').click(); await t('sports-bar').waitFor({ state: 'hidden' });
   await page.waitForTimeout(1200);
   ok(await bal() === 8900, 'the rest goes in at the new price');
   await odd(3, 'ml', 'away').click(); await t('sports-bet-amount').fill('8900'); await t('sports-place').click();
-  await t('sports-bar').waitFor({ state: 'hidden' });
+  await t('sports-done-ok').click(); await t('sports-bar').waitFor({ state: 'hidden' });
   await page.waitForTimeout(2500);
   ok(await bal() === 0 && await t('casino-broke').isHidden(), 'all in on a ticket: at 0, and not "broke"');
   await t('sports-view-bets').click();
@@ -115,11 +115,14 @@ try {
   ok(/Losing/.test(await t('sports-ticket').last().innerText()), 'Bears up 3, laying 3.5: losing');
   await noHorizontalScroll(page, 'my bets');
   await shot('5-open');
+  await t('sports-bets-live').click();
+  ok(await t('sports-ticket').count() === 2, 'two of them have a game on');
+  await t('sports-bets-open').click();
   final(0, 27, 24);   // Bears by 3 lose -3.5; 51 is over 48.5
   final(1, 30, 20);   // Eagles by 10
   final(3, 20, 21);   // Commanders win at +150
-  await t('sports-view-bets').click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-status="open"]').length === 0);
+  await t('sports-view-bets').click(); await t('sports-bets-settled').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="sports-ticket"][data-status]:not([data-status="open"])').length === 3);
   const txt = await t('sports-bets').innerText(), want = Math.floor(1000 * (204 / 104) * (205 / 105));
   ok(/Lost 100/.test(txt) && /Won 22,250/.test(txt) && txt.includes(`Won ${want.toLocaleString('en-US')}`), `settled as they should: ${txt.match(/(Won|Lost) [\d,]+/g)}`);
   await page.waitForTimeout(1200);
@@ -130,6 +133,7 @@ try {
   await t('sports-view-games').click();
   await t('sports-closed').waitFor();
   ok(true, 'off: closed, my bets still there');
+  sql('update casino_sports_cfg set enabled = true');
   ok(!errs(page).length, `no page errors ${errs(page).slice(0, 3).join(' | ')}`);
   await ctx.close();
 

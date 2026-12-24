@@ -68,7 +68,12 @@ async function room(name, no) {
   const odd = (i, m, p) => `.csb-o[data-g="${G + i}"][data-m="${m}"][data-p="${p}"]`;
   const go = '[data-testid="sports-place"]', text = s => page.locator(s).innerText();
   const tickets = () => Number(sql(`select count(*) from casino_sports_tickets where user_id = '${u.id}'`));
-  const gone = async () => page.waitForFunction(() => document.querySelector('.csb-bar').hidden, null, { timeout: 15000 }).then(() => true, () => false);
+  let seen = 0;
+  const gone = async () => {   // the receipt, then Done
+    const up = await page.locator('[data-testid="sports-done"]').waitFor({ timeout: 15000 }).then(() => true, () => false);
+    if (up) { if (!seen++) { await page.waitForTimeout(700); await shot('6-receipt'); } await tap('[data-testid="sports-done-ok"]'); }
+    return up && page.locator('.csb-bar').isHidden();
+  };
   const min = { vegas: 5000, evil: 5000, tenm: 100000 }[name] || 100;
   await page.locator('[data-testid="sports-league-nfl"]').click();
   await page.locator(odd(1, 'spread', 'home')).waitFor();
@@ -89,6 +94,16 @@ async function room(name, no) {
   await tap(go);
   ok(await gone() && tickets() === 2, 'a parlay is in');
 
+  // the same three as separate bets, one with its own amount
+  await see(1); await tap(odd(1, 'ml', 'away')); await see(2); await tap(odd(2, 'total', 'over')); await see(3); await tap(odd(3, 'spread', 'away'));
+  await tap('[data-testid="sports-how-singles"]');
+  await page.locator('[data-testid="sports-own"]').nth(1).fill(String(min * 2));
+  ok(new RegExp(`place 3 bets: ${(min * 4).toLocaleString('en-US')}`, 'i').test(await text(go)), `singles: ${await text(go)}`);
+  await page.locator('[data-testid="sports-own"]').nth(1).blur(); await page.waitForTimeout(400);
+  await shot('2b-singles');
+  await tap(go);
+  ok(await gone() && tickets() === 5, 'three singles are in, one tap');
+
   // Max with a million: the most one ticket may pay, said out loud, and it goes in
   if (name !== 'main') {
     await see(2); await tap(odd(2, 'ml', 'home')); await tap('[data-testid="sports-bet-max"]');
@@ -107,9 +122,9 @@ async function room(name, no) {
   ok(!(await page.locator(go).isVisible()), 'a slow press on the slip bar still counts');
   await tap('.csb-open'); await tap(go, { redraw: true });
   await page.waitForTimeout(300);
-  ok(/checking the price|placing/i.test(await text(go).catch(() => '')) || tickets() === 3, 'and on the Bet button');
+  ok(/checking the price|placing/i.test(await text(go).catch(() => '')) || tickets() === 6, 'and on the Bet button');
   await shot('4-live');
-  ok(await gone() && tickets() === 3, 'a live bet is in');
+  ok(await gone() && tickets() === 6, 'a live bet is in');
 
   // a side that isn't offered answers a tap
   wide++;

@@ -51,7 +51,7 @@ try {
   await page.waitForFunction(() => /checking the price/i.test(document.querySelector('[data-testid="sports-place"]').textContent));
   ok(tickets() === '0' && sql(`select balance from casino_wallets where user_id = '${p.id}'`) === '9900', 'waiting: the stake is in, no ticket yet');
   await shot('2-waiting');
-  await t('sports-bar').waitFor({ state: 'hidden', timeout: 20000 });
+  await t('sports-done-ok').click({ timeout: 20000 }); await t('sports-bar').waitFor({ state: 'hidden' });
   await page.waitForTimeout(1200);
   ok(await bal() === 9900 && tickets() === '1', 'in, once, and paid for once');
 

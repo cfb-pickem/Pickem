@@ -5,7 +5,7 @@
 // every few seconds while it's open), _state() my tickets. casino_mkt_bet() and _sell() only ask: the server waits, reads
 // the price again and then decides. The stake is out of the wallet while it waits and comes back if the bet doesn't go in.
 import { fmt } from './ui.js';
-import { payout, priceText } from './sportsLogic.js';
+import { priceText } from './sportsLogic.js';
 import { whenText, fullDate, pickName, pctText, shutText, missText, ticketNote } from './marketsLogic.js';
 
 const CSS = `
@@ -39,14 +39,9 @@ const CSS = `
 .cmk-p:disabled{opacity:.35;cursor:default}
 .cmk-w{font-size:.8rem;line-height:1.4;color:var(--cz-muted,#a29d8e);margin:.3rem 0 0}
 .cmk-slip{background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));border-radius:var(--cz-r,10px);padding:.7rem .75rem .75rem;margin:.5rem 0 .3rem}
-.cmk-slip header{display:flex;justify-content:space-between;gap:.75rem;align-items:baseline;font:500 1.05rem/1.25 'Oswald',sans-serif}
-.cmk-slip header b{font-weight:500;font-variant-numeric:tabular-nums}
 .cmk-q{font-size:.86rem;line-height:1.4;margin:.25rem 0 .1rem}
 .cmk-rule{font-size:.82rem;line-height:1.5;color:var(--cz-muted,#a29d8e);margin:.2rem 0 .6rem;max-height:8.6em;overflow-y:auto;white-space:pre-line;overflow-wrap:anywhere}
-.cmk-sum{display:flex;justify-content:space-between;gap:.75rem;font-size:.92rem;margin:.6rem 0 .1rem}
-.cmk-sum b{font:500 1.1rem/1.2 'Oswald',sans-serif;font-variant-numeric:tabular-nums}
 .cmk-msg{min-height:1.3em;font-size:.86rem;line-height:1.35;color:var(--cz-brass-hi,#dfbd6e)}
-.cmk-slip .cz-btn{margin-top:.4rem}
 .cmk-cash{width:100%;min-height:44px;margin-top:.5rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:transparent;color:var(--cz-brass-hi,#dfbd6e);font-size:.95rem;font-weight:500}
 .cmk-cash:disabled{opacity:.5}
 .cmk-none{text-align:center;color:var(--cz-muted,#a29d8e);padding:2rem 1rem;font-size:.92rem;line-height:1.45}
@@ -55,7 +50,8 @@ const CSS = `
 .cmk-k header b{font-weight:500;white-space:nowrap}
 .cmk-k .won{color:var(--cz-win,#7cc48a)}.cmk-k .lost{color:var(--cz-loss,#e07b6e)}.cmk-k .refunded,.cmk-k .sold{color:var(--cz-muted,#a29d8e)}
 .cmk-k p{margin:.15rem 0 0;font-size:.86rem;line-height:1.4}
-[data-testid="sports-bets"]:has(+.cmk:not(:empty)) .csb-none{display:none}
+[data-testid="mkt-bets"]:not([data-show="open"]) [data-part="open"],[data-testid="mkt-bets"]:not([data-show="settled"]) [data-part="settled"]{display:none}
+[data-testid="sports-bets"]:has(+[data-show="open"] [data-part="open"]) .csb-none,[data-testid="sports-bets"]:has(+[data-show="settled"] [data-part="settled"]) .csb-none{display:none}
 .cmk-how{color:var(--cz-muted,#a29d8e);font-size:.8rem;line-height:1.5;margin:1rem .1rem 0}
 .cmk-how summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cz-ivory,#efe8d6)}
 .cmk-how li{margin:.25rem 0 .25rem 1rem;list-style:disc}
@@ -73,9 +69,8 @@ const HOW = `<details class="cmk-how" data-testid="mkt-rules"><summary>How it wo
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const PLACED = ["It's in. See you when it's over.", 'You and your opinions. Ticket printed.', 'Noted. I took the other side.'];
 
-export default function mount(el, casino, { tickets: mine, onCount = () => {} } = {}) {
+export default function mount(el, casino, { slip, clear, tickets: mine, onCount = () => {} }) {
   if (!document.getElementById('casino-mkt-css')) {
     const s = document.createElement('style'); s.id = 'casino-mkt-css'; s.textContent = CSS; document.head.appendChild(s);
   }
@@ -84,7 +79,7 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     <div class="cmk-cats" role="group" aria-label="Shelves"></div><div data-body><div class="cz-loading">Getting the board...</div></div>${HOW}</div>
     <div data-event hidden></div>`;
   const $ = q => el.querySelector(q), body = $('[data-body]'), one = $('[data-event]'), search = $('input[type="search"]');
-  let board = null, cat = '', found = null, ev = null, sel = null, rules = {}, st = null, busy = false, waiting = false, msg = '', key = crypto.randomUUID(), bet = null, asked = 0, top = 0;
+  let board = null, cat = '', found = null, ev = null, sel = null, rules = {}, st = null, busy = false, asked = 0, top = 0;
 
   // nothing is redrawn under a finger: Safari drops the tap
   let finger = false, later = new Set();
@@ -127,11 +122,14 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
 
   // ---------- one event
   const outcome = () => ev && sel && ev.outcomes.find(o => o.m === sel.m);
-  const priceOf = o => (o ? (sel.side ? o.p1 : o.p0) : null);
+  const idOf = (m, side) => `mkt:${m}:${side}`;
+  const eventOf = new Map(), mineOf = id => [...eventOf].filter(([, e]) => e === id).map(([m]) => m);
+  const known = new Map();             // outcome -> as last read, for a pick whose event isn't open any more
+  const priceNow = (m, side) => { const o = known.get(m), p = o && (side ? o.p1 : o.p0); return !o || p == null || (o.shut && o.shut !== 'stale') ? null : { price: p }; };
   function drawEvent() {
     if (!ev) return;
     const solo = ev.outcomes.length === 1;
-    const btn = (o, side) => { const p = side ? o.p1 : o.p0, off = p == null || (o.shut && o.shut !== 'stale'), on = sel && sel.m === o.m && sel.side === side;
+    const btn = (o, side) => { const p = side ? o.p1 : o.p0, off = p == null || (o.shut && o.shut !== 'stale'), on = slip.has(idOf(o.m, side));
       return `<button type="button" class="cmk-p" data-m="${esc(o.m)}" data-s="${side}" aria-pressed="${!!on}" ${off ? 'disabled' : ''} aria-label="${esc(pickName(o, side))} at ${p == null ? 'no price' : priceText(p)}"><small>${esc(side ? o.side1 : o.side0)}</small>${p == null ? '-' : priceText(p)}</button>`; };
     let host = one.querySelector('[data-rows]');
     if (!host) {
@@ -153,35 +151,22 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     }
     drawSlip();
   }
+  // the question, the date and the rule, under the answer they picked; the bet itself is on the tab's slip
   function openSlip() {
     one.querySelector('.cmk-slip')?.remove();
     const o = outcome(); if (!o) return;
     const s = document.createElement('section'); s.className = 'cmk-slip'; s.dataset.testid = 'mkt-slip';
-    s.innerHTML = `<header><span data-pick></span><b data-price></b></header><p class="cmk-q"></p>
-      <p class="cmk-w"><b>The rule.</b> <span data-ends></span></p><div class="cmk-rule" tabindex="0" data-testid="mkt-rule"></div><div data-bet></div>
-      <div class="cmk-sum"><span>Single bet</span><span>Pays <b data-pays data-testid="mkt-pays"></b></span></div>
-      <div class="cmk-msg" data-msg aria-live="polite" data-testid="mkt-msg"></div><button type="button" class="cz-btn" data-go data-testid="mkt-place"></button>`;
+    s.innerHTML = '<p class="cmk-q"></p><p class="cmk-w"><b>The rule.</b> <span data-ends></span></p><div class="cmk-rule" tabindex="0" data-testid="mkt-rule"></div>';
     [...one.querySelectorAll('.cmk-o')].find(x => x.dataset.o === sel.m).appendChild(s);
-    const last = bet && bet.value;
-    bet = casino.betInput(s.querySelector('[data-bet]'), { testid: 'mkt-bet', ...(last ? { initial: last } : {}) });
-    s.querySelector('[data-bet]').addEventListener('input', () => { msg = ''; drawSlip(); });
-    s.querySelector('[data-bet]').addEventListener('change', drawSlip);
-    drawSlip(); s.scrollIntoView({ block: 'nearest' });
+    drawSlip();
   }
   function drawSlip() {
     const s = one.querySelector('.cmk-slip'), o = outcome();
-    if (!s || !o) return;
-    const now = priceOf(o), px = busy ? sel.price : now, pays = px == null ? null : payout(bet.value, [px]), shut = o.shut && o.shut !== 'stale' ? o.shut : px == null ? 'price' : null;
-    s.querySelector('[data-pick]').textContent = pickName(o, sel.side);
-    s.querySelector('[data-price]').textContent = px == null ? '-' : priceText(px);
+    if (!s) return;
+    if (!o || !slip.has(idOf(sel.m, sel.side))) { s.remove(); return; }      // off the slip, or bet: the rule goes with it
     s.querySelector('.cmk-q').textContent = o.question;
     s.querySelector('[data-ends]').textContent = `${o.starts ? `${whenText(o)}.` : `Expected to end ${fullDate(o.ends)}.`} It can run later.`;
     const r = s.querySelector('.cmk-rule'); if (r.textContent !== (rules[o.m] || '')) r.textContent = rules[o.m] || '';
-    s.querySelector('[data-pays]').textContent = pays == null ? '-' : fmt(pays);
-    s.querySelector('[data-msg]').textContent = msg || (busy ? '' : shut ? `${shutText(shut)}.` : bet.value > ev.max_stake ? `${fmt(ev.max_stake)} is the most on one of these.` : pays > ev.max_payout ? `One ticket pays ${fmt(ev.max_payout)} at most. Lower the bet.` : '');
-    const go = s.querySelector('[data-go]');
-    go.disabled = busy || !!shut;
-    go.textContent = waiting ? 'Checking the price...' : busy ? 'Sending...' : `Bet ${fmt(bet.value)}`;
   }
   let opened = 0;
   async function openEvent(id, full = true) {
@@ -189,11 +174,15 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     try {
       const r = await casino.rpc('casino_mkt_event', { p_id: id, p_full: full });
       if (n !== opened || (!full && !ev)) return;      // closed or moved on meanwhile
-      if (full) { rules = {}; sel = null; msg = ''; one.innerHTML = ''; top = window.scrollY; $('[data-list]').hidden = true; one.hidden = false; }
+      if (full) { rules = {}; sel = null; one.innerHTML = ''; top = window.scrollY; $('[data-list]').hidden = true; one.hidden = false; }
       const fresh = r.outcomes.some(o => rules[o.m] === undefined && o.rule === undefined);
       for (const o of r.outcomes) if (o.rule !== undefined) rules[o.m] = o.rule;
       ev = r; casino.setBalance(r.balance, { bg: true });
+      for (const o of r.outcomes) known.set(o.m, o);
+      for (const m of mineOf(r.id)) if (!r.outcomes.some(o => o.m === m)) known.delete(m);
+      for (const o of r.outcomes) eventOf.set(o.m, r.id);
       if (full) drawEvent(); else free(drawEvent);
+      slip.requote();
       if (full) toTop();
       else if (fresh) openRules(id);
     } catch (e) { if (full) casino.toast(e.message); }
@@ -211,31 +200,17 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     }
     return a;
   }
-  async function place() {
-    const o = outcome();
-    if (busy || !o || bet.held || priceOf(o) == null) return;
-    const stake = bet.value; let won = null;
-    sel.price = priceOf(o); busy = true; msg = ''; bet.disable(true); drawSlip();
-    try {
-      const r = await casino.rpc('casino_mkt_bet', { p_market: sel.m, p_side: sel.side, p_price: sel.price, p_stake: stake, p_key: key });
-      if (!r.ok) { msg = r.shut ? `${shutText(r.shut)}. Nothing was bet.` : 'The price moved. Nothing was bet yet.'; key = crypto.randomUUID(); }
-      else {
-        waiting = true; msg = 'A few seconds: the price has to hold.'; drawSlip();
-        const a = await settleAsk(r.ask);
-        if (a.outcome === 'done') won = a.ticket;
-        else if (!a.outcome) msg = 'Lost the connection. Look in My bets before you try again.';   // the key stays: it can't go in twice
-        else { msg = missText(a); key = crypto.randomUUID(); }
-      }
-    } catch (e) { msg = e.message; }
-    busy = waiting = false; bet.disable(false);
-    if (won) {
-      key = crypto.randomUUID(); bet.placed(stake); sel = null; one.querySelector('.cmk-slip')?.remove();
-      casino.toast(`Bet placed: ${fmt(won.stake)} to get ${fmt(won.pays)}.`); casino.say(PLACED[Math.floor(Math.random() * PLACED.length)]);
-      casino.roundOver();
-    }
-    if (ev) await openEvent(ev.id, false);
-    drawEvent(); state();
+  async function placeOne(m, side, stake, key, price) {
+    const r = await casino.rpc('casino_mkt_bet', { p_market: m, p_side: side, p_price: price, p_stake: stake, p_key: key });
+    if (!r.ok) return { ok: false, now: r.shut ? null : { price: r.price }, why: r.shut ? `${shutText(r.shut)}. Nothing was bet.` : 'The price moved. Nothing was bet yet.' };
+    const a = await settleAsk(r.ask);
+    if (a.outcome === 'done') { state(); return { ok: true, ticket: a.ticket }; }
+    return a.outcome ? { ok: false, why: missText(a) } : { unsure: true, why: 'Lost the connection. Look in My bets before you try again.' };
   }
+  const pick = (o, side) => ({ id: idOf(o.m, side), q: `mkt:${o.m}`, single: true, waits: true, why: 'A bet from the big board always goes in alone.', max: ev.max_payout, top: ev.max_stake,
+    name: () => pickName(o, side), sub: ev.title, price: side ? o.p1 : o.p0, quote: () => priceNow(o.m, side),
+    shut: () => { const x = known.get(o.m); return x && x.shut && x.shut !== 'stale' ? `${shutText(x.shut)}.` : 'No price right now.'; },
+    place: (stake, key, { price }) => placeOne(o.m, side, stake, key, price) });
 
   // ---------- my tickets
   const DID = { won: t => `Won ${fmt(t.payout)}`, lost: t => `Lost ${fmt(t.stake)}`, refunded: t => `${fmt(t.payout)} back`, sold: t => `Cashed out ${fmt(t.payout)}` };
@@ -247,7 +222,8 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
   function drawMine() {
     if (!st) return;
     onCount(st.open.length);
-    const html = (st.open.length ? `<h3>Board bets, open</h3>${st.open.map(ticket).join('')}` : '') + (st.settled.length ? `<h3>Board bets, settled</h3>${st.settled.map(ticket).join('')}` : '');
+    const part = (k, list) => (list.length ? `<div data-part="${k}"><h3>From the big board</h3>${list.map(ticket).join('')}</div>` : '');
+    const html = part('open', st.open) + part('settled', st.settled);      // My bets shows one of them at a time
     if (mine.dataset.shown !== html) { mine.innerHTML = html; mine.dataset.shown = html; }
   }
   // side names live on the ticket under other names than on the board
@@ -284,11 +260,11 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
     else if (busy) return;
     else if (b.hasAttribute('data-back')) closeEvent();
     else if (b.dataset.m) {
-      const same = sel && sel.m === b.dataset.m && sel.side === Number(b.dataset.s);
-      sel = same ? null : { m: b.dataset.m, side: Number(b.dataset.s) }; msg = ''; key = crypto.randomUUID();
-      one.querySelector('.cmk-slip')?.remove(); drawEvent(); if (sel) openSlip();
-    } else if (b.hasAttribute('data-go')) place();
-    else if (b.closest('[data-bet]')) { msg = ''; drawSlip(); }
+      const m = b.dataset.m, side = Number(b.dataset.s), o = ev.outcomes.find(x => x.m === m);
+      if (!o || !priceNow(m, side)) return;
+      slip.toggle(pick(o, side));
+      if (slip.has(idOf(m, side))) { sel = { m, side }; openSlip(); clear(b.closest('.cmk-ol')); }
+    }
   });
   mine.addEventListener('click', e => { finger = false; const b = e.target.closest('[data-cash]'); if (b) cash(Number(b.dataset.cash)); });
   $('form').addEventListener('submit', e => { e.preventDefault(); search.blur(); find(); });
@@ -296,7 +272,7 @@ export default function mount(el, casino, { tickets: mine, onCount = () => {} } 
 
   // ---------- one slow timer for the lists, one quick one while an event is open
   setInterval(() => { if (busy) return; if (showing() && !ev) load(); if (showing() || showingMine()) state(); }, 60000);
-  setInterval(() => { if (busy && !waiting) return; if (ev && showing()) openEvent(ev.id, false); else if (showingMine() && st && st.open.length && !busy) state(); }, 4000);
+  setInterval(() => { if (busy || slip.busy) return; if (ev && showing()) openEvent(ev.id, false); else if (showingMine() && st && st.open.length && !busy) state(); }, 4000);
   load(); state();
-  return { show() { if (!ev) load(); }, mine: state };
+  return { light: () => { if (ev) free(drawEvent); }, show() { if (!ev) load(); }, mine: state };
 }

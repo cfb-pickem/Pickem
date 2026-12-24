@@ -50,21 +50,20 @@ try {
 
   // a bet: once, however hard they tap
   await row(8592).locator('button').click();
-  await t('title-bet-amount').fill('250');
+  await t('sports-bet-amount').fill('250');
   await noHorizontalScroll(page, 'the bet box');
-  await t('title-place').scrollIntoViewIfNeeded();
   await shot('2-slip');
-  await t('title-place').evaluate(b => { b.click(); b.click(); });
-  await t('title-place').waitFor({ state: 'detached' });
+  await t('sports-place').evaluate(b => { b.click(); b.click(); });
+  await t('sports-done-ok').click();
   await page.waitForTimeout(800);
   ok(await bal() === 9750 && sql(`select count(*) from casino_future_bets b join casino_sports_tickets k on k.id = b.ticket_id where k.user_id = '${fan.id}'`) === '1', 'in, and paid for once');
 
   // the price moves while the box is open
   await row(8593).locator('button').click();
-  await t('title-bet-amount').fill('100');
+  await t('sports-bet-amount').fill('100');
   sql(`update casino_title_cfg set margin = 0.05`);
-  await t('title-place').click();
-  await page.waitForFunction(() => /price just moved/i.test(document.querySelector('[data-testid="title-msg"]')?.textContent || ''));
+  await t('sports-place').click();
+  await page.waitForFunction(() => /price just moved/i.test(document.querySelector('[data-testid="sports-msg"]')?.textContent || ''));
   ok(await bal() === 9750, 'the price moved: nothing taken, and it says so');
   sql(`update casino_title_cfg set margin = 0.025`);
 
@@ -74,7 +73,7 @@ try {
   const before = chances[0];
   await t('sports-view-games').click(); await t('sports-view-title').click();
   await page.waitForFunction(() => /game is on/i.test(document.querySelector('[data-testid="title-status"]').textContent));
-  ok(await page.locator('.ctt-r .csb-o:not([disabled])').count() === 0 && await page.locator('[data-testid="title-place"]').count() === 0, 'a game is on: no betting');
+  ok(await page.locator('.ctt-r .csb-o:not([disabled])').count() === 0 && await t('sports-place').isDisabled(), 'a game is on: no betting');
   ok((await row(8592).locator('> b').innerText()) !== before, `the chance moved with the score: ${await row(8592).locator('> b').innerText()}`);
   await shot('3-playing');
 
@@ -93,7 +92,7 @@ try {
   sql(`update all_games set "Status" = 'final', winner = "Home", "Start (CT)" = ${ct('-5 hours')} where "GameId" in (97006, 97007);
     insert into all_games ("GameId", cfb_season, week, picked, "Start (CT)", "Home", "Away", line, winner, "Status") select 97000 + i, 2026, 19, true, ${ct('-5 hours')}, 'H' || i, 'A' || i, -3.5, 'H' || i, 'final' from generate_series(8, 11) i`);
   settle(); 
-  await t('sports-view-bets').click();
+  await t('sports-view-bets').click(); await t('sports-bets-settled').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="sports-future"]')?.dataset.status === 'won');
   ok(/DaddyFreeman/.test(await t('sports-future').innerText()) && await bal() > 9750, `paid: ${(await t('sports-future').innerText()).replace(/\s+/g, ' ')}`);
   await shot('5-paid');

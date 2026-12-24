@@ -939,12 +939,26 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   moved, or a game closed, nothing is taken and the current quotes come back. Closes at the scheduled kickoff by server
   time, or at once when ESPN or the pool's own `all_games` says the game started. `key` makes a double tap one ticket. The
   normal bet rules (`casino_take_bet`), the door, one ticket returns 1,000,000 at most, 20 open tickets per player.
-- **The slip on the page** (2026-12-23, after Charlie couldn't bet from his iPhone; the logs showed no bet call ever left it):
-  the first tap on a price opens the slip with the stake and one button. Nothing under a finger is redrawn until it lifts
-  (Safari drops the click when it is). The button stays above the keyboard (`visualViewport`) and 44 px clear of the bottom,
-  where Safari's tucked-away toolbar takes the tap. It always says what it does or why it can't; "Max" stops at the
-  1,000,000 payout. A price that's off answers a tap. The daily chest waits while there are picks on the slip.
-  `tools/casino/e2e/betflow.mjs` bets with real taps while prices move; plain `click()` hid all of this.
+- **The slip on the page** (`js/casino/slip.js`, 2026-12-23). First fixed after Charlie couldn't bet from his iPhone (the logs
+  showed no bet call ever left it), then rebuilt the same night to work like the big apps ("Ours is super clunky").
+  - *One slip for everything*: games, live prices, our playoffs, whatever comes next. Tap a price: it lights up and is on the
+    slip with a stake and one button (a single is two taps, a 3-pick parlay four). Up to six picks. Parlay (with the combined
+    price) and Singles (own stakes, one button) sit side by side. The receipt offers Done, the same picks again, My bets.
+  - *Never a parlay*: a live bet, a playoff bet, or two picks from the same game (they rise and fall together and we have no
+    fair price for that). The slip says which, and they go in as singles.
+  - *Money*: singles go to the server one at a time, each with its own key, so one that fails neither undoes nor repeats
+    another. The key stays when no answer came back: trying again finds the bet. No SQL of its own.
+  - *Prices*: a better one is taken as it comes, a worse one has to be accepted on the button ("Take the new price").
+    The button only ever bets what was drawn on it.
+  - *Fingers*: nothing under a finger is redrawn until it lifts (Safari drops the click when it is): draw through
+    `steady.held(draw)`. The button stays above the keyboard (`visualViewport`) and 44 px clear of the bottom, where Safari's
+    tucked-away toolbar takes the tap. It always says what it does or why it can't; Max stops at the 1,000,000 payout.
+    A price that's off answers a tap. The daily chest waits while there are picks on the slip.
+  - *Adding a kind of bet*: `slip.toggle(pick)`, the shape is at the top of `slip.js`; `title.js` and `markets.js` are the examples. The big board shows its rule under the answer they tap.
+  - *My bets*: Open, Live now, Settled, a dot per leg. `<div data-cash="<ticket id>">` in every open ticket is the cash out's,
+    and survives a redraw.
+  - *Tests*: `betflow.mjs` bets with real taps while prices move (plain `click()` hid all of this), `slip.mjs` is the money,
+    `sports-smoke.mjs prod` looks at the live page and never bets.
 - **Rounding, once**: `casino_sports_payout()`, stake x exact odds of the winning legs, rounded down.
 - **Money**: ledger game `sportsbook`, one debit and at most one credit per ticket (unique index). Room, Diamond and bowl
   bonuses and win boosts do NOT apply. While an offer's betting clock runs, sports bets are refused ("play your bonus at
