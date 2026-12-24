@@ -9,6 +9,7 @@ const bad = [], fresh = `?r=${Date.now().toString(36)}`;
 const browser = await launch();
 try {
   const { page } = await newContext(browser, 'iphone');
+  await page.addLocatorHandler(page.getByTestId('casino-cine'), o => o.evaluate(e => e.remove()));    // the casino's news is not a fault
   const errs = []; let where = '';
   page.on('pageerror', e => errs.push(`${where}: ${String(e).slice(0, 160)}`));
   if (target === 'prod') for (const p of ['index.html', 'stats.html', 'cfb-genius.html', 'bowlmania.html']) {

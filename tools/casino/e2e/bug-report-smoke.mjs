@@ -1,5 +1,5 @@
 // tools/casino/e2e/bug-report-smoke.mjs: the live "Report a bug", from a phone to the bug desk and back.
-//   node tools/casino/e2e/bug-report-smoke.mjs prod [--shots DIR]
+//   node tools/casino/e2e/bug-report-smoke.mjs prod [--shots DIR] [--look]     (--look only opens the form)
 // One throwaway "zz" player sends a wish (not a bug, so nothing is paid or fixed) in WebKit and waits for the desk's answer
 // on the page. Chromium opens the same sheet. Uses one of the day's checks.
 import { chromium, webkit } from 'playwright';
@@ -15,6 +15,7 @@ try {
   const u = await makeUser(cfg, 1);
   for (const [i, name] of ['webkit', 'chromium'].entries()) {
     const { page } = await newContext(browsers[i], 'iphone');
+    await page.addLocatorHandler(page.getByTestId('casino-cine'), o => o.evaluate(e => e.remove()));    // the news plays over everything
     await signInFast(cfg, page, u);
     await page.goto(cfg.base + 'casino.html?r=' + Date.now().toString(36));
     await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 30000 });
@@ -23,7 +24,7 @@ try {
     await page.getByTestId('bug-text').waitFor({ state: 'visible' });
     await noHorizontalScroll(page, 'sheet');
     must(await page.getByTestId('bug-send').evaluate(b => { const r = b.getBoundingClientRect(); return r.height >= 44 && r.bottom <= innerHeight; }), `${name}: the form fits a phone`);
-    if (!i) {
+    if (!i && !argv.includes('--look')) {
       await page.getByTestId('bug-text').fill('It would be great if the casino had a bingo room some day. Nothing is broken, just an idea.');
       await page.getByTestId('bug-send').click();
       await page.getByText(/Received|Checking/).first().waitFor();
