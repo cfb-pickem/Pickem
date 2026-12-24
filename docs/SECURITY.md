@@ -51,6 +51,6 @@ checks ([casino.md](casino.md), "Money rules" and "The door").
 
 ## Proving it
 
-`tools/reveal-gate/run.sh` (picks stay hidden), `tools/casino/e2e/adv-*.mjs` (casino access and money attacks, local),
+`tools/reveal-gate/run.sh` (picks stay hidden), `tools/casino/run.sh playoff_odds` (nor do the title odds hint at them), `tools/casino/e2e/adv-*.mjs` (casino access and money attacks, local),
 `server/test_privacy.py` and `test_picky_reveal.py` (Picky; both block a release), `tools/garak` (prompt attacks on Picky).
 When to run what: the [verify skill](../.claude/skills/verify/SKILL.md).

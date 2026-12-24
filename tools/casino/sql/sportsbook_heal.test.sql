@@ -121,8 +121,8 @@ create schema if not exists cron;
 create table cron.job (jobid bigserial, jobname text unique, schedule text, command text, active boolean default true);
 create or replace function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job (jobname, schedule, command) values (n, s, c) on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;
 create or replace function cron.alter_job(job_id bigint, active boolean) returns void language sql as $$ update cron.job j set active = $2 where j.jobid = $1 $$;
-select pg_temp.eq(public.casino_sports_heal()->'did', '["put back the job casino-sports-settle", "put back the job casino-sports-feed"]'::jsonb, 'missing job rows are put back');
-select pg_temp.eq((select count(*)::int from cron.job where not active), 2, 'inactive, the way the minute tick wants them');
+select pg_temp.eq(public.casino_sports_heal()->'did', '["put back the job casino-sports-settle", "put back the job casino-title", "put back the job casino-sports-feed"]'::jsonb, 'missing job rows are put back');
+select pg_temp.eq((select count(*)::int from cron.job where not active), 3, 'inactive, the way the minute tick wants them');
 select pg_temp.eq(public.casino_sports_heal()->'did', '[]'::jsonb, 'healthy: healing again does nothing');
 -- the tick stops; the games move to now and get played
 update public.casino_sports_games set start_at = now() - interval '3 hours', day = pg_temp.day(now() - interval '3 hours') where id in (1, 2, 11);
