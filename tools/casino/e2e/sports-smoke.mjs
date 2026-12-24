@@ -31,6 +31,13 @@ try {
     const free = await go.evaluate(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) && innerHeight - r.bottom; });
     ok(free !== false && !(await go.isDisabled()) && /bet 100/i.test(await go.innerText()), `${vp}: one tap on a price, and "${await go.innerText()}" is ready (${free} px from the bottom)`);
     if (shots) await page.screenshot({ path: `${shots}/smoke-${process.env.PW_BROWSER || 'chromium'}-${vp}.png` });
+    // a second game: one parlay or two singles, never sent
+    const card = await page.locator('.csb-o[aria-pressed="true"]').first().getAttribute('data-g');
+    await page.locator(`[data-testid="sports-game"] .csb-o:not(.is-off):not([data-g="${card}"])`).first().evaluate(b => b.click());
+    ok(/^parlay [+-]\d/i.test(await page.getByTestId('sports-how-parlay').innerText()), `${vp}: two games: ${await page.getByTestId('sports-how-parlay').innerText()}`);
+    await page.getByTestId('sports-how-singles').click();
+    ok(/place 2 bets: 200/i.test(await go.innerText()), `${vp}: or ${await go.innerText()}`);
+    if (shots) await page.screenshot({ path: `${shots}/smoke-${process.env.PW_BROWSER || 'chromium'}-${vp}-two.png` });
     const live = page.locator('.csb-o[data-live]');
     console.log(`${vp}: ${await live.count()} live prices on this board, ${await page.locator('.csb-o:not(.is-off)').count()} prices in all`);
     ok(!bets && !page._errors.length, `${vp}: no bet sent, no page errors ${page._errors.slice(0, 2).join(' | ')}`);
