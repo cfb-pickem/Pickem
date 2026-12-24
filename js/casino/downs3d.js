@@ -29,7 +29,7 @@ const P = (s, w, h) => { const a = at(s, w); return [a[0], h, a[1]]; };
 // its sun stands, so clouds and shadows agree. The rest of the light (horizon, bounce off the dirt) is worked out below.
 const SKIES = {
   day: { img: 'day', g: 3.2, az: 214.2, sun: [.60, .70, -.42], sunC: [3.05, 2.80, 2.35], ambT: [.34, .45, .68], ambH: [.42, .47, .55], fog: [.50, .58, .68], glow: [.30, .27, .22], E: 1.04, toe: .10, knee: .66, cloud: 1, fogD: .00036, soft: .011, night: 0, grade: { sat: 1.08, gain: [1.01, 1, .985], lift: [0, .001, .003], glow: .30, vig: .12, grain: .018, sharp: .5 }, dof: .55 },
-  gold: { img: 'gold', g: 1.9, az: 220.3, sun: [-.80, .30, -.50], sunC: [4.30, 2.75, 1.55], ambT: [.32, .40, .60], ambH: [.58, .48, .42], fog: [.60, .50, .43], glow: [.55, .33, .15], E: 1.16, toe: .10, knee: .62, cloud: .5, fogD: .00018, soft: .018, night: 0, grade: { sat: 1.06, gain: [1.03, 1, .95], lift: [.001, 0, .004], glow: .45, vig: .13, grain: .018, sharp: .45 }, dof: .55 },
+  gold: { img: 'gold', g: 1.9, az: 220.3, sun: [-.80, .30, -.50], sunC: [4.30, 2.75, 1.55], ambT: [.46, .54, .74], ambH: [.76, .64, .56], fog: [.60, .50, .43], glow: [.55, .33, .15], E: 1.16, toe: .10, knee: .62, cloud: .5, fogD: .00018, soft: .018, night: 0, grade: { sat: 1.06, gain: [1.03, 1, .95], lift: [.001, 0, .004], glow: .45, vig: .13, grain: .018, sharp: .45 }, dof: .55 },
   gray: { img: 'gray', g: 2.3, az: 168, sun: [.35, .85, -.30], sunC: [.20, .20, .20], ambT: [1.10, 1.14, 1.20], ambH: [.72, .74, .77], fog: [.80, .82, .84], glow: [0, 0, 0], E: .90, toe: .13, knee: .70, fogD: .0010, soft: .06, night: 0, grade: { sat: .96, gain: [.99, 1, 1.015], lift: [0, .001, .003], glow: .25, vig: .11, grain: .018, sharp: .5 }, dof: .5 },
   night: { img: 'gray', g: .016, az: 168, sun: [.34, .62, -.62], sunC: [1.5, 1.5, 1.54], ambT: [.034, .040, .064], ambH: [.028, .030, .042], fog: [.011, .011, .014], glow: [0, 0, 0], E: 1.0, toe: .10, knee: .60, lamp: 2.75, fogD: .0010, soft: .035, night: 1, grade: { sat: 1.04, gain: [.99, 1, 1.02], lift: [0, 0, .003], glow: .5, vig: .18, grain: .032, sharp: .4 }, dof: .5 },
   snow: { img: 'snow', g: 2.6, az: 209.5, sun: [.55, .52, -.40], sunC: [.50, .47, .43], ambT: [.80, .86, .97], ambH: [.74, .78, .84], fog: [.76, .79, .84], glow: [0, 0, 0], E: .84, toe: .12, knee: .70, fogD: .0017, soft: .06, night: 0, snow: 1, grade: { sat: .94, gain: [.985, 1, 1.02], lift: [0, .001, .005], glow: .22, vig: .10, grain: .018, sharp: .45 }, dof: .5 },
@@ -70,7 +70,9 @@ export class Downs extends Broadcast {
   // Built in small steps so the page never stalls: the flat picture is up while this runs.
   async build3d() {
     const gl = this.gl, rest = () => new Promise(r => setTimeout(r, 0)); this.prog = {};
-    for (const k of Object.keys(SH)) { this.prog[k] = this.program(k, SH[k]); await rest(); }
+    // all the shaders at once: the browser compiles them side by side off the main thread, and we ask only when each is done
+    const made = Object.keys(SH).map(k => [k, this.compile(SH[k])]), par = gl.getExtension('KHR_parallel_shader_compile');
+    for (const [k, m] of made) { for (let n = 0; par && n < 400 && !gl.isContextLost() && !gl.getProgramParameter(m.p, par.COMPLETION_STATUS_KHR); n++) await new Promise(r => setTimeout(r, 10)); this.prog[k] = this.program(k, null, m); await rest(); }
     this.lens = new Lens(gl, (n, x) => this.program(n, x)); this.sunMap = new SunMap(gl); await rest();
     const W = buildWorld({ xmas: this.xmas }); this.world_ = this.mesh(W); this.haloN = W.lamps.length / 3; this.haloVao = gl.createVertexArray(); gl.bindVertexArray(this.haloVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, W.lamps, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); await rest(); this.gate = this.mesh(buildGate()); this.door = this.mesh(buildDoor()); this.amb = this.mesh(buildAmbulance()); this.rope = this.mesh(buildRope());
     await this.bodies(); await rest(); this.crowdM(); this.treeM(); this.noise(); await rest(); this.textures(); await this.pictures(); if (this.lost) throw new Error('context lost');
@@ -81,10 +83,12 @@ export class Downs extends Broadcast {
   }
   destroy() { this.glcv.removeEventListener('webglcontextlost', this._lost); const x = this.gl.getExtension('WEBGL_lose_context'); if (x && !this.lost) x.loseContext(); this.lost = true; }
 
-  program(name, [vs, fs]) {
-    const gl = this.gl, p = gl.createProgram();
-    for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getShaderInfoLog(h)}`); gl.attachShader(p, h); }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`);
+  compile(src) {
+    const gl = this.gl, p = gl.createProgram(), sh = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((t, k) => { const h = gl.createShader(t); gl.shaderSource(h, src[k]); gl.compileShader(h); gl.attachShader(p, h); return h; });
+    gl.linkProgram(p); return { p, sh };
+  }
+  program(name, src, { p, sh } = this.compile(src)) {
+    const gl = this.gl; if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${sh.map(h => gl.getShaderInfoLog(h)).join(' ')} ${gl.getProgramInfoLog(p)}`);
     const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
     for (let k = 0; k < n; k++) { const a = gl.getActiveUniform(p, k).name.replace('[0]', ''); u[a] = gl.getUniformLocation(p, a); }
     return { p, u };
@@ -512,7 +516,7 @@ export class Downs extends Broadcast {
     const { W, H } = this, g = this.g, [w, sec] = plan.order, keep = this.sky; this.cut('photo'); this.sky = { ...keep, snow: 0 }; const gap = Math.max(0.4, hs[w - 1].s - hs[sec - 1].s);
     this.look(P(FINISH_S + 0.001, -11.5, 7.4), P(FINISH_S, 4.4, 1.1), this.fit(Math.max(6.4, gap * 2 + 5), 17, 8, 50)); this.side = -.34; this.dots = [];   // up high, so the far horse's nose shows over the near one; the lens slides sideways, so the wire stays straight up and down
     this.draw({ horses: hs.map(h => ({ ...h, dust: 0, mine: false })), gate: -1, tote: null, roar: 0 }); this.sky = keep;
-    g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(120,88,48,.40)'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(245,232,205,.14)'; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(120,88,48,.20)'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(245,232,205,.10)'; g.fillRect(0, 0, W, H);
     const x = (this.scr(P(FINISH_S, 4, 1)) || [W / 2])[0]; this.side = 0; g.strokeStyle = 'rgba(200,20,20,.95)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
     g.strokeStyle = '#f5efe0'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6); const f = W < 420 ? 10 : 12; g.fillStyle = 'rgba(20,16,10,.88)'; g.fillRect(6, 6, W - 12, f + 8);
     g.fillStyle = '#f5efe0'; g.font = `600 ${f}px 'Oswald',sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(`PHOTO FINISH \u00b7 RACE ${v.race_no} \u00b7 PICKY DOWNS`, 12, 6 + (f + 8) / 2);

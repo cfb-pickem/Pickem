@@ -98,7 +98,8 @@ Measured 12-24 at iPhone size (375 wide, 2x): one full frame, before and after.
 | A laptop's built-in graphics | 0.8 to 0.9 ms | 1.5 to 2.2 ms |
 | Download, only when racing opens | 0 | about 2.0 MB |
 
-The second round (evening of 12-24), against the version before it on the same Mac: 0.95 to 1.6 ms a frame (was 0.8 to 2.2), 226 to 253 thousand triangles (was 233 to 237), graphics memory 88 MB (was 87), and 18 KB more code to download, no new pictures.
+The second round (evening of 12-24), against the version before it on the same Mac: 0.95 to 1.6 ms a frame (was 0.8 to 2.2), 226 to 253 thousand triangles (was 233 to 237), graphics memory 88 MB (was 87), and 18 KB more code to download, no new pictures. The scene takes as long to
+build as it did (the shaders now compile side by side), and the page never stalls longer than before.
 
 Not measured on a real iPhone.
 
