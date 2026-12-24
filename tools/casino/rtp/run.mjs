@@ -216,17 +216,18 @@ for (const [name, strat] of Object.entries(CRAPS)) {
 // ---------------------------------------------------------------- horses
 if (want('horses')) {
 {
-  const R = rng(99); const races = N(6e5);
+  const R = rng(99); const races = N(3e6); let horses, odds;   // 20 races a card: the card is the slow part
   const T = Object.fromEntries(['win', 'place', 'show', 'exacta', 'trifecta', 'quinella'].map(k => [k, new Tally()]));
   for (let i = 0; i < races; i++) {
-    const horses = RC.makeCard(R); const odds = RC.oddsTable(horses); const order = RC.drawOrder(horses, R);
+    if (i % 20 === 0) { horses = RC.makeCard(R); odds = RC.oddsTable(horses); }
+    const order = RC.drawOrder(horses, R);
     const h = 1 + Math.floor(R() * 6); const h2 = 1 + ((h + Math.floor(R() * 5)) % 6); let h3 = 1 + Math.floor(R() * 6);
     while (h3 === h || h3 === h2) h3 = 1 + Math.floor(R() * 6);
     const bets = { win: [h], place: [h], show: [h], exacta: [h, h2], trifecta: [h, h2, h3], quinella: [Math.min(h, h2), Math.max(h, h2)] };
     for (const [k, hs] of Object.entries(bets)) T[k].add(100, RC.betPayout({ type: k, horses: hs, unit: 100 }, order, odds));
   }
-  for (const [k, t] of Object.entries(T)) record('horses', k, 100, t, k === 'win' ? null : 0.85, k === 'win' ? null : 0.02,
-    { note: k === 'win' ? 'fractional odds; overround 1.11 to 1.18 = about 85 to 90%' : 'priced at 85% of the true chance (floor 1.05x)' });
+  for (const [k, t] of Object.entries(T)) record('horses', k, 100, t, k === 'win' ? null : 0.94, k === 'win' ? null : 0.02,
+    { note: k === 'win' ? 'fractional odds; overround 1.05 to 1.08 = 93 to 95%' : 'priced at 94% of the true chance (floor 1.05x)' });
 }
 }
 

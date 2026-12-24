@@ -9,13 +9,14 @@ import {
   BET_TYPES, oddsTable, hitChance, validPick, normPicks, combos, betCost, comboList, betPayout, payoutRange, priceOf, paidOf, overMax,
 } from '../../js/casino/racingLogic.js';
 
-const sql = readFileSync(new URL('../../supabase/migrations/20261210150400_casino_racing.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/20261225010000_casino_race_prices.sql', import.meta.url), 'utf8');
 
 // Shared with sql/racing.test.sql: [bet, num, den, total returned].
 export const PAYOUT_VECTORS = [
   [100, 1, 1, 200], [100, 3, 2, 250], [100, 2, 1, 300], [100, 5, 2, 350], [100, 3, 1, 400],
   [100, 4, 1, 500], [100, 5, 1, 600], [100, 8, 1, 900], [100, 10, 1, 1100], [100, 15, 1, 1600],
   [100, 20, 1, 2100],
+  [100, 6, 5, 220], [100, 7, 5, 240], [100, 8, 5, 260], [100, 9, 5, 280], [100, 7, 2, 450], [100, 9, 2, 550], [100, 6, 1, 700], [100, 12, 1, 1300], [100, 30, 1, 3100],
   [25, 3, 2, 62], [25, 5, 2, 87], [1, 3, 2, 2], [1, 5, 2, 3], [7, 3, 2, 17], [33, 5, 2, 115],
   [1, 1, 1, 2], [1000000, 20, 1, 21000000], [999999, 3, 2, 2499997],
 ];
@@ -44,7 +45,7 @@ test('odds menu, names and silks match the SQL migration', () => {
   assert.ok(NAMES.every(n => !/[—]/.test(n)));
 });
 
-test('win probabilities normalize; expected return 0.80..0.95 for every horse', () => {
+test('win probabilities normalize; a win bet returns 93 to 95% on every horse', () => {
   const rng = mulberry32(42);
   let lo = 1, hi = 0;
   for (let k = 0; k < 5000; k++) {
@@ -56,14 +57,14 @@ test('win probabilities normalize; expected return 0.80..0.95 for every horse', 
       if (card[i].num / card[i].den < card[j].num / card[j].den) assert.ok(p[i] > p[j]);
     }
     for (const er of expectedReturns(card, 100)) {
-      assert.ok(er >= 0.80 && er <= 0.95, `ER ${er}`);
+      assert.ok(er >= 0.92 && er <= 0.951, `ER ${er}`);
       lo = Math.min(lo, er); hi = Math.max(hi, er);
     }
     // unfloored ER = 1/overround for every horse
     const s = overround(card);
     card.forEach((h, i) => assert.ok(Math.abs(p[i] * (h.num + h.den) / h.den - 1 / s) < 1e-12));
   }
-  assert.ok(lo >= 0.85 - 1e-9 && hi <= 0.90 + 1e-9, `band ${lo}..${hi}`);
+  assert.ok(lo >= 0.93 - 1e-9 && hi <= 0.95 + 1e-9, `band ${lo}..${hi}`);
 });
 
 test('card generation constraints', () => {
@@ -80,8 +81,8 @@ test('card generation constraints', () => {
     card.filter(h => h.num / h.den >= 8).forEach(h => longs.add(oddsText(h.num, h.den)));
     assert.ok(card.every(h => NAMES.includes(h.name) && SILKS.includes(h.color)));
   }
-  assert.deepEqual([...favs].sort(), ['1-1', '2-1', '3-2']);
-  assert.deepEqual([...longs].sort(), ['10-1', '15-1', '20-1', '8-1']);
+  assert.deepEqual([...favs].sort(), ['1-1', '2-1', '6-5', '7-5', '8-5', '9-5']);
+  assert.deepEqual([...longs].sort(), ['10-1', '12-1', '15-1', '20-1', '30-1', '8-1']);
   // validCard rejects broken cards
   const good = makeCard(mulberry32(1));
   const twoFavs = good.map(h => ({ ...h, num: 1, den: 1 }));
@@ -166,7 +167,7 @@ test('animation plan: a minute long, lands exactly on the given order, with lead
 // A fixed card and the prices casino_race_odds() deals for it (copied from the
 // server; sql/racing.test.sql checks the same JSON).
 const GOLD_CARD = [[3, 2], [5, 2], [4, 1], [8, 1], [10, 1], [15, 1]].map(([num, den], i) => ({ n: i + 1, num, den, name: `H${i + 1}`, color: '#000' }));
-export const GOLD_ODDS = {"win": {"1": 250, "2": 350, "3": 500, "4": 900, "5": 1100, "6": 1600}, "show": {"1": 105, "2": 119, "3": 146, "4": 233, "5": 278, "6": 393}, "place": {"1": 136, "2": 171, "3": 231, "4": 396, "5": 480, "6": 690}, "exacta": {"1-2": 641, "1-3": 916, "1-4": 1650, "1-5": 2017, "1-6": 2934, "2-1": 739, "2-3": 1479, "2-4": 2662, "2-5": 3254, "2-6": 4733, "3-1": 1161, "3-2": 1625, "3-4": 4180, "3-5": 5109, "3-6": 7432, "4-1": 2285, "4-2": 3200, "4-3": 4571, "4-5": 10057, "4-6": 14629, "5-1": 2848, "5-2": 3987, "5-3": 5696, "5-4": 10253, "5-6": 18228, "6-1": 4253, "6-2": 5955, "6-3": 8507, "6-4": 15314, "6-5": 18717}, "quinella": {"1-2": 343, "1-3": 512, "1-4": 958, "1-5": 1180, "1-6": 1736, "2-3": 774, "2-4": 1453, "2-5": 1791, "2-6": 2637, "3-4": 2183, "3-5": 2693, "3-6": 3966, "4-5": 5077, "4-6": 7482, "5-6": 9234}, "trifecta": {"1-2-3": 1490, "1-2-4": 2683, "1-2-5": 3279, "1-2-6": 4770, "1-3-2": 1765, "1-3-4": 4540, "1-3-5": 5549, "1-3-6": 8071, "1-4-2": 3691, "1-4-3": 5273, "1-4-5": 11602, "1-4-6": 16876, "1-5-2": 4654, "1-5-3": 6649, "1-5-4": 11969, "1-5-6": 21279, "1-6-2": 7062, "1-6-3": 10089, "1-6-4": 18160, "1-6-5": 22196, "2-1-3": 1717, "2-1-4": 3091, "2-1-5": 3779, "2-1-6": 5496, "2-3-1": 2457, "2-3-4": 8846, "2-3-5": 10812, "2-3-6": 15727, "2-4-1": 5014, "2-4-3": 10029, "2-4-5": 22065, "2-4-6": 32095, "2-5-1": 6293, "2-5-3": 12587, "2-5-4": 22657, "2-5-6": 40279, "2-6-1": 9490, "2-6-3": 18981, "2-6-4": 34166, "2-6-5": 41758, "3-1-2": 2236, "3-1-4": 5750, "3-1-5": 7028, "3-1-6": 10223, "3-2-1": 2700, "3-2-4": 9723, "3-2-5": 11884, "3-2-6": 17286, "3-4-1": 8770, "3-4-2": 12278, "3-4-5": 38589, "3-4-6": 56129, "3-5-1": 10977, "3-5-2": 15368, "3-5-4": 39518, "3-5-6": 70254, "3-6-1": 16494, "3-6-2": 23092, "3-6-4": 59381, "3-6-5": 72577, "4-1-2": 5113, "4-1-3": 7304, "4-1-5": 16070, "4-1-6": 23375, "4-2-1": 6027, "4-2-3": 12055, "4-2-5": 26522, "4-2-6": 38577, "4-3-1": 9590, "4-3-2": 13426, "4-3-5": 42199, "4-3-6": 61380, "4-5-1": 23842, "4-5-2": 33379, "4-5-3": 47685, "4-5-6": 152592, "4-6-1": 35719, "4-6-2": 50006, "4-6-3": 71438, "4-6-5": 157164, "5-1-2": 6572, "5-1-3": 9389, "5-1-4": 16900, "5-1-6": 30046, "5-2-1": 7711, "5-2-3": 15423, "5-2-4": 27762, "5-2-6": 49355, "5-3-1": 12237, "5-3-2": 17132, "5-3-4": 44055, "5-3-6": 78320, "5-4-1": 24306, "5-4-2": 34028, "5-4-3": 48612, "5-4-6": 155559, "5-6-1": 45426, "5-6-2": 63596, "5-6-3": 90852, "5-6-4": 163534, "6-1-2": 10239, "6-1-3": 14627, "6-1-4": 26330, "6-1-5": 32181, "6-2-1": 11941, "6-2-3": 23882, "6-2-4": 42987, "6-2-5": 52540, "6-3-1": 18881, "6-3-2": 26434, "6-3-4": 67974, "6-3-5": 83079, "6-4-1": 37390, "6-4-2": 52346, "6-4-3": 74780, "6-4-5": 164516, "6-5-1": 46644, "6-5-2": 65302, "6-5-3": 93288, "6-5-4": 167920}};
+export const GOLD_ODDS = {"win": {"1": 250, "2": 350, "3": 500, "4": 900, "5": 1100, "6": 1600}, "show": {"1": 114, "2": 131, "3": 161, "4": 258, "5": 308, "6": 434}, "place": {"1": 150, "2": 189, "3": 255, "4": 438, "5": 531, "6": 763}, "exacta": {"1-2": 709, "1-3": 1013, "1-4": 1825, "1-5": 2230, "1-6": 3244, "2-1": 817, "2-3": 1635, "2-4": 2944, "2-5": 3598, "2-6": 5234, "3-1": 1284, "3-2": 1797, "3-4": 4623, "3-5": 5650, "3-6": 8219, "4-1": 2527, "4-2": 3539, "4-3": 5055, "4-5": 11122, "4-6": 16178, "5-1": 3149, "5-2": 4409, "5-3": 6299, "5-4": 11339, "5-6": 20158, "6-1": 4704, "6-2": 6586, "6-3": 9408, "6-4": 16935, "6-5": 20699}, "quinella": {"1-2": 380, "1-3": 566, "1-4": 1059, "1-5": 1305, "1-6": 1920, "2-3": 856, "2-4": 1607, "2-5": 1981, "2-6": 2916, "3-4": 2414, "3-5": 2978, "3-6": 4386, "4-5": 5614, "4-6": 8274, "5-6": 10212}, "trifecta": {"1-2-3": 1648, "1-2-4": 2967, "1-2-5": 3626, "1-2-6": 5275, "1-3-2": 1952, "1-3-4": 5021, "1-3-5": 6137, "1-3-6": 8926, "1-4-2": 4082, "1-4-3": 5832, "1-4-5": 12831, "1-4-6": 18663, "1-5-2": 5147, "1-5-3": 7353, "1-5-4": 13236, "1-5-6": 23532, "1-6-2": 7810, "1-6-3": 11157, "1-6-4": 20083, "1-6-5": 24546, "2-1-3": 1899, "2-1-4": 3419, "2-1-5": 4179, "2-1-6": 6078, "2-3-1": 2717, "2-3-4": 9783, "2-3-5": 11957, "2-3-6": 17392, "2-4-1": 5545, "2-4-3": 11091, "2-4-5": 24401, "2-4-6": 35493, "2-5-1": 6960, "2-5-3": 13920, "2-5-4": 25056, "2-5-6": 44544, "2-6-1": 10495, "2-6-3": 20990, "2-6-4": 37783, "2-6-5": 46180, "3-1-2": 2473, "3-1-4": 6359, "3-1-5": 7773, "3-1-6": 11306, "3-2-1": 2986, "3-2-4": 10753, "3-2-5": 13142, "3-2-6": 19116, "3-4-1": 9698, "3-4-2": 13578, "3-4-5": 42675, "3-4-6": 62073, "3-5-1": 12139, "3-5-2": 16995, "3-5-4": 43702, "3-5-6": 77693, "3-6-1": 18241, "3-6-2": 25537, "3-6-4": 65669, "3-6-5": 80262, "4-1-2": 5654, "4-1-3": 8078, "4-1-5": 17772, "4-1-6": 25850, "4-2-1": 6665, "4-2-3": 13331, "4-2-5": 29330, "4-2-6": 42662, "4-3-1": 10606, "4-3-2": 14848, "4-3-5": 46667, "4-3-6": 67879, "4-5-1": 26367, "4-5-2": 36913, "4-5-3": 52734, "4-5-6": 168749, "4-6-1": 39501, "4-6-2": 55301, "4-6-3": 79002, "4-6-5": 173805, "5-1-2": 7268, "5-1-3": 10383, "5-1-4": 18690, "5-1-6": 33227, "5-2-1": 8528, "5-2-3": 17056, "5-2-4": 30702, "5-2-6": 54581, "5-3-1": 13533, "5-3-2": 18946, "5-3-4": 48719, "5-3-6": 86613, "5-4-1": 26879, "5-4-2": 37631, "5-4-3": 53759, "5-4-6": 172030, "5-6-1": 50236, "5-6-2": 70330, "5-6-3": 100472, "5-6-4": 180849, "6-1-2": 11323, "6-1-3": 16176, "6-1-4": 29117, "6-1-5": 35588, "6-2-1": 13205, "6-2-3": 26410, "6-2-4": 47539, "6-2-5": 58103, "6-3-1": 20880, "6-3-2": 29233, "6-3-4": 75171, "6-3-5": 91876, "6-4-1": 41349, "6-4-2": 57888, "6-4-3": 82698, "6-4-5": 181936, "6-5-1": 51583, "6-5-2": 72216, "6-5-3": 103166, "6-5-4": 185699}};
 
 test('oddsTable mirrors the server exactly (all 183 prices)', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(oddsTable(GOLD_CARD))), GOLD_ODDS);
@@ -200,11 +201,11 @@ test('combos, box cost and pick rules', () => {
 // Shared with sql/racing.test.sql (order 3-1-2-6-5-4 on GOLD_CARD): [type, horses, unit, returned].
 export const BET_VECTORS = [
   ['win', [3], 100, 500], ['win', [1], 100, 0], ['win', [3], 7, 35],
-  ['place', [3], 100, 231], ['place', [1], 100, 136], ['place', [2], 100, 0], ['place', [1], 3, 4],
-  ['show', [2], 100, 119], ['show', [1], 50, 52], ['show', [6], 100, 0],
+  ['place', [3], 100, 255], ['place', [1], 100, 150], ['place', [2], 100, 0], ['place', [1], 3, 4],
+  ['show', [2], 100, 131], ['show', [1], 50, 57], ['show', [6], 100, 0],
   ['exacta', [3, 1], 10, 0], ['exacta', [1, 3], 10, 0], ['exacta_box', [1, 3], 10, 0], ['exacta_box', [1, 2, 3], 10, 0],
-  ['trifecta', [3, 1, 2], 10, 223], ['trifecta', [1, 3, 2], 10, 0],
-  ['trifecta_box', [1, 2, 3], 10, 223], ['trifecta_box', [1, 2, 3, 4], 1, 22], ['trifecta_box', [1, 2, 4], 10, 0],
+  ['trifecta', [3, 1, 2], 10, 247], ['trifecta', [1, 3, 2], 10, 0],
+  ['trifecta_box', [1, 2, 3], 10, 247], ['trifecta_box', [1, 2, 3, 4], 1, 24], ['trifecta_box', [1, 2, 4], 10, 0],
   ['quinella', [1, 3], 10, 0], ['quinella', [3, 1], 10, 0], ['quinella', [2, 3], 10, 0],
 ];
 
@@ -223,9 +224,9 @@ test('every bet type pays the shown price, boxes pay the combo that hit', () => 
   }
   // the quote's range covers what the box actually pays
   const r = payoutRange('trifecta_box', [1, 2, 3], 10, o);
-  assert.ok(r.min <= 223 && r.max >= 223 && r.min < r.max);
+  assert.ok(r.min <= 247 && r.max >= 247 && r.min < r.max);
   const s = payoutRange('show', [1], 50, o);
-  assert.deepEqual(s, { min: 52, max: 52 });
+  assert.deepEqual(s, { min: 57, max: 57 });
 });
 
 test('house edge: every ticket on every card returns less than it costs on average', () => {
@@ -236,7 +237,7 @@ test('house edge: every ticket on every card returns less than it costs on avera
     for (const t of ['win', 'place', 'show']) for (let n = 1; n <= 6; n++) {
       maxHit = Math.max(maxHit, hitChance(card, t, [n]));
       const ev = hitChance(card, t, [n]) * o[t][n] / 100;
-      if (t === 'win' || o[t][n] > 105) assert.ok(ev <= 0.9 + 1e-9, `${t} ${n} EV ${ev}`);
+      if (t === 'win' || o[t][n] > 105) assert.ok(ev <= 0.95 + 1e-9, `${t} ${n} EV ${ev}`);
       worst = Math.max(worst, ev); best = Math.min(best, ev);
     }
     for (const c of comboList('trifecta_box', [1, 2, 3, 4, 5, 6])) {
@@ -249,11 +250,11 @@ test('house edge: every ticket on every card returns less than it costs on avera
       worst = Math.max(worst, ev); best = Math.min(best, ev);
     }
   }
-  // Only the 1.05x minimum (a show bet on a heavy favorite) goes past 0.90, and a
+  // Only the 1.05x minimum (a show bet on a heavy favorite) goes past 0.95, and a
   // ticket never hits 95% of the time, so even that one keeps a house edge.
   assert.ok(maxHit < 0.95, `max hit chance ${maxHit}`);
-  assert.ok(worst < 0.98, `best ticket EV ${worst}`);
-  assert.ok(best > 0.25, `worst ticket EV ${best} (5,000x cap on wild trifectas)`);
+  assert.ok(worst < 0.99, `best ticket EV ${worst}`);
+  assert.ok(best > 0.92, `worst ticket EV ${best}: no card needs the 5,000x cap`);
   // hit chances are real probabilities
   const card = makeCard(mulberry32(3));
   const tot = comboList('trifecta_box', [1, 2, 3, 4, 5, 6]).reduce((a, c) => a + hitChance(card, 'trifecta', c), 0);
@@ -280,7 +281,7 @@ test('simulated races: hit rates match the model, payouts match betPayout', () =
     const sd = Math.sqrt(p * (1 - p) / N);
     assert.ok(Math.abs(hits[i] / N - p) < 5 * sd, `${type} ${horses}: ${hits[i] / N} vs ${p}`);
     const rtp = back[i] / (N * 100 * combos(type, horses.length));
-    assert.ok(rtp > 0.7 && rtp < 0.97, `${type} RTP ${rtp}`);
+    assert.ok(rtp > 0.78 && rtp < 1.05, `${type} RTP ${rtp}`);
   });
 });
 

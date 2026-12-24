@@ -1,17 +1,20 @@
 // js/casino/racingLogic.js: pure horse-racing logic for Picky's Losers Casino.
-// No DOM, no Supabase. Mirrors supabase/migrations/20261210150400_casino_racing.sql
-// (name pool, silks, odds menu, card rules, payout). The SERVER draws the finishing
+// No DOM, no Supabase. Mirrors supabase/migrations/20261225010000_casino_race_prices.sql
+// (name pool, silks, odds menu, card rules, prices). The SERVER draws the finishing
 // order; racePlan() only builds an animation that lands exactly on that order.
 
 // Fractional odds menu, shortest first. Index matters: the SQL uses the same order.
 export const ODDS_MENU = [
-  [1, 1], [3, 2], [2, 1], [5, 2], [3, 1], [4, 1], [5, 1], [8, 1], [10, 1], [15, 1], [20, 1],
+  [1, 1], [6, 5], [7, 5], [8, 5], [9, 5], [2, 1], [5, 2], [3, 1], [7, 2], [4, 1], [9, 2], [5, 1], [6, 1],
+  [8, 1], [10, 1], [12, 1], [15, 1], [20, 1], [30, 1],
 ];
-export const FAV_MAX_IDX = 2;   // favorite is 1-1, 3-2 or 2-1
-export const LONG_MIN_IDX = 7;  // 8-1 and longer are long shots
-// Overround band: expected return per horse = 1 / overround, so 0.85 .. 0.90.
-export const OVERROUND_MIN = 1 / 0.90;
-export const OVERROUND_MAX = 1 / 0.85;
+export const FAV_MAX_IDX = 5;   // favorite is 2-1 or shorter
+export const LONG_MIN_IDX = 13; // 8-1 and longer are long shots
+// Overround band: a win bet's expected return = 1 / overround, so 0.93 .. 0.95.
+export const OVERROUND_MIN = 1 / 0.95;
+export const OVERROUND_MAX = 1 / 0.93;
+export const BACK = 0.94;       // every other ticket is priced at this share of its true chance
+export const MAX_X = 5000;      // no ticket pays more than 5,000x, and no card is dealt that would need to
 
 export const NAMES = [
   "Hook 'Em Hustle", 'Roll Tide Rocket', 'Pick Six Pete', 'Hail Mary Hooves',
@@ -69,7 +72,13 @@ function shuffled(rng, arr) {
 
 // Card rules: one strict favorite (1-1, 3-2 or 2-1), the other five strictly longer,
 // at least two mid prices (under 8-1) and at least one long shot (8-1+), and the
-// overround inside the band.
+// overround inside the band. The hardest trifecta (the three longest prices, longest
+// first) has to be payable under the cap.
+export function capFree(horses) {
+  const w = horses.map(h => implied(h.num, h.den)), s = w.reduce((a, b) => a + b, 0);
+  const [a, b, c] = w.map(x => x / s).sort((x, y) => x - y);
+  return (a * b / (1 - a)) * c / (1 - a - b) > BACK / MAX_X;
+}
 export function oddsIdx(num, den) {
   return ODDS_MENU.findIndex(([n, d]) => n === num && d === den);
 }
@@ -85,6 +94,7 @@ export function validCard(horses) {
   if (rest.filter(i => i >= LONG_MIN_IDX).length < 1) return false;
   const s = overround(horses);
   if (s < OVERROUND_MIN - 1e-9 || s > OVERROUND_MAX + 1e-9) return false;
+  if (!capFree(horses)) return false;
   if (new Set(horses.map(h => h.name)).size !== 6) return false;
   if (new Set(horses.map(h => h.color)).size !== 6) return false;
   return horses.every((h, i) => h.n === i + 1);
@@ -102,7 +112,7 @@ export function makeCard(rng = Math.random) {
     const rest = idx.slice(1);
     if (rest.filter(i => i < LONG_MIN_IDX).length < 2 || !rest.some(i => i >= LONG_MIN_IDX)) continue;
     const s = idx.reduce((a, i) => a + implied(...ODDS_MENU[i]), 0);
-    if (s < OVERROUND_MIN || s > OVERROUND_MAX) continue;
+    if (s < OVERROUND_MIN || s > OVERROUND_MAX || !capFree(idx.map(i => ({ num: ODDS_MENU[i][0], den: ODDS_MENU[i][1] })))) continue;
     const order = shuffled(rng, idx);
     const names = shuffled(rng, NAMES).slice(0, 6);
     const colors = shuffled(rng, SILKS).slice(0, 6);
@@ -143,8 +153,8 @@ export const BET_TYPES = [
 ];
 export const betType = key => BET_TYPES.find(b => b.key === key);
 
-// Price of 0.85 / chance in hundredths: floor 105 (1.05x), cap 500000 (5,000x).
-export const priceOf = p => Math.min(500000, Math.max(105, Math.floor(85 / p)));
+// Price of 0.94 / chance in hundredths: floor 105 (1.05x), cap 500000 (5,000x).
+export const priceOf = p => Math.min(500000, Math.max(105, Math.floor(94 / p)));
 
 // Every price on a card, same loops and float math as casino_race_odds().
 export function oddsTable(horses) {

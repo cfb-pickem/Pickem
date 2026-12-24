@@ -120,6 +120,7 @@ try {
     await rpcAs(cfg, SB, 'casino_race_ready');
     await wait(1200);
     await hide(true);
+    await wait(800);   // a read already on its way would mark me present again
     psql(`update casino_tables set phase_at = now() - interval '1 second' where id = ${tid};
           update casino_seats set last_seen = now() - interval '95 seconds' where user_id = '${A.id}' and left_at is null`);
     await rpcAs(cfg, SB, 'casino_race_state');

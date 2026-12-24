@@ -36,6 +36,7 @@ insert into vec values
   (100, 1, 1, 200), (100, 3, 2, 250), (100, 2, 1, 300), (100, 5, 2, 350), (100, 3, 1, 400),
   (100, 4, 1, 500), (100, 5, 1, 600), (100, 8, 1, 900), (100, 10, 1, 1100), (100, 15, 1, 1600),
   (100, 20, 1, 2100),
+  (100, 6, 5, 220), (100, 7, 5, 240), (100, 8, 5, 260), (100, 9, 5, 280), (100, 7, 2, 450), (100, 9, 2, 550), (100, 6, 1, 700), (100, 12, 1, 1300), (100, 30, 1, 3100),
   (25, 3, 2, 62), (25, 5, 2, 87), (1, 3, 2, 2), (1, 5, 2, 3), (7, 3, 2, 17), (33, 5, 2, 115),
   (1, 1, 1, 2), (1000000, 20, 1, 21000000), (999999, 3, 2, 2499997);
 select pg_temp.check(public.casino_race_payout(bet, num, den) = want, format('payout %s at %s-%s', bet, num, den)) from vec;
@@ -56,7 +57,8 @@ begin
       into favs, mids, longs from jsonb_array_elements(c) x;
     perform pg_temp.check(favs = 1 and mn <= 2, 'exactly one favorite at 2-1 or shorter: ' || c::text);
     perform pg_temp.check(mids >= 2 and longs >= 1, 'mid and long shots: ' || c::text);
-    perform pg_temp.check(s >= 1 / 0.90 and s <= 1 / 0.85, 'overround in band: ' || s);
+    perform pg_temp.check(s >= 1 / 0.95 and s <= 1 / 0.93, 'overround in band: ' || s);
+    perform pg_temp.check((select max(v::int) < 500000 from jsonb_each_text(public.casino_race_odds(c)->'trifecta') e(k, v)), 'no trifecta at the 5,000x cap: ' || c::text);
     perform pg_temp.check((select count(distinct x->>'name') = 6 and count(distinct x->>'color') = 6
                              and array_agg((x->>'n')::int order by (x->>'n')::int) = array[1,2,3,4,5,6]
                            from jsonb_array_elements(c) x), 'distinct names/colors, n 1..6');
@@ -287,32 +289,49 @@ select pg_temp.check(pg_temp.bal(11) = (select b from before_b where n = 11) - 4
 select pg_temp.check(pg_temp.bal(n) >= 0 and (select v->>'phase' from ctx where k = 'A3') = 'racing', 'table A untouched by B ' || n) from unnest(array[1]) n;
 
 -- 6. Statistics: 2000 solo races through the real draw (commissioner at a solo table).
+-- Ten calls of 200, each its own transaction: in one transaction the dead rows pile up and it takes minutes.
 select pg_temp.sit(6, true);
-do $$
-declare v jsonb; fav int; lng int; favw int := 0; lngw int := 0; spent bigint := 0; back bigint := 0;
-        start bigint; tid bigint; h int;
+create temp table stats (favw int, lngw int, spent bigint, back bigint);
+create temp table stats_from as select pg_temp.bal(6) b;
+create or replace function pg_temp.races(n int) returns void language plpgsql as $$
+declare v jsonb; fav int; lng int; favw int := 0; lngw int := 0; spent bigint := 0; back bigint := 0; tid bigint;
 begin
-  start := pg_temp.bal(6);
   tid := (select table_id from public.casino_seats where user_id = pg_temp.u(6) and left_at is null);
-  for i in 1..2000 loop
+  for i in 1..n loop
     v := pg_temp.state(6);
     if v->>'phase' <> 'betting' then raise exception 'FAIL: stats not betting %', v; end if;
     select (x->>'n')::int into fav from jsonb_array_elements(v->'horses') x
      order by (x->>'num')::numeric / (x->>'den')::int, (x->>'n')::int limit 1;
     select (x->>'n')::int into lng from jsonb_array_elements(v->'horses') x
      order by (x->>'num')::numeric / (x->>'den')::int desc, (x->>'n')::int limit 1;
-    h := 1 + (i % 6);
-    v := pg_temp.bet(6, h, 1);
+    v := pg_temp.bet(6, 1 + (i % 6), 1);
     spent := spent + 1; back := back + (v->'bets'->0->>'payout')::bigint;
     if (v->'order'->>0)::int = fav then favw := favw + 1; end if;
     if (v->'order'->>0)::int = lng then lngw := lngw + 1; end if;
     perform pg_temp.expire(tid);
   end loop;
-  v := pg_temp.state(6);   -- the last race ends and pays
-  raise notice 'favorite won %, longest shot won %, returned % of %', favw, lngw, back, spent;
-  perform pg_temp.check(favw > lngw * 3, format('favorite %s vs long shot %s', favw, lngw));
-  perform pg_temp.check(favw between 500 and 1000, 'favorite win rate plausible ' || favw);
-  perform pg_temp.check(pg_temp.bal(6) = start - spent + back, 'stats balance exact');
+  insert into stats values (favw, lngw, spent, back);
+end $$;
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+select pg_temp.races(200);
+do $$
+declare f int; l int; s bigint; b bigint;
+begin
+  perform pg_temp.state(6);   -- the last race ends and pays
+  select sum(favw), sum(lngw), sum(spent), sum(back) into f, l, s, b from stats;
+  raise notice 'favorite won %, longest shot won %, returned % of %', f, l, b, s;
+  perform pg_temp.check(s = 2000, '2000 races run');
+  perform pg_temp.check(f > l * 3, format('favorite %s vs long shot %s', f, l));
+  perform pg_temp.check(f between 500 and 1000, 'favorite win rate plausible ' || f);
+  perform pg_temp.check(pg_temp.bal(6) = (select stats_from.b from stats_from) - s + b, 'stats balance exact');
   perform pg_temp.check((select count(*) from public.casino_rounds where user_id = pg_temp.u(6)) = 2000, '2000 bets recorded');
 end $$;
 
@@ -320,18 +339,18 @@ end $$;
 -- 8. Every bet type on a fixed card and a fixed order (vectors shared with racing.test.mjs).
 create temp table gold (k text primary key, v jsonb);
 insert into gold values ('card', '[{"n":1,"num":3,"den":2,"name":"Hook ''Em Hustle","color":"#e53935"},{"n":2,"num":5,"den":2,"name":"Pylon Cam","color":"#1e88e5"},{"n":3,"num":4,"den":1,"name":"Sack Lunch","color":"#fdd835"},{"n":4,"num":8,"den":1,"name":"Muffed Punt","color":"#43a047"},{"n":5,"num":10,"den":1,"name":"Flea Flicker","color":"#8e24aa"},{"n":6,"num":15,"den":1,"name":"Rivalry Week","color":"#ff7a00"}]'),
-  ('odds', '{"win": {"1": 250, "2": 350, "3": 500, "4": 900, "5": 1100, "6": 1600}, "show": {"1": 105, "2": 119, "3": 146, "4": 233, "5": 278, "6": 393}, "place": {"1": 136, "2": 171, "3": 231, "4": 396, "5": 480, "6": 690}, "exacta": {"1-2": 641, "1-3": 916, "1-4": 1650, "1-5": 2017, "1-6": 2934, "2-1": 739, "2-3": 1479, "2-4": 2662, "2-5": 3254, "2-6": 4733, "3-1": 1161, "3-2": 1625, "3-4": 4180, "3-5": 5109, "3-6": 7432, "4-1": 2285, "4-2": 3200, "4-3": 4571, "4-5": 10057, "4-6": 14629, "5-1": 2848, "5-2": 3987, "5-3": 5696, "5-4": 10253, "5-6": 18228, "6-1": 4253, "6-2": 5955, "6-3": 8507, "6-4": 15314, "6-5": 18717}, "quinella": {"1-2": 343, "1-3": 512, "1-4": 958, "1-5": 1180, "1-6": 1736, "2-3": 774, "2-4": 1453, "2-5": 1791, "2-6": 2637, "3-4": 2183, "3-5": 2693, "3-6": 3966, "4-5": 5077, "4-6": 7482, "5-6": 9234}, "trifecta": {"1-2-3": 1490, "1-2-4": 2683, "1-2-5": 3279, "1-2-6": 4770, "1-3-2": 1765, "1-3-4": 4540, "1-3-5": 5549, "1-3-6": 8071, "1-4-2": 3691, "1-4-3": 5273, "1-4-5": 11602, "1-4-6": 16876, "1-5-2": 4654, "1-5-3": 6649, "1-5-4": 11969, "1-5-6": 21279, "1-6-2": 7062, "1-6-3": 10089, "1-6-4": 18160, "1-6-5": 22196, "2-1-3": 1717, "2-1-4": 3091, "2-1-5": 3779, "2-1-6": 5496, "2-3-1": 2457, "2-3-4": 8846, "2-3-5": 10812, "2-3-6": 15727, "2-4-1": 5014, "2-4-3": 10029, "2-4-5": 22065, "2-4-6": 32095, "2-5-1": 6293, "2-5-3": 12587, "2-5-4": 22657, "2-5-6": 40279, "2-6-1": 9490, "2-6-3": 18981, "2-6-4": 34166, "2-6-5": 41758, "3-1-2": 2236, "3-1-4": 5750, "3-1-5": 7028, "3-1-6": 10223, "3-2-1": 2700, "3-2-4": 9723, "3-2-5": 11884, "3-2-6": 17286, "3-4-1": 8770, "3-4-2": 12278, "3-4-5": 38589, "3-4-6": 56129, "3-5-1": 10977, "3-5-2": 15368, "3-5-4": 39518, "3-5-6": 70254, "3-6-1": 16494, "3-6-2": 23092, "3-6-4": 59381, "3-6-5": 72577, "4-1-2": 5113, "4-1-3": 7304, "4-1-5": 16070, "4-1-6": 23375, "4-2-1": 6027, "4-2-3": 12055, "4-2-5": 26522, "4-2-6": 38577, "4-3-1": 9590, "4-3-2": 13426, "4-3-5": 42199, "4-3-6": 61380, "4-5-1": 23842, "4-5-2": 33379, "4-5-3": 47685, "4-5-6": 152592, "4-6-1": 35719, "4-6-2": 50006, "4-6-3": 71438, "4-6-5": 157164, "5-1-2": 6572, "5-1-3": 9389, "5-1-4": 16900, "5-1-6": 30046, "5-2-1": 7711, "5-2-3": 15423, "5-2-4": 27762, "5-2-6": 49355, "5-3-1": 12237, "5-3-2": 17132, "5-3-4": 44055, "5-3-6": 78320, "5-4-1": 24306, "5-4-2": 34028, "5-4-3": 48612, "5-4-6": 155559, "5-6-1": 45426, "5-6-2": 63596, "5-6-3": 90852, "5-6-4": 163534, "6-1-2": 10239, "6-1-3": 14627, "6-1-4": 26330, "6-1-5": 32181, "6-2-1": 11941, "6-2-3": 23882, "6-2-4": 42987, "6-2-5": 52540, "6-3-1": 18881, "6-3-2": 26434, "6-3-4": 67974, "6-3-5": 83079, "6-4-1": 37390, "6-4-2": 52346, "6-4-3": 74780, "6-4-5": 164516, "6-5-1": 46644, "6-5-2": 65302, "6-5-3": 93288, "6-5-4": 167920}}');
+  ('odds', '{"win": {"1": 250, "2": 350, "3": 500, "4": 900, "5": 1100, "6": 1600}, "show": {"1": 114, "2": 131, "3": 161, "4": 258, "5": 308, "6": 434}, "place": {"1": 150, "2": 189, "3": 255, "4": 438, "5": 531, "6": 763}, "exacta": {"1-2": 709, "1-3": 1013, "1-4": 1825, "1-5": 2230, "1-6": 3244, "2-1": 817, "2-3": 1635, "2-4": 2944, "2-5": 3598, "2-6": 5234, "3-1": 1284, "3-2": 1797, "3-4": 4623, "3-5": 5650, "3-6": 8219, "4-1": 2527, "4-2": 3539, "4-3": 5055, "4-5": 11122, "4-6": 16178, "5-1": 3149, "5-2": 4409, "5-3": 6299, "5-4": 11339, "5-6": 20158, "6-1": 4704, "6-2": 6586, "6-3": 9408, "6-4": 16935, "6-5": 20699}, "quinella": {"1-2": 380, "1-3": 566, "1-4": 1059, "1-5": 1305, "1-6": 1920, "2-3": 856, "2-4": 1607, "2-5": 1981, "2-6": 2916, "3-4": 2414, "3-5": 2978, "3-6": 4386, "4-5": 5614, "4-6": 8274, "5-6": 10212}, "trifecta": {"1-2-3": 1648, "1-2-4": 2967, "1-2-5": 3626, "1-2-6": 5275, "1-3-2": 1952, "1-3-4": 5021, "1-3-5": 6137, "1-3-6": 8926, "1-4-2": 4082, "1-4-3": 5832, "1-4-5": 12831, "1-4-6": 18663, "1-5-2": 5147, "1-5-3": 7353, "1-5-4": 13236, "1-5-6": 23532, "1-6-2": 7810, "1-6-3": 11157, "1-6-4": 20083, "1-6-5": 24546, "2-1-3": 1899, "2-1-4": 3419, "2-1-5": 4179, "2-1-6": 6078, "2-3-1": 2717, "2-3-4": 9783, "2-3-5": 11957, "2-3-6": 17392, "2-4-1": 5545, "2-4-3": 11091, "2-4-5": 24401, "2-4-6": 35493, "2-5-1": 6960, "2-5-3": 13920, "2-5-4": 25056, "2-5-6": 44544, "2-6-1": 10495, "2-6-3": 20990, "2-6-4": 37783, "2-6-5": 46180, "3-1-2": 2473, "3-1-4": 6359, "3-1-5": 7773, "3-1-6": 11306, "3-2-1": 2986, "3-2-4": 10753, "3-2-5": 13142, "3-2-6": 19116, "3-4-1": 9698, "3-4-2": 13578, "3-4-5": 42675, "3-4-6": 62073, "3-5-1": 12139, "3-5-2": 16995, "3-5-4": 43702, "3-5-6": 77693, "3-6-1": 18241, "3-6-2": 25537, "3-6-4": 65669, "3-6-5": 80262, "4-1-2": 5654, "4-1-3": 8078, "4-1-5": 17772, "4-1-6": 25850, "4-2-1": 6665, "4-2-3": 13331, "4-2-5": 29330, "4-2-6": 42662, "4-3-1": 10606, "4-3-2": 14848, "4-3-5": 46667, "4-3-6": 67879, "4-5-1": 26367, "4-5-2": 36913, "4-5-3": 52734, "4-5-6": 168749, "4-6-1": 39501, "4-6-2": 55301, "4-6-3": 79002, "4-6-5": 173805, "5-1-2": 7268, "5-1-3": 10383, "5-1-4": 18690, "5-1-6": 33227, "5-2-1": 8528, "5-2-3": 17056, "5-2-4": 30702, "5-2-6": 54581, "5-3-1": 13533, "5-3-2": 18946, "5-3-4": 48719, "5-3-6": 86613, "5-4-1": 26879, "5-4-2": 37631, "5-4-3": 53759, "5-4-6": 172030, "5-6-1": 50236, "5-6-2": 70330, "5-6-3": 100472, "5-6-4": 180849, "6-1-2": 11323, "6-1-3": 16176, "6-1-4": 29117, "6-1-5": 35588, "6-2-1": 13205, "6-2-3": 26410, "6-2-4": 47539, "6-2-5": 58103, "6-3-1": 20880, "6-3-2": 29233, "6-3-4": 75171, "6-3-5": 91876, "6-4-1": 41349, "6-4-2": 57888, "6-4-3": 82698, "6-4-5": 181936, "6-5-1": 51583, "6-5-2": 72216, "6-5-3": 103166, "6-5-4": 185699}}');
 select pg_temp.check(public.casino_race_odds((select v from gold where k = 'card')) = (select v from gold where k = 'odds'), 'odds = golden table (same as the JS mirror)');
 select pg_temp.check((select count(*) from jsonb_object_keys(v->'trifecta')) = 120 and (select count(*) from jsonb_object_keys(v->'exacta')) = 30
                      and (select count(*) from jsonb_object_keys(v->'quinella')) = 15, 'price table sizes') from gold where k = 'odds';
 create temp table bv (type text, horses int[], unit bigint, want bigint, cost bigint);
 insert into bv values
   ('win', '{3}', 100, 500, 100), ('win', '{1}', 100, 0, 100), ('win', '{3}', 7, 35, 7),
-  ('place', '{3}', 100, 231, 100), ('place', '{1}', 100, 136, 100), ('place', '{2}', 100, 0, 100), ('place', '{1}', 3, 4, 3),
-  ('show', '{2}', 100, 119, 100), ('show', '{1}', 50, 52, 50), ('show', '{6}', 100, 0, 100),
+  ('place', '{3}', 100, 255, 100), ('place', '{1}', 100, 150, 100), ('place', '{2}', 100, 0, 100), ('place', '{1}', 3, 4, 3),
+  ('show', '{2}', 100, 131, 100), ('show', '{1}', 50, 57, 50), ('show', '{6}', 100, 0, 100),
   ('exacta', '{3,1}', 10, null, 10), ('exacta', '{1,3}', 10, 0, 10), ('exacta_box', '{1,3}', 10, null, 20), ('exacta_box', '{1,2,3}', 10, null, 60),
-  ('trifecta', '{3,1,2}', 10, 223, 10), ('trifecta', '{1,3,2}', 10, 0, 10),
-  ('trifecta_box', '{1,2,3}', 10, 223, 60), ('trifecta_box', '{1,2,3,4}', 1, 22, 24), ('trifecta_box', '{1,2,4}', 10, 0, 60),
+  ('trifecta', '{3,1,2}', 10, 247, 10), ('trifecta', '{1,3,2}', 10, 0, 10),
+  ('trifecta_box', '{1,2,3}', 10, 247, 60), ('trifecta_box', '{1,2,3,4}', 1, 24, 24), ('trifecta_box', '{1,2,4}', 10, 0, 60),
   ('quinella', '{1,3}', 10, null, 10), ('quinella', '{3,1}', 10, null, 10), ('quinella', '{2,3}', 10, 0, 10);
 update bv set want = (select floor(unit * (v->'exacta'->>'3-1')::numeric / 100) from gold where k = 'odds') where type in ('exacta', 'exacta_box') and want is null;
 update bv set want = (select floor(unit * (v->'quinella'->>'1-3')::numeric / 100) from gold where k = 'odds') where type = 'quinella' and want is null;

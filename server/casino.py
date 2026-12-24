@@ -1165,7 +1165,7 @@ def lore_facts(ctx: dict | None, q: str = "", rng: random.Random | None = None) 
         "0.5% with perfect play (Deuces Wild and Double Double Bonus about 1%); slots 4.3% (95.7% back over the "
         "long run) on Picky's Classic, the video slots pay back 94.2% to 95.0%; roulette 2.7% on the European "
         "wheel (one zero) and 5.26% on the American wheel (0 and 00); craps 1.41% on pass line, less with odds "
-        "(odds bets have no edge at all); horse racing 10-15% built into the odds; hold'em 0%, no rake, players "
+        "(odds bets have no edge at all); horse racing about 6% built into the odds; hold'em 0%, no rake, players "
         "against players.",
         lord_fact(snap),
         *VIP_FACTS,

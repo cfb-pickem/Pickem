@@ -195,6 +195,16 @@ thinks everyone here is a loser (that's the joke).
 Every module gives each primary control a stable `data-testid` (listed per game
 in its section below) so the Playwright run can drive it.
 
+### Racing prices and the draw (migration 20261225010000)
+
+- The draw is weighted by the odds (`casino_race_draw`, secure random numbers). Checked 2026-12-24 after "the #3 horse
+  always wins": 540,000 races through the real function, every post and every price wins as often as its odds say (#3:
+  16.6%), and all 86 real races showed the order they paid. Nothing was wrong with #3.
+- What was off was the price: the races kept 10 to 15%. Now a win bet returns 93 to 95% and every other ticket is priced at
+  94% of its true chance (`casino_race_price`, `BACK` in racingLogic.js). Minimum 1.05x (a show bet on an even-money
+  favorite returns up to 97%). The cap is 5,000x, and a card that would need more is never dealt (`capFree`).
+- A card carries its prices (`state.odds`) from the deal, and that's what it pays, so a price change starts with the next card.
+
 ### Racing results (migration 20261223165000)
 - Each result row has `bonus` next to `payout`: what the tier / room adds (or Evil takes). The page shows and nets
   payout + bonus, which is what the ledger pays. A race without it (dealt before the migration) counts as 0.
