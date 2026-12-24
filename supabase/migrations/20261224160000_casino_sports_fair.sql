@@ -389,10 +389,13 @@ begin
        and public.casino_sports_open(x, t)), '[]'::jsonb) else '[]'::jsonb end,
     'live_on', c.live_enabled, 'live', case when c.enabled then public.casino_sports_live_games(t) else '[]'::jsonb end,
     'open', coalesce((select jsonb_agg(public.casino_sports_ticket_view(k.id) order by k.id desc)
-      from public.casino_sports_tickets k where k.user_id = u and k.status = 'open'), '[]'::jsonb),
+      from public.casino_sports_tickets k where k.user_id = u and k.status = 'open'
+       and not exists (select 1 from public.casino_future_bets f where f.ticket_id = k.id)), '[]'::jsonb),
     'settled', coalesce((select jsonb_agg(public.casino_sports_ticket_view(k.id) order by k.settled_at desc, k.id desc)
       from (select x.id, x.settled_at from public.casino_sports_tickets x where x.user_id = u and x.status <> 'open'
-             order by x.settled_at desc, x.id desc limit 20) k), '[]'::jsonb));
+               and not exists (select 1 from public.casino_future_bets f where f.ticket_id = x.id)
+             order by x.settled_at desc, x.id desc limit 20) k), '[]'::jsonb),
+    'futures', public.casino_future_tickets(u));
 end $$;
 
 -- ---------------------------------------------------------------- who may call what
