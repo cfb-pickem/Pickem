@@ -20,7 +20,7 @@
 import { fmt } from './ui.js';
 import { afterReveal, till } from './hold.js';
 import { bowlWipe } from './travel.js';
-import { scoreRow, scoreLine, gameState, isStale, addScoreCss } from './scorebug.js';
+import { scoreRow, scoreSlim, scoreLine, gameState, isStale, addScoreCss } from './scorebug.js';
 import { themeFor } from '../bowlmania/themes.js';
 import { pickyCostume, ITEMS } from '../bowlmania/art.js';
 
@@ -28,7 +28,7 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const CSS = `
-.czb-night{margin:0 0 .5rem;padding:.5rem .75rem;border-radius:var(--cz-r,10px);border:1px solid var(--cz-line,rgba(233,222,193,.14));
+.czb-night{margin:0 0 .75rem;padding:.5rem .75rem;border-radius:var(--cz-r,10px);border:1px solid var(--cz-line,rgba(233,222,193,.14));
   border-left:3px solid var(--bowl-a,#1b2a4a);background:var(--cz-panel,#131815);color:var(--cz-ivory,#efe8d6)}
 .czb-night[hidden]{display:none}
 .czb-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:32px}
@@ -42,10 +42,17 @@ const CSS = `
 .czb-rooms::-webkit-scrollbar{display:none}
 .czb-game{flex:0 0 auto;box-sizing:border-box;width:min(17rem,80vw);padding:.5rem .65rem .55rem;border-radius:var(--cz-r-sm,6px);scroll-snap-align:start;
   border:1px solid var(--cz-line,rgba(233,222,193,.14));background:var(--cz-panel-2,#1a201c);color:inherit;touch-action:manipulation}
-.czb-game.is-one:only-child{width:100%;padding:0;border:0;background:none}
-.czb-game:not(.czb-room){width:min(13rem,62vw)}
+.czb-rooms:empty{display:none}
+.czb-game.is-one{width:100%;padding:0;border:0;background:none}
 button.czb-game{cursor:pointer}
 button.czb-game[aria-pressed="true"]{border-color:var(--cz-brass,#c9a24a)}
+.czb-more>div+div,.czb-rooms:not(:empty)+.czb-more>div:first-child{border-top:1px solid var(--cz-line,rgba(233,222,193,.14))}
+.czb-rooms:not(:empty)+.czb-more:not(:empty){margin-top:.45rem}
+@media (min-width:481px){.czb-game.is-one,.czb-more{max-width:26rem}}
+/* a phone: every live game in full view, one under the other; the last play only for the room you're in */
+@media (max-width:480px){.czb-rooms{display:grid;overflow:visible;margin:.35rem 0 0;padding:0}.czb-game{width:auto}
+  button.czb-game[aria-pressed="false"] :is(.csb-down,.csb-play){display:none}
+  button.czb-game[aria-pressed="false"] .csb-p{font-size:1.15rem}button.czb-game[aria-pressed="false"]{padding:.4rem .65rem}}
 .czb-go{margin-top:.35rem;padding-top:.35rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14));font:500 .75rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e)}
 button.czb-game[aria-pressed="true"] .czb-go{color:var(--cz-brass-hi,#dfbd6e)}
 .czb-mini{display:none;min-width:0;padding:0;border:0;background:none;cursor:pointer;text-align:left;color:var(--cz-ivory,#efe8d6);font:600 .84rem/1.1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -62,7 +69,9 @@ button.czb-game[aria-pressed="true"] .czb-go{color:var(--cz-brass-hi,#dfbd6e)}
 .czb-bonus:empty{display:none}
 .czb-bonus b{font:500 .75rem 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-ivory,#efe8d6)}
 #cz-casino.cz-bowl .cz-hero{background:color-mix(in srgb,var(--bowl-a) 30%,var(--cz-panel,#131815))}
-#cz-casino.cz-bowl .cz-picky{width:62px}
+#cz-casino.cz-bowl .cz-hero .cz-picky{width:62px}
+/* his costume art has room around it for the hat and the prop: on a phone let that hang over the edges so he isn't tiny */
+@media (max-width:480px){#cz-casino.cz-bowl .cz-hero .cz-picky{width:46px}#cz-casino.cz-bowl .cz-picky .bm-picky-svg{width:54px;height:36px;max-width:none;margin:-6px 0 0 -7px}}
 #cz-casino.cz-bowl .cbj,#cz-casino.cz-bowl .ccr-felt,#cz-casino.cz-bowl .crl-felt{
   background:var(--bowl-mark) center/46px 46px repeat,radial-gradient(ellipse at 50% 20%,color-mix(in srgb,var(--bowl-a) 55%,#0b5d3b) 0%,color-mix(in srgb,var(--bowl-b) 45%,#04220f) 100%)}
 .czb-rain i svg{width:100%;height:100%}
@@ -118,6 +127,7 @@ function ensureStrip() {
   strip.innerHTML = `<div class="czb-top"><span class="czb-tag"></span>
     <button type="button" class="czb-main" data-room="main" data-testid="casino-bowl-main" hidden>Closest game</button></div>
     <div class="czb-rooms" role="group" aria-label="Bowl games today"></div>
+    <div class="czb-more"></div>
     <div class="czb-bonus" data-testid="casino-bowl-bonus"></div>`;
   const after = document.getElementById('cz-lord') || document.querySelector('.cz-hero');
   if (after) after.insertAdjacentElement('afterend', strip);
@@ -171,7 +181,8 @@ function paintScores() {
     if (!many) return `<div class="czb-game czb-room is-one" data-testid="casino-bowl-room" data-game="${g.game_id}" data-bowl="${esc(themeOf(g).key)}">${row}</div>`;
     return `<button type="button" class="czb-game czb-room" data-room="${g.game_id}" data-testid="casino-bowl-room" data-bowl="${esc(themeOf(g).key)}"
       aria-pressed="${here}" aria-label="${esc(`${short(g)}: ${scoreLine(g)}, ${gameState(g)}`)}">${row}<div class="czb-go">${here ? 'You\'re in this room' : 'Go to this room'}</div></button>`;
-  }).join('') + [...done, ...next].map(g => `<div class="czb-game" data-testid="casino-bowl-${g.status === 'final' ? 'final' : 'next'}">${scoreRow(g, { title: short(g) })}</div>`).join(''));
+  }).join(''));
+  put(el.querySelector('.czb-more'), [...done, ...next].map(g => `<div data-testid="casino-bowl-${g.status === 'final' ? 'final' : 'next'}">${scoreSlim(g, { title: short(g) })}</div>`).join(''));
   el.dataset.current = cur ? String(cur.game_id) : '';
   el.dataset.count = String(live.length);
   el.hidden = false;

@@ -24,9 +24,12 @@ const WAITING = {
 };
 
 const CSS = `
-.czo{margin:.5rem 0;border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);overflow:hidden}
+.czo{margin:0 0 .75rem;border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);overflow:hidden}
 .czo-head{display:flex;align-items:center;gap:.5rem;width:100%;min-height:44px;padding:.5rem 1rem;border:0;background:none;
   color:var(--cz-ivory,#efe8d6);font:500 .8rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;text-align:left}
+.czo-head::after{content:"";flex:none;width:.45rem;height:.45rem;margin:-.2rem .2rem 0 .1rem;border:solid var(--cz-muted,#a29d8e);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.czo-head[aria-expanded="true"]::after{margin-top:.2rem;transform:rotate(-135deg)}
+.czo-none{margin-left:auto;font:400 .8rem 'Roboto',sans-serif;letter-spacing:0;text-transform:none;color:var(--cz-muted,#a29d8e)}
 .czo-count{margin-left:auto;padding:.1rem .35rem;border-radius:4px;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
   color:var(--cz-brass-hi,#dfbd6e);font:500 .62rem/1.3 'Oswald',sans-serif;letter-spacing:.08em;font-variant-numeric:tabular-nums}
 .czo-body{padding:0 1rem .75rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14))}
@@ -299,7 +302,7 @@ export function startOffers(casino, el) {
     if (!offers.length && !d.commissioner && !d.opted_out) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     el.innerHTML = `<div class="czo" data-testid="offers-box">
-      <button class="czo-head" data-act="toggle" aria-expanded="${st.open}" data-testid="offers-toggle">Picky's offers${live ? `<span class="czo-count" data-testid="offers-count">${live}</span>` : ''}</button>
+      <button class="czo-head" data-act="toggle" aria-expanded="${st.open}" data-testid="offers-toggle">Picky's offers${live ? `<span class="czo-count" data-testid="offers-count">${live}</span>` : `<span class="czo-none">${offers.length ? '' : d.opted_out ? 'Off' : 'None right now'}</span>`}</button>
       ${st.open ? `<div class="czo-body">
         ${offers.length ? offers.map(card).join('') : `<div class="czo-empty">${d.opted_out ? 'Offers are off. Picky is relieved.' : 'No offers right now. Keep losing and Picky might feel sorry for you.'}</div>`}
         <div class="czo-foot">

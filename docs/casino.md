@@ -685,6 +685,8 @@ While a bowl game is live the casino dresses as that bowl, with a small bonus pe
   - Feed: `live-scores` (edge function, every 10 s in game windows) applies the scores as before, then sends the
     situation to `casino_bowl_now_put` (service role only, own table `casino_bowl_now`, never `all_games`). If that part
     dies, scores carry on without the down and the play.
+  - Layout (12-24): on a phone live games stack in full, with the down and the last play only for the room you're in.
+    Finals and kickoffs are one short row each (`scoreSlim(g)`) under them, at every width. No sideways strip.
   - Freshness, measured on two bowls on 12-23: ESPN to our database 5 s in the middle, 35 s at worst. The page used to
     add up to 30 s; it now asks every 10 s while a bowl is on (and in the last 10 minutes before one), else each minute,
     never in a hidden tab. A live score nobody has looked at for 90 s says "Updated N min ago" and drops the ball, the
@@ -776,6 +778,9 @@ spin"). Every casino message goes through ONE line that never covers the game.
 
 - Deal / Spin / Bet is on screen at 375x629 (iPhone X, 11 Pro, mini with Safari's bars) and 390x664 after a tab tap.
   Short phones (max-height 659 px) get one line from Picky, tighter tabs and margins. New rows above a game cost that room.
+- The room bar on a phone (12-24): two rows inside 66 px. The room's name takes two lines, or the short part of it (the
+  `<i>` in `ROOM_TITLES` goes) when "1 here" needs the second one; what's riding stacks in two short lines. Never set
+  `position` on it from JS: an inline style beats `sticky` and the bar scrolls away.
 - The chest tag is one word in the room bar's own row; while chips ride at another game, that shows instead.
 - Pop-ups cover the site bar and hold the page behind still. That lock has to be on `html` as well as `body`: `html` has
   an overflow of its own, so Chrome ignores the one on `body`.

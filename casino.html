@@ -74,13 +74,14 @@
        game's own touch-action (the slots lever's none) still wins. */
     :where(html, body, body *) { touch-action: manipulation; }
     .cz-wrap { max-width: 64rem; margin: 0 auto; }
-    .cz-hero { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; margin-bottom: .75rem;
+    .cz-hero { position: relative; display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; margin-bottom: .75rem;
       background: var(--cz-panel); border: 1px solid var(--cz-line); border-radius: var(--cz-r); }
     .cz-picky { width: 64px; height: 44px; flex: 0 0 auto; }
     .cz-picky.is-talking { animation: czBob .5s ease-in-out 2; }
     @keyframes czBob { 50% { transform: translateY(-4px) rotate(-4deg); } }
     .cz-titles { flex: 1 1 auto; min-width: 0; }
     .cz-title { font: 600 1.15rem/1.05 'Oswald', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--cz-brass-hi); }
+    .cz-title i { font-style: normal; } .cz-title span { white-space: nowrap; }
     .cz-says { margin-top: .3rem; font-size: .9rem; line-height: 1.3; color: var(--cz-ivory); min-height: 1.3em; }
     .cz-bal { flex: 0 0 auto; text-align: right; }
     .cz-bal-label { font: 500 .7rem/1 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--cz-muted); }
@@ -205,6 +206,7 @@
     .is-door :is(h2, .cv-sign, .tm-h, .chh-sign) { margin: 0; font-size: 1rem; letter-spacing: .05em; }
     .is-door p { margin: .15rem 0 0; font-size: .8rem; line-height: 1.3; }
     .is-door button { flex: 0 0 auto; }
+    #cz-casino .is-inside { margin-bottom: 0; }
     /* Inside a room: its picture behind the way out, so you know where you are. */
     #cz-casino .is-inside { min-height: 6.5rem; align-items: flex-end; background: linear-gradient(90deg, rgba(10, 11, 10, .9), rgba(10, 11, 10, .35)), var(--plate, none) center/cover no-repeat, var(--cz-panel); }
     .is-inside small { color: var(--cz-ivory) !important; }
@@ -214,17 +216,17 @@
        Picky's latest line; the tabs stick under it. The Lord banner, jackpots, who's
        playing, the room doors and the offers live in the Lobby tab. */
     @media (max-width: 480px) {
-      body[data-cz-tab] .cz-hero { position: sticky; top: 0; z-index: 31; height: 66px; margin: 0 -.25rem .3rem;
-        padding: .3rem .6rem; row-gap: .1rem; border-radius: 0 0 .7rem .7rem; grid-template-rows: 28px 1fr;
+      body[data-cz-tab] .cz-hero { position: sticky; top: 0; z-index: 31; height: 66px; margin: 0 0 .3rem;
+        padding: 5px .6rem; row-gap: 2px; column-gap: .5rem; border-radius: var(--cz-r); grid-template-rows: 25px 1fr;
         grid-template-areas: "picky title bal" "says says says" !important; }   /* Diamond / Lord chips hide here */
       body[data-cz-tab] .cz-picky { width: 38px; height: 26px; }
-      body[data-cz-tab] .cz-title { font-size: .86rem; line-height: 1; }
+      body[data-cz-tab] .cz-title { font-size: .8rem; line-height: 1; }
       body[data-cz-tab] .cz-bal-label { display: none; }
       body[data-cz-tab] .cz-bal-num { font-size: 1.55rem; line-height: 1; letter-spacing: .01em; }
-      body[data-cz-tab] .cz-bal-riding { max-width: 5.6rem; line-height: 1.05; text-align: right; }
+      body[data-cz-tab] .cz-bal-riding { max-width: 4.2rem; line-height: 1.05; text-align: right; }
       .cz-tabbal { display: none !important; }
       body[data-cz-tab] .cz-bal-riding { font-size: .62rem; }
-      body[data-cz-tab] .cz-bal-riding.is-bets { max-width: 3.2rem; }   /* there for days: the room's name keeps its space */
+      body[data-cz-tab] .cz-bal-riding.is-short { width: min-content; overflow-wrap: normal; }   /* two short lines: the room's name keeps its space */
       /* the balance, what's riding and the daily-chest flame share one line */
       body[data-cz-tab] .cz-bal { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 0; }
       /* one short line ("Chest", "Day 3") inside the row; the tap area is bigger than it looks */
@@ -240,7 +242,7 @@
       /* Bowl Night dresses the bar; it still sticks */
       body[data-cz-tab] #cz-casino .cz-hero { position: sticky; }
       body[data-cz-tab] :is(.czd-title-chip, .czl-chip) { display: none !important; }
-      body[data-cz-tab] .cz-says { font-size: .72rem; line-height: 1.18; height: calc(1.18em * 2); -webkit-line-clamp: 2; }
+      body[data-cz-tab] .cz-says { font-size: .72rem; line-height: 1.18; height: calc(1.18em * 2); -webkit-line-clamp: 2; -webkit-box-pack: center; }
       body[data-cz-tab] .cz-tabs { top: 66px; margin-bottom: .4rem; }
       body[data-cz-tab] .cz-tab { min-height: 38px; }
       body[data-cz-tab] .cz-sub { margin-bottom: .35rem; }
@@ -253,8 +255,20 @@
       #cz-broke .cz-err:empty { min-height: 0; }
       /* the room's name is in the bar on top already */
       .cv-inside .cv-sign { display: none; }
+      #cz-casino .is-inside { min-height: 4.25rem; padding: .5rem .75rem; align-items: center; }
+      .is-inside small { margin: 0 !important; font-size: .9rem !important; }
+      .is-inside h2 + small { margin-top: .2rem !important; font-size: .8rem !important; }
+      /* the end of the page clears Safari's floating toolbar */
+      .cz-wrap { padding-bottom: 3.5rem; }
       /* the room frames (Vegas, Evil, High Roller, $10M Club) keep their look with a thinner mat */
       body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { padding: .3rem; }
+    }
+    @media (max-width: 380px) {
+      body[data-cz-tab] .cz-title { font-size: .76rem; letter-spacing: .02em; } body[data-cz-tab] .cz-bal-num { font-size: 1.45rem; }
+    }
+    @media (max-width: 350px) {
+      body[data-cz-tab] .cz-hero { column-gap: .3rem; }
+      body[data-cz-tab] .cz-title { font-size: .7rem; letter-spacing: 0; } body[data-cz-tab] .cz-bal-num { font-size: 1.25rem; }
     }
     /* A phone in Safari with its bars showing (iPhone X, 11 Pro, mini: 629 px): one line for
        Picky, so Deal and Spin are on screen too. */
@@ -265,6 +279,7 @@
       body[data-cz-tab] .cz-tab { min-height: 34px; }
       body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { min-height: calc(100dvh - 100px); padding-top: .1rem; }
       body[data-cz-tab] .cz-panel > .cz-sub { margin-bottom: .1rem; }
+      body[data-cz-tab="leaderboard"] .cz-tabs { margin-bottom: .4rem; }
     }
     .cz-loading { text-align: center; color: var(--cz-muted); padding: 3rem 0; font: 500 .9rem 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
     @media (prefers-reduced-motion: reduce) { .cz-picky.is-talking { animation: none; } }

@@ -1,7 +1,7 @@
 // node --test tools/casino/scorebug.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gameState, kickoffText, cleanPlay, scoreRow, isStale } from '../../js/casino/scorebug.js';
+import { gameState, kickoffText, cleanPlay, scoreRow, scoreSlim, isStale } from '../../js/casino/scorebug.js';
 
 const live = o => ({ game_id: 1, away: 'Liberty', home: 'New Mexico', away_pts: 0, home_pts: 3, status: 'in_progress', period: 2, clock: '1:54', age: 4, ...o });
 
@@ -30,6 +30,10 @@ test('plays in plain words', () => {
   t('Timeout Stanford, clock 00:11', 'Timeout Stanford');
   t('PENALTY LIB Delay Of Game  5 yards from UNM38 to UNM43. NO PLAY', 'Penalty on LIB: Delay Of Game 5 yards from UNM 38 to UNM 43.');
   t('David Sipe pass complete to Bo Ray for 8 yds for a TD', 'David Sipe pass complete to Bo Ray for 8 yds for a TD');
+  // a name with a dot or a suffix goes whole (12-24: "thrown to TUL 36.Smith IV")
+  t('(11:53) Shotgun #14 L.Sims pass incomplete short left to #80 T.Siddons thrown to TUL36 QB hurried by #45 E.Smith IV', 'L. Sims pass incomplete short left to T. Siddons thrown to TUL 36');
+  t('(02:40) No Huddle-Shotgun #14 L.Sims pass incomplete short middle to #83 K.Frendt thrown to TUL01 broken up by #5 E.Shine QB hurried by #10 G.Henderson', 'L. Sims pass incomplete short middle to K. Frendt thrown to TUL 1 broken up by E. Shine');
+  t('#1 A.Bo pass incomplete QB hurried by #45 E.Smith, Jr. PENALTY TUL Holding 10 yards from TUL30 to TUL20', 'A. Bo pass incomplete. Penalty on TUL: Holding 10 yards from TUL 30 to TUL 20');
   t(null, '');
 });
 test('a score that goes up is marked once, a correction is not', () => {
@@ -47,4 +51,9 @@ test('an old score says so and drops the ball, the down and the play', () => {
   assert.doesNotMatch(h, /csb-ball|2nd|rush/);
   assert.ok(!isStale(live({ status_name: 'STATUS_HALFTIME', age: 600 })));
   assert.match(scoreRow({ ...g, age: 5 }), /csb-ball[\s\S]*2nd &amp; 5/);
+});
+test('a game that is not on right now takes one short row', () => {
+  const t = h => h.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  assert.equal(t(scoreSlim({ away: 'San Diego State', home: 'UNLV', status: 'scheduled', kickoff: null }, { title: "Hawai'i Bowl" })), '|Hawai&#39;i Bowl|San Diego State at UNLV|Coming up|');
+  assert.match(scoreSlim({ away: 'Louisiana', home: 'Tulane', away_pts: 24, home_pts: 27, period: 5, status: 'final' }), /<i>Louisiana 24<\/i>, Tulane 27[\s\S]*Final\/OT/);
 });

@@ -31,7 +31,13 @@ const CSS = `
 .csb-down{margin-top:.3rem;min-height:1.2em;font:500 .84rem/1.2 'Oswald',sans-serif;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .csb.is-next .csb-down{color:var(--cz-brass-hi,#dfbd6e)}
 .csb-down i{font-style:normal;color:var(--cz-loss,#e07b6e)}
-.csb-play{margin:.15rem 0 0;font-size:.75rem;line-height:1.3;height:2.6em;overflow:hidden;color:var(--cz-muted,#a29d8e);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.csb-play{text-wrap:pretty;margin:.15rem 0 0;font-size:.75rem;line-height:1.3;height:2.6em;overflow:hidden;color:var(--cz-muted,#a29d8e);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.csb-slim{display:grid;grid-template-columns:1fr auto;column-gap:.75rem;row-gap:.1rem;padding:.45rem 0;font:500 .92rem/1.3 'Oswald',sans-serif;letter-spacing:.02em;color:var(--cz-ivory,#efe8d6);text-align:left}
+.csb-slim small{grid-column:1/-1;font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.csb-slim span{min-width:0;overflow-wrap:anywhere}
+.csb-slim span i{font-style:normal;color:var(--cz-muted,#a29d8e)}
+.csb-slim b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--cz-brass-hi,#dfbd6e)}
+.csb-slim.is-final b{color:var(--cz-muted,#a29d8e)}
 @keyframes csbNew{0%{background:rgba(124,196,138,.5)}100%{background:transparent}}
 @media (prefers-reduced-motion:reduce){.csb-t.is-new{animation:none}}
 `;
@@ -80,7 +86,7 @@ export function cleanPlay(t) {
     .replace(/\b(No Huddle|Shotgun|Pistol)\b[-, ]*/gi, '').replace(/#\d+\s*/g, '')
     .replace(/,?\s*clock \d+:\d\d/gi, '').replace(/\s*\bNO PLAY\b\.?/g, '')
     .replace(/\s*caught at \w+,?/g, '').replace(/,?\s*out of bounds at \w+/g, '')
-    .replace(/\s*QB hurried by [^,.]*/g, '').replace(/\bPENALTY ([A-Z]{2,5})\b/g, 'Penalty on $1:')
+    .replace(/,?\s*QB hurried by (?:(?!\bPENALTY\b|, (?![JS]r\b)|\.\s|\.$).)*/g, ' ').replace(/\bPENALTY ([A-Z]{2,5})\b/g, 'Penalty on $1:')
     .replace(/\b1ST DOWN\b/g, 'first down').replace(/\bTOUCHDOWN\b/g, 'touchdown')
     .replace(/\b(the )?[A-Z]{2,5}00\b/g, 'the goal line').replace(/\b([A-Z]{2,5})0?(\d{1,2})\b/g, '$1 $2')
     .replace(/\b([A-Z])\.(?=[A-Z][a-z'])/g, '$1. ')
@@ -113,6 +119,14 @@ export function scoreRow(g, { title = '', play = true, now = Date.now() } = {}) 
   return `<div class="csb ${live ? 'is-live' : next ? 'is-next' : 'is-final'} ${stale ? 'is-stale' : ''}">
     <div class="csb-top"><span>${esc(title)}</span>${next ? '' : `<b>${esc(gameState(g))}</b>`}</div>${team('away', a, h)}${team('home', h, a)}${next ? `<div class="csb-down">${esc(gameState(g))}</div>` : ''}${
     live && play ? `<div class="csb-down">${down}</div><p class="csb-play">${stale ? '' : esc(cleanPlay(g.last_play))}</p>` : ''}</div>`;
+}
+
+/** A game that isn't on right now, in one short row: who's playing (or the final score) and when. */
+export function scoreSlim(g, { title = '' } = {}) {
+  const fin = g.status === 'final', a = Number(g.away_pts) || 0, h = Number(g.home_pts) || 0;
+  const side = (n, mine, theirs) => (mine < theirs ? `<i>${esc(n)} ${mine}</i>` : `${esc(n)} ${mine}`);
+  return `<div class="csb-slim ${fin ? 'is-final' : 'is-next'}"><small>${esc(title)}</small><span>${
+    fin ? `${side(g.away, a, h)}, ${side(g.home, h, a)}` : `${esc(g.away || 'TBD')} at ${esc(g.home || 'TBD')}`}</span><b>${esc(gameState(g))}</b></div>`;
 }
 
 /** One line for a tight spot, and what a screen reader hears. */

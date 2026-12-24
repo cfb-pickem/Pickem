@@ -445,7 +445,6 @@ export function dockInHead(el) {
   }
   const { hero, r, sr } = slot;
   if (el.parentNode !== hero) {
-    if (getComputedStyle(hero).position === 'static') hero.style.position = 'relative';
     hero.appendChild(el);
   }
   el.classList.add('in-head');

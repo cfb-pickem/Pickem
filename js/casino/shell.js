@@ -252,7 +252,7 @@ function showRiding(r) {
   const where = [...state.rideGames];
   // An open sports ticket rides for days, long after the tables are done.
   const bets = state.riding > 0 && state.tickets >= state.riding;
-  el.classList.toggle('is-bets', bets);
+  el.classList.toggle('is-short', bets || !where.length);
   if (bets) { state.rideGames.clear(); el.textContent = `+${fmt(state.riding)} in bets`; return; }
   el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} riding`;
 }
@@ -418,12 +418,13 @@ function wireBroke() {
 // play over a hand that's still animating; the background poll passes nothing.
 // afterRound: a game's round, not the entry/resync check (vegas.js holds for it).
 // The header says which room you're in (the compact phone header shows only this).
-const ROOM_TITLES = { main: "Picky's Losers Casino", high: 'High Roller Room', vegas: "Picky's Casino Las Vegas",
-  evil: "Evil Picky's Casino", tenm: 'The $10 Million Club' };
+// <i> is the part that goes when there's one short line for it (a phone with somebody else here).
+const ROOM_TITLES = { main: "<i>Picky's </i>Losers Casino", high: 'High Roller Room', vegas: "<i>Picky's Casino </i><span>Las Vegas</span>",
+  evil: "Evil Picky's<i> Casino</i>", tenm: '<i>The </i>$10 Million Club' };
 function tierUpdate(d, opts) {
   if (!d) return;
   const title = document.querySelector('.cz-title');
-  if (title && ROOM_TITLES[d.room || 'main']) title.textContent = ROOM_TITLES[d.room || 'main'];
+  if (title && ROOM_TITLES[d.room || 'main']) title.innerHTML = ROOM_TITLES[d.room || 'main'];
   state.maxBet = d.max_bet == null ? Infinity : Number(d.max_bet);
   state.minBet = Number(d.min_bet || 1);   // 5,000 in Vegas / Evil, a diamond in the $10M Club
   const roomWas = state.room;

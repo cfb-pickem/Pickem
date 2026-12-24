@@ -74,6 +74,7 @@ const CSS = `
   border:0;background:var(--cz-brass,#c9a24a);color:#17130a;
   font:600 .55rem/13px 'Oswald',sans-serif;letter-spacing:0;text-align:center;font-variant-numeric:tabular-nums}
 @media (max-width:480px){
+  .cz-hero.has-here .cz-title i{display:none}
   .cz-hero.has-here .cz-title{align-self:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* under the room's name or the bowl score, one short line each: the row is 26 to 28 px tall, too short for faces */
   .cz-hero .cz-here{grid-area:title;align-self:end;justify-self:start;min-width:0;min-height:0;line-height:12px}
