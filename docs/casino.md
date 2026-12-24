@@ -703,6 +703,15 @@ spin"). Every casino message goes through ONE line that never covers the game.
   Evil, the real chest + Players Club reload, Diamond x6 = one tick + session total,
   reduced motion, desktop at the top and scrolled).
 
+## The page around the games, on a phone (2026-12-23, `casino.html`, `shell.js`)
+
+- Deal / Spin / Bet is on screen at 375x629 (iPhone X, 11 Pro, mini with Safari's bars) and 390x664 after a tab tap.
+  Short phones (max-height 659 px) get one line from Picky, tighter tabs and margins. New rows above a game cost that room.
+- The chest tag is one word in the room bar's own row; while chips ride at another game, that shows instead.
+- Pop-ups cover the site bar and hold the page behind still. That lock has to be on `html` as well as `body`: `html` has
+  an overflow of its own, so Chrome ignores the one on `body`.
+- Test: `phone.mjs` (`--engine webkit` for iPhone, `--part head,fold,cards,santa,load,polls`).
+
 ## Table chat (`js/casino/chat.js`, migration 20261213070000; phone rework 2026-12-23)
 
 Charlie: "formatting on mobile of the chat really sucks, kind of hard to use". Display only: same two RPCs
@@ -718,6 +727,8 @@ Charlie: "formatting on mobile of the chat really sucks, kind of hard to use". D
 - Table scrolled so its top bar is under the tabs: a copy of the button (with the unread count) takes the place of
   Picky's face on the room bar. A line from Picky, or from a seat out of sight, pops beside it with the name.
 - Desktop: the same list in a small drawer at the top right, no backdrop.
+- Lock order (20261224010000): the send locks the table and then the seat, like every other table call. The other way
+  round it deadlocked with the sender's own refresh (a second's stall, now and then a lost line). `sql/chat_lock.test.sql`.
 - Tests: `chat.mjs local` (two phones, real server), `chat-phone.mjs` (LOCAL ONLY: made-up members, stand-in keyboard,
   390x844, 390x664 = Safari's bars showing, 375x667; `--engine chromium` for Android, `--part phone|safari|small|turns`).
 

@@ -152,6 +152,7 @@ export function startPresence(casino, { openTab }) {
   const strip = document.getElementById('cz-playing');
   let banner = null;
   let shownBanner = null;
+  let bannerT = 0, bannerEnds = 0;
   let busy = false;
   let last = null;            // the last casino_here answer
   let me = { uid: null, name: null };
@@ -334,10 +335,8 @@ export function startPresence(casino, { openTab }) {
   function drawBanner(v) {
     const req = (v.incoming || [])[0];
     if (!req) { if (banner) { banner.remove(); banner = null; shownBanner = null; } return; }
-    if (shownBanner === req.id && banner) {
-      banner.querySelector('.czj-left').textContent = `${req.expires_in}s`;
-      return;
-    }
+    bannerEnds = Date.now() + req.expires_in * 1000;
+    if (shownBanner === req.id && banner) return countDown();
     if (banner) banner.remove();
     shownBanner = req.id;
     banner = document.createElement('div');
@@ -364,6 +363,16 @@ export function startPresence(casino, { openTab }) {
     banner.querySelector('.czj-yes').addEventListener('click', () => answer(true));
     banner.querySelector('.czj-no').addEventListener('click', () => answer(false));
     document.body.appendChild(banner);
+    clearInterval(bannerT);
+    bannerT = setInterval(countDown, 1000);
+  }
+
+  // The answers come up to 20 s apart: the seconds run here, and at 0 the question goes.
+  function countDown() {
+    if (!banner) { clearInterval(bannerT); return; }
+    const left = Math.ceil((bannerEnds - Date.now()) / 1000);
+    if (left > 0) banner.querySelector('.czj-left').textContent = `${left}s`;
+    else { banner.remove(); banner = null; clearInterval(bannerT); }
   }
 
   // A game screen that was already open (its lobby up) doesn't poll: tell it to look again.

@@ -62,7 +62,8 @@ try {
   });
 
   // A has a hand on the felt when the request comes in.
-  const bet = await rpcAs(cfg, S[1], 'casino_bj_bet', { p_bet: 10 });
+  let bet = await rpcAs(cfg, S[1], 'casino_bj_bet', { p_bet: 10 });
+  if (bet?.phase === 'insurance') bet = await rpcAs(cfg, S[1], 'casino_bj_act', { p_action: 'no_insurance' });   // the dealer shows an ace
   const midHand = bet?.phase === 'playing';
   log('A mid-hand:', midHand);
 
@@ -168,6 +169,10 @@ try {
     await rowFor(pd.page, A).getByTestId('casino-join').waitFor({ state: 'visible', timeout: 45000 });
     await rowFor(pd.page, A).getByTestId('casino-join').click();
     await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'visible', timeout: 45000 });
+    // the seconds run on the screen between the answers, which can be 20 s apart
+    const left = async () => Number((await pa.page.locator('.czj-left').textContent()).replace('s', ''));
+    const l0 = await left(); await pa.page.waitForTimeout(3200); const l1 = await left();
+    must(l0 - l1 >= 2 && l0 - l1 <= 5, `the countdown went from ${l0} to ${l1} in 3 seconds`);
     psql(`update casino_join_requests set created_at = now() - interval '31 seconds' where requester = '${D.id}' and status = 'pending'`);
     await toastHas(pd.page, new RegExp(`${A.name} passed\\. Maybe next hand\\.`));
     await pa.page.getByTestId('casino-join-banner').waitFor({ state: 'detached', timeout: 45000 });
