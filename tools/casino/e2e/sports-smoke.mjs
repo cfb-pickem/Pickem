@@ -43,6 +43,8 @@ try {
     ok(!bets && !page._errors.length, `${vp}: no bet sent, no page errors ${page._errors.slice(0, 2).join(' | ')}`);
     await ctx.close();
   }
+  const cash = await rpcAs(cfg, await session(cfg, u), 'casino_cash_state');   // only looks: a new player has nothing to cash out
+  ok(cash.on === true && Array.isArray(cash.tickets) && !cash.tickets.length, `cash out is ${cash.on ? 'on' : 'off'}`);
 } catch (e) { console.log('FAIL', e.message.slice(0, 500)); fails++; }
 finally { await browser.close(); console.log(await cleanup(cfg)); }
 process.exit(fails ? 1 : 0);
