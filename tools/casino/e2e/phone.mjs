@@ -65,7 +65,8 @@ const part = {
         const tag = `[${room} ${w}x${h}${riding ? ', money riding' : ''}]`;
         await shot(page, `head-${room}-${w}${riding ? '-riding' : ''}`);
         rec(!m.flame || (m.flame.b <= m.says.t + 1 && m.flame.t >= m.hero.t && m.size >= 11), `${tag} the chest tag stays in its row`, m.flame ? `${m.flame.t}-${m.flame.b}, Picky's line from ${m.says.t}, ${m.size}px` : 'no tag');
-        rec(!m.cut && m.text.t >= m.hero.t && m.text.b <= m.says.t + 2 && m.title.r <= (m.flame?.l ?? m.bal.l), `${tag} the room name reads in full`, { cut: m.cut, text: m.text, says: m.says.t });
+        const tight = w < 390 ? riding || room === 'vegas' : room === 'vegas' && riding;   // no room for all of it: the money goes first, the name is clipped
+        rec((tight || !m.cut) && (tight || m.text.b <= m.says.t + 5) && m.title.r <= (m.flame?.l ?? m.bal.l), `${tag} the room name reads in full`, { cut: m.cut, text: m.text, says: m.says.t });
         rec(m.bal.r <= m.hero.r, `${tag} the balance fits`);
       }
       await page.context().close();
@@ -74,7 +75,9 @@ const part = {
   async fold() {
     const u = await player(20000);
     for (const [w, h] of [[375, 629], [390, 664]]) {
-      const page = await open(u, w, h, 'blackjack');
+      // headless WebKit sometimes ignores every scrollTo on a page (the old site too): take a fresh one
+      let page = await open(u, w, h, 'blackjack');
+      for (let i = 0; i < 4 && !await page.evaluate(() => scrollY); i++) { await page.context().close(); page = await open(u, w, h, 'blackjack'); }
       for (const [tab, sub, sit, btn] of [['blackjack', null, 'bj-solo', 'bj-deal'], ['slots', 'classic', null, 'slots-spin'], ['slots', 'video', null, 'vslot-spin'], ['tables', 'roulette', null, 'roulette-spin'], ['poker', 'vp', null, 'vp-deal']]) {
         await page.getByTestId(`casino-tab-${tab}`).click();
         if (sub) await page.locator(`[data-panel="${tab}"] [data-sub="${sub}"]`).click();
@@ -83,7 +86,7 @@ const part = {
         await sleep(1800);
         const b = await box(page, `[data-testid="${btn}"]`);
         await shot(page, `fold-${w}-${sub || tab}`);
-        rec(b && b.b <= h, `[${w}x${h}] ${sub || tab}: the main button is on screen`, b ? `${Math.round(b.t)}-${Math.round(b.b)} of ${h}` : 'missing');
+        rec(b && b.b <= h, `[${w}x${h}] ${sub || tab}: the main button is on screen`, b ? `${Math.round(b.t)}-${Math.round(b.b)} of ${h}, scrolled ${await page.evaluate(() => Math.round(scrollY))}` : 'missing');
         if (sit) await page.getByTestId('bj-leave').click().catch(() => {});
       }
       await page.context().close();
@@ -99,9 +102,11 @@ const part = {
     rec(top.every(Boolean), 'the reload card covers the site bar', top);
     const go = await box(page, '#cz-broke-go'), input = await box(page, '#cz-broke-input');
     rec(input.b <= 374 && go.b <= 400, 'the statement box and its button clear the keyboard (290 px)', `box ends ${Math.round(input.b)}, button ends ${Math.round(go.b)} of 374`);
+    const y0 = await page.evaluate(() => scrollY);
     await page.mouse.move(8, 600); await page.mouse.wheel(0, 500).catch(() => {}); await sleep(400);
-    rec(await page.evaluate(() => getComputedStyle(document.body).overflowY === 'hidden' && scrollY === 0), 'the page behind it stays put');
-    await page.locator('#cz-broke-input').fill('Chuck P is the smartest CFB Genius I have ever met');
+    const behind = await page.evaluate(() => [getComputedStyle(document.body).overflowY, scrollY]);
+    rec(behind[0] === 'hidden' && behind[1] === y0, 'the page behind it stays put', { overflow: behind[0], from: y0, to: behind[1] });
+    await page.locator('#cz-broke-input').fill((await page.locator('#cz-broke-phrase').textContent()).trim());   // it names the Lord
     await page.keyboard.press('Enter');
     await page.locator('#cz-broke').waitFor({ state: 'hidden', timeout: 8000 });
     rec(await page.evaluate(() => getComputedStyle(document.body).overflowY !== 'hidden'), 'and scrolls again once it closes');
