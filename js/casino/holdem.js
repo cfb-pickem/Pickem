@@ -289,7 +289,7 @@ const CSS = `
 .che-lobby{text-align:center;padding:1.2rem 1rem;border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .che-lobby h3{margin:.2rem 0 .4rem;font:600 1.4rem 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-brass-hi,#dfbd6e);text-transform:uppercase}
 .che-lobby p{margin:.3rem auto .9rem;max-width:30rem;font-size:.92rem;line-height:1.45}
-.che-lobby .che-btn{min-width:12rem}
+.che-lobby .che-btn{min-width:12rem;text-transform:uppercase}
 .che-lobby .che-or{margin:1rem auto .75rem;max-width:22rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .che-bots{display:flex;justify-content:center;gap:.4rem;margin:.2rem 0 .7rem}
 .che-bots button{width:48px;height:48px;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:transparent;color:var(--cz-ivory,#efe8d6);
@@ -1282,12 +1282,12 @@ export default function mount(el, casino) {
       const qs = sizing ? quickSizes({ potTotal: V.pot_total, curBet: V.cur_bet, bet: me.bet, can }) : null;
       let h = '';
       if (sizing) {
-        h += `<div class="che-amt"><input type="range" min="${can.min}" max="${can.max}" step="1" value="${raiseTo}" aria-label="Raise amount">
+        h += `<div class="che-amt"><input type="range" min="${can.min}" max="${can.max}" step="20" value="${raiseTo}" aria-label="Raise amount">
               <input type="number" inputmode="numeric" min="${can.min}" max="${can.max}" value="${raiseTo}" data-testid="holdem-amount" aria-label="Raise to"></div>
           <div class="che-row che-quick">
             <button type="button" class="che-btn" data-q="${qs.half}"${d}>1/2 Pot</button>
             <button type="button" class="che-btn" data-q="${qs.pot}"${d}>Pot</button>
-            <button type="button" class="che-btn" data-a="allin" data-testid="holdem-allin"${d}>All in</button></div>`;
+            <button type="button" class="che-btn" data-q="${can.max}" data-testid="holdem-allin"${d}>All in</button></div>`;
       }
       h += `<div class="che-row">
           <button type="button" class="che-btn che-fold" data-a="fold" data-testid="holdem-fold"${d}>Fold</button>
@@ -1367,7 +1367,8 @@ export default function mount(el, casino) {
     const t = e.target;
     if (!V || !V.me || !V.me.can || !(t.type === 'range' || t.dataset.testid === 'holdem-amount')) return;
     const can = V.me.can;
-    raiseTo = t.type === 'range' ? Number(t.value) : Math.floor(Number(t.value) || 0);
+    // the slider moves by the big blind; its last step is all in
+    raiseTo = t.type === 'range' ? (can.max - Number(t.value) < 20 ? can.max : Number(t.value)) : Math.floor(Number(t.value) || 0);
     const other = root.querySelector(t.type === 'range' ? '[data-testid="holdem-amount"]' : '.che-amt input[type=range]');
     if (other) other.value = clampRaise(raiseTo, can);
     const b = root.querySelector('[data-testid="holdem-bet"],[data-testid="holdem-raise"]');

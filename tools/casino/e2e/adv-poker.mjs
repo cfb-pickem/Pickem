@@ -75,7 +75,7 @@ async function holdem(browser) {
       // seat 3 closes the tab during hand start+2 (the timer must check/fold it)
       if (i === 2 && h === start + 2 && !closed) { await s.ctx.close(); s.closed = true; closed = true; L.log('  seat 3 closed its tab mid-hand'); continue; }
       const r = Math.random();
-      if (r < 0.12 && await clickIf(s.page, 'holdem-allin')) continue;
+      if (r < 0.12 && await clickIf(s.page, 'holdem-allin')) { if (!(await clickIf(s.page, 'holdem-raise'))) await clickIf(s.page, 'holdem-bet'); continue; }
       if (r < 0.3 && await tid(s.page, 'holdem-raise').isVisible().catch(() => false)) { await clickIf(s.page, 'holdem-raise'); continue; }
       if (r < 0.4 && await clickIf(s.page, 'holdem-fold')) continue;
       if (!(await clickIf(s.page, 'holdem-check'))) await clickIf(s.page, 'holdem-call');

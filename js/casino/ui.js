@@ -56,6 +56,7 @@ const CSS = `
   .cbet-chip{min-width:40px;min-height:38px;padding:0 .4rem;font-size:.74rem}
   .cbet-chip[data-v="100000"],.cbet-chip[data-v="250000"]{padding:0 .25rem;font-size:.68rem}   /* +100K fits the slot cabinet */
   .cz-vegas .cbet-chips,.cz-evil .cbet-chips{gap:.15rem}
+  .cbet-mini,.cbet-chip{position:relative}.cbet-mini::after,.cbet-chip::after{content:"";position:absolute;inset:-3px 0}
   .cbet-cap{font-size:.58rem}
 }
 `;

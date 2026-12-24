@@ -29,6 +29,7 @@ const CSS = `
 .csb-plus+.csb-p{margin-left:0}
 .csb-t.is-new{color:var(--cz-ivory,#efe8d6);animation:csbNew 1.2s ease-out}
 .csb-down{margin-top:.3rem;min-height:1.2em;font:500 .84rem/1.2 'Oswald',sans-serif;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.csb.is-next .csb-down{color:var(--cz-brass-hi,#dfbd6e)}
 .csb-down i{font-style:normal;color:var(--cz-loss,#e07b6e)}
 .csb-play{margin:.15rem 0 0;font-size:.75rem;line-height:1.3;height:2.6em;overflow:hidden;color:var(--cz-muted,#a29d8e);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 @keyframes csbNew{0%{background:rgba(124,196,138,.5)}100%{background:transparent}}
@@ -110,7 +111,7 @@ export function scoreRow(g, { title = '', play = true, now = Date.now() } = {}) 
     up?.side === side ? `<em class="csb-plus" style="font-style:normal">+${up.plus}</em>` : ''}${next ? '' : `<b class="csb-p">${mine}</b>`}</div>`;
   const down = stale ? `Updated ${ago(g.age)} ago` : atRest(g) || !g.down ? '&nbsp;' : `${g.red_zone ? '<i>Red zone</i> ' : ''}${esc(g.down)}`;
   return `<div class="csb ${live ? 'is-live' : next ? 'is-next' : 'is-final'} ${stale ? 'is-stale' : ''}">
-    <div class="csb-top"><span>${esc(title)}</span><b>${esc(gameState(g))}</b></div>${team('away', a, h)}${team('home', h, a)}${
+    <div class="csb-top"><span>${esc(title)}</span>${next ? '' : `<b>${esc(gameState(g))}</b>`}</div>${team('away', a, h)}${team('home', h, a)}${next ? `<div class="csb-down">${esc(gameState(g))}</div>` : ''}${
     live && play ? `<div class="csb-down">${down}</div><p class="csb-play">${stale ? '' : esc(cleanPlay(g.last_play))}</p>` : ''}</div>`;
 }
 

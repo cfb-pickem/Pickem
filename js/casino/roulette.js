@@ -96,7 +96,8 @@ const CSS = `
 .crl-tot{text-align:center;font:500 .8rem 'Oswald',sans-serif;letter-spacing:.02em;color:var(--cz-muted,#a29d8e);margin-top:.35rem;font-variant-numeric:tabular-nums}
 @media (max-width:480px){
   .crl{display:flex;flex-direction:column}.crl-bets{order:9}.crl-hist{order:10}
-  .crl-top{margin-bottom:2px}.crl-seg button{min-height:26px;padding:0 .5rem;font-size:.58rem}
+  .crl-top{margin-bottom:2px}.crl-seg button{position:relative;min-height:26px;padding:0 .5rem;font-size:.58rem}
+  .crl-seg button::after{content:"";position:absolute;inset:-7px 0}
   .crl-stage{grid-template-columns:auto 1fr;justify-items:stretch;gap:.5rem;margin:.15rem 0}
   .crl-wheelbox{width:124px;height:82px}
   .crl-num{width:2.5rem;height:2.5rem;font-size:1.2rem;border-width:2px}

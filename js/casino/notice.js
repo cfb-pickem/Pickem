@@ -66,6 +66,7 @@ const CSS = `
 .czn-clock.is-low{color:var(--cz-loss,#e07b6e)}
 .czn-act{flex:none;height:26px;padding:0 .7rem;border-radius:var(--cz-r-sm,6px);border:0;cursor:pointer;
   background:var(--cz-brass,#c9a24a);color:#17130a;font:600 .72rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.czn-act{position:relative}.czn-act::after{content:"";position:absolute;inset:-8px -4px}
 .czn-act[disabled]{opacity:.55;cursor:default}
 .czn-x{flex:none;width:30px;height:32px;padding:0;border:0;background:none;color:var(--cz-muted,#a29d8e);font-size:1.1rem;line-height:1;cursor:pointer}
 .czn-detail{position:absolute;left:0;right:0;bottom:calc(100% + 4px);max-height:40vh;overflow:auto;padding:.6rem .75rem;border-radius:var(--cz-r,10px);
@@ -449,7 +450,7 @@ export function dockInHead(el) {
   }
   el.classList.add('in-head');
   const h = Math.round(Math.max(28, Math.min(34, sr.height + 4)));
-  const top = sr.top + (sr.height - h) / 2;
+  const top = Math.min(sr.top + (sr.height - h) / 2, r.bottom - h - 2);   // with "who's here" up the row sits low
   const bl = hero.clientLeft || 0, bt = hero.clientTop || 0;
   el.style.setProperty('--czn-l', `${Math.round(sr.left - r.left - bl - 4)}px`);
   el.style.setProperty('--czn-w', `${Math.round(sr.width + 8)}px`);

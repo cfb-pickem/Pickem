@@ -294,7 +294,7 @@ Picky's), the vault door (the $10 Million Club), and a wipe in the bowl's colors
 - Nothing keeps it up past `MAX_MS` (5 s from the tap), and a picture that doesn't load leaves its color. Reduced
   motion: a still card that fades.
 - The long cinematics (the first Vegas trip, the heist, the first Club visit) still play once, then `land()` hands over
-  to the short scene. The Club's now plays only the first time; "Enter the Club" after that is the vault door.
+  to the short scene. The Club's now plays only the first time; its door after that is the vault door.
 - A bowl room is the same page, so it's just the wipe, and not even that with a hand on the table (`till.busy()`).
 - Test: `tools/casino/e2e/travel.mjs local [--vp 375x667]`, every trip with its real reload.
 
@@ -742,6 +742,21 @@ spin"). Every casino message goes through ONE line that never covers the game.
 - Pop-ups cover the site bar and hold the page behind still. That lock has to be on `html` as well as `body`: `html` has
   an overflow of its own, so Chrome ignores the one on `body`.
 - Test: `phone.mjs` (`--engine webkit` for iPhone, `--part head,fold,cards,santa,load,polls`).
+
+### The lobby, the rooms and the game tabs, at every width (2026-12-23, `casino.html`)
+
+- One order on phone and desktop, set with flex `order` in `casino.html`: room bar, tabs, the room I'm in, offers, Bowl
+  Night, the holiday card, "Other rooms" with one row per door, then the Diamond banner, the Lord, jackpots, who's here
+  and the board. Before this the doors sat in three places and looked like three different things.
+- A game tab shows only the room bar, the tabs and the game. On a wide screen every tab used to open on the same lobby,
+  with its game below the fold.
+- A room door is a compact row (`.is-door`): its painted plate, its name, one line, "Go in". The room I'm in is a painted
+  bar (`.is-inside`) with "Main floor". A new room gets a `.cz-plate` and one of these two, not a card of its own.
+- Small phone controls (Hold, coins, bet chips, European / American) keep their size and get a bigger tap area from an
+  `::after`. Making them taller would push Deal and Spin off short phones.
+- Hold'em: "All in" fills in the amount like Pot does and the brass button plays it, so a slip next to Pot isn't a whole
+  stack. The slider moves by 20, the big blind.
+- Test: `layout.mjs` (its `[desktop]` lines check a tab opens on its game).
 
 ## Poker fixes (2026-12-23, migration 20261224020000, `holdem.js`, `poker.js`)
 

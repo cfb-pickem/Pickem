@@ -98,6 +98,25 @@ try {
     }
     await ctx.close();
   }
+  // desktop: a tab opens its game right under the tabs, with no lobby in between
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { for (const k of ['cz-cine-vegas', 'cz-cine-kick']) localStorage.setItem(k, '1'); });
+    await signInFast(cfg, page, A);
+    await page.goto(cfg.base + 'casino.html#leaderboard');
+    await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 20000 });
+    for (let i = 0; i < 3; i++) { const w = page.getByTestId('casino-welcome-ok'); if (await w.isVisible().catch(() => false)) await w.click(); await sleep(250); }
+    await page.evaluate(() => document.querySelectorAll('.cv-modal').forEach(m => m.remove()));
+    for (const tab of ['slots', 'tables', 'poker', 'racing']) {
+      await page.getByTestId(`casino-tab-${tab}`).click();
+      await sleep(700);
+      const m = await page.evaluate(t => ({ tabs: Math.round(document.querySelector('.cz-tabs').getBoundingClientRect().bottom),
+        game: Math.round(document.querySelector(`.cz-panel[data-panel="${t}"]`).getBoundingClientRect().top) }), tab);
+      rec(m.game >= m.tabs - 2 && m.game - m.tabs <= 60 && m.game < 400, `[desktop] ${tab}: the game is right under the tabs`, `tabs end at ${m.tabs}px, game at ${m.game}px`);
+    }
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   log('cleanup:', await cleanup(cfg));

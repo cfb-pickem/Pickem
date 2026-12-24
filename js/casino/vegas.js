@@ -348,18 +348,20 @@ function enterRoom(game, room) {
 
 const bar = () => document.getElementById('cz-room');
 
+const plate = f => `url('${new URL(`../../img/cine/${f}.webp`, import.meta.url).href}')`;
+
 function vipDoor(v, casino) {
   // On the main floor: the way back in for a current guest.
   const evil = v.status === 'evil';
-  return `<div class="cv-door ${evil ? 'is-evil' : ''}" data-testid="casino-vip-door">
-    <div><h2 class="cv-sign">${evil ? "Evil Picky's Casino" : "Picky's Casino Las Vegas"}</h2>
+  return `<div class="cv-door is-door ${evil ? 'is-evil' : ''}" data-testid="casino-vip-door">
+    <i class="cz-plate" style="background-image:${plate(evil ? 'evil-lobby' : 'strip')}" aria-hidden="true"></i><div><h2 class="cv-sign">${evil ? "Evil Picky's Casino" : "Picky's Casino Las Vegas"}</h2>
       <p class="cv-line">${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Your suite is ready. Wins pay +${v.vegas_pct}% inside.`}</p></div>
-    <button type="button" class="cv-gold-btn" data-testid="casino-vip-enter">${evil ? 'Go back down' : 'Back to Vegas'}</button></div>`;
+    <button type="button" class="cv-gold-btn" data-testid="casino-vip-enter">Go in</button></div>`;
 }
 
 function insideBar(v, room) {
   const evil = room === 'evil';
-  return `<div class="cv-inside ${evil ? 'is-evil' : ''}" data-testid="casino-vip-inside" data-room="${room}">
+  return `<div class="cv-inside is-inside ${evil ? 'is-evil' : ''}" style="--plate:${plate(evil ? 'evil-lobby' : 'strip')}" data-testid="casino-vip-inside" data-room="${room}">
     <div><h2 class="cv-sign">${evil ? "Evil Picky's Casino" : "Picky's Casino Las Vegas"}</h2>
       <small>${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Wins pay +${v.vegas_pct}%. No max bet.`}</small></div>
     <button type="button" class="chh-out" data-testid="casino-vip-leave">Main floor</button></div>`;

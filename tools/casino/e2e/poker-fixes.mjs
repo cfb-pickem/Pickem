@@ -63,6 +63,8 @@ async function sit(page, bots) {
   await page.id('holdem-solo').tap();
   await page.id('holdem-stand').waitFor({ timeout: 10000 });
 }
+// All in fills in the amount, the brass button plays it
+const shove = async page => { await page.id('holdem-allin').tap(); await page.locator('.che-raise').tap(); };
 const myTurn = page => page.id('holdem-fold').waitFor({ timeout: 40000 });
 const UNDER = () => {
   const t = s => (document.querySelector(s)?.innerText || '').replace(/\s+/g, ' ').trim();
@@ -93,7 +95,7 @@ const part = {
       if (i) { await page.id('holdem-stand').tap(); await page.id('holdem-solo').waitFor({ timeout: 20000 }); }
       await sit(page, 1); await myTurn(page);
       await watch(page, UNDER);
-      await page.id('holdem-allin').tap();
+      await shove(page);
       await page.waitForFunction(() => document.querySelector('.che-result')?.innerText.trim(), null, { timeout: 40000 });
       await sleep(300);
       const w = await seen(page);
@@ -113,7 +115,7 @@ const part = {
     for (let i = 0; i < 12; i++) {
       deck(headsUp('AS AH', 'KS KH', '2D 7C 9S JD 3H'));
       await sit(page, 1); await myTurn(page);
-      await page.id('holdem-allin').tap();
+      await shove(page);
       // the bot thinks for 4 seconds, so there's time to tap
       psql(`update casino_tables set phase_at = now() + interval '4 seconds' where phase = 'preflop' and id = (select table_id from casino_seats where user_id = '${page.u.id}' and left_at is null)`);
       await page.locator('.che-foot', { hasText: /after this hand/i }).waitFor({ timeout: 3000 }).catch(() => {});

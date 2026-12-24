@@ -83,6 +83,8 @@ export const SCENES = [
     names: { name: { text: c => `MR. ${String(c.name || '').toUpperCase()}`, size: 9 } } },
 ];
 
+const PLATE_URL = `url('${new URL('../../img/cine/penthouse.webp', import.meta.url).href}')`;
+const PLATE = `<i class="cz-plate" style="background-image:${PLATE_URL}" aria-hidden="true"></i>`;
 const CINE = 'cz-cine-tenm';
 const beenIn = () => { try { return localStorage.getItem(CINE) === '1'; } catch (e) { return false; } };
 
@@ -136,7 +138,7 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
     lastKey = key;
     document.getElementById('cz-tenm-door')?.remove();
     if (inside) {
-      bar.innerHTML = `<div class="tm-inside" data-testid="casino-tenm-inside"><i class="tm-dealer" aria-hidden="true">${DEALER}</i>
+      bar.innerHTML = `<div class="tm-inside is-inside" style="--plate:${PLATE_URL}" data-testid="casino-tenm-inside"><i class="tm-dealer" aria-hidden="true">${DEALER}</i>
         <div><h2 class="tm-h">The $10 Million Club</h2><small>No max bet. Smallest bet: one diamond (100,000). The dealer has seen richer.</small></div>
         <button type="button" class="chh-out" data-testid="casino-tenm-leave">Main floor</button></div>`;
       warm('tenm');
@@ -150,10 +152,10 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
       const w = document.createElement('div');
       w.id = 'cz-tenm-door';
       w.innerHTML = v.tenm
-        ? `<div class="tm-door" data-testid="casino-tenm-door"><div><h2 class="tm-h">The $10 Million Club</h2>
+        ? `<div class="tm-door is-door" data-testid="casino-tenm-door">${PLATE}<div><h2 class="tm-h">The $10 Million Club</h2>
             <p class="tm-line">Real diamonds instead of chips. No max bet. Your name is engraved on the list.</p></div>
-            <button type="button" class="tm-btn" data-testid="casino-tenm-enter">Enter the Club</button></div>`
-        : `<div class="tm-door is-locked" data-testid="casino-tenm-locked"><div><h2 class="tm-h">The $10 Million Club</h2>
+            <button type="button" class="tm-btn" data-testid="casino-tenm-enter">Go in</button></div>`
+        : `<div class="tm-door is-door is-locked" data-testid="casino-tenm-locked">${PLATE}<div><h2 class="tm-h">The $10 Million Club</h2>
             <p class="tm-line">Reach 10,000,000 to enter. You are ${fmt(Math.max(0, TENM_AT - total))} short. The doorman is not holding his breath.</p></div></div>`;
       (document.getElementById('cz-vip-door') || bar).after(w);
       if (v.tenm) warm('tenm');
@@ -255,7 +257,7 @@ const CSS = `
 .tm-inside small{color:var(--cz-muted,#a29d8e);font-size:.8rem}
 .tm-dealer{flex:0 0 40px;height:60px;display:block}
 .tm-terms{font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e);text-align:right;max-width:15rem;font-variant-numeric:tabular-nums}
-body.cz-tenm{background:radial-gradient(120% 60% at 50% 0%,#1a2230,#05070b 65%) fixed}
+body.cz-tenm{background:radial-gradient(120% 60% at 50% 0%,#1a2230,#05070b 65%) fixed,#05070b}
 body.cz-tenm .cz-wrap{position:relative;z-index:1;padding-top:clamp(64px,18vw,110px)}
 body.cz-tenm .cz-panel{border-radius:var(--cz-r,10px);padding:.5rem;
   background:radial-gradient(ellipse at 50% 20%,#7a5c16,#4a370c 60%,#2a1f07);border:2px solid rgba(207,239,255,.7);

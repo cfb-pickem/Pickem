@@ -47,18 +47,6 @@ const CHANDELIER = `
   </g>
 </svg>`;
 
-const ROPE = `
-<svg class="chh-rope" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true">
-  <defs>
-    <linearGradient id="chhPost" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a5212"/><stop offset=".45" stop-color="#fff2b8"/><stop offset="1" stop-color="#8a5d14"/></linearGradient>
-    <linearGradient id="chhVel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c0263a"/><stop offset=".5" stop-color="#7d0f1e"/><stop offset="1" stop-color="#3d040c"/></linearGradient>
-  </defs>
-  <path d="M22 18 Q150 70 278 18" fill="none" stroke="url(#chhVel)" stroke-width="9" stroke-linecap="round"/>
-  <path d="M22 16 Q150 66 278 16" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2"/>
-  <g fill="url(#chhPost)"><rect x="14" y="10" width="16" height="56" rx="3"/><circle cx="22" cy="9" r="9"/><rect x="6" y="62" width="32" height="7" rx="3"/>
-    <rect x="270" y="10" width="16" height="56" rx="3"/><circle cx="278" cy="9" r="9"/><rect x="262" y="62" width="32" height="7" rx="3"/></g>
-</svg>`;
-
 const CSS = `
 /* the entrance, on the main floor */
 .cz-room{margin:0 0 .75rem}
@@ -67,18 +55,17 @@ const CSS = `
 .chh-sign{font:600 1.1rem/1.1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;margin:0;color:var(--cz-brass-hi,#dfbd6e)}
 .chh-line{color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35;margin:.25rem 0 0}
 .chh-line b{color:var(--cz-brass-hi,#dfbd6e);font-weight:500}
-.chh-rope{display:block;width:100%;height:34px;grid-column:1 / -1;margin-top:.25rem}
+.chh-plate{background:linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.45)),${FOLDS};background-size:auto,30px 100%;border-bottom:3px solid #b8892b;box-sizing:border-box}
 .chh-btn{min-height:44px;padding:0 1rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;white-space:nowrap;
   font:600 .82rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#17130a;border:0;background:var(--cz-brass,#c9a24a)}
 .chh-btn:active{background:var(--cz-brass-lo,#a8863a)}
 .chh-btn:disabled{opacity:.6;cursor:wait}
 .chh-door.is-locked{border-color:var(--cz-line,rgba(233,222,193,.14))}
 .chh-door.is-locked .chh-btn{color:var(--cz-ivory,#efe8d6);background:transparent;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
-.chh-door.is-locked .chh-rope{opacity:.85}
 
 /* inside the room */
 body.cz-high{background-color:#14030a;background-image:${NOISE},radial-gradient(130% 70% at 50% 0%,#3d0711,#14030a 70%);background-attachment:fixed}
-.chh-drape{position:fixed;top:0;bottom:0;width:clamp(14px,5.5vw,96px);z-index:5;pointer-events:none;
+.chh-drape{position:fixed;top:0;bottom:0;width:clamp(10px,4vw,96px);z-index:5;pointer-events:none;
   background:linear-gradient(90deg,rgba(0,0,0,.5),transparent 40%,rgba(0,0,0,.35)),${FOLDS};box-shadow:0 0 26px rgba(0,0,0,.7)}
 .chh-drape.l{left:0;border-right:3px solid #b8892b}
 .chh-drape.r{right:0;border-left:3px solid #b8892b}
@@ -179,7 +166,7 @@ export function roomUpdate(d, casino) {
   lastKey = key;
   const blackAt = Number(d.black_at || 500);
   if (inside) {
-    bar.innerHTML = `<div class="chh-inside" data-testid="casino-room-inside">
+    bar.innerHTML = `<div class="chh-inside is-inside" style="--plate:${FOLDS}" data-testid="casino-room-inside">
       <div><h2 class="chh-sign">High Roller Room</h2><small>No max bet. Your wallet is the limit.</small></div>
       <button type="button" class="chh-out" data-testid="casino-room-leave">Main floor</button></div>`;
     const b = bar.querySelector('.chh-out');
@@ -187,21 +174,16 @@ export function roomUpdate(d, casino) {
     return;
   }
   if (d.high_ok) {
-    bar.innerHTML = `<div class="chh-door" data-testid="casino-room-door">
+    bar.innerHTML = `<div class="chh-door is-door" data-testid="casino-room-door"><i class="cz-plate chh-plate" aria-hidden="true"></i>
       <div><h2 class="chh-sign">High Roller Room</h2>
-        <p class="chh-line">Red velvet, a chandelier and <b>no max bet</b>. Your name is on the list.</p></div>
-      <button type="button" class="chh-btn" data-testid="casino-room-enter">Step inside</button>
-      ${ROPE}</div>`;
+        <p class="chh-line">Red velvet and <b>no max bet</b>. Your name is on the list.</p></div>
+      <button type="button" class="chh-btn" data-testid="casino-room-enter">Go in</button></div>`;
     const b = bar.querySelector('.chh-btn');
     b.addEventListener('click', () => go('high', b, casino));
     return;
   }
   const left = Math.max(0, blackAt - Number(d.reloads || 0));
-  bar.innerHTML = `<div class="chh-door is-locked" data-testid="casino-room-locked">
+  bar.innerHTML = `<div class="chh-door is-door is-locked" data-testid="casino-room-locked"><i class="cz-plate chh-plate" aria-hidden="true"></i>
     <div><h2 class="chh-sign">High Roller Room</h2>
-      <p class="chh-line"><b>Black Diamond only: ${fmt(blackAt)} reloads.</b> No max bet inside. You are ${fmt(left)} reloads away.</p></div>
-    <button type="button" class="chh-btn" data-testid="casino-room-teaser">Velvet rope</button>
-    ${ROPE}</div>`;
-  bar.querySelector('.chh-btn').addEventListener('click', () =>
-    casino.toast(`Black Diamond only: ${fmt(blackAt)} reloads. ${fmt(left)} to go. Get begging.`));
+      <p class="chh-line"><b>Black Diamond only: ${fmt(blackAt)} reloads.</b> You have ${fmt(blackAt - left)}. No max bet inside.</p></div></div>`;
 }

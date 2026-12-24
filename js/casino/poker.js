@@ -193,6 +193,7 @@ const CSS = `
   .cpk-holds{gap:4px}.cpk-hb{min-height:28px;font-size:.66rem;letter-spacing:.1em}
   .cpk-bet{margin-top:4px}
   .cpk-coins{margin-top:4px;gap:.2rem;flex-wrap:nowrap;font-size:.58rem;letter-spacing:.06em}.cpk-opt{min-height:28px;min-width:28px;padding:0 .4rem}.cpk-opt[data-du]{padding:0 .45rem;font-size:.64rem}.cpk-opt[data-snd]{min-width:32px;padding:0 .3rem}
+  .cpk-hb,.cpk-opt{position:relative}.cpk-hb::after,.cpk-opt::after{content:"";position:absolute;inset:-4px -1px}
   .cpk-actions{margin-top:5px}.cpk-go{min-height:42px;font-size:1.1rem}
 }
 `;

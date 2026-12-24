@@ -55,6 +55,7 @@ button.czb-game[aria-pressed="true"] .czb-go{color:var(--cz-brass-hi,#dfbd6e)}
 .cz-hero.has-score .czb-mini{position:relative;display:block}
 .cz-hero.has-score .czb-mini::after{content:"";position:absolute;inset:-8px -6px}
 .cz-hero.has-score .cz-title{display:none!important}
+@media (min-width:481px){.czb-mini{font-size:1.15rem}.czb-mini small{display:inline;margin-left:.6rem;font-size:.85rem}}
 @media (max-width:480px){.cz-hero .czb-mini{grid-area:title;align-self:center;justify-self:start}
   .cz-hero.has-here .czb-mini{align-self:start;font-size:.78rem}.cz-hero.has-here .czb-mini small{display:none}}
 .czb-bonus{margin-top:.45rem;font-size:.75rem;line-height:1.25;color:var(--cz-muted,#a29d8e);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
@@ -87,7 +88,7 @@ let data = null;           // last casino_bowls answer, as shown
 let got = 0;               // when the scores in it arrived
 let strip = null;
 let lastSeen = null;       // newest bonus id already shown (null until the first answer)
-let busy = false;
+let busy = false, again = false;
 let picked = 0;            // goes up when a room is picked: an older answer still waiting its turn is dropped
 let skin = null;           // game_id the page is dressed for
 let pickyHome = null;      // the header Picky's own art, to put back
@@ -286,7 +287,7 @@ function newBonuses() {
 }
 
 async function refresh() {
-  if (busy) return;
+  if (busy) { again = true; return; }   // the answer in the air may be from before whatever just happened
   busy = true;
   try {
     const at = picked, v = await api.rpc('casino_bowls');
@@ -299,7 +300,7 @@ async function refresh() {
     }
     afterReveal('bowls', () => { if (at !== picked) return; data = v; paint(); newBonuses(); }, { hand: true });   // a bonus rides a win: not before the win shows
   } catch (e) { /* the last scores stay up and say how old they are */ }
-  finally { busy = false; }
+  finally { busy = false; if (again) { again = false; refresh(); } }
 }
 
 // Every 10 s while a bowl is on (that's how often the feed moves), or about to kick off; else once a minute.
