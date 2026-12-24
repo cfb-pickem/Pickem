@@ -74,7 +74,7 @@ try {
         const r = t.getBoundingClientRect(); const cs = getComputedStyle(t);
         return { tab: t.dataset.tab, top: Math.round(r.top), h: Math.round(r.height), right: r.right, font: cs.fontFamily, sel: t.getAttribute('aria-selected'), fits: t.scrollWidth <= t.clientWidth + 1 };
       }));
-      must(tabs.length === 6 && tabs[0].tab === 'leaderboard', `Leaderboard must be the first tab: ${JSON.stringify(tabs.map(t => t.tab))}`);
+      must(tabs.length === 7 && tabs[0].tab === 'leaderboard', `Leaderboard must be the first tab: ${JSON.stringify(tabs.map(t => t.tab))}`);
       must(tabs.every(t => t.top === tabs[0].top && t.h === tabs[0].h && t.font === tabs[0].font), `tab row ${JSON.stringify(tabs)}`);
       must(tabs.every(t => t.fits), `a tab label overflows ${JSON.stringify(tabs)}`);
       must(tabs[0].sel === 'true' && new URL(page.url()).hash === '#leaderboard', 'leaderboard is the default tab (selected + hash)');
