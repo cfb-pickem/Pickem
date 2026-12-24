@@ -21,6 +21,7 @@ import { soundEnabled, setSoundEnabled, unlock, fanfare } from '../slotsound.js'
 import { Broadcast, looksOf, silksSvg, dress, clockOf, raceTimeText, zPost, smooth, TOWEL, TOWEL_INK } from './downs2d.js';
 import { Downs, CAMS, CAM_NAMES } from './downs3d.js';
 import { raceSound } from './raceSound.js';
+import { lenOf, stepsOf, strideAt } from './downsHorse.js';
 
 const POLL_MS = 1200;
 const HOLD_MS = 7000;       // keep the finish and the winner's circle on the track this long
@@ -29,6 +30,7 @@ const CSS = `
 .chr-wrap{color:var(--cz-ivory,#efe8d6);max-width:680px;margin:0 auto;padding:.25rem .1rem 1.5rem;box-sizing:border-box}
 .chr-wrap *{box-sizing:border-box}
 .chr-wrap [hidden]{display:none!important}
+.chr-credit{margin:.9rem 0 .3rem;font-size:.68rem;opacity:.6;text-align:center}.chr-credit a{color:inherit;text-decoration:underline}
 .chr-h{font:600 1.35rem/1.1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);margin:0}
 .chr-sub{font-size:.8rem;color:var(--cz-muted,#a29d8e);margin-top:.15rem}
 .chr-sub b{color:var(--cz-ivory,#efe8d6)}
@@ -207,6 +209,11 @@ export const END_LOSE = {
 };
 const SPK_OFF = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const SPK_ON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+// what raceSound.pack needs: every horse's stride, how fast it is turning over, and how near the microphones it is
+function beats(plan, rt, seed, mine, tv) {
+  const t = raceTime(plan, Math.min(rt, plan.total)), t1 = Math.max(0, t - .05), S = [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, t) * TRACK_M), st = standings(plan, t), own = tv.shot === 'jockey' || tv.shot === 'horse', ref = (own && st.find(n => mine.has(n)) || st[0]) - 1;
+  return [S.map((s, i) => ({ i, x: stepsOf(seed, i, s), f: (pos(plan, i, t + .05) - pos(plan, i, t1)) / (t + .05 - t1) * TRACK_M / strideAt(s, lenOf(seed, i)), me: own && i === ref, g: own && i === ref ? 1.5 : 1 / (1 + Math.abs(s - S[ref]) * .09), whip: s > 905 && t < plan.T[i] && st.indexOf(i + 1) < 4 && Math.floor(s / 41 + i) % 3 === 0 })), tv.is3d ? tv.rate ?? 1 : 1];
+}
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
 const pick = quip;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -293,6 +300,7 @@ export default function mount(el, casino) {
         <div class="chr-note"></div>
       </div>
       <div class="chr-rail"></div>
+      <p class="chr-credit">Horse model: <a href="https://sketchfab.com/3d-models/horse-running-cd75d662c61e47be9b7eed198bbc4653" target="_blank" rel="noopener">"Horse running"</a> by verena stabel, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified.</p>
     </section>
   </div>`;
   const $ = s => el.querySelector(s);
@@ -921,9 +929,10 @@ export default function mount(el, casino) {
           }
         }
         tv.raceScene(v, now, rt, a, plan);
-        const lm = pos(plan, standings(plan, Math.min(rt, t0))[0] - 1, Math.min(rt, t0)) * TRACK_M, near = tv.is3d ? { heli: 0.45, turn: 0.4, head: 0.35, wire: 0.8, blimp: 0.12, jockey: 1 }[tv.shot] ?? 0.85 : 0.8;
-        raceSound.hooves(rt < a.wire + 2 ? near * (rt < a.wire ? 1 : Math.max(0, 1 - (rt - a.wire) / 2)) : 0);
-        raceSound.crowd(rt >= a.wire ? Math.max(0.35, 1 - (rt - a.wire) / 6) : 0.14 + 0.8 * smooth((lm - 760) / 400));
+        const lm = pos(plan, standings(plan, Math.min(rt, t0))[0] - 1, Math.min(rt, t0)) * TRACK_M;
+        if (soundEnabled()) raceSound.pack(...beats(plan, rt, v.seed, horsesMine, tv), tv.is3d ? tv.shot : 'car');
+        // a steady climb all the way down the stretch, with something left for the wire
+        raceSound.crowd(rt >= a.wire ? (rt < a.wire + 1.5 ? 1 : Math.max(0.3, 1 - (rt - a.wire - 1.5) / 8)) : rt < 1 ? 0.5 : 0.12 + 0.63 * Math.max(0, Math.min(1, (lm - 760) / 440)));
       }
       if (now - lastText > 200) {
         lastText = now;

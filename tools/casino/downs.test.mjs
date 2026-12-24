@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { makeCard, drawOrder, racePlan, raceTime, wallTime, slowFinish, standings, pos, ticketNow, betPayout, oddsTable, raceCalls, mulberry32, NAMES, RACE_SECS } from '../../js/casino/racingLogic.js';
 import { racePaths, at, FINISH_S, LAP } from '../../js/casino/downsTrack.js';
-import { buildHorse, pose, BONES, GAIT } from '../../js/casino/downsHorse.js';
+import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf } from '../../js/casino/downsHorse.js';
+import { footfalls } from '../../js/casino/raceSound.js';
 import { CUES } from '../../js/casino/raceVoice.js';
 import { skyFor } from '../../js/casino/downs3d.js';
 
@@ -53,11 +54,34 @@ test('the track closes on itself and has no kinks', () => {
 });
 
 test('the horse never comes apart: finite bones in every gait and pose', () => {
-  const h = buildHorse(), B = new Float32Array(BONES * 4); assert.ok(h);
+  const B = new Float32Array(BONES * 4);
   for (const gait of Object.keys(GAIT)) for (let p = 0; p < 1; p += 0.02) for (const push of [0, 1]) for (const whip of [0, 1]) {
     pose(B, { gait, p, t: p * 9, crouch: push, push, whip, punch: whip, seed: 3 });
     assert.ok(B.every(Number.isFinite), `${gait} ${p}`);
   }
+});
+
+test('a foot on the ground stays where it landed, and a foot in the air stays out of the ground', () => {
+  const B = new Float32Array(BONES * 4);
+  for (const [gait, S] of [['gallop', { h: GAIT.gallop.Sh, f: GAIT.gallop.Sf }], ['walk', { h: GAIT.walk.Sh, f: GAIT.walk.Sf }]]) for (const n of ['hl', 'hr', 'fl', 'fr']) {
+    const L = GAIT[gait].stride, down = [];
+    for (let k = 0; k < 200; k++) { const p = k / 200; pose(B, { gait, p, t: 1, crouch: 1 }, null); const f = toeOf(B, n); assert.ok(f[1] > -0.03, `${gait} ${n} ${p}: ${f[1]}`); let q = p - GAIT[gait].at[n]; q -= Math.floor(q); if (q > 0.01 && q < S[n[0]] * 0.8) down.push(f[0] + q * L); }
+    assert.ok(Math.max(...down) - Math.min(...down) < 0.02, `${gait} ${n} slides ${Math.max(...down) - Math.min(...down)}`);
+  }
+});
+
+test('the bodies: every bone and triangle in range, light enough for a phone', () => {
+  for (const [f, tris] of [['horse', 16000], ['jockey', 7000]]) {
+    const b = readFileSync(new URL(`../../img/downs/${f}.bin`, import.meta.url)), m = readMesh(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); assert.equal(m.length, 2); assert.ok(b.length < 450e3 && m[0].i.length / 3 < tris && m[1].i.length < m[0].i.length / 2);
+    for (const { v, i } of m) { const n = v.length / 24; assert.ok(i.every(x => x < n)); for (let k = 0; k < n; k++) { assert.ok(v[k * 24 + 8] < BONES); assert.equal(v[k * 24 + 12] + v[k * 24 + 13] + v[k * 24 + 14] + v[k * 24 + 15], 255); } }
+  }
+});
+
+test('one thud for every hoof that lands: none dropped, none twice, slow frames and slow motion included', () => {
+  const st = [], n = {}, T = 12, sp = 17; let t = 0, k = 0;
+  while (t < T) { const rate = t > 8 ? 0.3 : 1, s = t < 8 ? sp * t : sp * 8 + sp * 0.3 * (t - 8); footfalls(st, [0, 1, 2, 3, 4, 5].map(i => ({ i, x: stepsOf(7, i, s), f: sp / strideAt(s, lenOf(7, i)), g: 1, me: i === 2 })), rate, (kind, dt) => { assert.ok(dt >= 0 && dt < 0.13); n[kind] = (n[kind] || 0) + 1; }); t += ++k % 9 ? 1 / 60 : 0.09; }
+  const s = sp * 8 + sp * 0.3 * (T - 8), want = [0, 1, 2, 3, 4, 5].reduce((a, i) => a + 4 * (stepsOf(7, i, s) - stepsOf(7, i, 0)), 0);
+  assert.ok(Math.abs(n.hoof - want) < 20, `${n.hoof} of ${want}`); assert.ok(n.out > 10 && n.in > 10);
 });
 
 test('the live ticket pays what the server would if they finished like this', () => {

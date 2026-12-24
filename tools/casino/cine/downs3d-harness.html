@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- tools/casino/cine/downs3d-harness.html: the 3D Picky Downs without a server. downsframes.mjs drives it; every frame is
+     stepped by hand, so the same (sky, camera, seed, second) is the same picture before and after a change. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0a0b0d}#host{position:relative}canvas{display:block;width:100%}#host canvas+canvas{position:absolute;inset:0}</style></head>
+<body><div id="host"></div>
+<script type="module">
+import { dress } from '../../../js/casino/downs2d.js';
+import { Downs } from '../../../js/casino/downs3d.js';
+import { racePlan, mulberry32, oddsTable, slowFinish, raceTime } from '../../../js/casino/racingLogic.js';
+const horses = [
+  { n: 1, name: "Hook 'Em Hustle", color: '#e53935', num: 5, den: 2 }, { n: 2, name: 'Pick Six Pete', color: '#1e88e5', num: 3, den: 2 },
+  { n: 3, name: 'Hail Mary Hooves', color: '#fdd835', num: 4, den: 1 }, { n: 4, name: 'Flea Flicker', color: '#43a047', num: 8, den: 1 },
+  { n: 5, name: 'Pylon Cam', color: '#8e24aa', num: 5, den: 1 }, { n: 6, name: 'Muffed Punt', color: '#ffffff', num: 15, den: 1 },
+];
+const cols = horses.map(h => ({ n: h.n, bot: `${h.num}-${h.den}`, hot: h.n === 3 })), INTRO = 4.6;
+let tv, A, v, plan, clock = 1e6, F = null, was = null;
+window.setup = async ({ w = 375, seed = 7, order = [3, 1, 5, 2, 6, 4], photo = false, sky = 'day', cam = 'tv', big = true, q = 1 } = {}) => {
+  const host = document.getElementById('host'); host.style.width = w + 'px';
+  if (!tv) { host.innerHTML = '<canvas></canvas><canvas></canvas>'; tv = new Downs(host.children[1], host.children[0]); tv.big = big; window.tv = tv; tv.resize(); window.t0build = performance.now(); await tv.build3d(); window.buildMs = performance.now() - window.t0build; await document.fonts.load("700 20px 'Oswald'"); await new Promise(r => setTimeout(r, 300)); }
+  tv.big = big; tv.q = q; tv.pace = () => {}; tv.resize(); tv.forceSky = sky; tv.skyKey = null; tv.mode = cam; tv.shot = ''; tv.dots = []; tv._fv = null; if (tv.skyPic) await tv.skyPic({ day: 'day', gold: 'gold', snow: 'snow' }[sky] || 'gray'); tv.last = 0;
+  v = { table_id: 1, race_no: 4, seed, order, horses, odds: oddsTable(horses) };
+  for (let s = seed; ; s++) { plan = racePlan(order, { rng: mulberry32(s), duration: 53 }); if (!!plan.hold === photo) { v.seed = s; break; } }
+  if (plan.hold) { plan.hold = 2.4; plan.total = plan.end + plan.hold; } plan = slowFinish(plan);
+  A = { v, plan, horsesMine: new Set([3]), intro: INTRO, tote: () => tote('LIVE'), clock: 1, fracs: [], caps: [] }; const d = dress(A); if (d) A = { ...A, ...d };
+  A.tote = () => tote('LIVE'); A.fracs = A.fracs || []; A.caps = A.caps || []; A.clock = A.clock || 1; F = null; was = null;
+  return { t0: plan.T[order[0] - 1], total: plan.total, wire: (() => { let r = 0; while (r < plan.total && raceTime(plan, r) < plan.T[order[0] - 1]) r += 0.01; return r; })(), hold: plan.hold || 0, renderer: (() => { const g = tv.gl, x = g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })() };
+};
+const tote = right => ({ race: 'RACE 4', right, lamp: '', cols, foot: 'MONEY DOWN $1,250' });
+// one frame of a scene at its own second t
+window.frame = (scene, t) => {
+  const now = clock + t * 1000;
+  if (scene === 'parade') tv.paradeScene(v, now, { mine: new Set([3]), tote: tote('MTP 0:24'), bug: ['RACE 4 \u00b7 6 FURLONGS', 'MTP 0:24', ''] });
+  else if (scene === 'gate') tv.gateScene(v, now, t, INTRO, { mine: A.horsesMine, tote: tote('LOADING') });
+  else if (scene === 'race') tv.raceScene(v, now, t, A, plan);
+  else { if (!F) F = { start: now, v0: [19, 18, 19, 18, 18, 18], m0: [1206, 1208, 1214, 1203, 1209, 1205], mine: new Set([3]), time: 70.4, fracs: '', tote: tote('OFFICIAL') }; tv.finaleScene(v, clock + t * 1000, F, plan, A); }
+};
+// run up to t in 60ths (the cameras chase), then hand back the picture. warm: how many seconds of run-up
+window.shot = (scene, t, { warm = 1.6, type = 'image/jpeg', q = 0.92 } = {}) => {
+  for (let s = Math.max(0, t - warm); s < t; s += 1 / 60) window.frame(scene, s);
+  window.frame(scene, t); return grab(type, q);
+};
+const out = document.createElement('canvas');
+function grab(type, q) { const g = tv.glcv, c = tv.cv; out.width = c.width; out.height = c.height; const k = out.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(g, 0, 0, out.width, out.height); if (!window.noHud) k.drawImage(c, 0, 0); return out.toDataURL(type, q); }
+// GPU time of a frame, honestly: draw n of them and make the GPU finish
+window.bench = (scene, t, n = 60) => { const gl = tv.gl, px = new Uint8Array(4); window.shot(scene, t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const a = performance.now(); let cpu = 0; for (let k = 0; k < n; k++) { const b = performance.now(); window.frame(scene, t + k / 60); cpu += performance.now() - b; } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return { ms: (performance.now() - a) / n, cpu: cpu / n }; };
+window.ready = true;
+</script></body></html>

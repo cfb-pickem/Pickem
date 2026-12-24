@@ -211,11 +211,13 @@ in its section below) so the Playwright run can drive it.
   that stays bunched), `slowFinish` (the last 20 m in slow motion), then the photo or the winner. INTRO + the longest
   plan must fit the server's 64 s; `tools/casino/downs.test.mjs` checks that, and that every race lands on its order.
 - `downs3d.js` is the 3D picture (raw WebGL2, no library): `downsTrack.js` is the oval and each horse's path,
-  `downsHorse.js` the horse, jockey and gaits, `downsWorld.js` the track, stands, crowd and shaders. It extends the
+  `downsHorse.js` how the horse and jockey move (their meshes are `img/downs/*.bin`), `downsWorld.js` the track, stands,
+  crowd and shaders, `downsLens.js` the shadow map and the lens. Why it looks the way it does, what it costs, how to draw
+  test frames and whose models are in it: `docs/race-realism.md`. About 2 MB, fetched only when racing opens. It extends the
   flat picture in `downs2d.js`, which shows while the 3D builds and stays on a phone without WebGL2 (or one that
   loses its GPU). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
-- Cameras: TV (cuts by itself), My horse, Jockey cam, Blimp; remembered per phone. A slow phone drops the picture's
-  resolution, never the race's timing. Weather is from the table and race number, never the seed.
+- Cameras: TV (cuts by itself), My horse, Jockey cam, Blimp; remembered per phone. A slow phone drops lens effects,
+  then resolution (`GEARS`), never the race's timing. Weather is from the table and race number, never the seed.
 - "If it ended now" is `ticketNow` on the order on the screen. It pays nothing; the server does.
 - The announcer: `raceCalls` marks what is said out loud, `raceSound.js` plays it, only with sound on. The clips
   (`audio/downs/*.mp3`, `raceVoice.js`) are made by `tools/casino/voice/downs_caller.py`; a new horse name needs a rerun.
