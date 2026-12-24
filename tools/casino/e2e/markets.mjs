@@ -40,6 +40,7 @@ try {
   await t('mkt-event').filter({ hasText: 'zz Will the ball' }).first().waitFor();
   await noHorizontalScroll(page, 'the board');
   ok(/61%|60%/.test(await t('mkt-event').filter({ hasText: 'zz Will the ball' }).first().innerText()), 'football first, with its chance');
+  await page.waitForTimeout(1500);      // the board redraws once more as it loads: measure what stays
   const small = await page.locator('[data-testid="sports-markets"] button:visible, [data-testid="sports-markets"] input:visible').evaluateAll(bs => bs.filter(b => b.getBoundingClientRect().height < 43.5).map(b => b.innerText));
   ok(!small.length, `everything is big enough to tap ${small.join(' | ')}`);
   ok(!/polymarket/i.test(await page.locator('body').innerText()), "nobody else's name on it");
