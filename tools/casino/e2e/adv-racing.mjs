@@ -236,7 +236,7 @@ async function multi(browser) {
       const want = r.bets.reduce((s, b) => s + betPayout(b, r.order, v0.odds), 0);
       check(r.payout === want, `multi: ${who} paid ${r.payout} vs ${want}`);
     }
-    check(walletOf(A.u.id) === aBefore - 42 + rA.payout, `multi: A wallet ${walletOf(A.u.id)}`);
+    check(walletOf(A.u.id) === aBefore - 42 + rA.payout + Number(rA.bonus || 0), `multi: A wallet ${walletOf(A.u.id)}`);
     await sleep(2500);
     check(await bal(B.page) === walletOf(B.u.id) && await bal(C.page) === walletOf(C.u.id), 'multi: shown balances vs wallets');
     log(`  multi: order ${rB.order} payouts A ${rA.payout}/42 B ${rB.payout}/34 C ${rC.payout}/70`);
