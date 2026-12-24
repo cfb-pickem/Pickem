@@ -293,7 +293,7 @@ do $$ declare b bigint; t bigint; v bigint; k uuid := gen_random_uuid(); n int; 
   perform pg_temp.fails(format('select pg_temp.sell(%s, %s)', t, v), 'isn''t open'); perform pg_temp.final('j1', 1); perform pg_temp.eq(pg_temp.bal(), b + v, 'and that was the end of it');
   -- settled while the cash-out waits: paid once, as settled
   perform pg_temp.cat(pg_temp.q('j2', 'J2')); perform pg_temp.px('j2', .50, .51); t := pg_temp.buy('j2', 0, 1000); b := pg_temp.bal(); v := (pg_temp.state(t) #>> '{open,0,cash}')::bigint; perform pg_temp.sell(t, v);
-  update public.casino_mkt_markets set result = 1, result_since = now() - interval '1 hour', result_ok_at = now() where id = 'j2'; perform public.casino_mkt_settle(); perform pg_temp.pass(9); perform pg_temp.px('j2', .50, .51);
+  update public.casino_mkt_markets set result = 1, result_since = now() - interval '1 hour', result_ok_at = now() where id = 'j2'; perform public.casino_mkt_settle(); perform pg_temp.pass(9); perform public.casino_mkt_push('{}');
   perform pg_temp.eq(pg_temp.ask() like 'closed%', true, 'too late to cash out'); perform pg_temp.eq(pg_temp.bal(), b + (select pays from public.casino_mkt_tickets where id = t), 'won, once');
   -- switched off or betting closed: tickets can still go out while the price is real, and not in the last hour
   perform pg_temp.cat(pg_temp.q('j3', 'J3')); perform pg_temp.px('j3', .50, .51); t := pg_temp.buy('j3', 0, 1000); update public.casino_mkt_events set off = true where id = 'J3';

@@ -492,6 +492,7 @@ begin
       select * into m from public.casino_mkt_markets where id = a.market_id;
       select * into p from public.casino_mkt_prices where market_id = a.market_id;
       if a.asked_at < t - interval '45 seconds' then res := 'late';
+      elsif a.kind = 'sell' and not exists (select 1 from public.casino_mkt_tickets where id = a.ticket_id and status = 'open') then res := 'closed';   -- it was paid meanwhile
       elsif p.at is null or p.at < a.asked_at + make_interval(secs => c.delay) then continue;   -- the next read decides
       else
         msg := public.casino_mkt_shut(m, p, t, c.fresh, a.kind = 'sell');
