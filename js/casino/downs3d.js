@@ -354,7 +354,7 @@ export class Downs extends Broadcast {
   // Which camera has the shot. Every one of them stays on the infield side, so the field always runs right to left.
   direct(hs, st, m, lead, t, rt, t0, A) {
     const mineN = st.find(n => A.horsesMine.has(n)) || st[0], me = hs[mineN - 1], mode = this.mode; this.shake = 0;
-    const front = st.slice(0, 3).map(n => m[n - 1]); for (const n of A.horsesMine) if (lead - m[n - 1] < 24) front.push(m[n - 1]);
+    const front = st.slice(0, 3).map(n => m[n - 1]); for (const n of A.horsesMine) if (lead - m[n - 1] < 15) front.push(m[n - 1]);
     const lo = Math.min(...front), span = lead - lo + 5, c0 = (lead + lo) / 2 - 1.2; A.c = A.c == null || Math.abs(A.c - c0) > 12 ? c0 : A.c + this.lv * this.dt * this.rate + (c0 - A.c - this.lv * this.dt * this.rate) * (1 - Math.exp(-this.dt * 3)); this.lv = (hs[st[0] - 1].sp || 0);
     const c = A.c, wm = st.slice(0, 3).reduce((a, n) => a + hs[n - 1].w, 0) / 3; A.w = A.w == null ? wm : mix(A.w, wm, 1 - Math.exp(-this.dt * 2)); const w = A.w;
     if (mode === 'horse') { this.cut('horse'); this.shake = 0.03; const s = me.s; return this.look(P(s - 8.2, me.w + 0.9, 2.95), P(s + 5, me.w - 0.1, 1.25), 50); }
@@ -362,17 +362,17 @@ export class Downs extends Broadcast {
     if (mode === 'blimp') { this.cut('blimp'); return this.look(P(c - 2, -20, 40), P(c, w + 1, 0), this.fit(Math.max(26, lead - Math.min(...m) + 9), 47, 18, 60)); }
     if (t < 2.5) { const k = this.cut('break') ? 0 : 7; this.shake = 0.05 * smooth(t / 1.6); return this.look(P(12.5 + t * 1.2, 0.9 - 2.9 * smooth(t / 0.9), 1.35 + 0.3 * t), P(Math.max(-0.6, c0 + 0.6), 4.3, 1.35), this.fit(9.6, 11, 30, 56), k); }
     const L = lead, far = 7.8 + Math.max(0, span - 9) * 0.62;
-    if (L < 205 || (L >= 958 && L < 1185)) { const run = L < 205; this.cut(run ? 'car' : 'drive'); this.shake = 0.015; return this.look(P(c + (run ? 3.2 : 2.2), -far + 1, 2.75), P(c - 0.3, run ? 4 : 5, run ? 1.9 : 2.7), this.fit(span + 2.4, far + w, 16, 58)); }
+    if (L < 205 || (L >= 958 && L < 1185)) { const run = L < 205; this.cut(run ? 'car' : 'drive'); this.shake = 0.015; return this.look(P(c + (run ? 3.2 : 2.2), -far + 1, 2.75), P(c - 0.3, run ? 4 : 5, run ? 2.3 : 3.2), this.fit(span + 2.4, far + w, 16, 58)); }
     if (L < 330) { this.cut('heli'); const u = (L - 205) / 125; return this.look(P(lo - 15 + u * 6, 12 - u * 5, 9.4 - u * 2.4), P(c + 3.5, w, 0.4), 50); }
     if (L < 468) { this.cut('front'); this.shake = 0.03; return this.look(P(L + 8.6, 1.9 + w * 0.7, 1.72), P(L - 3.6, w + 0.5, 1.32), this.fit(6.6, 9.5, 24, 46)); }
-    if (L < 640) { const k = this.cut('turn') ? 0 : 9, e = P(590, -40, 8.2), g = P(c, w, 2.2), d = Math.hypot(g[0] - e[0], g[2] - e[2]); return this.look(e, g, this.fit(span + 5, d, 9, 40), k); }
-    if (L < 800) { this.cut('car2'); this.shake = 0.015; return this.look(P(c + 4.5, -far + 0.6, 2.8), P(c - 0.4, w, 1.8), this.fit(span + 2.4, far + w, 16, 58)); }
+    if (L < 640) { const k = this.cut('turn') ? 0 : 9, e = P(590, -40, 8.2), g = P(c, w, 3.1), d = Math.hypot(g[0] - e[0], g[2] - e[2]); return this.look(e, g, this.fit(span + 3, d, 7, 40), k); }
+    if (L < 800) { this.cut('car2'); this.shake = 0.015; return this.look(P(c + 4.5, -far + 0.6, 2.8), P(c - 0.4, w, 2.3), this.fit(span + 1.6, far + w, 16, 58)); }
     if (L < 958) { const k = this.cut('head') ? 0 : 9, e = P(1222, 6.5, 4.6), g = P(L - 5, w + 0.3, 1.15), d = Math.hypot(g[0] - e[0], g[2] - e[2]); return this.look(e, g, this.fit(11.5, d, 1.6, 20), k); }
     // the wire: planted on the line, so what you see there is what the camera sees
     if (L > FINISH_S + 13 && t > t0 + 0.2) {   // he's won it: ride out with the winner
       this.cut('out'); const h = hs[st[0] - 1]; this.shake = 0.015; return this.look(P(h.s + 5.6, h.w - 6.4, 2.1), P(h.s - 1.9, h.w + 0.4, 1.75), 40);
     }
-    const k = this.cut('wire') ? 0 : 5, past = Math.max(0, L - FINISH_S); return this.look(P(FINISH_S + 0.02, -9.6, 3.0), P(FINISH_S - 3.4 + Math.min(6, past * 0.55), 5, 2.7), this.fit(17, 14.6, 28, 62), k);
+    const k = this.cut('wire') ? 0 : 5, past = Math.max(0, L - FINISH_S); return this.look(P(FINISH_S + 0.02, -9.6, 3.0), P(FINISH_S - 3.4 + Math.min(6, past * 0.55), 5, 3.2), this.fit(15.5, 14.6, 28, 62), k);
   }
 
   // The finish-line camera: a still off the wire, straight across the track.
