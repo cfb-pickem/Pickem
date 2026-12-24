@@ -1,0 +1,22 @@
+#!/bin/bash
+# The Sportsbook (docs/casino.md, "The Sportsbook"), on production.
+#   tools/casino/sportsbook.sh status      on or off, open tickets, overdue, corrected finals, feed reads
+#   tools/casino/sportsbook.sh off | on    the switch; takes effect at once, no deploy. Open tickets still settle.
+# SPORTS_DB=postgres://... runs it on another database (tests).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+run() {
+  if [[ -n "${SPORTS_DB:-}" ]]; then psql "$SPORTS_DB" -v ON_ERROR_STOP=1 -c "$1"; return; fi
+  local f; f=$(mktemp /tmp/sports.XXXXXX); echo "$1" > "$f"
+  SUPABASE_ACCESS_TOKEN=${SUPABASE_ACCESS_TOKEN:-$(security find-generic-password -s CFB_PICKEM__SUPABASE_ACCESS_TOKEN -w)} \
+    supabase db query --remote --yes -o table -f "$f" < /dev/null
+  rm -f "$f"
+}
+case "${1:-status}" in
+  on)  run "update public.casino_sports_cfg set enabled = true where id returning enabled" ;;
+  off) run "update public.casino_sports_cfg set enabled = false where id returning enabled" ;;
+  status) run "select key as what, left(value::text, 300) as value from jsonb_each(public.casino_sports_health())
+      union all select 'games on the board, ' || league, count(*)::text from public.casino_sports_games g where public.casino_sports_open(g, now()) group by league
+      union all select 'failing read ' || league || ' ' || day, error from public.casino_sports_feed where error is not null and fetched_at > now() - interval '6 hours'" ;;
+  *) sed -n '2,5p' "$0"; exit 1 ;;
+esac

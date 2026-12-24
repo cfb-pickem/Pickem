@@ -30,7 +30,7 @@
 
   <meta name="theme-color" content="#0B0B0B">
     <title>Picky's Losers Casino | CFB Pick'em</title>
-  <meta name="description" content="Picky's Losers Casino: play-money blackjack, slots, roulette, craps, poker and horse racing for everybody in the league."/>
+  <meta name="description" content="Picky's Losers Casino: play-money blackjack, slots, roulette, craps, poker, horse racing and sports bets for everybody in the league."/>
   <meta name="robots" content="noindex,nofollow"/>
   <link rel="canonical" href="https://cfb-pickem.github.io/Pickem/casino.html"/>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml"/>
@@ -100,7 +100,7 @@
     .cz-bal-num.is-rolling::after { content: attr(data-roll); position: absolute; right: 0; top: 0; white-space: nowrap; color: var(--cz-ivory); }
     .cz-bal-num.is-rolling.up::after { color: var(--cz-win); } .cz-bal-num.is-rolling.down::after { color: var(--cz-loss); }
     /* desktop: once the room bar scrolls away, the balance rides at the end of the sticky tabs */
-    .cz-tabs.has-bal { grid-template-columns: repeat(6, 1fr) auto; }
+    .cz-tabs.has-bal { grid-template-columns: repeat(7, 1fr) auto; }
     .cz-tabbal { display: flex; align-items: center; justify-content: flex-end; padding: 0 .8rem 0 .9rem; border-left: 1px solid var(--cz-line);
       font: 600 1.2rem/1 'Oswald', sans-serif; color: var(--cz-ivory); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .cz-tabbal[hidden] { display: none; }
@@ -121,7 +121,7 @@
     #site-nav:empty { min-height: 69px; }
     @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
 
-    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0;
+    .cz-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(7, 1fr); gap: 0;
       padding: 0; margin-bottom: .75rem; background: var(--cz-bg); border-bottom: 1px solid var(--cz-line); }
     .cz-tab { min-height: 44px; border-radius: 0; font: 500 .82rem/1 'Oswald', sans-serif; letter-spacing: .06em;
       text-transform: uppercase; color: var(--cz-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
@@ -191,6 +191,7 @@
       body[data-cz-tab] .cz-bal-riding { max-width: 5.6rem; line-height: 1.05; text-align: right; }
       .cz-tabbal { display: none !important; }
       body[data-cz-tab] .cz-bal-riding { font-size: .62rem; }
+      body[data-cz-tab] .cz-bal-riding.is-bets { max-width: 3.2rem; }   /* there for days: the room's name keeps its space */
       /* the balance, what's riding and the daily-chest flame share one line */
       body[data-cz-tab] .cz-bal { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 0; }
       body[data-cz-tab] .cz-bal .czs-flame { order: -1; margin: 0; padding: 0 .35rem; font-size: .66rem; }
@@ -268,6 +269,7 @@
           <button class="cz-tab" role="tab" data-tab="tables" data-testid="casino-tab-tables">Tables</button>
           <button class="cz-tab" role="tab" data-tab="poker" data-testid="casino-tab-poker">Poker</button>
           <button class="cz-tab" role="tab" data-tab="racing" data-testid="casino-tab-racing">Racing</button>
+          <button class="cz-tab" role="tab" data-tab="sportsbook" data-testid="casino-tab-sportsbook">Sports</button>
           <div class="cz-tabbal" id="cz-tabbal" data-testid="casino-balance-mini" aria-hidden="true" hidden></div>
         </nav>
 
@@ -298,6 +300,7 @@
           <div data-poker-panel="vp" data-sub-panel="vp" hidden></div>
         </section>
         <section class="cz-panel" data-panel="racing" role="tabpanel" hidden></section>
+        <section class="cz-panel" data-panel="sportsbook" role="tabpanel" hidden></section>
 
         <aside class="cz-feed" aria-label="Casino floor">
           <h3>On the casino floor</h3>
@@ -350,7 +353,7 @@
         'js/casino/holdem.js', 'js/casino/holdemLogic.js', 'js/casino/jackpot.js', 'js/casino/leaderboard.js', 'js/casino/live.js',
         'js/casino/machines.js', 'js/casino/offers.js', 'js/casino/offerRoulette.js', 'js/casino/pace.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js',
         'js/casino/presence.js', 'js/casino/racing.js', 'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/racingLogic.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js',
-        'js/casino/rouletteLogic.js', 'js/casino/shell.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/standing.js',
+        'js/casino/rouletteLogic.js', 'js/casino/shell.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/sportsbook.js', 'js/casino/sportsLogic.js', 'js/casino/standing.js',
         'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/ui.js', 'js/casino/vegas.js',
         'js/casino/videoslots.js', 'js/casino/vpVariants.js'];
       // a stale-shell heal lands here with ?r=...; keep the address clean

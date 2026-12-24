@@ -27,7 +27,7 @@ const RECORD = () => {
   window.__bj = []; let last = '';
   const t = s => (document.querySelector(s)?.textContent || '').trim();
   const f = () => {
-    const now = [...document.querySelectorAll('.cbj-dcards .cbj-card:not(.cbj-back)')].filter(c => c.getAnimations().every(a => a.playState === 'finished'));
+    const now = [...document.querySelectorAll('.cbj-dcards .cbj-card:not(.cbj-back)')].filter(c => c.getAnimations().every(a => a.playState === 'finished' || (a.effect.getComputedTiming().progress || 0) >= 0.5));   // its face shows from halfway
     const o = { hand: document.querySelector('.cbj')?.dataset.hand, msg: t('.cbj-msg'), res: t('[data-testid="bj-result"]'), total: t('.cbj-dtotal'),
       up: now.map(c => c.getAttribute('aria-label')).join(' '), chips: document.querySelectorAll('.cbj-myplate .lv-chips').length,
       pay: !!document.querySelector('.cbj-myplate .cbj-pay'), amt: t('.cbj-myplate [data-testid="bj-seat-bet"]'),
@@ -72,7 +72,9 @@ try {
     must(draw.length > 2 && draw.every(q => q.chips >= 1 && q.amt === '100'), 'chips up while the dealer draws: ' + JSON.stringify(draw.map(q => [q.up, q.chips, q.amt])));
     must(!x.slice(0, r).some(q => /Place your bet/.test(q.msg)), 'no "Place your bet" before the result');
     const val = { 6: 6, 5: 5, 2: 2, 3: 3, 9: 9 };
-    for (const q of x) if (q.total) must(Number(q.total) <= q.up.split(' ').filter(Boolean).reduce((a, c) => a + val[parseInt(c, 10)], 0), `total ${q.total} over ${q.up}`);
+    // the timer and the card's animation can end a frame or three apart on a busy machine: 150 ms is the same moment
+    const sum = q => q.up.split(' ').filter(Boolean).reduce((a, c) => a + val[parseInt(c, 10)], 0);
+    for (const q of x) if (q.total) must(x.some(l => l.t >= q.t && l.t <= q.t + 150 && Number(q.total) <= sum(l)), `total ${q.total} over ${q.up}: ${JSON.stringify(x.map(l => [l.t, l.total, l.up]))}`);
     must(new Set(draw.map(q => q.total)).size >= 3, 'the total counts up: ' + draw.map(q => q.total));
     must(x.some(q => q.pay) && x.at(-1).amt === '+100' && x.at(-1).res === 'You win +100', 'paid: ' + JSON.stringify(x.at(-1)));
     await sleep(3500);

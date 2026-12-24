@@ -2,7 +2,7 @@
 # Casino SQL tests on a throwaway local Postgres. Never touches production.
 #   brew install postgresql@17   (once)
 #   tools/casino/run.sh            # all casino migrations + every tools/casino/sql/*.test.sql
-#   tools/casino/run.sh slots      # only sql/slots.test.sql (migrations still all applied)
+#   tools/casino/run.sh slots 'race*'   # only those files (migrations still all applied)
 # A test file fails by raising an exception (psql ON_ERROR_STOP). Each file runs in
 # its own copy of a freshly migrated database, so tests can't lean on each other's rows,
 # and JOBS (default 4) of them run side by side.
@@ -17,7 +17,8 @@ $PGBIN/pg_ctl -D $data -o "-p $port -k $data -c listen_addresses=''" -l $data/lo
 trap "$PGBIN/pg_ctl -D $data stop -m fast >/dev/null; rm -rf $data" EXIT
 sleep 1
 migs=($mig/*_picky_loser_casino.sql(N) $mig/*_casino_*.sql(N) $mig/*_tiebreaker_blackjack_off_in_playoffs.sql(N))
-tests=($here/sql/${1:-*}.test.sql(N))
+tests=(); for a in ${@:-'*'}; do tests+=($here/sql/${~a}.test.sql(N)); done
+(( $#tests )) || { echo "no such test: $*"; exit 1; }
 P=($PGBIN/psql -h $data -p $port -U postgres -v ON_ERROR_STOP=1 -q -tA)
 $PGBIN/createdb -h $data -p $port -U postgres tpl
 $P -d tpl -f $here/mirror.sql >/dev/null

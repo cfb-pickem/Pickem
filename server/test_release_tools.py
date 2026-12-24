@@ -65,6 +65,83 @@ def test_alltests_scrubs_live_flags_and_runs_named_tests():
     assert p.stdout.strip().endswith("FAILS: none"), (p.stdout, p.stderr)  # scrubbed; the unnamed tests never ran
 
 
+def _suite(files: dict, *names, **env):
+    """alltests.sh on a throwaway tree of {test file: source} -> (last line, exit code, {name: exit code that ran})"""
+    d = Path(tempfile.mkdtemp())
+    wt = d / f"wt-{d.name}"
+    (wt / "server" / ".venv" / "bin").mkdir(parents=True)
+    (wt / "server" / ".venv" / "bin" / "python3").symlink_to(sys.executable)
+    (wt / "tools" / "picky-imessage").mkdir(parents=True)
+    (wt / "tools" / "picky-imessage" / "test_watch.py").write_text("")
+    for n, src in files.items():
+        (wt / "server" / n).write_text(src)
+    p = subprocess.run(["/bin/zsh", str(REL / "alltests.sh"), str(wt), *names], capture_output=True, text=True,
+                       env={"HOME": str(d), "PATH": "/usr/bin:/bin", **env}, timeout=120)
+    ran = Path(f"/tmp/kt-{wt.name}-ran.txt")
+    rows = dict(ln.split()[:2] for ln in ran.read_text().splitlines())
+    for f in Path("/tmp").glob(f"kt-{wt.name}-*"):
+        f.unlink()
+    return p.stdout.strip().splitlines()[-1], p.returncode, rows
+
+
+SUITE = {"test_ok.py": "", "test_bad.py": "raise SystemExit(1)", "test_255.py": "raise SystemExit(255)",
+         "test_dir.py": "import os\nassert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR']), os.environ['PICKY_LOW_LOCK']\n"
+                       "open(os.environ['PICKY_LOW_LOCK'], 'x')\n"
+                       "assert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR'])",
+         "test_dir2.py": "import os\nassert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR']), os.environ['PICKY_LOW_LOCK']\n"
+                       "open(os.environ['PICKY_LOW_LOCK'], 'x')\n"
+                       "assert not os.listdir(os.environ['PICKY_LIVE_FLAG_DIR'])",
+         # takes its whole pool worker down: no exit code is left behind
+         "test_kill.py": "import os, signal\nos.kill(os.getppid(), signal.SIGKILL)",
+         "test_speed.py": "raise SystemExit(1)", "test_z.py": "raise SystemExit(1)"}
+
+
+def test_parallel_suite_loses_no_failure():
+    """same verdict, order and files one by one or three at a time; a killed worker and whatever it kept from starting
+    count as failed; each file gets its own locks, outside its flag dir (a file in there
+    reads as a live text)"""
+    calm = {k: v for k, v in SUITE.items() if k != "test_kill.py"}
+    want = "FAILS: test_255.py test_bad.py test_speed.py test_z.py eval-no-model import-contract"
+    one, three = _suite(calm, PICKY_SUITE_JOBS="1"), _suite(calm)
+    assert one[:2] == three[:2] == (want, 1), (one, three)
+    assert one[2] == three[2] and set(one[2]) == {*calm, "test_watch.py", "eval-no-model", "import-contract"}, three
+    line, rc, ran = _suite(SUITE)
+    assert rc == 1 and ran["test_kill.py"] == "missing" and set(want.split()) | {"test_kill.py"} <= set(line.split()), line
+    assert _suite(calm, "test_ok.py", "test_dir.py") == ("FAILS: none", 0, {"test_ok.py": "0", "test_dir.py": "0"})
+
+
+def _gate(fails: str, live: str | None) -> str:
+    """release.sh's own gate block on a suite line, with alltests.sh on the live commit answering `live` -> what blocks"""
+    s = (REL / "release.sh").read_text()
+    a = s.index("    FAILS=(${=${OUT#FAILS: }})")
+    block = s[a:s.index("    if [ ${#BAD} -gt 0 ]; then", a)]
+    d = Path(tempfile.mkdtemp())
+    (d / "base" / "tools" / "release").mkdir(parents=True)
+    (d / "mkwt.sh").write_text("#!/bin/zsh\n")
+    (d / "mkwt.sh").chmod(0o755)
+    # the live commit's suite: `live` lists what fails there; it only ever prints a name it was asked to run
+    (d / "base" / "tools" / "release" / "alltests.sh").write_text(
+        f"live=({live})\nr=()\nfor n in ${{@:2}}; do (( ${{live[(Ie)$n]}} )) && r+=$n; done\necho ${{@:2}} > {d}/asked\n"
+        "echo \"FAILS: ${r[*]:-none}\"\n" if live is not None else "echo boom\n")
+    block = block.replace("/private/tmp/picky-release-base", str(d / "base")).replace(
+        "/tmp/kt-picky-release-wt-", f"{d}/kt-")
+    hard = next(s[i:s.index(")", i) + 1] for i in [s.index("HARD_TESTS=(")])
+    p = subprocess.run(["/bin/zsh", "-c", f"say() {{ : }}; git() {{ echo abc }}; HERE={d}; LIVE={d}; REPO={d}; OUT='{fails}'\n"
+                        f"{hard}\n{block}\nprint -r -- \"BAD ${{BAD[*]}}\""], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0 and "BAD" in p.stdout, (p.stdout, p.stderr)
+    if live is not None and not any(h in fails for h in ("test_privacy.py",)):
+        assert (d / "asked").read_text().split() == fails.split()[1:], "the baseline runs exactly the failed names"
+    return p.stdout.strip().splitlines()[-1][4:]
+
+
+def test_baseline_runs_only_the_failed_names():
+    assert _gate("FAILS: test_a.py test_b.py", "test_a.py test_b.py test_c.py") == ""  # live fails them too: tolerated
+    assert _gate("FAILS: test_a.py test_b.py", "test_a.py") == "test_b.py"
+    assert _gate("FAILS: test_new.py", "test_a.py") == "test_new.py"  # not on live at all = new
+    assert _gate("FAILS: test_a.py", None) == "baseline-suite-did-not-run"
+    assert _gate("FAILS: test_a.py test_privacy.py", "test_a.py test_privacy.py") == "test_privacy.py"  # HARD
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

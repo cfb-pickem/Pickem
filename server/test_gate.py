@@ -18,7 +18,9 @@ import asyncio
 import json
 import os
 import random
+import selectors
 import sys
+import threading
 import time
 
 os.environ["PICKY_TEST_TOKEN"] = "unit-test-token"
@@ -26,7 +28,7 @@ os.environ["PICKY_GATE_QUIET"] = "0"  # 300 preemptions back to back: the quiet 
 sys.path.insert(0, ".")
 import chat  # noqa: E402
 
-OPEN = {"n": 0, "served": 0, "aborted": 0}
+OPEN = {"n": 0, "served": 0, "aborted": 0, "tokens": 40}  # tokens: a full reply, ~2 s
 
 
 async def fake_ollama(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
@@ -45,7 +47,7 @@ async def fake_ollama(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
             await writer.drain()
             return
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n")
-        for i in range(40):  # ~2 s of "tokens"
+        for i in range(OPEN["tokens"]):
             writer.write(json.dumps({"message": {"content": f"w{i} "}, "done": False}).encode() + b"\n")
             await writer.drain()
             await asyncio.sleep(0.05)
@@ -159,12 +161,35 @@ async def test_test_times_out_cleanly():
     assert not chat.GATE.test_busy
 
 
+def heartbeat(ticks: list, stop: threading.Event):
+    """(start, end, CPU seconds this process used) of back-to-back 5 ms sleeps: a long one is the whole process
+    stalled by a busy box. On its own thread, so a gate that blocks the event loop is still the gate's wait. The
+    event loop's own timer (kqueue), because macOS stretches time.sleep(0.005) to 200 ms in a background job, which
+    would excuse every wait."""
+    timer = selectors.DefaultSelector()
+    while not stop.is_set():
+        t, cpu = time.monotonic(), time.process_time()
+        timer.select(0.005)
+        ticks.append((t, time.monotonic(), time.process_time() - cpu))
+
+
+def stalled(ticks: list, t0: float, t1: float) -> float:
+    """Seconds of t0..t1 in which this whole process wasn't running (ticks overdue by 50 ms or more). A gate busy
+    on the CPU starves the heartbeat too, so what the process used of that time still counts as the gate's."""
+    return sum(max(0.0, min(e, t1) - max(s, t0) - cpu) for s, e, cpu in ticks if e - s > 0.055)
+
+
 async def test_preemptions(n=300):
     """A member arrives at a random point (during prime or mid-generation):
     the test is preempted, Ollama's connection closes, the member starts at once."""
     reset()
     chat.TEST_BACKOFF, backoff = 0.0, chat.TEST_BACKOFF  # keep 300 cycles quick
-    waits = []
+    # the reply outlasts any wait for the member: at ~2 s, one busy second on the Mac let it finish before the member
+    # arrived, so there was nothing to preempt and the release was blocked (2026-12-23)
+    OPEN["tokens"] = 2000
+    waits, own, ticks, beats = [], [], [], []  # own: the wait without the moments the whole process was stalled
+    stop = threading.Event()
+    threading.Thread(target=heartbeat, args=(ticks, stop), daemon=True).start()
     try:
         for i in range(n):
             task = asyncio.create_task(drain(chat._gated(True, None, make_stream)))
@@ -172,9 +197,15 @@ async def test_preemptions(n=300):
             h = chat.GATE.member_in()
             t0 = time.monotonic()
             await chat.GATE.member_ready()
-            waits.append(time.monotonic() - t0)
+            t1 = time.monotonic()
+            waits.append(t1 - t0)
             got = await asyncio.wait_for(task, 5)
             assert got[-1].get("preempted") is True, got[-3:]
+            while not ticks or ticks[-1][1] < t1:  # the beat that spans the end of the wait
+                await asyncio.sleep(0.005)
+            own.append(t1 - t0 - stalled(ticks, t0, t1))
+            beats += [e - s for s, e, _ in ticks]
+            ticks.clear()
             chat.GATE.member_out(h)
             for _ in range(50):  # the fake notices a closed socket on its next write
                 if OPEN["n"] == 0:
@@ -182,11 +213,17 @@ async def test_preemptions(n=300):
                 await asyncio.sleep(0.02)
             assert OPEN["n"] == 0, f"cycle {i}: {OPEN['n']} Ollama connections still open"
     finally:
-        chat.TEST_BACKOFF = backoff
+        stop.set()
+        chat.TEST_BACKOFF, OPEN["tokens"] = backoff, 40
     assert chat.GATE.stats["preemptions"] == n
     assert not chat.GATE.test_busy and chat.GATE.members() == 0
-    assert max(waits) < 0.5, f"member waited {max(waits):.2f}s for a preempted test"
-    print(f"  {n} preemptions, member wait max {max(waits) * 1000:.0f} ms, "
+    beat = sorted(beats)[len(beats) // 2]
+    assert beat < 0.03, f"the heartbeat itself takes {beat * 1000:.0f} ms, so it can't tell a stall from the gate"
+    # one stall of the Mac (0.56-2.28 s in 3 of 6 copies run side by side, 2026-12-23) isn't the gate holding a member
+    assert max(own) < 0.5, f"member waited {max(own):.2f}s for a preempted test"
+    typical = sorted(waits)[n // 2]
+    assert typical < 0.1, f"members typically waited {typical:.2f}s for a preempted test"
+    print(f"  {n} preemptions, member wait max {max(waits) * 1000:.0f} ms ({max(own) * 1000:.0f} ms of it the gate's), "
           f"aborted streams {OPEN['aborted']}")
 
 
