@@ -9,7 +9,8 @@
 // only asks; the server waits a few seconds and decides on a price read after that. Until then nothing has been taken.
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
-import { payout, priceText, spreadText, quote, pickText, take, requote, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, pauseText, RESULT } from './sportsLogic.js';
+import { TENM_MIN } from './tenmItems.js';
+import { payout, mostStake, priceText, spreadText, quote, pickText, take, requote, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, pauseText, RESULT } from './sportsLogic.js';
 import { mountTitle } from './title.js';
 
 const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
@@ -45,16 +46,15 @@ const CSS = `
 .csb-o small{display:block;font-size:.72rem;font-weight:400;color:var(--cz-muted,#a29d8e)}
 .csb-o[aria-pressed="true"]{background:var(--cz-brass,#c9a24a);border-color:var(--cz-brass,#c9a24a);color:#17130a}
 .csb-o[aria-pressed="true"] small{color:#3a2f12}
-.csb-o:disabled{opacity:.35;cursor:default}
 .csb-none{text-align:center;color:var(--cz-muted,#a29d8e);padding:2.2rem 1rem;font-size:.92rem;line-height:1.45}
 .csb-rules{color:var(--cz-muted,#a29d8e);font-size:.78rem;line-height:1.5;margin:1rem .1rem 0}
 .csb-rules summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cz-ivory,#efe8d6)}
 .csb-rules li{margin:.2rem 0 .2rem 1rem;list-style:disc}
 .csb-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--cz-panel,#131815);border-top:1px solid var(--cz-line-strong,rgba(201,162,74,.6));padding:.55rem .75rem calc(.55rem + env(safe-area-inset-bottom))}
 .csb-in{max-width:44rem;margin:0 auto}
-.csb-open{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:.6rem;border:0;background:transparent;color:var(--cz-ivory,#efe8d6);font-size:1rem;font-weight:500}
+.csb-open{display:flex;width:100%;min-height:40px;align-items:center;justify-content:space-between;gap:.6rem;border:0;background:transparent;color:var(--cz-ivory,#efe8d6);font-size:1rem;font-weight:500}
 .csb-open b{color:var(--cz-brass-hi,#dfbd6e);font-weight:500}
-.csb-slip{max-height:min(75dvh,34rem);overflow-y:auto}
+.csb-legs{max-height:max(4.2rem,min(12rem,calc(var(--csb-vh,100dvh) - 26rem)));overflow-y:auto}
 .csb-leg{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:.5rem;align-items:center;padding:.3rem 0;border-bottom:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .csb-leg p{font:500 .98rem/1.25 'Oswald',sans-serif;margin:0}
 .csb-leg p+p{font:400 .76rem/1.3 'Roboto',sans-serif;color:var(--cz-muted,#a29d8e)}
@@ -66,6 +66,9 @@ const CSS = `
 .csb-sum b{font:500 1.1rem/1.2 'Oswald',sans-serif;font-variant-numeric:tabular-nums}
 .csb-msg{min-height:1.25em;font-size:.84rem;line-height:1.3;color:var(--cz-brass-hi,#dfbd6e)}
 .csb-bar .cz-btn{margin-top:.4rem}
+/* under the button: when Safari's toolbar is tucked away, a tap on the last 44 px of the screen opens the toolbar and never reaches the page */
+.csb-foot{display:flex;justify-content:space-between;gap:.75rem;align-items:center;min-height:36px;font-size:.78rem;color:var(--cz-muted,#a29d8e)}
+.csb-o.is-off{opacity:.35}
 .csb-tk{background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r,10px);padding:.6rem .7rem;margin-bottom:.5rem}
 .csb-tk header{display:flex;justify-content:space-between;gap:.6rem;font:500 .95rem/1.3 'Oswald',sans-serif}
 .csb-tk header b{font-weight:500}
@@ -110,15 +113,17 @@ export default function mount(el, casino) {
     <div data-pane="bets" hidden data-testid="sports-bets"></div>
     <div class="csb-bar" hidden data-testid="sports-bar"><div class="csb-in">
       <button type="button" class="csb-open" data-testid="sports-slip-open" aria-expanded="false"></button>
-      <div class="csb-slip" hidden data-testid="sports-slip"><div data-legs></div><div data-bet style="margin-top:.6rem"></div>
+      <div class="csb-slip" hidden data-testid="sports-slip"><div class="csb-legs" data-legs></div><div data-bet style="margin-top:.6rem"></div>
         <div class="csb-sum"><span data-odds></span><span>Pays <b data-pays data-testid="sports-pays"></b></span></div>
         <div class="csb-msg" data-msg aria-live="polite" data-testid="sports-msg"></div>
-        <button type="button" class="cz-btn" data-go data-testid="sports-place">Place bet</button></div>
+        <button type="button" class="cz-btn" data-go data-testid="sports-place">Place bet</button>
+        <div class="csb-foot"><span>One ticket pays <span data-maxpay></span> at most</span><span data-have></span></div></div>
     </div></div></div>`;
   const $ = q => el.querySelector(q);
+  const $s = q => el.querySelector(`.csb-bar ${q}`);   // the slip's own: the playoffs pane has a bet box too
   let st = null, league = '', view = 'games', slip = [], key = newKey(), open = false, busy = false, msg = '', skew = 0, hot = new Map();
   const serverNow = () => Date.now() + skew;
-  const bet = casino.betInput($('[data-bet]'), { testid: 'sports-bet' });
+  const bet = casino.betInput($s('[data-bet]'), { testid: 'sports-bet' });
   const games = () => (st && st.games) || [];
   const gameOf = id => games().find(g => g.id === id);
   const liveGame = id => ((st && st.live) || []).find(g => g.id === id);
@@ -128,7 +133,7 @@ export default function mount(el, casino) {
   // ---------- the board
   const btn = (g, market, pick, top) => {
     const q = quote(g, market, pick), live = g.status === 'in', on = slip.some(l => l.game === g.id && l.market === market && l.pick === pick);
-    if (!q) return '<button type="button" class="csb-o" disabled aria-label="Not offered">-</button>';
+    if (!q) return `<button type="button" class="csb-o is-off" data-none="${esc(pauseText(g.shut))}" aria-disabled="true" aria-label="Not offered">-</button>`;
     return `<button type="button" class="csb-o${hot.get(`${g.id} ${market} ${pick}`) > Date.now() ? ' is-moved' : ''}" data-g="${g.id}"${live ? ' data-live="1"' : ''} data-m="${market}" data-p="${pick}" aria-pressed="${on}"
       aria-label="${esc(pickText({ market, pick, line: q.line }, g))} at ${priceText(q.price)}">${top ? `${top(q.line)}<small>${priceText(q.price)}</small>` : priceText(q.price)}</button>`;
   };
@@ -145,7 +150,7 @@ export default function mount(el, casino) {
     const short = (name, abbr) => (name.length > 10 && abbr) || name;      // the score shares the name's room
     const row = (name, score, behind, side) => `<div class="csb-row"><span class="csb-tm"><span class="csb-t${behind ? ' is-behind' : ''}">${esc(name)}</span><b>${score}</b></span>${
       btn(g, 'spread', side, spreadText)}${btn(g, 'ml', side)}${side === 'away' ? btn(g, 'total', 'over', n => `O ${n}`) : btn(g, 'total', 'under', n => `U ${n}`)}</div>`;
-    return `<article class="csb-g csb-on" data-testid="sports-live" data-shut="${esc(g.shut || '')}"><div class="csb-row csb-hd"><span>${esc(g.detail || 'On now')}</span><span>Spread</span><span>To win</span><span>Total</span></div>
+    return `<article class="csb-g csb-on" data-id="${g.id}" data-testid="sports-live" data-shut="${esc(g.shut || '')}"><div class="csb-row csb-hd"><span>${esc(g.detail || 'On now')}</span><span>Spread</span><span>To win</span><span>Total</span></div>
       ${row(short(g.away, g.away_abbr), g.away_score, d > 0, 'away')}${row(short(g.home, g.home_abbr), g.home_score, d < 0, 'home')}${why ? `<p class="csb-note" data-testid="sports-paused">${why}</p>` : ''}</article>`;
   };
   const showLive = g => (g.status === 'in' && (g.ml || g.spread || g.total || pauseText(g.shut)) ? liveCard(g) : liveRow(g));
@@ -155,7 +160,7 @@ export default function mount(el, casino) {
       : `${esc(l.label || 'This one')}: no games in the next few days.`;
   }
   function drawBoard() {
-    if (!st) return;
+    if (!st || held()) return;
     const lgs = st.leagues || [], has = l => games().some(g => g.league === l.key);
     if (!lgs.some(l => l.key === league)) league = (lgs.find(has) || lgs.find(l => liveOf(l.key).length) || lgs[0] || { key: '' }).key;
     $('.csb-lg').innerHTML = !st.enabled || lgs.length < 2 ? '' : lgs.map(l =>
@@ -166,47 +171,68 @@ export default function mount(el, casino) {
     paint(!st.enabled ? '<p class="csb-none" data-testid="sports-closed">The sportsbook is closed right now. Bets already placed still pay.</p>'
       : (on.length ? `<h3 class="csb-day">Scores${on.some(g => g.status === 'in' && !g.shut) ? '<small>Live prices, updated every few seconds</small>' : ''}</h3>${on.map(showLive).join('')}` : '')
       + (!mine.length ? `<p class="csb-none" data-testid="sports-empty">${emptyText()}</p>`
-      : byDay(mine).map(d => `<h3 class="csb-day">${d.label}<small data-testid="sports-age" data-at="${oldest(d.games)}"></small></h3>` + d.games.map(g => `<article class="csb-g" data-testid="sports-game">
+      : byDay(mine).map(d => `<h3 class="csb-day">${d.label}<small data-testid="sports-age" data-at="${oldest(d.games)}"></small></h3>` + d.games.map(g => `<article class="csb-g" data-id="${g.id}" data-testid="sports-game">
         <div class="csb-row csb-hd"><span>${timeText(g.start_at)}</span><span>Spread</span><span>To win</span><span>Total</span></div>
         <div class="csb-row"><span class="csb-t">${esc(g.away)}</span>${btn(g, 'spread', 'away', spreadText)}${btn(g, 'ml', 'away')}${btn(g, 'total', 'over', n => `O ${n}`)}</div>
         <div class="csb-row"><span class="csb-t">${esc(g.home)}</span>${btn(g, 'spread', 'home', spreadText)}${btn(g, 'ml', 'home')}${btn(g, 'total', 'under', n => `U ${n}`)}</div>
         ${g.title ? `<div class="csb-hd" style="margin-top:.4rem">${esc(g.title)}</div>` : ''}</article>`).join('')).join('')));
   }
   // Only touch the page when something changed, and never under a finger: a tap must not lose its button.
-  let shown = '', finger = false, later = null;
+  // Safari drops the click when the thing pressed is redrawn before the finger lifts, so this covers the slip too.
+  let shown = '', finger = false, later = false;
   function paint(html) {
-    if (finger) { later = html; return; }
     if (html !== shown) { $('[data-board]').innerHTML = html; shown = html; }
     ages();
   }
   const ages = () => el.querySelectorAll('[data-at]').forEach(x => { const t = `Lines updated ${agoText(x.dataset.at, serverNow())}`; if (x.textContent !== t) x.textContent = t; });
-  $('[data-board]').addEventListener('pointerdown', () => { finger = true; });
-  for (const up of ['pointerup', 'pointercancel']) {
-    document.addEventListener(up, () => { if (finger) setTimeout(() => { finger = false; if (later !== null) { const h = later; later = null; paint(h); } }, 50); });
-  }
+  const held = () => finger && (later = true);
+  const lift = () => { finger = false; if (later) { later = false; drawBoard(); drawSlip(); } };
+  let lifting = 0;
+  el.addEventListener('pointerdown', () => { clearTimeout(lifting); finger = true; });
+  for (const up of ['pointerup', 'pointercancel']) document.addEventListener(up, () => { if (finger) { clearTimeout(lifting); lifting = setTimeout(lift, 300); } });
 
   // ---------- the slip
   function drawSlip() {
+    if (held()) return;
     const bar = $('.csb-bar'), n = slip.length, gone = slip.filter(l => l.closed).length, moved = slip.some(l => l.was);
     bar.hidden = !n || view !== 'games';
-    if (!n) { open = false; return; }
-    const pays = payout(bet.value, slip.map(l => l.price));
+    if (!n) { open = false; $('.csb').style.paddingBottom = ''; return; }
+    const pays = payout(bet.value, slip.map(l => l.price)), over = !!st && !gone && pays > st.max_payout, tooBig = over && most() < least();
     const live = slip.some(l => l.live), kind = live ? 'Live bet' : n === 1 ? '1 pick' : `${n}-pick parlay`;
-    $('.csb-open').innerHTML = `<span>${kind}</span><b>${open ? 'Hide' : 'Open slip'}</b>`;
+    $('.csb-open').innerHTML = `<span>${kind}</span><b>${open ? 'Hide' : 'Bet slip'}</b>`;
     $('.csb-open').setAttribute('aria-expanded', String(open));
     $('.csb-slip').hidden = !open;
-    $('[data-legs]').innerHTML = slip.map(l => `<div class="csb-leg${l.closed ? ' is-closed' : ''}" data-testid="sports-leg">
+    $s('[data-legs]').innerHTML = slip.map(l => `<div class="csb-leg${l.closed ? ' is-closed' : ''}" data-testid="sports-leg">
       <div><p>${esc(pickText(l, l))}</p><p>${l.closed ? `<span class="csb-moved">${l.live ? pauseText((liveGame(l.game) || {}).shut) || 'No price right now' : 'Closed. Take it off to go on.'}</span>`
         : l.was ? `<span class="csb-moved">Was ${l.market === 'spread' ? `${spreadText(l.was.line)} at ` : l.market === 'total' ? `${l.was.line} at ` : ''}${priceText(l.was.price)}</span>`
         : `${esc(l.away)} at ${esc(l.home)}`}</p></div>
       <span class="csb-px">${priceText(l.price)}</span>
       <button type="button" class="csb-x" data-off="${l.game}" aria-label="Take off ${esc(pickText(l, l))}">&times;</button></div>`).join('');
-    $('[data-odds]').textContent = live ? 'Counts the whole game' : n === 1 ? 'Single' : `${n} picks, all must win`;
-    $('[data-pays]').textContent = gone ? '-' : fmt(pays);
-    $('[data-msg]').textContent = msg || (st && pays > st.max_payout ? `One ticket pays ${fmt(st.max_payout)} at most. Lower the bet.` : '');
-    const go = $('[data-go]');
-    go.disabled = busy || gone > 0;
-    go.textContent = waiting ? 'Checking the price...' : busy ? 'Placing...' : moved ? `Take the new price: ${fmt(bet.value)}` : `Bet ${fmt(bet.value)}`;
+    $s('[data-odds]').textContent = live ? 'Counts the whole game' : n === 1 ? 'Single' : `${n} picks, all must win`;
+    $s('[data-pays]').textContent = gone ? '-' : fmt(pays);
+    $s('[data-msg]').textContent = msg || (tooBig ? `Even this room's smallest bet would pay more than ${fmt(st.max_payout)}, the most one ticket can. Take a pick off.`
+      : over ? `That would pay more than ${fmt(st.max_payout)}, the most one ticket can.` : '');
+    $s('[data-have]').textContent = `You have ${fmt(casino.balance())}`;
+    const go = $s('[data-go]');
+    go.disabled = busy || gone > 0 || tooBig;
+    go.textContent = waiting ? 'Checking the price...' : busy ? 'Placing...' : gone || tooBig ? 'Can\'t bet this right now' : over ? `Make it ${fmt(most())}` : moved ? `Take the new price: ${fmt(bet.value)}` : `Bet ${fmt(bet.value)}`;
+    fitScreen();
+  }
+  const least = () => Math.max(casino.minBet(), casino.room() === 'tenm' ? TENM_MIN : 1);
+  const most = () => mostStake(st.max_payout, slip.map(l => l.price));
+  // The slip sits on what the player can see: above the keyboard, and the board can scroll clear of it.
+  function fitScreen() {
+    const bar = $('.csb-bar'), vv = window.visualViewport;
+    if (bar.hidden) return;
+    const zoomed = vv && vv.scale > 1.02;
+    bar.style.bottom = vv && !zoomed ? `${Math.max(0, Math.round(innerHeight - vv.offsetTop - vv.height))}px` : '';
+    bar.style.setProperty('--csb-vh', vv && !zoomed ? `${Math.round(vv.height)}px` : '100dvh');
+    $('.csb').style.paddingBottom = `${bar.offsetHeight + 24}px`;
+  }
+  // the row just tapped stays in sight above the slip
+  function clear(node) {
+    const over = node && !$('.csb-bar').hidden ? node.getBoundingClientRect().bottom + 8 - $('.csb-bar').getBoundingClientRect().top : 0;
+    if (over > 0) scrollBy({ top: over, behavior: 'instant' });
   }
   const setSlip = next => { slip = next; key = newKey(); msg = ''; drawSlip(); };
 
@@ -244,7 +270,7 @@ export default function mount(el, casino) {
       return;
     }
     casino.setBalance(st.balance, { bg: true });
-    $('[data-maxpay]').textContent = fmt(st.max_payout); $('[data-maxopen]').textContent = st.max_open;
+    el.querySelectorAll('[data-maxpay]').forEach(x => { x.textContent = fmt(st.max_payout); }); $('[data-maxopen]').textContent = st.max_open;
     if (!busy) slip = requote(slip, quoteOf);
     drawBoard(); drawBets(); drawSlip();
     if (view === 'title') title.refresh();
@@ -289,6 +315,7 @@ export default function mount(el, casino) {
   async function place() {
     if (busy || bet.held || !slip.length) return;
     const stake = bet.value;
+    if (st && payout(stake, slip.map(l => l.price)) > st.max_payout) { bet.value = most(); msg = ''; drawSlip(); return; }   // "Make it ..."
     let placed = false;
     busy = true; msg = ''; bet.disable(true); drawSlip();
     try {
@@ -316,10 +343,11 @@ export default function mount(el, casino) {
   }
 
   el.addEventListener('click', e => {
-    finger = false; later = null;   // the tap has landed: redraw freely
+    clearTimeout(lifting); lift();   // the tap has landed: redraw freely
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.view) {
+    if (b.dataset.none !== undefined) casino.toast(b.dataset.none || "That one isn't offered right now.");
+    else if (b.dataset.view) {
       view = b.dataset.view;
       el.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       el.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== view; });
@@ -330,15 +358,23 @@ export default function mount(el, casino) {
       if (!q) return;
       const next = take(slip, { game: g.id, market: b.dataset.m, pick: b.dataset.p, ...q, home: g.home, away: g.away, ...(live ? { live } : {}) });
       if (!next) { casino.toast('Six picks is the most on one ticket.'); return; }
-      setSlip(next); drawBoard();
+      if (!slip.length) open = true;   // the first pick opens the slip; hidden, it stays hidden until it's empty
+      const at = b.closest('.csb-g').dataset.id;
+      setSlip(next); drawBoard(); clear(el.querySelector(`.csb-g[data-id="${at}"]`));
     } else if (b.dataset.off && !busy) { setSlip(slip.filter(l => l.game !== Number(b.dataset.off))); drawBoard();
     } else if (b.classList.contains('csb-open')) { open = !open; drawSlip();
-    } else if (b.hasAttribute('data-go')) place();
-    else if (b.closest('[data-bet]')) { msg = ''; drawSlip(); }
+    } else if (b === $s('[data-go]')) place();
+    else if (b.closest('.csb-bar [data-bet]')) {
+      msg = '';
+      if (b.dataset.act === 'max' && st && bet.value > most()) { bet.value = most(); msg = `${fmt(most())} is the most you can bet here: one ticket pays ${fmt(st.max_payout)} at most.`; }
+      drawSlip();
+    }
   });
-  $('[data-bet]').addEventListener('input', () => { msg = ''; drawSlip(); });
-  $('[data-bet]').addEventListener('change', () => drawSlip());
+  $s('[data-bet]').addEventListener('input', () => { msg = ''; drawSlip(); });
+  $s('[data-bet]').addEventListener('change', () => drawSlip());
   document.addEventListener('casino:balance', () => { if (open) drawSlip(); });
+  if (window.visualViewport) for (const k of ['resize', 'scroll']) window.visualViewport.addEventListener(k, fitScreen);
+  document.addEventListener('casino:room', () => drawSlip());
   const showing = () => !document.hidden && !el.hidden;
   // one timer, always the right length for what's on; a slow answer never stacks a second question on top
   const playing = () => ((st && st.live) || []).some(g => g.status === 'in');

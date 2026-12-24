@@ -2,7 +2,7 @@
 // The payout numbers are the same hand-worked ones as sql/sportsbook.test.sql: page and server must agree.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payout, quote, pickText, toggle, requote, take, pauseText, byDay, gameText, spreadText, priceText, standing, agoText, moved } from '../../js/casino/sportsLogic.js';
+import { mostStake, payout, quote, pickText, toggle, requote, take, pauseText, byDay, gameText, spreadText, priceText, standing, agoText, moved } from '../../js/casino/sportsLogic.js';
 
 test('payouts match the server, rounded down', () => {
   for (const [stake, prices, want] of [[100, [-110], 190], [110, [-110], 210], [100, [150], 250], [100, [-358], 127], [100, [100], 200],
@@ -99,4 +99,11 @@ test('why a live game is paused', () => {
   assert.equal(pauseText('off'), ''); assert.equal(pauseText(null), ''); assert.equal(pauseText('no price for this game'), '');
   assert.match(pauseText('just scored'), /scored/); assert.match(pauseText('overtime'), /overtime/);
   assert.match(pauseText('two feeds disagree'), /fresh price/); assert.match(pauseText('no fresh price'), /fresh price/);
+});
+
+test('mostStake: the biggest stake a ticket can still pay, to the chip', () => {
+  for (const prices of [[-110], [-170], [150], [150, -110, -110], [-10000], [2400, 2400, 2400, 2400]]) {
+    const s = mostStake(1000000, prices);
+    assert.ok(payout(s, prices) <= 1000000 && payout(s + 1, prices) > 1000000, `${prices}: ${s}`);
+  }
 });

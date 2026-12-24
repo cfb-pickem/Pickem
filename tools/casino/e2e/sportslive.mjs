@@ -46,7 +46,7 @@ try {
   ok(true, 'a new price shows within seconds, nobody touching the page');
 
   // a bet that holds
-  await odd('ml', 'home').click(); await t('sports-slip-open').click(); await t('sports-bet-amount').fill('100');
+  await odd('ml', 'home').click(); await t('sports-bet-amount').fill('100');
   await t('sports-place').evaluate(b => { b.click(); b.click(); });
   await page.waitForFunction(() => /checking the price/i.test(document.querySelector('[data-testid="sports-place"]').textContent));
   ok(tickets() === '0' && sql(`select balance from casino_wallets where user_id = '${p.id}'`) === '9900', 'waiting: the stake is in, no ticket yet');
@@ -56,7 +56,7 @@ try {
   ok(await bal() === 9900 && tickets() === '1', 'in, once, and paid for once');
 
   // the touchdown: the page still shows the old price when they tap
-  await odd('ml', 'home').click(); await t('sports-slip-open').click(); await t('sports-bet-amount').fill('5000');
+  await odd('ml', 'home').click(); await t('sports-bet-amount').fill('5000');
   await t('sports-place').click();
   await page.waitForTimeout(800);
   Object.assign(g, { home: 28, ml: [0.84, 0.85], paused: 'just scored' });
@@ -77,7 +77,6 @@ try {
   feeding = true;
   await odd('ml', 'home').waitFor({ timeout: 12000 });
   ok(true, 'the feed is back, so are the prices');
-
   await t('sports-view-bets').click();
   await page.waitForFunction(() => /Placed at SDSU 17, NMSU 21/.test(document.querySelector('[data-testid="sports-bets"]').innerText), null, { timeout: 9000 });
   ok(/Live bet/.test(await t('sports-ticket').innerText()) && /Winning/.test(await t('sports-ticket').innerText()), 'the ticket says when it was made and how it stands');

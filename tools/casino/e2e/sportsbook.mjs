@@ -69,7 +69,6 @@ try {
   // a single, double tapped
   await odd(0, 'spread', 'home').click();
   ok(await odd(0, 'spread', 'home').getAttribute('aria-pressed') === 'true', 'the pick lights up');
-  await t('sports-slip-open').click();
   await t('sports-bet-amount').fill('100');
   ok(await t('sports-pays').innerText() === '190', '100 at -110 pays 190');
   await noHorizontalScroll(page, 'the slip');
@@ -82,7 +81,9 @@ try {
   ok(/\+100 in bets/.test(await page.locator('#cz-riding').innerText()), 'the header says it is riding');
 
   // a parlay whose line moves while the slip is open, then a game that starts early
-  await odd(0, 'total', 'over').click(); await odd(1, 'ml', 'away').click(); await odd(1, 'spread', 'home').click(); await odd(2, 'spread', 'away').click();
+  await odd(0, 'total', 'over').click(); await t('sports-slip-open').click();   // put away, it stays away while the next picks go in
+  await odd(1, 'ml', 'away').click(); await odd(1, 'spread', 'home').click(); await odd(2, 'spread', 'away').click();
+  ok(await t('sports-slip').isHidden() && /3-pick parlay/.test(await t('sports-slip-open').innerText()), 'a hidden slip counts the picks and stays out of the way');
   await t('sports-slip-open').click();
   ok(await t('sports-leg').count() === 3, 'one pick per game: the second tap on a game replaces the first');
   await t('sports-bet-amount').fill('1000');
@@ -102,11 +103,10 @@ try {
   await t('sports-bar').waitFor({ state: 'hidden' });
   await page.waitForTimeout(1200);
   ok(await bal() === 8900, 'the rest goes in at the new price');
-  await odd(3, 'ml', 'away').click(); await t('sports-slip-open').click(); await t('sports-bet-amount').fill('8900'); await t('sports-place').click();
+  await odd(3, 'ml', 'away').click(); await t('sports-bet-amount').fill('8900'); await t('sports-place').click();
   await t('sports-bar').waitFor({ state: 'hidden' });
   await page.waitForTimeout(2500);
   ok(await bal() === 0 && await t('casino-broke').isHidden(), 'all in on a ticket: at 0, and not "broke"');
-
   await t('sports-view-bets').click();
   feed([ev(0, { state: 'in', hs: 10, as: 7 })]);
   await t('sports-view-bets').click();
@@ -139,7 +139,6 @@ try {
   await signInFast(cfg, d.page, q);
   await d.page.goto(`${cfg.base}casino.html#sportsbook`);
   await d.page.locator('.csb-o[data-m="ml"]').first().click({ timeout: 45000 });
-  await d.page.getByTestId('sports-slip-open').click();
   await d.page.waitForTimeout(600);
   if (shots) await d.page.screenshot({ path: `${shots}/sb-7-desktop.png` });
   ok(!errs(d.page).length, `desktop: no page errors ${errs(d.page).slice(0, 3).join(' | ')}`);

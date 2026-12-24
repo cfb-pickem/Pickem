@@ -11,6 +11,13 @@ export function payout(stake, prices) {
   return Number(num / den);
 }
 
+/** The biggest whole stake whose payout stays within max. */
+export function mostStake(max, prices) {
+  let lo = 0, hi = Math.max(0, Math.floor(max));
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (payout(mid, prices) <= max) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+
 export const priceText = p => (p > 0 ? `+${p}` : String(p));
 export const spreadText = n => (Number(n) === 0 ? 'PK' : Number(n) > 0 ? `+${Number(n)}` : String(Number(n)));
 

@@ -65,9 +65,9 @@ const CHEST = `<svg viewBox="0 0 150 120" aria-hidden="true">
 </svg>`;
 
 // Anything already asking for the player's attention? Then the chest waits.
-function screenBusy() {
+function screenBusy() {   // .csb-bar: picks on the Sportsbook slip (the chest used to land on the Bet button)
   const shown = el => el.getClientRects().length > 0;
-  return [...document.querySelectorAll('[aria-modal="true"], .cz-modal:not([hidden])')].some(shown);
+  return [...document.querySelectorAll('[aria-modal="true"], .cz-modal:not([hidden]), .csb-bar:not([hidden])')].some(shown);
 }
 
 let api = null;

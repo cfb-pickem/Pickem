@@ -922,6 +922,12 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   moved, or a game closed, nothing is taken and the current quotes come back. Closes at the scheduled kickoff by server
   time, or at once when ESPN or the pool's own `all_games` says the game started. `key` makes a double tap one ticket. The
   normal bet rules (`casino_take_bet`), the door, one ticket returns 1,000,000 at most, 20 open tickets per player.
+- **The slip on the page** (2026-12-23, after Charlie couldn't bet from his iPhone; the logs showed no bet call ever left it):
+  the first tap on a price opens the slip with the stake and one button. Nothing under a finger is redrawn until it lifts
+  (Safari drops the click when it is). The button stays above the keyboard (`visualViewport`) and 44 px clear of the bottom,
+  where Safari's tucked-away toolbar takes the tap. It always says what it does or why it can't; "Max" stops at the
+  1,000,000 payout. A price that's off answers a tap. The daily chest waits while there are picks on the slip.
+  `tools/casino/e2e/betflow.mjs` bets with real taps while prices move; plain `click()` hid all of this.
 - **Rounding, once**: `casino_sports_payout()`, stake x exact odds of the winning legs, rounded down.
 - **Money**: ledger game `sportsbook`, one debit and at most one credit per ticket (unique index). Room, Diamond and bowl
   bonuses and win boosts do NOT apply. While an offer's betting clock runs, sports bets are refused ("play your bonus at
