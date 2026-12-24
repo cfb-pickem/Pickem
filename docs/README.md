@@ -1,6 +1,11 @@
 # docs/
 
-Design notes, plans and research for Picky. This folder is public (GitHub Pages serves it from `main`).
+Start here: [PRODUCT.md](PRODUCT.md) (what we're building and the calls already made), [DESIGN.md](DESIGN.md) (look, feel
+and voice), [SECURITY.md](SECURITY.md) (threat model). To prove a change works:
+[.claude/skills/verify](../.claude/skills/verify/SKILL.md).
+
+The rest is design notes, plans and research for Picky, the casino and Bowl Mania. This folder is public (GitHub Pages
+serves it from `main`).
 
 ## Rule: no member text in docs/
 
