@@ -1049,12 +1049,12 @@ their own (`casino_mkt_sell`).
   for sure wins, and settling may beat it. Nothing changes about bonus clocks, VIP or the Lord: no bet is made.
 - **Off**: `tools/casino/sportsbook.sh cash-off` (`cash-on`, `status`). Bets go on as before. If the Mac stops, cash out pauses by
   itself. `casino_cash_health()`: `wrong` must be 0.
-- **Measured 2026-12-23** (`~/cfb-pickem-private/cashout-20261223`): six games in play that night, every line people
-  would hold: an amount on 92% of the checks, 6% no fair price, 1.5% worth nothing, 1% waiting after a score; last two minutes
-  54% and 35% worth nothing. 88% of asks paid as shown. The house kept 7% on average, 5% typically, never less than 0.2%; no
-  payment more than 0.2 cents over that line's own buyers. 153 finished games by the minute: every simple rule (out at +20%,
-  at -20%, after a jump, after a drop, at any minute) gives back less than was staked. Football: the market moves 15 to 55 s
-  before ESPN's score does, so knowing 5 to 30 s before ESPN loses too.
+- **Measured 2026-12-23** (`~/cfb-pickem-private/cashout-20261223`): six games in play that night, every line people would
+  hold, 106,000 looks: an amount 92.5% of the time, 5% no fair price, 1% worth nothing, 1.3% waiting after a score; last two
+  minutes 54%, and 35% worth nothing. 87% of asks paid as shown. The house kept 8% on average, 5.5% typically; 0.13% of payments
+  were over that line's own buyers, by 1.4 cents at most (a harder line paid more). 153 finished games by the minute: every
+  simple rule (out at +20%, at -20%, after a jump, after a drop, at any minute) gives back less than was staked. The market
+  moves 15 to 55 s before ESPN's football score does, and knowing a score 5 to 30 s before ESPN loses too.
 - Tests: `tools/casino/sql/cash_out.test.sql`, `cash_title.test.sql`, `tools/casino/cashout.test.mjs`,
   `tools/casino/cashout-race.mjs` and `e2e/cashout.mjs` (lite stack).
 
