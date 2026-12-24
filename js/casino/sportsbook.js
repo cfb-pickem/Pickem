@@ -17,7 +17,7 @@ import { mountCashout } from './cashout.js';
 import { mountMany } from './cashmany.js';
 
 const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
-const ANSWER_MS = 6000, BOARD_MS = 12000, OLD_MS = 20000, FINGER_MS = 5000;   // no answer by then (live prices, the whole tab): ask again; live prices older than this are off; no tap lasts longer
+const ANSWER_MS = 6000, BOARD_MS = 12000, OLD_MS = 20000, FINGER_MS = 10000;   // no answer by then (live prices, the whole tab): ask again; live prices older than this are off; no tap lasts longer
 
 const CSS = `
 .csb{max-width:44rem;margin:0 auto;color:var(--cz-ivory,#efe8d6);padding-bottom:6rem}
@@ -119,7 +119,7 @@ export default function mount(el, casino) {
   const liveGame = id => liveNow().find(g => g.id === id);
   // A finger on the glass: nothing it could be pressing is redrawn until it lifts. Safari drops the tap otherwise.
   // held(fn): is one down? Then fn runs when it's gone. Every pane and the slip draw through this.
-  // iOS doesn't always say a finger lifted (a swipe to another app), so one counts for five seconds at most.
+  // iOS doesn't always say a finger lifted (a swipe to another app), so one counts for ten seconds at most.
   let finger = false, lifting = 0;
   const later = new Set();
   const steady = {
@@ -264,21 +264,24 @@ export default function mount(el, casino) {
   }
 
   // A phone that slept or lost its signal can wait on one answer forever, and everything below waits with it: a few seconds, then ask again.
-  // Answers can pass each other on the way, too: one older than what's on the screen is dropped (null).
-  let newest = 0;
+  // Answers can pass each other on the way, too: the newest live scores and prices win, whichever question they came with.
+  let gotAll = 0, gotLive = 0;
   async function hear(fn, ms) {
     let t; const s = await Promise.race([casino.rpc(fn), new Promise((_, no) => { t = setTimeout(() => no(new Error('No connection right now. Trying again.')), ms); })]).finally(() => clearTimeout(t));
-    const at = new Date(s.now).getTime();
-    if (at < newest) return null;
-    newest = at; heard = Date.now(); skew = at - heard;
+    heard = Date.now(); skew = new Date(s.now) - heard;
     return s;
   }
+  // my bets on games being played read the same score as the board
+  const sameScore = () => { for (const t of st.open || []) for (const l of t.legs || []) { const g = !l.result && (st.live || []).find(x => x.id === l.game); if (g) Object.assign(l, { status: g.status, detail: g.detail, home_score: g.home_score, away_score: g.away_score }); } };
   async function refresh() {
     const before = games();
     try {
       const s = await hear('casino_sports_state', BOARD_MS);
-      if (!s) return;
-      st = s;
+      const at = Date.parse(s.now);
+      if (at < gotAll) return;
+      gotAll = at;
+      if (at < gotLive) { s.live = st.live; s.live_on = st.live_on; } else gotLive = at;
+      st = s; sameScore();
       for (const k of moved(before, games())) hot.set(k, Date.now() + MOVED_MS);
     } catch (e) {
       drawBoard(); slip.requote();   // the ages keep counting, so old lines look old
@@ -297,10 +300,9 @@ export default function mount(el, casino) {
   // the live games only: scores, prices, and what became of my last live bet
   async function prices() {
     const s = await hear('casino_sports_live_state', ANSWER_MS);
-    if (!s || !st) return s || {};
-    st.live = s.live; st.live_on = s.live_on;
-    // my bets on those games read the same score as the board
-    for (const t of st.open || []) for (const l of t.legs || []) { const g = !l.result && s.live.find(x => x.id === l.game); if (g) Object.assign(l, { status: g.status, detail: g.detail, home_score: g.home_score, away_score: g.away_score }); }
+    const at = Date.parse(s.now);
+    if (!st || at < gotLive) return s;
+    gotLive = at; st.live = s.live; st.live_on = s.live_on; sameScore();
     casino.setBalance(s.balance, { bg: true });
     drawBoard(); drawBets(); slip.requote();
     return s;

@@ -1026,7 +1026,7 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
     (ESPN sent 6:41, 2:40, 6:39, 6:41 that day). The raw clock still decides when betting closes. The main line moves as soon as another
     is 4 cents nearer to even; before, a total could sit 4 points off the market. The minute tick leaves a live score alone while the
     program is alive (35 seconds). The page gives an answer 6 seconds, then asks again (one lost answer used to stop the prices until a
-    reload), a finger counts for 5 seconds at most, prices nobody confirmed for 20 seconds go off with "no connection", and My bets
+    reload), a finger counts for 10 seconds at most, prices nobody confirmed for 20 seconds go off with "no connection", and My bets
     follows the board every 4 seconds while a bet of yours is being played. Test: `tools/casino/e2e/sportsfresh.mjs`.
   - *Matching*: both teams (nickname and, in college, school) and the start time, exactly one candidate, and then the
     market's own score has to agree with ESPN's (football: the same; basketball: within 4).
