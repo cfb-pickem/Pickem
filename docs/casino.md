@@ -1124,7 +1124,7 @@ about futures, other sports, movies, politics, money, crypto and tech.
 - **The reader** is `tools/casino/markets/run.mjs`, LaunchAgent `com.pickem.markets` on the Mac (copy in `~/pickem-markets`,
   put there by `install.sh`). Plain code, no model. Every question about every 15 minutes, every price every 5, prices of what
   somebody is looking at every 3 seconds, results of open tickets every 3 minutes. It asks for waiting bets in that
-  same call; with nobody at the board it says hello every 10 seconds, every 30 when nobody is in the casino at all. It hands everything to `casino_mkt_push()`,
+  same call; with nobody at the board it says hello every 10 seconds, every 25 when nobody is in the casino at all. It hands everything to `casino_mkt_push()`,
   which decides everything about money. If it stops, the board empties itself within 15 minutes and nothing new can be bet.
 - **What's listed**: at least $5,000 on the book, $5,000 traded ever and $500 traded today; $50 or more waiting on both sides
   within 4 cents; a side that costs 3 to 95. Busiest first, repeats of one theme pushed down. The front is a few of each.

@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { read, rankAll, top, result, settling } from './logic.mjs';
 
-const CATALOG_MS = 15 * 60000, BOOKS_MS = 5 * 60000, RESULTS_MS = 3 * 60000, LOOP_MS = 3000, NEAR_MS = 10000, IDLE_MS = 30000;   // looking at the board, in the casino, nobody around
+const CATALOG_MS = 15 * 60000, BOOKS_MS = 5 * 60000, RESULTS_MS = 3 * 60000, LOOP_MS = 3000, NEAR_MS = 10000, IDLE_MS = 25000;   // looking at the board, in the casino, nobody around (under the 30 s after which the API drops its database connection)
 const LIQUID = 5000;   // dollars: thinner questions than this have prices nobody is watching
 const GAMMA = process.env.MARKETS_GAMMA || 'https://gamma-api.polymarket.com', CLOB = process.env.MARKETS_CLOB || 'https://clob.polymarket.com';
 const dry = process.argv.includes('--dry');
