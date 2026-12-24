@@ -868,10 +868,25 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   ESPN scoreboard shape, read and settled by the same code; a league is a row in `casino_sports_leagues` (`active`).
   Spread, moneyline ("To win"), total. One pick is a single, 2 to 6 picks from different games one parlay. Pregame only.
 - **Off switch**: `tools/casino/sportsbook.sh off` (`on`, `status`). No board, no bets; open tickets still settle.
-- **Lines**: `casino_sports_feed_tick()` in the minute tick reads up to 3 scoreboard days a minute from ESPN: every 2 to
-  3 minutes around kickoffs and live tickets, 10 for today and tomorrow, 30 further out. Both sides of a market must agree
-  or it isn't offered; a missing spread or total price is -110; a missing moneyline isn't offered. A line not re-read
-  within 45 minutes is hidden and can't be bet. Our first read decides who is "home", so a neutral-site swap can't flip a bet.
+- **Lines** (faster since 20261224100000): `casino_sports_feed_tick()` in the minute tick reads up to 8 scoreboard days a
+  minute from ESPN (`casino_sports_due()`): every minute while a game is on, about to start (15 min) or waiting for its
+  second final read; every 2 within 3 hours of a start; 5 for today and tomorrow; 15 further out; 30 to 60 for days with
+  no games. CFB looks 14 days ahead, NFL 8, NBA and college basketball 5. Both sides of a market must agree or it isn't
+  offered; a missing spread or total price is -110; a missing moneyline isn't offered. `lines_at` is when a line was last
+  read: 45 minutes old (15 within 3 hours of the start) and it's hidden and can't be bet. Our first read decides who is
+  "home", so a neutral-site swap can't flip a bet. How ESPN behaves (measured 12-23): its page cache is 1 to 90 seconds,
+  its own pregame lines move a few times an hour per game at most, and it drops a game's odds from the scoreboard at kickoff.
+- **The page** refreshes itself every 30 seconds, 15 while a game is on, shows "Lines updated ... ago" per day, marks a
+  price that just moved, lists live and just-finished scores per league, and shows each open leg as winning, losing,
+  "Needs 12 more" and so on (`standing()`; the server still decides). An empty league says when its next game is.
+- **It mends itself, in SQL, no model anywhere**: a failed read is retried after 1, 2, 4, 8, 15 minutes, every other time
+  on ESPN's second host (`site.web.api.espn.com`, same JSON). A board whose games or lines all vanish at once is treated
+  as a changed page: last good lines stay with their own age and run out; one pulled line is hidden at once. One bad game,
+  board or ticket never stops the others. A game with money on it that left its day is asked for by id (`/scoreboard/<id>`).
+  `casino_sports_heal()` (service role, idempotent) ends a read hung on its lock for 5+ minutes, puts back missing job
+  rows, re-reads days with overdue bets, and does the minute tick's work when that has stopped. The Mac's uptime watchdog
+  calls it whenever `casino_sports_health()` isn't clean, and texts Charlie, once per problem, only when `problems` is
+  still not empty 30 minutes later. New days, seasons, bowls and moved games come from the calendar and ESPN; nothing to maintain.
 - **Betting** (`casino_sports_bet` -> `casino_sports_place`): the page sends the line and price the player saw; if either
   moved, or a game closed, nothing is taken and the current quotes come back. Closes at the scheduled kickoff by server
   time, or at once when ESPN or the pool's own `all_games` says the game started. `key` makes a double tap one ticket. The
@@ -884,10 +899,11 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   the throw-out, the Lord, the heist ("finish first") and the house card behave; the leaderboard ranks by wallet + riding.
   Bowl Mania's tiebreak still reads the wallet alone (Charlie's call). A seizure takes the wallet; open tickets finish. A lost ticket moves no
   money, so a trigger on the ticket runs the VIP and Lord checks.
-- **Settling** (`casino_sports_settle`, every minute): only a final read twice, 4+ minutes apart. Push or called-off legs drop out of a
+- **Settling** (`casino_sports_settle`, every minute and right after each read): only a final read twice, 3+ minutes apart (paid about 4 minutes after ESPN says final). Push or called-off legs drop out of a
   parlay; nothing left = the stake back. Overtime counts. No result 48 hours after kickoff = refund, but not while our own
   reads are failing. All web reads come before any write in the feed job, so a known start is committed at once. A final that changes after payout is flagged (`casino_sports_health()`), never clawed back.
-- **Watchdog**: uptime services `sportsbook` (ticket overdue 8+ hours, or no good read in an hour) and `sportsbook-scores`
+- **Watchdog**: uptime services `sportsbook` (`casino_sports_health()->'problems'`: ticket overdue 8+ hours, no good read in an hour,
+  the minute tick dead 30+ minutes, a day unreadable for over an hour, games in 4 hours with no lines at all) and `sportsbook-scores`
   (a corrected final that would have graded a bet differently).
 - **Never reads picks**: of the pool's tables only `all_games."Status"`.
-- Tests: `tools/casino/run.sh sportsbook`, `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).
+- Tests: `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).

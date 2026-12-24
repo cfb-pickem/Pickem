@@ -2,7 +2,7 @@
 // The payout numbers are the same hand-worked ones as sql/sportsbook.test.sql: page and server must agree.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payout, quote, pickText, toggle, requote, byDay, gameText, spreadText, priceText } from '../../js/casino/sportsLogic.js';
+import { payout, quote, pickText, toggle, requote, byDay, gameText, spreadText, priceText, standing, agoText, moved } from '../../js/casino/sportsLogic.js';
 
 test('payouts match the server, rounded down', () => {
   for (const [stake, prices, want] of [[100, [-110], 190], [110, [-110], 210], [100, [150], 250], [100, [-358], 127], [100, [100], 200],
@@ -53,4 +53,28 @@ test('days and scores', () => {
   assert.equal(gameText({ ...l, status: 'in', away_score: 7, home_score: 3, detail: '4:12 - 2nd' }), 'GB 7, CHI 3 (4:12 - 2nd)');
   assert.equal(gameText({ ...l, status: 'final', away_score: 7, home_score: 3 }), 'GB 7, CHI 3 (final)');
   assert.equal(gameText({ ...l, status: 'off' }), 'GB at CHI: called off');
+});
+
+test('where a leg stands while the game is on', () => {
+  const l = { status: 'in', home_score: 10, away_score: 7, result: null }, say = x => { const s = standing({ ...l, ...x }); return s && `${s.kind}: ${s.text}`; };
+  assert.equal(say({ market: 'spread', pick: 'home', line: -3.5 }), 'lose: Losing');
+  assert.equal(say({ market: 'spread', pick: 'away', line: 3.5 }), 'win: Winning');
+  assert.equal(say({ market: 'spread', pick: 'home', line: -3 }), 'even: Tied with the line');
+  assert.equal(say({ market: 'ml', pick: 'home', line: null }), 'win: Winning');
+  assert.equal(say({ market: 'total', pick: 'over', line: 48.5 }), 'even: Needs 32 more', '17 + 32 = 49');
+  assert.equal(say({ market: 'total', pick: 'over', line: 48 }), 'even: Needs 32 more', '48 would push');
+  assert.equal(say({ market: 'total', pick: 'over', line: 16.5 }), 'win: Winning');
+  assert.equal(say({ market: 'total', pick: 'under', line: 48.5 }), 'win: Winning, 31 to spare', '17 + 31 = 48');
+  assert.equal(say({ market: 'total', pick: 'under', line: 16.5 }), 'lose: Losing');
+  assert.equal(say({ market: 'spread', pick: 'home', line: -3.5, status: 'final' }), 'lose: Lost');
+  assert.equal(say({ market: 'ml', pick: 'home', status: 'final' }), 'win: Won, paying soon');
+  assert.equal(say({ market: 'ml', pick: 'home', status: 'pre', home_score: null, away_score: null }), null);
+  assert.equal(say({ market: 'ml', pick: 'home', result: 'win' }), null, 'settled: the result says it');
+});
+
+test('ages and moved lines', () => {
+  const t0 = Date.now(), at = s => agoText(new Date(t0 - s * 1000).toISOString(), t0);
+  assert.deepEqual([3, 42, 100, 1500, 7200, -5].map(at), ['just now', '40 sec ago', '2 min ago', '25 min ago', '2 hr ago', 'just now']);
+  assert.deepEqual([...moved([g], [{ ...g, spread: { ...g.spread, line: -4 }, ml: { home: -180, away: 145 } }])], ['1 spread home', '1 spread away', '1 ml away']);
+  assert.equal(moved([g], [g, { ...g, id: 2 }]).size, 0, 'a new game has not moved');
 });

@@ -26,6 +26,9 @@ const ev = (i, { state = 'pre', hs = 0, as = 0, sp = -3.5, px = -110 } = {}) => 
         total: { over: { close: { line: 'o48.5', odds: '-104' } }, under: { close: { line: 'u48.5', odds: '-115' } } },
         moneyline: { home: { close: { odds: '-179' } }, away: { close: { odds: '+150' } } } }] : [] }] };
 };
+const live = { ...ev(0, { state: 'in', hs: 38, as: 41 }), id: '9900', date: new Date(Date.now() - 36e5).toISOString() };
+live.competitions[0].competitors[0].team = { id: 'x1', abbreviation: 'ASU', shortDisplayName: 'Arizona St' };
+live.competitions[0].competitors[1].team = { id: 'x2', abbreviation: 'IDHO', shortDisplayName: 'Idaho' };
 const feed = (evs, at = 'now()') => sql(`select casino_sports_apply('nfl', current_date + 1, $j$${JSON.stringify({ events: evs })}$j$, ${at})`);
 const final = (i, hs, as) => { feed([ev(i, { state: 'post', hs, as })], "now() + interval '30 hours'"); feed([ev(i, { state: 'post', hs, as })], "now() + interval '31 hours'"); return sql("select casino_sports_settle(now() + interval '31 hours')"); };
 
@@ -46,7 +49,22 @@ try {
   await noHorizontalScroll(page, 'the board');
   const bad = await page.locator('.csb-o:visible, .cz-tab:visible').evaluateAll(bs => bs.filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1 || b.scrollWidth > b.clientWidth + 1; }).map(b => b.innerText));
   ok(!bad.length, `every button and tab fits its box ${bad.join(' | ')}`);
+  ok(/Lines updated (just now|\d+ sec ago)/.test(await t('sports-age').first().innerText()), 'the board says how old its lines are');
+  // nobody touches the page: a moved line and a live score arrive by themselves, and a college tab with nothing says so
+  feed([ev(0, { px: -112 }), ev(1), ev(2), ev(3)]);
+  sql(`select casino_sports_apply('cbb', current_date, $j$${JSON.stringify({ events: [live] })}$j$, now())`);
+  await page.waitForFunction(() => /-112/.test(document.querySelector('.csb-o[data-g="9000"][data-m="spread"][data-p="home"]')?.innerText || ''), null, { timeout: 40000 });
+  ok(await odd(0, 'spread', 'home').evaluate(b => b.classList.contains('is-moved')) && !(await odd(0, 'spread', 'away').evaluate(b => b.classList.contains('is-moved'))), 'the line moved on its own, and only that button is marked');
   await shot('1-board');
+  await t('sports-league-cbb').click();
+  const lv = await t('sports-live').innerText();
+  ok(/Idaho/.test(lv) && /41/.test(lv) && /4:12 - 2nd/.test(lv), `a live score on the board: ${lv.replace(/\s+/g, ' ')}`);
+  ok(/College basketball: no games in the next few days/.test(await t('sports-empty').innerText()), 'an empty league says why');
+  await noHorizontalScroll(page, 'live scores');
+  await shot('1b-live');
+  await t('sports-league-nfl').click();
+  feed([0, 1, 2, 3].map(i => ev(i)));
+  await page.waitForFunction(() => /-110/.test(document.querySelector('.csb-o[data-g="9000"][data-m="spread"][data-p="home"]')?.innerText || ''), null, { timeout: 40000 });
 
   // a single, double tapped
   await odd(0, 'spread', 'home').click();
@@ -94,6 +112,7 @@ try {
   await t('sports-view-bets').click();
   await page.waitForFunction(() => /GB 7, CHI 10 \(4:12 - 2nd\)/.test(document.querySelector('[data-testid="sports-bets"]').innerText));
   ok(await t('sports-ticket').count() === 3, 'three open tickets, with a live score');
+  ok(/Losing/.test(await t('sports-ticket').last().innerText()), 'Bears up 3, laying 3.5: losing');
   await noHorizontalScroll(page, 'my bets');
   await shot('5-open');
   final(0, 27, 24);   // Bears by 3 lose -3.5; 51 is over 48.5

@@ -327,7 +327,7 @@ select pg_temp.board(jsonb_build_array(pg_temp.ev(305, ko => pg_temp.ko() + inte
 select pg_temp.check((pg_temp.bet(pg_temp.par(305), 100, t => pg_temp.ko() + interval '2 days')->>'ok')::boolean, 'rescheduled: open again');
 
 -- ---------- the reading list ----------
-select pg_temp.eq((select count(*)::int from public.casino_sports_due(now())), 3, 'three reads a minute at most');
+select pg_temp.eq((select count(*)::int from public.casino_sports_due(now())), 8, 'eight reads a minute at most');
 select pg_temp.check((select count(*) from public.casino_sports_due(now()) where league = 'nfl') >= 0, 'due() runs');
 
 -- ---------- two phones, one wallet: the same slip and an overdraft, for real ----------
@@ -357,7 +357,7 @@ select pg_temp.eq(dblink_is_busy('c2'), 0, 'a bet goes through while the feed is
 select pg_temp.check((select r::jsonb->>'ok' from dblink_get_result('c2') x(r text)) = 'true', 'and it is placed');
 select * from dblink_get_result('c2') x(r text);
 select dblink_exec('c1', 'rollback');
-select pg_temp.check(pg_get_functiondef('public.casino_sports_apply'::regproc) like '%for no key update%', 'casino_sports_apply takes the light lock');
+select pg_temp.check(pg_get_functiondef('public.casino_sports_apply_board'::regproc) like '%for no key update%', 'casino_sports_apply takes the light lock');
 -- 3. A result read once, then gone from the board: refunded after the window, not stuck.
 select pg_temp.board(jsonb_build_array(pg_temp.ev(401, odds => pg_temp.odds('-3', '-110', '-110', '45', '-110', '-110', '-180', '+150')), pg_temp.ev(402, odds => pg_temp.odds('-3', '-110', '-110', '45', '-110', '-110', '-180', '+150'))), now());
 insert into o values ('once1', (pg_temp.bet(pg_temp.par(401), 100) #>> '{ticket,id}')::bigint), ('once2', (pg_temp.bet(pg_temp.par(402), 100) #>> '{ticket,id}')::bigint);

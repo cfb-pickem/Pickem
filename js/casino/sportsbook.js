@@ -3,12 +3,13 @@
 // casino_sports_state() is the whole tab: the games still open with their lines, and my own tickets.
 // casino_sports_bet() takes the slip with the line and price the player saw; if either moved it takes nothing
 // and sends the new ones, and the button becomes "Take the new price". Lines, closing times, limits, payouts and
-// settling are all the server's (supabase/migrations/*_casino_sportsbook.sql). One pick is a single, 2 to 6 a parlay.
+// settling are all the server's (supabase/migrations/*_casino_sportsbook.sql, *_casino_sports_*.sql). The page asks again by
+// itself: every 15 seconds while a game is on, every 30 otherwise. One pick is a single, 2 to 6 a parlay.
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
-import { payout, priceText, spreadText, quote, pickText, toggle, requote, byDay, timeText, gameText, RESULT } from './sportsLogic.js';
+import { payout, priceText, spreadText, quote, pickText, toggle, requote, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, RESULT } from './sportsLogic.js';
 
-const POLL_MS = 45000;
+const POLL_MS = 30000, POLL_LIVE_MS = 15000, MOVED_MS = 20000;
 
 const CSS = `
 .csb{max-width:44rem;margin:0 auto;color:var(--cz-ivory,#efe8d6);padding-bottom:6rem}
@@ -19,6 +20,14 @@ const CSS = `
 .csb-lg button[aria-pressed="true"]{color:var(--cz-ivory,#efe8d6);border-color:var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel-2,#1a201c)}
 .csb-day{font:500 .8rem/1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e);margin:1rem .1rem .45rem}
 .csb-day:first-child{margin-top:.2rem}
+.csb-day{display:flex;justify-content:space-between;align-items:baseline;gap:.75rem}
+.csb-day small{font:400 .74rem/1 'Roboto',sans-serif;letter-spacing:0;text-transform:none;color:var(--cz-muted,#a29d8e)}
+.csb-lv{display:grid;grid-template-columns:minmax(0,1fr) 2.4rem minmax(5.4rem,auto);gap:.15rem .6rem;align-items:center}
+.csb-lv b{font:500 1.15rem/1.2 'Oswald',sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+.csb-lv i{font-style:normal;font-size:.8rem;line-height:1.35;text-align:right;grid-column:3;grid-row:1/3;color:var(--cz-brass-hi,#dfbd6e)}
+.csb-lv .is-behind{color:var(--cz-muted,#a29d8e)}
+.csb-lv.is-over i{color:var(--cz-muted,#a29d8e)}
+.csb-o.is-moved{border-color:var(--cz-brass-hi,#dfbd6e)}
 .csb-g{background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r,10px);padding:.5rem .6rem .6rem;margin-bottom:.5rem}
 .csb-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,4.3rem));gap:.35rem;align-items:center}
 .csb-row+.csb-row{margin-top:.35rem}
@@ -56,12 +65,13 @@ const CSS = `
 .csb-tk .won{color:var(--cz-win,#7cc48a)}.csb-tk .lost{color:var(--cz-loss,#e07b6e)}.csb-tk .refunded{color:var(--cz-muted,#a29d8e)}
 .csb-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1rem .6rem;padding:.35rem 0 0;font-size:.9rem;line-height:1.3}
 .csb-l small{grid-column:1/-1;color:var(--cz-muted,#a29d8e);font-size:.78rem}
-.csb-l .r-win{color:var(--cz-win,#7cc48a)}.csb-l .r-lose{color:var(--cz-loss,#e07b6e)}.csb-l .r-push,.csb-l .r-void{color:var(--cz-muted,#a29d8e)}
+.csb-l .r-win{color:var(--cz-win,#7cc48a)}.csb-l .r-lose{color:var(--cz-loss,#e07b6e)}.csb-l .r-push,.csb-l .r-void,.csb-l .r-even{color:var(--cz-muted,#a29d8e)}
 `;
 
 const RULES = `<details class="csb-rules" data-testid="sports-rules"><summary>How it works</summary><ul>
 <li>Pick a side. One pick is a single bet. Two to six picks, from different games, make one parlay: every pick has to win.</li>
 <li>Your line and price lock when you place the bet. Betting closes at kickoff.</li>
+<li>Lines and scores refresh by themselves. A price that just moved gets a gold edge.</li>
 <li>Overtime counts. A tie with the line is a push: a single gets its stake back, a parlay drops that pick and pays on the rest.</li>
 <li>A game that's called off, or has no result 48 hours after it was due to start, counts like a push.</li>
 <li>Payouts round down to a whole Picky Buck. One ticket pays <span data-maxpay></span> at most, and you can have <span data-maxopen></span> open.</li>
@@ -95,7 +105,8 @@ export default function mount(el, casino) {
         <button type="button" class="cz-btn" data-go data-testid="sports-place">Place bet</button></div>
     </div></div></div>`;
   const $ = q => el.querySelector(q);
-  let st = null, league = '', view = 'games', slip = [], key = newKey(), open = false, busy = false, msg = '';
+  let st = null, league = '', view = 'games', slip = [], key = newKey(), open = false, busy = false, msg = '', skew = 0, hot = new Map();
+  const serverNow = () => Date.now() + skew;
   const bet = casino.betInput($('[data-bet]'), { testid: 'sports-bet' });
   const games = () => (st && st.games) || [];
   const gameOf = id => games().find(g => g.id === id);
@@ -104,23 +115,50 @@ export default function mount(el, casino) {
   const btn = (g, market, pick, top) => {
     const q = quote(g, market, pick), on = slip.some(l => l.game === g.id && l.market === market && l.pick === pick);
     if (!q) return '<button type="button" class="csb-o" disabled aria-label="Not offered">-</button>';
-    return `<button type="button" class="csb-o" data-g="${g.id}" data-m="${market}" data-p="${pick}" aria-pressed="${on}"
+    return `<button type="button" class="csb-o${hot.get(`${g.id} ${market} ${pick}`) > Date.now() ? ' is-moved' : ''}" data-g="${g.id}" data-m="${market}" data-p="${pick}" aria-pressed="${on}"
       aria-label="${esc(pickText({ market, pick, line: q.line }, g))} at ${priceText(q.price)}">${top ? `${top(q.line)}<small>${priceText(q.price)}</small>` : priceText(q.price)}</button>`;
   };
+  const liveOf = lg => ((st && st.live) || []).filter(g => g.league === lg);
+  const liveRow = g => {
+    const over = g.status === 'final', old = !over && serverNow() - new Date(g.seen) > 180000, d = g.home_score - g.away_score;
+    const side = (name, score, behind) => `<span class="csb-t${behind ? ' is-behind' : ''}">${esc(name)}</span><b${behind ? ' class="is-behind"' : ''}>${score}</b>`;
+    return `<article class="csb-g csb-lv${over ? ' is-over' : ''}" data-testid="sports-live">${side(g.away, g.away_score, d > 0)}<i>${
+      over ? 'Final' : esc(g.detail || 'On now')}${old ? `<br>as of ${agoText(g.seen, serverNow())}` : ''}</i>${side(g.home, g.home_score, d < 0)}</article>`;
+  };
+  function emptyText() {
+    const l = (st.leagues || []).find(x => x.key === league) || {};
+    return l.next_at ? `${esc(l.label)}: no lines right now. The next game is ${dayTimeText(l.next_at)}. Lines usually go up the day before.`
+      : `${esc(l.label || 'This one')}: no games in the next few days.`;
+  }
   function drawBoard() {
     if (!st) return;
-    const lgs = (st.leagues || []).filter(l => games().some(g => g.league === l.key));
-    if (!lgs.some(l => l.key === league)) league = lgs[0] ? lgs[0].key : '';
-    $('.csb-lg').innerHTML = lgs.length < 2 ? '' : lgs.map(l =>
+    const lgs = st.leagues || [], has = l => games().some(g => g.league === l.key);
+    if (!lgs.some(l => l.key === league)) league = (lgs.find(has) || lgs.find(l => liveOf(l.key).length) || lgs[0] || { key: '' }).key;
+    $('.csb-lg').innerHTML = !st.enabled || lgs.length < 2 ? '' : lgs.map(l =>
       `<button type="button" data-lg="${l.key}" aria-pressed="${l.key === league}" data-testid="sports-league-${l.key}">${esc(l.label)}</button>`).join('');
-    const mine = games().filter(g => g.league === league);
-    $('[data-board]').innerHTML = !st.enabled ? '<p class="csb-none" data-testid="sports-closed">The sportsbook is closed right now. Bets already placed still pay.</p>'
-      : !mine.length ? '<p class="csb-none">No games with lines right now. Check back in a bit.</p>'
-      : byDay(mine).map(d => `<h3 class="csb-day">${d.label}</h3>` + d.games.map(g => `<article class="csb-g" data-testid="sports-game">
+    const mine = games().filter(g => g.league === league), on = liveOf(league);
+    // a day's lines are read together: its age is its oldest line's
+    const oldest = gs => gs.reduce((t, g) => (g.lines_at < t ? g.lines_at : t), gs[0].lines_at);
+    paint(!st.enabled ? '<p class="csb-none" data-testid="sports-closed">The sportsbook is closed right now. Bets already placed still pay.</p>'
+      : (on.length ? `<h3 class="csb-day">Scores</h3>${on.map(liveRow).join('')}` : '')
+      + (!mine.length ? `<p class="csb-none" data-testid="sports-empty">${emptyText()}</p>`
+      : byDay(mine).map(d => `<h3 class="csb-day">${d.label}<small data-testid="sports-age" data-at="${oldest(d.games)}"></small></h3>` + d.games.map(g => `<article class="csb-g" data-testid="sports-game">
         <div class="csb-row csb-hd"><span>${timeText(g.start_at)}</span><span>Spread</span><span>To win</span><span>Total</span></div>
         <div class="csb-row"><span class="csb-t">${esc(g.away)}</span>${btn(g, 'spread', 'away', spreadText)}${btn(g, 'ml', 'away')}${btn(g, 'total', 'over', n => `O ${n}`)}</div>
         <div class="csb-row"><span class="csb-t">${esc(g.home)}</span>${btn(g, 'spread', 'home', spreadText)}${btn(g, 'ml', 'home')}${btn(g, 'total', 'under', n => `U ${n}`)}</div>
-        ${g.title ? `<div class="csb-hd" style="margin-top:.4rem">${esc(g.title)}</div>` : ''}</article>`).join('')).join('');
+        ${g.title ? `<div class="csb-hd" style="margin-top:.4rem">${esc(g.title)}</div>` : ''}</article>`).join('')).join('')));
+  }
+  // Only touch the page when something changed, and never under a finger: a tap must not lose its button.
+  let shown = '', finger = false, later = null;
+  function paint(html) {
+    if (finger) { later = html; return; }
+    if (html !== shown) { $('[data-board]').innerHTML = html; shown = html; }
+    ages();
+  }
+  const ages = () => el.querySelectorAll('[data-at]').forEach(x => { const t = `Lines updated ${agoText(x.dataset.at, serverNow())}`; if (x.textContent !== t) x.textContent = t; });
+  $('[data-board]').addEventListener('pointerdown', () => { finger = true; });
+  for (const up of ['pointerup', 'pointercancel']) {
+    document.addEventListener(up, () => { if (finger) setTimeout(() => { finger = false; if (later !== null) { const h = later; later = null; paint(h); } }, 50); });
   }
 
   // ---------- the slip
@@ -149,10 +187,11 @@ export default function mount(el, casino) {
   const setSlip = next => { slip = next; key = newKey(); msg = ''; drawSlip(); };
 
   // ---------- my bets
+  const now = l => { const s = standing(l); return s ? `<span class="r-${s.kind}" data-testid="sports-standing">${s.text}</span>` : '<span></span>'; };
   const ticket = t => `<article class="csb-tk" data-testid="sports-ticket" data-status="${t.status}">
     <header><b>${t.legs.length === 1 ? 'Single' : `${t.legs.length}-pick parlay`}</b><b class="${t.status}">${
       t.status === 'open' ? `${fmt(t.stake)} to get ${fmt(t.pays)}` : t.status === 'won' ? `Won ${fmt(t.payout)}` : t.status === 'refunded' ? `${fmt(t.payout)} back` : `Lost ${fmt(t.stake)}`}</b></header>
-    ${t.legs.map(l => `<div class="csb-l"><span>${esc(pickText(l, l))} (${priceText(l.price)})</span>${l.result ? `<span class="r-${l.result}">${RESULT[l.result]}</span>` : '<span></span>'}
+    ${t.legs.map(l => `<div class="csb-l"><span>${esc(pickText(l, l))} (${priceText(l.price)})</span>${l.result ? `<span class="r-${l.result}">${RESULT[l.result]}</span>` : now(l)}
       <small>${esc(gameText(l))}</small></div>`).join('')}</article>`;
   function drawBets() {
     const o = (st && st.open) || [], s = (st && st.settled) || [];
@@ -162,10 +201,14 @@ export default function mount(el, casino) {
   }
 
   async function refresh() {
+    const before = games();
     try {
       st = await casino.rpc('casino_sports_state');
+      skew = new Date(st.now) - Date.now();
+      for (const k of moved(before, games())) hot.set(k, Date.now() + MOVED_MS);
     } catch (e) {
-      if (!st) $('[data-board]').innerHTML = `<p class="csb-none">${esc(e.message)}</p>`;
+      drawBoard();   // the ages keep counting, so old lines look old
+      if (!st) paint(`<p class="csb-none">${esc(e.message)}</p>`);
       return;
     }
     casino.setBalance(st.balance, { bg: true });
@@ -203,6 +246,7 @@ export default function mount(el, casino) {
   }
 
   el.addEventListener('click', e => {
+    finger = false; later = null;   // the tap has landed: redraw freely
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.view) {
@@ -226,7 +270,11 @@ export default function mount(el, casino) {
   $('[data-bet]').addEventListener('change', () => drawSlip());
   document.addEventListener('casino:balance', () => { if (open) drawSlip(); });
   const showing = () => !document.hidden && !el.hidden;
-  setInterval(() => { if (showing() && !busy) refresh(); }, POLL_MS);
+  // one timer, always the right length for what's on; a slow answer never stacks a second question on top
+  const playing = () => ((st && st.live) || []).some(g => g.status === 'in');
+  const again = () => setTimeout(async () => { try { if (showing() && !busy) await refresh(); } finally { again(); } }, playing() ? POLL_LIVE_MS : POLL_MS);
+  again();
+  setInterval(() => { if (showing()) ages(); }, 5000);
   document.addEventListener('visibilitychange', () => { if (showing() && !busy) refresh(); });
   document.querySelector('[data-tab="sportsbook"]')?.addEventListener('click', () => { if (st && !busy) refresh(); });
   refresh();

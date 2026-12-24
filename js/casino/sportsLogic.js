@@ -78,3 +78,37 @@ export function gameText(l) {
 }
 
 export const RESULT = { win: 'Won', lose: 'Lost', push: 'Push', void: 'Refunded' };
+
+/** Where an unsettled leg stands on the score right now: {kind: win|lose|even, text}, or null before the game. The server decides for real. */
+export function standing(l) {
+  if (l.result || l.home_score == null || l.away_score == null || (l.status !== 'in' && l.status !== 'final')) return null;
+  const h = l.home_score, a = l.away_score, line = Number(l.line) || 0, total = l.market === 'total';
+  const d = total ? (l.pick === 'over' ? h + a - line : line - h - a) : (l.pick === 'home' ? h - a : a - h) + (l.market === 'spread' ? line : 0);
+  const kind = d > 0 ? 'win' : d < 0 ? 'lose' : 'even';
+  if (l.status === 'final') return { kind, text: { win: 'Won, paying soon', lose: 'Lost', even: 'Push' }[kind] };
+  if (total && l.pick === 'over' && d <= 0) return { kind: 'even', text: `Needs ${Math.floor(-d) + 1} more` };   // not losing yet, just not there
+  if (total && l.pick === 'under' && d >= 0) return { kind: d > 0 ? 'win' : 'even', text: `Winning, ${Math.ceil(d) - 1 < 0 ? 0 : Math.ceil(d) - 1} to spare` };
+  return { kind, text: { win: 'Winning', lose: 'Losing', even: 'Tied with the line' }[kind] };
+}
+
+/** "just now", "40 sec ago", "3 min ago", "2 hr ago" */
+export function agoText(t, now) {
+  const s = Math.max(0, Math.round((now - new Date(t).getTime()) / 1000));
+  return s < 10 ? 'just now' : s < 90 ? `${Math.round(s / 10) * 10} sec ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} hr ago`;
+}
+
+/** Which buttons moved between two boards: Set of "game market pick". */
+export function moved(before, after) {
+  const out = new Set(), was = new Map(before.map(g => [g.id, g]));
+  for (const g of after) {
+    const o = was.get(g.id);
+    if (!o) continue;
+    for (const [m, picks] of [['spread', ['home', 'away']], ['ml', ['home', 'away']], ['total', ['over', 'under']]]) {
+      for (const p of picks) {
+        const a = quote(o, m, p), b = quote(g, m, p);
+        if (a && b && (a.line !== b.line || a.price !== b.price)) out.add(`${g.id} ${m} ${p}`);
+      }
+    }
+  }
+  return out;
+}
