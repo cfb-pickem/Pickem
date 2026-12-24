@@ -53,6 +53,7 @@ const CSS = `
 .cmk-k header b{font-weight:500;white-space:nowrap}
 .cmk-k .won{color:var(--cz-win,#7cc48a)}.cmk-k .lost{color:var(--cz-loss,#e07b6e)}.cmk-k .refunded,.cmk-k .sold{color:var(--cz-muted,#a29d8e)}
 .cmk-k p{margin:.15rem 0 0;font-size:.86rem;line-height:1.4}
+[data-testid="sports-bets"]:has(+.cmk:not(:empty)) .csb-none{display:none}
 .cmk-how{color:var(--cz-muted,#a29d8e);font-size:.8rem;line-height:1.5;margin:1rem .1rem 0}
 .cmk-how summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cz-ivory,#efe8d6)}
 .cmk-how li{margin:.25rem 0 .25rem 1rem;list-style:disc}

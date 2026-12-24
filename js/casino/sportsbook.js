@@ -253,11 +253,13 @@ export default function mount(el, casino) {
       t.status === 'open' ? `${fmt(t.stake)} to get ${fmt(t.pays)}` : t.status === 'won' ? `Won ${fmt(t.payout)}` : t.status === 'refunded' ? `${fmt(t.payout)} back` : `Lost ${fmt(t.stake)}`}</b></header>
     <div class="csb-l"><span>${esc(t.title)} (${priceText(t.price)})</span><span></span>${t.why || t.ties > 1 ? `<small>${esc(t.why || `Shared by ${t.ties}, so it pays that share.`)}</small>` : ''}</div></article>`;
   const card = t => (t.legs ? ticket(t) : future(t));
+  let nOpen = 0, nBoard = 0;
+  const countBets = () => { const n = nOpen + nBoard; $('[data-view="bets"]').textContent = n ? `My bets (${n})` : 'My bets'; };
   function drawBets() {
     const f = (st && st.futures) || [], newest = at => (a, b) => new Date(b[at]) - new Date(a[at]);
     const o = [...((st && st.open) || []), ...f.filter(t => t.status === 'open')].sort(newest('placed_at'));
     const s = [...((st && st.settled) || []), ...f.filter(t => t.status !== 'open')].sort(newest('settled_at'));
-    $('[data-view="bets"]').textContent = o.length ? `My bets (${o.length})` : 'My bets';
+    nOpen = o.length; countBets();
     $('[data-pane="bets"]').innerHTML = !o.length && !s.length ? '<p class="csb-none">No bets yet. Pick a game and lose something.</p>'
       : (o.length ? `<h3 class="csb-day">Open</h3>${o.map(card).join('')}` : '') + (s.length ? `<h3 class="csb-day">Settled</h3>${s.map(card).join('')}` : '');
   }
@@ -278,6 +280,8 @@ export default function mount(el, casino) {
     if (!busy) slip = requote(slip, quoteOf);
     drawBoard(); drawBets(); drawSlip();
     if (view === 'title') title.refresh();
+    if (view === 'markets') markets.show();
+    if (view === 'bets') markets.mine();
   }
 
   // the live games only: scores, prices, and what became of my last live bet
@@ -291,6 +295,7 @@ export default function mount(el, casino) {
     return s;
   }
 
+  const markets = mountMarkets($('[data-pane="markets"]'), casino, { tickets: $('[data-testid="mkt-bets"]'), onCount: n => { nBoard = n; countBets(); } });
   const title = mountTitle($('[data-pane="title"]'), casino, { onPlaced: () => refresh() });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const NOT_IN = { moved: 'The price moved. Nothing was bet.', closed: 'Betting paused on that game. Nothing was bet.', late: 'It took too long. Nothing was bet.' };
