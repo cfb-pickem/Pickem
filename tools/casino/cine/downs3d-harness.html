@@ -45,5 +45,6 @@ const out = document.createElement('canvas');
 function grab(type, q) { const g = tv.glcv, c = tv.cv; out.width = c.width; out.height = c.height; const k = out.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(g, 0, 0, out.width, out.height); if (!window.noHud) k.drawImage(c, 0, 0); return out.toDataURL(type, q); }
 // GPU time of a frame, honestly: draw n of them and make the GPU finish
 window.bench = (scene, t, n = 60) => { const gl = tv.gl, px = new Uint8Array(4); window.shot(scene, t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const a = performance.now(); let cpu = 0; for (let k = 0; k < n; k++) { const b = performance.now(); window.frame(scene, t + k / 60); cpu += performance.now() - b; } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return { ms: (performance.now() - a) / n, cpu: cpu / n }; };
+window.race = () => ({ A, v, plan, tv, intro: INTRO });   // downssound.mjs
 window.ready = true;
 </script></body></html>

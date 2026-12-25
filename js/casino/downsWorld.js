@@ -543,7 +543,7 @@ precision highp float; layout(location=0) in vec4 aP; layout(location=1) in vec4
   `#version 300 es
 precision highp float; in vec4 vC,vQ; in vec3 vW; in vec2 vR; out vec4 o; uniform vec3 uRt,uUp; ${LIGHT}
 void main(){ vec2 q=gl_PointCoord*2.-1.; q.y=-q.y; float r=length(q); vec3 V=normalize(vW-uEye),L=uNight>.5?(uLc[0]+uLc[1]+uLc[2]+uLc[3])*.35*reach(vW):uSunC*fixedVis(vW)*cloud(vW);
- if(vQ.z>2.5){ vec2 g=q+vQ.x*9.,s_=vec2(1.+.3*vQ.y); float a=texture(uNoise,g*.55).a,b_=texture(uNoise,g*.24+.4).a,w=(1.-smoothstep(.35,1.,r))*(1.-vQ.y); float k=max(smoothstep(.0,.06,a-(1.02-.42*w)),smoothstep(.0,.05,b_-(1.0-.33*w))),h=.16*w*w*(1.-vQ.y); float A=max(k*step(.05,w),h); if(A<.01) discard; o=vec4(finish(vC.rgb*mix(1.5,1.,k)*(L*.55+mix(uAmbH,uAmbT,.4)),vW)*A,A); return; }
+ if(vQ.z>2.5){ vec2 g=q+vQ.x*9.,s_=vec2(1.+.3*vQ.y); float a=texture(uNoise,g*.55).a,b_=texture(uNoise,g*.24+.4).a,w=(1.-smoothstep(.35,1.,r))*(1.-vQ.y); float k=max(smoothstep(.0,.06,a-(1.02-.42*w)),smoothstep(.0,.05,b_-(1.0-.33*w))),h=.16*w*w*(1.-vQ.y); float A=max(k*step(.05,w),h); if(A<.01) discard; o=vec4(finish(vC.rgb*mix(1.2,.8,k)*(L*.5+mix(uAmbH,uAmbT,.4)),vW)*A,A); return; }
  if(vQ.z>1.5){ float f=vQ.y*6.2832,c=cos(f*2.),k=abs(c)*.85+.15; q=vec2(q.x*cos(f)-q.y*sin(f),q.x*sin(f)+q.y*cos(f)); if(abs(q.x)>.66||abs(q.y)>.62*k) discard; o=vec4(finish(vC.rgb*(uAmbT*.8+L*(.35+.25*c)),vW),1.); return; }
  if(r>1.) discard; vec3 N=normalize(uRt*q.x+uUp*q.y-V*sqrt(max(0.,1.-r*r)));
  if(vQ.z>.5){ float a=atan(q.y,q.x)+vQ.x*6.28; if(r>.74+.16*sin(a*2.)+.10*sin(a*5.)) discard; o=vec4(finish(vC.rgb*(L*mix(max(dot(N,uSun),0.),1.,uNight*.6)+amb(N)),vW),1.); return; }

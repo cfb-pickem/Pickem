@@ -21,7 +21,6 @@ import { soundEnabled, setSoundEnabled, unlock, fanfare } from '../slotsound.js'
 import { Broadcast, looksOf, silksSvg, dress, clockOf, raceTimeText, zPost, smooth, TOWEL, TOWEL_INK } from './downs2d.js';
 import { Downs, CAMS, CAM_NAMES } from './downs3d.js';
 import { raceSound } from './raceSound.js';
-import { lenOf, stepsOf, strideAt } from './downsHorse.js';
 
 const POLL_MS = 1200;
 const HOLD_MS = 7000;       // keep the finish and the winner's circle on the track this long
@@ -218,11 +217,6 @@ export const END_LOSE = {
 };
 const SPK_OFF = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const SPK_ON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
-// what raceSound.pack needs: every horse's stride, how fast it is turning over, and how near the microphones it is
-function beats(plan, rt, seed, mine, tv) {
-  const t = raceTime(plan, Math.min(rt, plan.total)), t1 = Math.max(0, t - .05), S = [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, t) * TRACK_M), st = standings(plan, t), own = tv.shot === 'jockey' || tv.shot === 'horse', ref = (own && st.find(n => mine.has(n)) || st[0]) - 1;
-  return [S.map((s, i) => ({ i, x: stepsOf(seed, i, s), f: (pos(plan, i, t + .05) - pos(plan, i, t1)) / (t + .05 - t1) * TRACK_M / strideAt(s, lenOf(seed, i)), me: own && i === ref, g: own && i === ref ? 1.5 : 1 / (1 + Math.abs(s - S[ref]) * .09), whip: s > 905 && t < plan.T[i] && st.indexOf(i + 1) < 4 && Math.floor(s / 41 + i) % 3 === 0 })), tv.is3d ? tv.rate ?? 1 : 1];
-}
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
 const pick = quip;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -911,12 +905,12 @@ export default function mount(el, casino) {
   // rebuilt only for a new call: read back, innerHTML never matches a line with an apostrophe, and each rebuild wipes it in again
   let commHtml = '';
   function callBox(html) { if (commHtml !== html) { commHtml = html; commEl.innerHTML = html; } }
-  let lastText = 0, quietSince = 0, skip = false;
+  let lastText = 0, quietSince = 0, skip = false, bugled = -1;
   function frame() {
     if (dead) return;
     raf = requestAnimationFrame(frame);
     if (!el.isConnected) { stop(); return; }
-    if (!visible()) { raceSound.crowd(0); raceSound.hush(); return; }
+    if (!visible()) { raceSound.crowd(0); raceSound.quiet(); raceSound.hush(); return; }
     const live = !!anim || !!(finale && view && view.phase !== 'betting' && view.race_no === finale.v.race_no);
     root.classList.toggle('is-live', live); root.classList.toggle('is-race', !!anim);
     tv.big = live;
@@ -930,10 +924,10 @@ export default function mount(el, casino) {
       if (!a.sfx) a.sfx = {};
       if (a.said == null) a.said = 0;
       for (; a.said < calls.length && calls[a.said].t <= tw; a.said++) {   // out loud, unless this page came in late
-        const c = calls[a.said]; if (c.say && tw - c.t < 0.6) raceSound.say(c.say[0], c.say[1] && v.horses[c.say[1] - 1].name, NOW.has(c.say[0]));
+        const c = calls[a.said]; if (c.say && tw - c.t < 0.6) { if (c.say[0] === 'win' || c.say[0] === 'photo') a.talk = { ...a.talk, over: 1 }; raceSound.say(c.say[0], c.say[1] && v.horses[c.say[1] - 1].name, NOW.has(c.say[0])); }
       }
       if (tw < a.intro) {
-        if (!a.sfx.bugle && tw < 1.2) { a.sfx.bugle = 1; raceSound.bugle(); }
+        raceSound.stalls(tw);
         tv.gateScene(v, now, tw, a.intro, { mine: horsesMine, tote: { race: `RACE ${v.race_no}`, right: tw > a.intro - 1.1 ? 'FLAG UP' : 'LOADING', lamp: '', cols: v.horses.map(h => ({ n: h.n, bot: oddsText(h.num, h.den), hot: horsesMine.has(h.n) })), foot: 'BETTING CLOSED' } });
         raceSound.crowd(0.12);
       } else {
@@ -947,10 +941,7 @@ export default function mount(el, casino) {
           }
         }
         tv.raceScene(v, now, rt, a, plan);
-        const lm = pos(plan, standings(plan, Math.min(rt, t0))[0] - 1, Math.min(rt, t0)) * TRACK_M;
-        if (soundEnabled()) raceSound.pack(...beats(plan, rt, v.seed, horsesMine, tv), tv.is3d ? tv.shot : 'car');
-        // a steady climb all the way down the stretch, with something left for the wire
-        raceSound.crowd(rt >= a.wire ? (rt < a.wire + 1.5 ? 1 : Math.max(0.3, 1 - (rt - a.wire - 1.5) / 8)) : rt < 1 ? 0.5 : 0.12 + 0.63 * Math.max(0, Math.min(1, (lm - 760) / 440)));
+        raceSound.race(a, rt, v, plan, horsesMine, tv);
       }
       if (now - lastText > 200) {
         lastText = now;
@@ -970,12 +961,12 @@ export default function mount(el, casino) {
       quietSince = now;
     } else if (finale && (now < finale.until || !view || view.race_no === finale.v.race_no)) {
       const { v, plan } = finale;
-      tv.finaleScene(v, now, finale.F, plan, finale);
+      raceSound.quiet(); tv.finaleScene(v, now, finale.F, plan, finale);
       raceSound.crowd(Math.max(0, 0.45 - (now - finale.F.start) / 9000));
       renderLeader(v, plan, plan.end, finale.horsesMine, true);
     } else if (view) {
       finale = null;
-      if (now - quietSince > 600) raceSound.crowd(0);
+      if (now - quietSince > 600) { raceSound.quiet(); if (view.phase !== 'betting') raceSound.crowd(0); }
       const mineSet = new Set([...myBets(view).flatMap(b => b.horses), ...picks]);
       const live = view.phase === 'betting';
       tv.paradeScene(view, now, { mine: mineSet, tote: paradeTote(view, mineSet), pick: now - heroAt < 12000 ? heroN : 0,
@@ -984,6 +975,7 @@ export default function mount(el, casino) {
         lastText = now;
         gateList(view, mineSet);
         raceSound.callers(view.horses.map(h => h.name));   // the announcer reads up on the field
+        if (live) { if (bugled !== view.race_no && raceSound.bugle()) bugled = view.race_no; raceSound.crowd(0.05); }   // the call to the post, over the people coming back to the rail
         const fav = view.horses.reduce((b, h) => (h.num / h.den < b.num / b.den ? h : b));
         const html = `<div>Morning line favorite: #${fav.n} ${esc(fav.name)} (${oddsText(fav.num, fav.den)}).</div><div>The horses are on the track for the post parade. Welcome to Picky Downs.</div>`;
         callBox(html);

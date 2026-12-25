@@ -28,9 +28,9 @@ void main(){ vec4 s=texture(uSc,v); vec3 c=s.rgb; vec2 q=v*2.-1.; float d=20.*s.
  // sharpen the way a broadcast camera does, only what's in focus
  c+=clamp((c-(e0.rgb+e1.rgb+e2.rgb+e3.rgb)*.25)*uSharp,-.09,.09)*(1.-smoothstep(.25,.75,s.a))*(1.-smoothstep(.02,.12,max(max(e0.a,e1.a),max(e2.a,e3.a))-min(min(e0.a,e1.a),min(e2.a,e3.a))));   // never across an outline: that draws a pale line round a horse
  // the shutter's smear and a mild softness share the same seven looks; far out of focus comes from the small blurred copy
- if(s.a>.03){ float k=uDof*max(smoothstep(uFoc*1.06,uFoc*2.3,d),smoothstep(uFoc*.62,uFoc*.25,d)),coc=min(k,.6)*uPx.y*uCoc; vec2 m=vec2(0.); if(uShut>0.){ vec4 p=uPrev*vec4(uEye+(uF+uR*q.x*uTan.x+uU*q.y*uTan.y)*d,1.); m=(v-(p.xy/max(p.w,.05)*.5+.5))*uShut; } float l=length(m); m*=min(1.,.045/max(l,1e-5));
-   if(l>uPx.x*.6||coc>uPx.y*.6){ float j=texture(uNoise,gl_FragCoord.xy/256.+uRnd).a-.5; vec4 a=vec4(c,1.); for(int i=0;i<7;i++){ float f=float(i),g=f*2.4+j*6.; vec4 t=texture(uSc,v+m*((f+.5+j)/7.-.5)+vec2(cos(g)*uPx.x/uPx.y,sin(g))*coc*sqrt((f+.7)/7.)); float w=smoothstep(.02,.12,t.a)*mix(1.,.05+smoothstep(uFoc*.95,uFoc*1.25,20.*t.a/max(1.001-t.a,.001)),min(1.,k*2.)*step(uFoc,d)); a+=vec4(t.rgb*w,w); } c=mix(c,a.rgb/a.a,edge); }
-   if(k>.3){ vec4 b=texture(uBl,v); c=mix(c,b.rgb/max(b.a,.01),smoothstep(.35,.85,k)*smoothstep(0.,.35,b.a)*edge); } }
+ if(s.a>.03){ float k=uDof*max(smoothstep(uFoc*1.06,uFoc*2.8,d),smoothstep(uFoc*.62,uFoc*.25,d)),coc=min(k,.6)*uPx.y*uCoc; vec2 m=vec2(0.); if(uShut>0.){ vec4 p=uPrev*vec4(uEye+(uF+uR*q.x*uTan.x+uU*q.y*uTan.y)*d,1.); m=(v-(p.xy/max(p.w,.05)*.5+.5))*uShut; } float l=length(m); m*=min(1.,.045/max(l,1e-5));
+   if(l>uPx.x*.6||coc>uPx.y*.6){ float j=(texture(uNoise,gl_FragCoord.xy/256.+uRnd).a-.5)*smoothstep(2.,9.,l/uPx.x); vec4 a=vec4(c,1.); for(int i=0;i<7;i++){ float f=float(i),g=f*2.4; vec4 t=texture(uSc,v+m*((f+.5+j)/7.-.5)+vec2(cos(g)*uPx.x/uPx.y,sin(g))*coc*sqrt((f+.7)/7.)); float w=smoothstep(.02,.12,t.a)*mix(1.,.05+smoothstep(uFoc*.95,uFoc*1.25,20.*t.a/max(1.001-t.a,.001)),min(1.,k*2.)*step(uFoc,d)); a+=vec4(t.rgb*w,w); } c=mix(c,a.rgb/a.a,edge); }
+   if(k>.3){ vec4 b=texture(uBl,v); c=mix(c,b.rgb/max(b.a,.01),smoothstep(.45,1.,k)*smoothstep(0.,.35,b.a)*edge); } }
  c+=texture(uBr,v).rgb*uGlow*(1.-c*.7);
  float y=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(y),c,uSat); c=c*uGain+uLift*(1.-c);
  c*=1.-uVig*dot(q*vec2(.62,.8),q*vec2(.62,.8)); c+=(texture(uNoise,gl_FragCoord.xy/256.*.9+uRnd).a-.5)*uGrain*(1.-.6*y); o=vec4(c,1.); }`],

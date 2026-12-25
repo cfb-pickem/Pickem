@@ -35,6 +35,6 @@ test('an announcer clip that failed is asked for again, not at once', async t =>
   t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
   let asked = 0; globalThis.fetch = async () => { asked++; throw new Error('offline'); };
   const settle = () => new Promise(r => setImmediate(r));
-  raceSound.callers([]); await settle(); raceSound.callers([]); await settle(); assert.equal(asked, 1);
-  t.mock.timers.tick(3001); raceSound.callers([]); await settle(); assert.equal(asked, 2);
+  raceSound.callers([]); await settle(); raceSound.callers([]); await settle(); assert.equal(asked, 3, 'the field, the crowd and his own lines');
+  t.mock.timers.tick(3001); raceSound.callers([]); await settle(); assert.equal(asked, 6);
 });

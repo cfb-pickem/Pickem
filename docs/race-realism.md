@@ -50,6 +50,7 @@ sounds. Code: `js/casino/downs*.js`, `raceSound.js`. How the race runs is in `do
 - Every hoof that lands is one thud, booked on the same clock that draws it (about 60 a second for six horses).
 - Each camera has its own mix (`MIX`): close hooves and breath on the jockey cam, a far rumble from the roof.
 - The crowd climbs in decibels down the stretch and still has 6 dB left for the wire. The caller ducks the rest a little.
+- Since round 3 all of it is real recordings; see The sound below.
 
 **The woods are photographs** (third round, 12-24-2026)
 - Drawn trees gave the picture away at once; a real treeline doesn't. Poly Haven's panoramas are photographs with real woods in
@@ -120,6 +121,35 @@ Not found: any first-hand source on GTA V's animals, on crowds in sports games, 
 - Tack from the horse's name: bandages, fleece noseband, one of three hood patterns, cups behind the eyes. It means nothing.
 - Cost: 72 KB of maps, about 7 KB of script, near horse 13.4k and jockey 7.2k triangles, no added graphics memory for textures.
 
+## The sound
+
+Third round, 12-24-2026. Code: `raceSound.js`. Until then every sound was worked out in code, and the caller said ten lines with silence
+between them.
+
+- **The caller never stops.** Real calls are a chant: a narrow band of notes that climbs all race, one phrase running into the next.
+  `nextCall` looks at the running order on the screen the moment he stops for breath and says what it sees: the whole field early, the
+  first three in the stretch, two names over and over at the end. So he can't be wrong, can't know the result, and picks up right for
+  somebody who opens the page mid race. The winner is named only at the wire, or after the photo. He talks more than 72% of every race
+  (a test runs 200).
+- His voice is a stock one (Kokoro). `downs_caller.py` holds the speech melody to about half, sets the note (128 Hz at the start, 226 Hz
+  in the last furlong), and adds edge as he pushes. Checked with a speech recognizer over the full mix: nearly every line came back.
+- **Real hooves**, twelve of them, each booked on the footfall clock that draws the feet (they strike 4 to 15 ms after it). Under them a loop of
+  a herd at a gallop fills in what twenty-four feet do. Both swell as the field comes at a camera and drop in slow motion.
+- The bell is an electric school bell, which is what a gate bell is. The gate is a struck iron gate, pitched down, six times in a tenth
+  of a second. In the stalls: snorts, a hoof on the boards, a clank.
+- The bugler plays the call to the post while the horses are out for the parade, not over the start.
+- The crowd: a murmur, a roar that climbs 24 dB from the far turn to the wire, and a close cheer when the winner gets there.
+- The loudspeakers come back off the grandstand twice, 105 and 245 ms late, louder from the infield and the saddle.
+- Levels: the whole mix sits near -14 dB (it was -20) under a limiter, never clipped. The caller is 5 to 8 dB over the field. Hoof sound under
+  100 Hz is cut and the knock at 260 Hz to 2 kHz lifted, because that is all a phone plays.
+- Cost: about 1.1 MB for a first race, about 600 KB for a new field (100 KB a horse), only with sound on. Decoded at 24 kHz: about 24 MB,
+  and only the six horses in the race are kept. A file that fails is asked for again; until it comes the old worked-out sound plays.
+- Hear a race without playing one: `node tools/casino/cine/downssound.mjs out.wav --from 0 --to 12` matches
+  `downsframes.mjs --film car:0:12`. `--novoice` leaves him out; `--root` renders another checkout.
+
+Still not real: he is one stock voice, and his joins between phrases can be heard if you listen for them. No saddle leather. The riders'
+shouts are stock voices too. The crowd is from a concert and a football match. Nothing pans: a phone has one speaker, near enough.
+
 ## What it costs
 
 Measured 12-24 at iPhone size (375 wide, 2x): one full frame, before and after.
@@ -133,8 +163,8 @@ Measured 12-24 at iPhone size (375 wide, 2x): one full frame, before and after.
 The second round (evening of 12-24), against the version before it on the same Mac: 0.95 to 1.6 ms a frame (was 0.8 to 2.2), 226 to 253 thousand triangles (was 233 to 237), graphics memory 88 MB (was 87), and 18 KB more code to download, no new pictures. The scene takes as long to
 build as it did (the shaders now compile side by side), and the page never stalls longer than before.
 
-The third round, against 60eda63 on the same Mac at 402 points wide, alternating runs: about 0.1 to 0.2 ms more a frame (0.9 to 1.7 ms
-before, 1.1 to 1.9 after). Budgets set beforehand, because it has to run on Charlie's iPhone: a frame within about 10% of the second round
+The third round, against 60eda63 on the same Mac at 402 points wide (six moments, best of seven, twice): about 8% more a frame, 1.4 to 2.2 ms
+(was 1.3 to 2.1). Budgets set beforehand, because it has to run on Charlie's iPhone: a frame within about 10% of the second round
 (which does), about 100 MB of graphics memory, 3 MB of pictures. Now about 97 MB at an iPhone's size and the same after six skies in a row (only one sky and
 one treeline are kept; the second round kept all it had seen, 75 MB growing to 93), and about 2.7 MB of pictures and models for the first race (was 2.0).
 
@@ -170,5 +200,20 @@ the commit that added this file. The second round is its own commits after it (1
 | `grass.webp` | Poly Haven: leafy_grass | CC0 |
 | `woods-*.webp` | Treelines out of Poly Haven panoramas: epping_forest_02 (day), small_rural_road_02 and gothic_manor_01 (gold), autumn_road (gray, night), snowy_forest_path_02 (snow). Made by `tools/casino/downsart/woods.py` | CC0 |
 
-Sounds are synthesized here. Reference photos were only looked at and are not in the repo. Don't use the horse from the
+Sounds, `audio/downs/` (`field.mp3` and `crowd.mp3` are cut and mixed by `tools/casino/voice/downs_track.py`). Each page's license was
+read on 12-24-2026:
+
+| Sound | From | License |
+|---|---|---|
+| Hooves | Freesound [675425](https://freesound.org/s/675425/) (one horse, dirt) and [479722](https://freesound.org/s/479722/), craigsmith | CC0 |
+| The field rolling | [479742](https://freesound.org/s/479742/), craigsmith, and [564626](https://freesound.org/s/564626/), D4XX | CC0 |
+| Snorts, breath | [437111](https://freesound.org/s/437111/), craigsmith; [275388](https://freesound.org/s/275388/), metaepitome | CC0 |
+| Crop | [80995](https://freesound.org/s/80995/), FlippantMoniker (a leather belt) | CC0 |
+| Bell | [882928](https://freesound.org/s/882928/), Qvantor | CC0 |
+| Gate | [406557](https://freesound.org/s/406557/), [399247](https://freesound.org/s/399247/), [399241](https://freesound.org/s/399241/), Anthousai | CC0 |
+| Murmur, roar, cheer | [634880](https://freesound.org/s/634880/), brunoboselli; [130568](https://freesound.org/s/130568/), benfree; [397434](https://freesound.org/s/397434/), FoolBoyMedia | CC0 |
+| Call to the post | "First Call", [U.S. Army Bands](https://commons.wikimedia.org/wiki/File:FirstCall.ogg) | Public domain |
+| The caller, the riders | [Kokoro](https://github.com/hexgrad/kokoro) stock voices, through [WORLD](https://github.com/mmorise/World) | Apache 2.0; modified BSD |
+
+Reference photos were only looked at and are not in the repo. Don't use the horse from the
 three.js examples: its license forbids commercial use.

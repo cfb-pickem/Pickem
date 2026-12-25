@@ -7,8 +7,8 @@ import { makeCard, drawOrder, racePlan, raceTime, wallTime, slowFinish, standing
 import { racePaths, at, FINISH_S, LAP } from '../../js/casino/downsTrack.js';
 import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf, groups, hair } from '../../js/casino/downsHorse.js';
 import { OPS, follow, cover } from '../../js/casino/downsCam.js';
-import { footfalls } from '../../js/casino/raceSound.js';
-import { CUES } from '../../js/casino/raceVoice.js';
+import { footfalls, nextCall } from '../../js/casino/raceSound.js';
+import { CUES, TRACK } from '../../js/casino/raceVoice.js';
 import { skyFor } from '../../js/casino/downs3d.js';
 
 const src = readFileSync(new URL('../../js/casino/racing.js', import.meta.url), 'utf8');
@@ -101,14 +101,25 @@ test('the weather comes from the table and the race number, nothing the draw cou
   assert.deepEqual([...seen].sort(), ['day', 'gold', 'night', 'snow', 'snownight']);
 });
 
-test('the announcer has a clip for every horse and every call he makes', () => {
+test('the caller: a clip for all he says, true to the running order that second, hardly a silence, and no winner before the wire', () => {
   for (const n of ['race', ...NAMES]) assert.ok(CUES[n] && existsSync(new URL(`../../audio/downs/${CUES[n].f}.mp3`, import.meta.url)), n);
-  let said = 0;
+  for (const f in TRACK) assert.ok(existsSync(new URL(`../../audio/downs/${f}.mp3`, import.meta.url)), f);
+  const RANK = { a1: 0, b1: 0, c1: 0, lead: 0, a2: 1, b2: 1, c2: 1, b3: 2, c3: 2, a6: 5 }, names = new Set();
   for (let r = 0; r < 200; r++) {
-    const { horses, plan } = race(r);
-    for (const c of raceCalls(plan, horses, mulberry32(r))) if (c.say) { said++; assert.ok(CUES[c.say[1] ? horses[c.say[1] - 1].name : 'race'][c.say[0]], `${c.say}`); }
+    const { horses, order, plan } = race(r), wire = wallTime(plan, plan.T[order[0] - 1]), T = { done: { off: 1 } }; let busy = 1.1, spoken = 0;
+    for (const c of raceCalls(plan, horses, mulberry32(r))) if (c.say) assert.ok(CUES[c.say[1] ? horses[c.say[1] - 1].name : 'race'][c.say[0]], `${c.say}`);
+    for (let w = 1.1; w < wire - .55; w += 1 / 30) {
+      if (w < busy) continue;
+      const t = raceTime(plan, w), st = standings(plan, t), x = nextCall(T, st, [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, t) * 1200)); if (!x) continue;
+      const cue = CUES[x[1] ? horses[x[1] - 1].name : 'race'][x[0]]; assert.ok(cue, `${x}`); assert.ok(!['win', 'photo', 'camera'].includes(x[0]));
+      if (x[0] in RANK) assert.equal(st.indexOf(x[1]), RANK[x[0]], `race ${r} at ${w.toFixed(1)}: ${x} with ${st}`);
+      if (x[1]) names.add(x[1]); busy = w + cue[1] + .1; spoken += cue[1];
+    }
+    assert.ok(spoken > (wire - 2) * .72, `race ${r}: he talks ${spoken.toFixed(0)} of ${wire.toFixed(0)} s`);
+    assert.equal(nextCall(T, order, [1, 2, 3, 4, 5, 6].map(() => 1201)), null, 'nothing at the wire until the winner has been named');
+    T.over = 1; assert.deepEqual([nextCall(T, order, Array(6).fill(1201)), nextCall(T, order, Array(6).fill(1201)), nextCall(T, order, Array(6).fill(1201))], [['c2', order[1]], ['c3', order[2]], null]);
   }
-  assert.ok(said > 200 * 7 && CUES.race.flag);
+  assert.equal(names.size, 6);
 });
 
 test('the camera operator: a steady pan is followed without a lag, and the same at any frame rate', () => {

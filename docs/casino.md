@@ -219,8 +219,9 @@ in its section below) so the Playwright run can drive it.
 - Cameras: TV (cuts by itself), My horse, Jockey cam, Blimp; remembered per phone. A slow phone drops lens effects,
   then resolution (`GEARS`), never the race's timing. Weather is from the table and race number, never the seed.
 - "If it ended now" is `ticketNow` on the order on the screen. It pays nothing; the server does.
-- The announcer: `raceCalls` marks what is said out loud, `raceSound.js` plays it, only with sound on. The clips
-  (`audio/downs/*.mp3`, `raceVoice.js`) are made by `tools/casino/voice/downs_caller.py`; a new horse name needs a rerun.
+- The announcer: out loud he calls the running order on the screen by himself (`nextCall` in `raceSound.js`), only with sound on; the call
+  box is `raceCalls`. The clips (`audio/downs/*.mp3`, `raceVoice.js`) are made by `tools/casino/voice/downs_caller.py`; a new horse name
+  needs a rerun. The recordings under him: `downs_track.py`. More: `docs/race-realism.md`, The sound.
 - The call box is rebuilt only for a new call and has a fixed height in a race; the running order and "If it ended now"
   are up from the gate, so nothing under the picture moves until the result. Longer calls or names: re-measure the heights.
 - Sound on an iPhone: `slotsound.js` sets `navigator.audioSession` to `playback` while sound is on (or the silent switch

@@ -442,9 +442,8 @@ export function raceCalls(plan, horses, rng = Math.random) {
     [0.725, () => 'Down the stretch they come!'],
     [0.9, t => { const s = standings(plan, t); return `${name(s[0])} and ${name(s[1])} in a battle to the wire!`; }],
   ];
-  // what the announcer says out loud at each mark (raceSound.js): [line, horse]
-  const SAID = { 0.08: 'front', 0.25: 'front', 0.36: 'turn', 0.5: 'front', 0.655: 'whips', 0.725: 'stretch', 0.9: 'battle' };
-  for (const [f, fn] of marks) ev.push({ t: t0 * f, text: fn(t0 * f), mark: true, say: SAID[f] && [SAID[f], ...(SAID[f] === 'front' ? [standings(plan, t0 * f)[0]] : [])] });
+  // out loud he works from the running order himself (raceSound.js, nextCall); only the break and the finish are timed here
+  for (const [f, fn] of marks) ev.push({ t: t0 * f, text: fn(t0 * f), mark: true });
   // lead changes and big moves between the fixed calls, at least 2.5 s apart
   let prevLead = standings(plan, t0 * 0.08)[0], prevRank = standings(plan, t0 * 0.08), lastT = t0 * 0.08;
   const step = t0 / 120;
@@ -452,11 +451,11 @@ export function raceCalls(plan, horses, rng = Math.random) {
     const st = standings(plan, t);
     const near = ev.some(e => Math.abs(e.t - t) < 2.5);
     if (st[0] !== prevLead && t - lastT > 2.5 && !near) {
-      ev.push({ t, text: pick(LEAD).replace('{h}', name(st[0])), say: ['lead', st[0]] }); lastT = t;
+      ev.push({ t, text: pick(LEAD).replace('{h}', name(st[0])) }); lastT = t;
     } else if (t - lastT > 4 && !near) {
       const mover = st.slice(0, 4).find(n => prevRank.indexOf(n) - st.indexOf(n) >= 2);
       const fader = st.slice(3).find(n => st.indexOf(n) - prevRank.indexOf(n) >= 3);
-      if (mover) { ev.push({ t, text: pick(t > t0 * 0.74 ? LATE : MOVE).replace('{h}', name(mover)), say: ['move', mover] }); lastT = t; prevRank = st; }
+      if (mover) { ev.push({ t, text: pick(t > t0 * 0.74 ? LATE : MOVE).replace('{h}', name(mover)) }); lastT = t; prevRank = st; }
       else if (fader) { ev.push({ t, text: pick(FADE).replace('{h}', name(fader)) }); lastT = t; prevRank = st; }
     }
     prevLead = st[0];
