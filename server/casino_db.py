@@ -26,10 +26,7 @@ def home() -> dict | None:
 
 def rest() -> str:
     h = home()
-    if h:
-        return h["url"] + "/rest/v1"
-    import chat
-    return chat.REST
+    return (h["url"] if h else "https://vopdioszofwdkwnujtiq.supabase.co") + "/rest/v1"   # no import chat: the promo texts run without Picky's brain
 
 
 def anon() -> str:
