@@ -1253,6 +1253,36 @@ when there is one. It runs from its own copy in `~/bug-desk`; after changing `to
 - Tests: `tools/casino/run.sh bugs`, `python3 tools/bugs/test_bugs.py --box`, `tools/casino/e2e/bug-report.mjs`
   (`--engine webkit` too, lite stack), `bug-report-smoke.mjs prod` (the live form and desk), and the whole thing with real models on a private copy: `tools/bugs/rehearse.py`.
 
+## Its own database (2026-12-25, `js/casinoHome.js`, `tools/casino/home.sh`)
+
+Charlie, 12-25: "I'm not paying but I want to play so figure it out". Playing cost football's database more disk than its free allowance refills, whatever we trimmed
+(below). So the casino can live in a second free Supabase project, "Losers Casino" (`nnbnhtixkjrhwruhnpck`, same organization, the free plan allows two), with
+an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`).
+
+| | |
+|---|---|
+| Where is it now, is the link fine | `tools/casino/home.sh status` |
+| Do both sides have the same rows | `tools/casino/home.sh check` |
+| **Undo: back to football's database** | `tools/casino/home.sh football` (chips, bets and history made since go along) |
+| To its own again | `tools/casino/home.sh own` |
+
+- **A move** takes under a minute. It stops the side it's on, saves every casino row in `~/cfb-pickem-private/casino-moves/<time>/`, copies, compares every row, and only then opens the other side.
+  Hands in play go along. Anything that doesn't match opens the old side again. Nothing is deleted on either side: the side it left keeps its rows as they were.
+- **Never in two places**: `casino_home.here` is true on exactly one side. On the other, players and programs may not call any `casino_*` function, and a trigger refuses every write to a
+  wallet or the ledger.
+- **The page** asks one side, and when that side says "not here" it asks the other and stays there (`casinoHome.js`), so an open page follows a move by itself. A page opened before 12-25 4 PM CT
+  doesn't know the second address: it gets an error on a bet, no chips move, and a refresh fixes it.
+- **Logins** are football's: same accounts, same password. The new project trusts football's login signature (the old shared secret, imported there as a standby key) and takes no sign-ups.
+- **Football tells the casino** what changed in teams, games, playoffs, picks and the bowls, each minute and right after live scores (`casino_mirror_tick`, inside the minute tick, only
+  changed rows). Players can't read any of that there. **The casino tells football** the balances every 5 minutes, for the Bowl Mania tiebreak (`casino_balance_of`).
+  Both carry a random word (Vault `casino_link_token`, keychain `CFB_PICKEM__CASINO_LINK_TOKEN`); neither side holds the other's admin key.
+- **Programs on the Mac** (Picky's answers, promos, big losses, bug desk, sports readers, `games.sh` and the other tools here) read `~/cfb-pickem-private/casino_home.json`; no file means football. `home.sh` writes it.
+- **A new casino migration has to run on both databases** (`supabase db query --remote=<ref> --yes -f` and `migration repair` for each), or the next move refuses to start. On the casino's own, new
+  functions and tables are closed until the migration grants them.
+- What only that side has (its minute job, football's tables closed) is `tools/casino/own-database.sql`. A free project goes to sleep after a week without any calls; its own minute and the readers keep it awake.
+- Tests: `tools/casino/sql/home.test.sql`, `tools/casino/home.test.sh` (moves there and back, a broken copy), `tools/casinoHome.test.mjs`, `server/test_casino_db.py`.
+- Watchdog: uptime service `casino-disk`. At zero the casino gets slow and football doesn't notice.
+
 ## What a call costs
 
 The database is Supabase's free size: 407 MB of memory, already full, so the box swaps to disk and its disk budget is
@@ -1331,4 +1361,4 @@ noisy (one or two of Supabase's own bursts of 800 to 1,900 fall in each), so tak
   video poker 0. On a busy day (12-22 to 12-24) somebody was playing for 190 to 340 minutes.
 - Not the main cause: the live connection (Realtime). One player without it still averaged 450. It stays up for minutes after the last page that used it leaves, and the football pages use it too.
 - **Not tried**: a call that skips PostgREST (an edge function or the Mac talking to Postgres through the pooler), to see whether the cost sits in PostgREST waking up or in Postgres; play decided outside this
-  database with chips written once in a while; a second free project for the casino; a restart of the project.
+  database with chips written once in a while; a restart of the project. (A second free project: done, see "Its own database".)

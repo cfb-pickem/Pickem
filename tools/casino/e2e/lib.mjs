@@ -9,6 +9,7 @@
 //          (hidden from every board), hold no seed (any league member gets in),
 //          and are removed afterwards through the auth admin API and REST.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { chromium, webkit, devices } from 'playwright';
 
 export const PHRASE = 'Chuck P is the smartest CFB Genius I have ever met';
@@ -30,8 +31,45 @@ export function config(target, base) {
   const keys = JSON.parse(execFileSync('supabase', ['projects', 'api-keys', '--project-ref', 'vopdioszofwdkwnujtiq', '-o', 'json'],
     { encoding: 'utf8', env: { ...process.env, SUPABASE_ACCESS_TOKEN: token }, stdio: ['ignore', 'pipe', 'ignore'] }));
   const k = n => keys.find(x => x.name === n && x.type === 'legacy').api_key;
+  casinoLivesElsewhere('https://vopdioszofwdkwnujtiq.supabase.co');
   return { target, api: 'https://vopdioszofwdkwnujtiq.supabase.co', anon: k('anon'), service: k('service_role'),
     base: base || 'https://cfb-pickem.github.io/Pickem/', teamBase: 9100, storageKey: 'sb-vopdioszofwdkwnujtiq-auth-token' };
+}
+
+// The casino can live in its own database (docs/casino.md, "Its own database"). A test asks one address for everything:
+// what's about the casino goes to wherever it lives, with that database's keys. A player's own login works in both.
+let elsewhere = null;
+function casinoLivesElsewhere(football) {
+  if (elsewhere) return;
+  try { elsewhere = JSON.parse(readFileSync(`${process.env.HOME}/cfb-pickem-private/casino_home.json`, 'utf8')); } catch { return; }
+  const service = execFileSync('security', ['find-generic-password', '-s', elsewhere.key, '-w'], { encoding: 'utf8' }).trim();
+  const role = k => { try { return JSON.parse(Buffer.from(k.split('.')[1], 'base64url')); } catch { return {}; } };
+  const swap = k => { const r = role(k); return r.sub ? k : r.role === 'service_role' ? service : elsewhere.anon; };
+  const send = globalThis.fetch;
+  globalThis.fetch = (url, o = {}) => {
+    const u = String(url);
+    if (!u.startsWith(football + '/rest/v1/') || !/\/rest\/v1\/(rpc\/)?casino_/.test(u)) return send(url, o);
+    const h = { ...o.headers };
+    for (const n of Object.keys(h)) { if (/^apikey$/i.test(n)) h[n] = swap(h[n]); if (/^authorization$/i.test(n)) h[n] = 'Bearer ' + swap(h[n].replace(/^Bearer /, '')); }
+    return send(elsewhere.url + u.slice(football.length), { ...o, headers: h });
+  };
+}
+/** A new player reaches the casino's own database with the next minute tick. */
+async function untilKnown(cfg, team_id) {
+  for (let i = 0; elsewhere && i < 60; i++) {
+    const service = execFileSync('security', ['find-generic-password', '-s', elsewhere.key, '-w'], { encoding: 'utf8' }).trim();
+    const r = await fetch(`${elsewhere.url}/rest/v1/teams?select=team_id&team_id=eq.${team_id}`, { headers: { apikey: service, Authorization: `Bearer ${service}` } });
+    if ((await r.json()).length) return;
+    await new Promise(d => setTimeout(d, 2000));
+  }
+  if (elsewhere) throw new Error(`team ${team_id} never reached the casino's database`);
+}
+/** The casino keeps a stub of every login; the test players' go away with everything they did there. */
+function forget(ids) {
+  if (!elsewhere || !ids.length || !ids.every(x => /^[0-9a-f-]{36}$/.test(x))) return;
+  const token = execFileSync('security', ['find-generic-password', '-s', 'CFB_PICKEM__SUPABASE_ACCESS_TOKEN', '-w'], { encoding: 'utf8' }).trim();
+  execFileSync('supabase', ['db', 'query', `--remote=${elsewhere.ref}`, '--yes', `delete from auth.users where id in ('${ids.join("','")}')`],
+    { env: { ...process.env, SUPABASE_ACCESS_TOKEN: token }, stdio: ['ignore', 'ignore', 'ignore'], cwd: import.meta.dirname + '/../../..' });
 }
 
 async function http(cfg, method, path, body, { key = cfg.service, headers = {} } = {}) {
@@ -58,6 +96,7 @@ export async function makeUser(cfg, n, kind = 'loser') {
   await http(cfg, 'POST', '/rest/v1/teams', [{ team_id, team_name: `zz Casino Test ${n}`, user_id: u.id,
     active: false, commissioner: kind === 'commish', is_exhibition: false }], { headers: { Prefer: 'return=minimal' } });
   created.teams.push(team_id);
+  await untilKnown(cfg, team_id);
   // Production has the door on: mark the throwaway player as a test account (casino_door lets it play for a day).
   if (cfg.target === 'prod') await http(cfg, 'POST', '/rest/v1/casino_human', [{ user_id: u.id, session_id: '*', agent: '', how: 'test' }], { headers: { Prefer: 'return=minimal' } });
   if (kind !== 'loser') {
@@ -89,6 +128,7 @@ export async function cleanup(cfg) {
   for (const t of created.playoffs) await http(cfg, 'DELETE', `/rest/v1/playoffs?season=eq.2026&team_id=eq.${t}`);
   if (created.teams.length) await http(cfg, 'DELETE', `/rest/v1/teams?team_id=in.(${created.teams.join(',')})`);
   for (const id of ids) await http(cfg, 'DELETE', `/auth/v1/admin/users/${id}`);
+  if (cfg.target === 'prod') forget(ids);
   if (created.tables.size) {
     const tids = [...created.tables].join(',');
     // Only tables nobody else is sitting at.
