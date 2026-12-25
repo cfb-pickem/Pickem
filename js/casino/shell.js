@@ -282,7 +282,7 @@ async function roundOver(afterRound) {
     showRiding(st.riding);
     showLord(st.lord);
     applyPhrase(st.phrase);
-    tierUpdate(st.diamond, { settled: true, afterRound });
+    tierUpdate(st.diamond, { settled: true, afterRound, riding: st.riding });
     if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);

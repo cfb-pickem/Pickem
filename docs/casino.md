@@ -459,6 +459,9 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   `casino-xmas-club:<team_id>`, once ever). Teams that never opened the casino are skipped (no wallet, so
   `casino_grant_club` refuses); run `grant` then `dm` again after they open it. At 0 with chips still on a table the
   1,000 waits until those are lost.
+- The heist with chips riding (an open sports bet counts): `casino_rob_resolve` refuses it. The curb says so itself (the
+  scene covers the notice line), and "Go back" then leaves the offer open: the curb returns once nothing is riding
+  (12-24: the refusal was invisible and going back lost the try). Test: `e2e/heist-riding.mjs` (lite stack).
 - Page: `js/casino/vegas.js` (invite, trip, throw-out, curb, heist, jail, Evil arrival, room looks, badges).
   Cinematics skip after the first viewing (localStorage) and show still frames under prefers-reduced-motion.
 - Tests: `tools/casino/run.sh vegas`, `node tools/casino/e2e/vegas.mjs local --shots DIR` (local only).

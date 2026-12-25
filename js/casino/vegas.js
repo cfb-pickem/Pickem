@@ -395,6 +395,8 @@ let inviteShown = '';     // the invite already shown on this page (an escape sp
 const inviteKey = v => `${v.invite_no}${v.evil_only ? 'e' : ''}`;
 let kickBusy = false;
 let curbShownFor = 0;
+let curbOwed = false;       // left the curb to settle an open bet: it comes back when nothing's riding
+let riding = 0;             // chips on open hands and bets, as of the last status
 let lastAuto = null;
 
 function showInvite(v, casino) {
@@ -468,8 +470,19 @@ function showCurb(v, casino, evil) {
       me.ui.innerHTML += `<div class="cv-choices" data-testid="casino-curb">
         ${v.kick.can_rob ? `<button type="button" class="cv-red-btn" data-act="rob" data-testid="casino-curb-rob">Try to rob the casino</button>
           <small>Pull it off and walk away with ${fmt(v.rob_loot)}. The odds are a house secret. Get caught and they seize every Picky Buck you have.</small>` : ''}
+        <p class="cv-card-err" aria-live="polite" data-testid="casino-curb-why"></p>
         <button type="button" class="cv-plain-btn" data-act="back" data-testid="casino-curb-back">Go back to the regular casino</button></div>`;
+      const why = me.ui.querySelector('[data-testid="casino-curb-why"]');
+      const settleFirst = () => { why.textContent = 'Not while you have chips riding. Finish your hands and cash out your sports bets, or let them settle. Go back to do that and this offer waits for you.'; };
+      curbOwed = false;
+      if (v.kick.can_rob && riding > 0) settleFirst();
       me.ui.querySelector('[data-act="back"]').addEventListener('click', async () => {
+        if (v.kick.can_rob && riding > 0) {   // casino_vip_back would close the curb for good
+          curbOwed = true;
+          me.finish(true);
+          casino.say('Settle up, then come see me. The getaway car is double-parked.');
+          return;
+        }
         try { await casino.rpc('casino_vip_back'); } catch (e) { /* the curb shows again next visit */ }
         me.finish(true);
         casino.say('Back to the regular floor. The carpet is thinner here, but so are you.');
@@ -481,8 +494,10 @@ function showCurb(v, casino, evil) {
         try { r = await casino.rpc('casino_rob'); held.land(r.balance); } catch (e) {
           held.release();
           ev.target.disabled = false;
-          casino.toast(/finish your hands/i.test(String(e?.message)) ? 'Finish your hands and let your sports bets settle first. Even robbers have manners.'
-            : /one heist/i.test(String(e?.message)) ? 'One try per throw-out. Security remembers your face.' : 'The getaway driver flaked. Try again.');
+          // on the curb itself: this scene covers the notice line
+          const m = String(e?.message || '');
+          if (/finish your hands/i.test(m)) { riding = riding || 1; settleFirst(); }
+          else why.textContent = /one heist/i.test(m) ? 'One try per throw-out. Security remembers your face.' : 'The getaway driver flaked. Try again.';
           return;
         }
         me.finish(true);
@@ -593,7 +608,8 @@ async function afterTheHand(d, casino, kick) {
 // settled: the call came after a round finished (or on entry), so a throw-out
 // can play without spoiling a hand that's still animating. afterRound: a game's
 // round just ended on screen, so the throw-out or invite waits for it (above).
-export function vipUpdate(d, casino, { settled = false, afterRound = false } = {}) {
+export function vipUpdate(d, casino, { settled = false, afterRound = false, riding: chips } = {}) {
+  if (chips !== undefined) riding = Number(chips) || 0;
   const v = d && d.vip;
   if (!v) return;
   injectOnce();
@@ -649,7 +665,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false } = {
   }
   if (active || kickBusy || !settled) return;
   if (v.status === 'out' && v.kick.unseen) { showKick(v, casino, v.kick.from === 'evil'); return; }
-  if (v.status === 'out' && v.kick.curb && curbShownFor !== v.kick.no) { showCurb(v, casino, v.kick.from === 'evil'); return; }
+  if (v.status === 'out' && v.kick.curb && (curbShownFor !== v.kick.no || (curbOwed && !riding))) { showCurb(v, casino, v.kick.from === 'evil'); return; }
   if (v.status === 'invited' && inviteShown !== inviteKey(v) && !document.querySelector('.cv-modal')) showInvite(v, casino);
 }
 
@@ -734,6 +750,7 @@ const CSS = `
 .cv-perks{margin:0 0 1rem;padding:0 0 0 1.1rem;display:grid;gap:.25rem;text-align:left;color:var(--cz-ivory,#efe8d6);font-size:.85rem}
 .cv-perks li::marker{color:var(--cz-muted,#a29d8e)}
 .cv-card-actions{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap}
+.cv-choices .cv-card-err{max-width:22rem;margin:0}.cv-choices .cv-card-err:empty{display:none}
 .cv-card-err{min-height:1.2em;margin:.5rem 0 0;color:var(--cz-loss,#e07b6e);font-size:.85rem}
 /* the bar: the way back in on the main floor, the room's terms inside */
 .cv-door,.cv-inside{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);margin:0 0 .75rem;
