@@ -1285,9 +1285,10 @@ grows with the number of API calls, whatever they do. So:
   and asks the database for something every 2 seconds until the last page leaves. That's the `floor` switch below.
 - Watchdog: uptime service `database-disk`.
 
-## Closed for now (2026-12-25, migration 20261225200000, `tools/casino/games.sh`)
+## Switches for each part (2026-12-25, migration 20261225200000, `tools/casino/games.sh`)
 
-Charlie, 12-25: cut back the casino until the database's disk allowance is safe, least used first. Nothing was deleted; each part is one switch, at once, no deploy.
+**The casino is open; only the Sports tab is off.** On 12-25 the whole place was closed 2:37 to 2:54 PM CT to save the database's disk allowance, and Charlie wanted it back
+at once: don't close all of it again without his word. Each part is one switch, at once, no deploy, nothing deleted.
 `tools/casino/games.sh status` shows what's closed and who still has chips on a closed table.
 
 | Part | Off | Back on |
@@ -1298,8 +1299,6 @@ Charlie, 12-25: cut back the casino until the database's disk allowance is safe,
 | Playing together: shared blackjack and race tables, who's here, joining a friend, table chat | `games.sh close floor` | `games.sh open floor` |
 | Races, blackjack | `games.sh close race`, `blackjack` | `games.sh open ...` |
 
-- **Why all of it**: nobody playing is about 200 to 250 a second by itself, and every deal, hit or spin is one more moment (about 23 to 27 a second each). One person at solo
-  blackjack is 12 to 13 moments a minute on the 12-25 page (15 to 19 before): about 400 a second. Two people: about 650. No game anybody actually plays fits under 250.
 - The house (`casino_house(true|false)`): `casino_require_loser()` refuses everybody with nothing out. Somebody with a hand, a table or an open bet gets in, to that only. The page is one line
   and asks for nothing after it; a page that was open reloads into it. Open offers and running bonus clocks stand still (moved a year ahead, moved back on opening), and a daily streak that was
   alive at closing is alive on opening. Midnight in Aruba (Dec 31, 10 PM CT) doesn't wait.
@@ -1307,3 +1306,29 @@ Charlie, 12-25: cut back the casino until the database's disk allowance is safe,
   keeps playing, finishes and cashes out: the game stays open for them (`casino_closed(uid)`), and settling never looks at the switch.
 - The page hears `closed` in `casino_enter()` and `casino_status()` and puts a "closed for now" line in the game's place. A page opened before a switch follows on its next load.
 - Tests: `tools/casino/sql/closed_games.test.sql`, `tools/casino/e2e/closed.mjs` (LOCAL ONLY).
+
+### What was measured (12-25, 1:40 to 3:05 PM CT, uses a second, 250 is free)
+
+Two meters: the alert's own 15 minute readings (`/Users/Agent/uptime/logs/database-disk.tsv`), and one reading a minute, which itself asks once a minute. Windows of 8 to 17 minutes are
+noisy (one or two of Supabase's own bursts of 800 to 1,900 fall in each), so take these as rough.
+
+| When | Average | Separate moments a minute |
+|---|---|---|
+| Sports readers stopped, nobody playing (10 min) | 212 | 3 to 5 |
+| Whole casino closed, nobody playing (16 min) | 282 | 2 to 6, some from checks of the closed page |
+| Open again, nobody playing (8 min) | 275 | 1 to 6 |
+| The alert's reading, nobody playing (2:47 to 3:02 PM) | 223 | |
+| One player, solo blackjack, page before 12-25 2:35 PM (13 min) | 592 | 15 to 19 |
+| One player, solo blackjack, page since then (17 min) | 450 | 12 to 13 |
+| Two players at once, one on each page (9 min) | 677 | 11 to 20 |
+
+- **With nobody playing it is already 210 to 280, about the refill rate.** Closing the casino did not get it clearly under 250, so what's left has to come from that floor or from moving play off this database.
+- **What each cut saved**: the Sports tab and its two readers about 100 a second (317 before, 212 after). The lighter page about 140 per blackjack player (592 to 450). Hold'em, races, shared
+  tables: nothing measured, hardly anybody uses them (they only cost while used). Bug desk from every minute to every 5: not measured apart.
+- **Cost per kind of call**: only blackjack was measured. Roughly 23 to 27 a second for each separate moment in a minute, whatever the call is. A blackjack hand is one `casino_bj_bet` and about 1.2
+  `casino_bj_act`; a slot or roulette spin is one call by design. An open page adds about 2 a minute (`casino_pulse`, and `casino_bowls` during a bowl).
+- **Played in the 7 days before** (what's worth keeping): blackjack 2,974 hands by 9 or 10 people, slots 1,642 spins, roulette about 1,455, races 50, video slots 13, hold'em 11 ledger rows, sports bets 3, craps 1,
+  video poker 0. On a busy day (12-22 to 12-24) somebody was playing for 190 to 340 minutes.
+- Not the main cause: the live connection (Realtime). One player without it still averaged 450. It stays up for minutes after the last page that used it leaves, and the football pages use it too.
+- **Not tried**: a call that skips PostgREST (an edge function or the Mac talking to Postgres through the pooler), to see whether the cost sits in PostgREST waking up or in Postgres; play decided outside this
+  database with chips written once in a while; a second free project for the casino; a restart of the project.

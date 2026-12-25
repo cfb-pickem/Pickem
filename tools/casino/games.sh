@@ -1,5 +1,5 @@
 #!/bin/bash
-# Casino games closed for now (docs/casino.md, "Closed for now"), on production. At once, no deploy.
+# Casino games closed for now (docs/casino.md, "Switches for each part"), on production. At once, no deploy.
 #   tools/casino/games.sh status                      what's closed, and who still has chips at a closed table
 #   tools/casino/games.sh close | open <holdem|race|blackjack|floor>   new seats only: whoever is sitting finishes and takes their chips.
 #                                                     floor = playing together: shared tables, who's here, joining a friend, table chat
