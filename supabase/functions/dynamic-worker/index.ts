@@ -3,6 +3,7 @@
 
 import { serve } from "https://deno.land/std/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { cronOnly } from "../_shared/cronOnly.js";
 
 const CFBD_BASE = "https://api.collegefootballdata.com";
 const ESPN_API =
@@ -264,6 +265,8 @@ async function filterChanged(
 
 // ───────────── HTTP ─────────────
 serve(async (req) => {
+  const no = cronOnly(req);
+  if (no) return no;
   try {
     const u = new URL(req.url);
 

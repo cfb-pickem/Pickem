@@ -1,6 +1,7 @@
 // supabase/functions/update-final-scores/index.ts
 import { serve } from "https://deno.land/std/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { cronOnly } from "../_shared/cronOnly.js";
 
 const ESPN_API =
   "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard";
@@ -64,6 +65,8 @@ function diffReasons(prev: any, next: any) {
 }
 
 serve(async (req: Request) => {
+  const no = cronOnly(req);
+  if (no) return no;
   const url = new URL(req.url);
   const debugMode = url.searchParams.get("debug") === "1";
 

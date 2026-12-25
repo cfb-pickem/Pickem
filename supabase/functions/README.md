@@ -52,6 +52,11 @@ production it only ever syncs the schedule.
 This is why it did not paper over the missing links when the other feed was
 retired, and it is worth knowing before assuming this function covers a column.
 
+## Scheduler only
+
+`dynamic-worker` and `update-final-scores` answer 403 to anything but a service-role token
+(`_shared/cronOnly.js`). Always deploy them with JWT verification on: never `--no-verify-jwt`.
+
 ## Environment
 
 Set on the project, never in this repo:
