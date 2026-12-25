@@ -61,7 +61,8 @@ try {
     ok(true, 'a 5,000 spin moves the bar to 5,000 of 20,000');
 
     await svc('PATCH', `/rest/v1/casino_promo_offers?id=eq.${id}`, { wager_until: new Date().toISOString() });
-    await page.waitForFunction(() => /Picky took back 15,000/.test(document.querySelector('[data-testid="wager-clock-progress"]')?.textContent || ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => /Picky took back 15,000/.test(document.querySelector('[data-testid="wager-clock-progress"]')?.textContent || ''), null, { timeout: 75000 });
+    // the page asks about offers once a minute (BACKGROUND_MS)
     ok(true, 'at the buzzer the bar says Picky took back 15,000');
     const o = (await svc('GET', `/rest/v1/casino_promo_offers?id=eq.${id}&select=wagered,clawed,settled_at`))[0];
     ok(o.wagered === 5000 && o.clawed === 15000 && o.settled_at, `server settled it (${JSON.stringify(o)})`);

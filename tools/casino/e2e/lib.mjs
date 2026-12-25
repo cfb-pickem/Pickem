@@ -186,6 +186,7 @@ export async function newContext(browser, vp = 'iphone') {
 
 // Sign in through the real sign-in form.
 export async function signInUI(cfg, page, user) {
+  if (cfg.target === 'prod') await sceneSeen(cfg, await session(cfg, user));
   await page.goto(cfg.base + 'signin.html');
   await page.fill('#email_pw', user.email);
   await page.fill('#password', user.password);
@@ -198,11 +199,13 @@ export async function signInFast(cfg, page, user) {
   const s = await session(cfg, user);
   await page.goto(cfg.base + '404.html');
   await page.evaluate(([k, v]) => localStorage.setItem(k, v), [cfg.storageKey, JSON.stringify(s)]);
-  if (cfg.target === 'prod') {   // the arrest scene plays once per player, over the whole page: this one has seen it
-    const ar = await rpcAs(cfg, s, 'casino_arrest').catch(() => null);
-    if (ar && !ar.seen) await rpcAs(cfg, s, 'casino_arrest_seen', { p_id: ar.id }).catch(() => {});
-  }
+  if (cfg.target === 'prod') await sceneSeen(cfg, s);
   return s;
+}
+/** The arrest scene plays once per player, over the whole page: this one has seen it. */
+async function sceneSeen(cfg, s) {
+  const ar = await rpcAs(cfg, s, 'casino_arrest').catch(() => null);
+  if (ar && !ar.seen) await rpcAs(cfg, s, 'casino_arrest_seen', { p_id: ar.id }).catch(() => {});
 }
 
 export async function noHorizontalScroll(page, where) {

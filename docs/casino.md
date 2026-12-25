@@ -1262,7 +1262,7 @@ an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`)
 | | |
 |---|---|
 | Where is it now, is the link fine | `tools/casino/home.sh status` |
-| Do both sides have the same rows | `tools/casino/home.sh check` |
+| Do both sides have the same rows (right after a move) | `tools/casino/home.sh check` |
 | **Undo: back to football's database** | `tools/casino/home.sh football` (chips, bets and history made since go along) |
 | To its own again | `tools/casino/home.sh own` |
 
@@ -1279,6 +1279,8 @@ an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`)
   changed rows). Players can't read any of that there. **The casino tells football** the balances every 5 minutes, for the Bowl Mania tiebreak (`casino_balance_of`).
   Both carry a random word (Vault `casino_link_token`, keychain `CFB_PICKEM__CASINO_LINK_TOKEN`); neither side holds the other's admin key.
 - **Programs on the Mac** (Picky's answers, promos, big losses, bug desk, sports readers, `games.sh` and the other tools here) read `~/cfb-pickem-private/casino_home.json`; no file means football. `home.sh` writes it.
+- **Room** (12-25, uses a second, 250 is free on each side, the casino also has 20.8 million saved up): ten test players nonstop for 18 minutes, 465 hands and 1,100 spins, no errors, calls answered in 0.09 s
+  (slowest 5% 0.6 s): casino 94 to 260, football 143 to 268. Bursts from Supabase's own box are in both. So the whole league can play at once, and what they do no longer shows on football's side.
 - **A new casino migration has to run on both databases** (`supabase db query --remote=<ref> --yes -f` and `migration repair` for each), or the next move refuses to start. On the casino's own, new
   functions and tables are closed until the migration grants them.
 - What only that side has (its minute job, football's tables closed) is `tools/casino/own-database.sql`. A free project can be put to sleep after a week without use; the watchdog reads it every 15 minutes.
@@ -1319,8 +1321,8 @@ grows with the number of API calls, whatever they do. So:
 
 ## Switches for each part (2026-12-25, migration 20261225200000, `tools/casino/games.sh`)
 
-**The casino is open; only the Sports tab is off.** On 12-25 the whole place was closed 2:37 to 2:54 PM CT to save the database's disk allowance, and Charlie wanted it back
-at once: don't close all of it again without his word. Each part is one switch, at once, no deploy, nothing deleted.
+**Everything is open** (Sports back since 12-25 4:33 PM CT, once the casino had its own database). That afternoon the whole place was closed 2:37 to 2:54 PM CT to save football's disk allowance, and
+Charlie wanted it back at once: don't close all of it again without his word. Each part is one switch, at once, no deploy, nothing deleted.
 `tools/casino/games.sh status` shows what's closed and who still has chips on a closed table.
 
 | Part | Off | Back on |
