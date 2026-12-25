@@ -156,6 +156,10 @@ export async function signInFast(cfg, page, user) {
   const s = await session(cfg, user);
   await page.goto(cfg.base + '404.html');
   await page.evaluate(([k, v]) => localStorage.setItem(k, v), [cfg.storageKey, JSON.stringify(s)]);
+  if (cfg.target === 'prod') {   // the arrest scene plays once per player, over the whole page: this one has seen it
+    const ar = await rpcAs(cfg, s, 'casino_arrest').catch(() => null);
+    if (ar && !ar.seen) await rpcAs(cfg, s, 'casino_arrest_seen', { p_id: ar.id }).catch(() => {});
+  }
   return s;
 }
 
