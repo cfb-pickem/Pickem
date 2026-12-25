@@ -1281,7 +1281,7 @@ an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`)
 - **Programs on the Mac** (Picky's answers, promos, big losses, bug desk, sports readers, `games.sh` and the other tools here) read `~/cfb-pickem-private/casino_home.json`; no file means football. `home.sh` writes it.
 - **Room** (12-25, uses a second, 250 is free on each side, the casino also has 20.8 million saved up): ten test players nonstop for 18 minutes, 465 hands and 1,100 spins, no errors, calls answered in 0.09 s
   (slowest 5% 0.6 s): casino 94 to 260, football 143 to 268. Bursts from Supabase's own box are in both. So the whole league can play at once, and what they do no longer shows on football's side.
-- **A new casino migration has to run on both databases** (`supabase db query --remote=<ref> --yes -f` and `migration repair` for each), or the next move refuses to start. On the casino's own, new
+- **A new casino migration has to run on both databases** (`supabase db query --remote=<ref> --yes -f` and `migration repair` for each), or the next move refuses to start (it compares tables and functions). The bug desk's own fixes go to both. On the casino's own, new
   functions and tables are closed until the migration grants them.
 - What only that side has (its minute job, football's tables closed) is `tools/casino/own-database.sql`. A free project can be put to sleep after a week without use; the watchdog reads it every 15 minutes.
 - Tests: `tools/casino/sql/home.test.sql`, `tools/casino/home.test.sh` (moves there and back, a broken copy), `tools/casinoHome.test.mjs`, `server/test_casino_db.py`.

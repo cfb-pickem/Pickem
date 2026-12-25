@@ -159,14 +159,21 @@ class Prod:
     def sql(self, repo: Path, text: str, read: bool = False) -> list:
         f = DESK / "state/query.sql"
         f.write_text(text)
-        out = self._supabase(repo, "db", "query", f"--remote={self.home['ref']}", "--read-only" if read else "--yes", "-o", "json", "-f", str(f)).strip()
         if not read:
+            for ref in self.both():
+                self._supabase(repo, "db", "query", f"--remote={ref}", "--yes", "-o", "json", "-f", str(f))
             return []
+        out = self._supabase(repo, "db", "query", f"--remote={self.home['ref']}", "--read-only", "-o", "json", "-f", str(f)).strip()
         d = json.loads(out if out[:1] == "[" else out[out.index("{"):])
         return d["rows"] if isinstance(d, dict) else d
 
     def record(self, repo: Path, version: str, status: str) -> None:
-        self._supabase(repo, "migration", "repair", "--status", status, version, f"--remote={self.home['ref']}", "--yes")
+        for ref in self.both():
+            self._supabase(repo, "migration", "repair", "--status", status, version, f"--remote={ref}", "--yes")
+
+    def both(self) -> list[str]:
+        """Football's database and the casino's own, the one the casino is in first: a fix goes to both, so it survives a move (home.sh)."""
+        return sorted(("vopdioszofwdkwnujtiq", "nnbnhtixkjrhwruhnpck"), key=lambda r: r != self.home["ref"])
 
     def text(self, words: str) -> bool:
         wd = module("delegate_watchdog", HOME / ".imessage-claude/delegate/watchdog.py")

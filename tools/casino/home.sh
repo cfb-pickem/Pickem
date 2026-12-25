@@ -29,6 +29,7 @@ INKEY="a.attnum in (select unnest(i.indkey) from pg_index i where i.indrelid = c
 COLS="(select string_agg(quote_ident(a.attname), ', ' order by a.attnum) $ATT)"
 KEY="(select string_agg(quote_ident(a.attname), ', ' order by a.attnum) $ATT and $INKEY)"
 SET="(select string_agg(format('%1\$I = excluded.%1\$I', a.attname), ', ' order by a.attnum) $ATT and not $INKEY and a.attidentity <> 'a')"
+CODE="select p.oid::regprocedure || ' ' || md5(p.prosrc) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'casino\\_%' order by 1"
 bucks() { db "$1" -At -c "select count(*) || ' wallets, ' || coalesce(sum(balance), 0) || ' Picky Bucks' from public.casino_wallets"; }
 set_home() { db "$1" -At -c "select public.casino_home_set($2)"; }
 marks() { # one line per row: table and checksum, sorted, so comm can compare two sides
@@ -41,9 +42,10 @@ move() { # move <from> <to>
   [[ $(db "$from" -At -c "select here from public.casino_home") == t && $(db "$to" -At -c "select here from public.casino_home") == f ]] ||
     { echo "the casino isn't on $from, or $to thinks it has it too: see status"; exit 1; }
   umask 077; mkdir -p "$at/rows"
-  db "$from" -At -c "select c.relname || ': ' || $COLS || ' key ' || $KEY $CASINO" > "$at/tables.txt"
-  db "$to" -At -c "select c.relname || ': ' || $COLS || ' key ' || $KEY $CASINO" > "$at/tables-to.txt"
+  db "$from" -At -c "select c.relname || ': ' || $COLS || ' key ' || $KEY $CASINO" > "$at/tables.txt"; db "$from" -At -c "$CODE" > "$at/code.txt"
+  db "$to" -At -c "select c.relname || ': ' || $COLS || ' key ' || $KEY $CASINO" > "$at/tables-to.txt"; db "$to" -At -c "$CODE" > "$at/code-to.txt"
   diff "$at/tables.txt" "$at/tables-to.txt" || { echo "the two sides don't have the same casino tables: apply the missing migration first"; exit 1; }
+  diff "$at/code.txt" "$at/code-to.txt" || { echo "the two sides don't have the same casino functions: apply the missing migration first"; exit 1; }
   # both scripts are written before anything stops
   { echo "begin isolation level repeatable read; set local timezone = 'UTC';"
     db "$from" -At -c "select format('\\copy (select %s from public.%I) to ''$at/rows/%s''', $COLS, c.relname, c.relname) $CASINO"
