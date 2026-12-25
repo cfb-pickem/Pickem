@@ -1,6 +1,6 @@
--- The Lord: the first wallet to cross 1,000,000 Picky Bucks is crowned; from then on the crown follows
--- whoever holds the most (wallet + felt), live (Charlie 2026-12-12, 20261212140000; before that the latest
--- to cross took it), race-safe, never from the client. set constraints all immediate inside a begin block
+-- The Lord: the first wallet to cross 1,000,000 Picky Bucks is crowned; from then on the crown goes to
+-- whoever holds the most (wallet + felt) with 1,000,000 or more, live; until somebody does, the Lord keeps it,
+-- broke or not (Charlie 2026-12-24, 20261225140000), race-safe, never from the client. set constraints all immediate inside a begin block
 -- makes the deferred crown hand-over run after each statement, the way it runs after each real transaction.
 -- Run with tools/casino/run.sh lord. Any raised exception = FAIL.
 -- Cast (tools/casino/mirror.sql): L = 1111... (team 1 'Loser'), L2 = 4444... (team 4 'Loser 2'),
@@ -39,21 +39,37 @@ select pg_temp.check((select count(*) = 1 and bool_and(team_id = 1 and balance_a
 select pg_temp.check((select array_agg(team_id order by reign) from public.casino_lord_reigns) = array[1, 4, 1]::bigint[]
                      and (select reign from public.casino_lord) = (select max(reign) from public.casino_lord_reigns), 'three reigns logged');
 select pg_temp.check(not public.casino_lord_crown('11111111-1111-1111-1111-111111111111', 5000000), 'the lord crowning again is a no-op');
--- The Lord drops back: the crown goes to the new top balance, even under 1,000,000.
+-- The Lord drops back with L2 still over the line: the crown goes to L2.
 select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', -1540000, null);
 select pg_temp.check((select team_id from public.casino_lord) = 4, 'L dropped back: the crown goes to L2');
+-- The Lord goes under the line, then flat broke: nobody else has a million, so he keeps it (Charlie 2026-12-24).
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', -1490000, null);
-select pg_temp.check((select team_id from public.casino_lord) = 1, 'both under the line: the richest (L, 10,000 vs 5,000) wears it');
-select pg_temp.check((select array_agg(moved order by reign) from public.casino_lord_reigns) = array[false, true, true, true, true],
-                     'one coronation, then hand-overs');
--- A bet on the felt doesn't move it; losing it does.
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'L is richer (10,000 vs 5,000) but under the line: L2 keeps it');
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', -5000, null);
+select pg_temp.check((select balance from public.casino_wallets where user_id = '44444444-4444-4444-4444-444444444444') = 0
+                     and (select team_id = 4 and active from public.casino_lord), 'L2 is broke and still the Lord');
+select pg_temp.check(public.casino_reload_phrase() like 'Loser 2 is the smartest%', 'and the statement is still his');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 989999, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'L at 999,999 does not take it');
+-- Money on the felt counts, as it does for the ranking: 1,000,000 in total takes it, before and after the bet settles.
 do $$ begin
   update public.casino_wallets set balance = balance - 6000 where user_id = '11111111-1111-1111-1111-111111111111';
   insert into public.casino_rounds (user_id, game, bet) values ('11111111-1111-1111-1111-111111111111', 'poker', 6000);
 end $$;
-select pg_temp.check((select team_id from public.casino_lord) = 1, 'a bet on the felt keeps the crown');
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'a bet from 999,999 is still 999,999');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 1, null);
+select pg_temp.check((select team_id = 1 and moved and balance_at_crowning = 1000000 from public.casino_lord), 'L reaches 1,000,000 (wallet + felt): the crown moves');
 update public.casino_rounds set status = 'done', payout = 0 where user_id = '11111111-1111-1111-1111-111111111111' and status = 'open';
-select pg_temp.check((select team_id from public.casino_lord) = 4, 'losing it hands the crown over');
+select pg_temp.check((select team_id from public.casino_lord) = 1, 'L loses the bet, 994,000: still the Lord');
+-- Both over the line: the richest wears it.
+select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 1200000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'L2 comes back with 1,200,000: his again');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 106000, null);
+select pg_temp.check((select team_id from public.casino_lord) = 4, 'L at 1,100,000 under a 1,200,000 Lord: no change');
+select public.casino_apply('11111111-1111-1111-1111-111111111111', 'test', 100001, null);
+select pg_temp.check((select team_id from public.casino_lord) = 1, 'L passes him at 1,200,001: the crown moves');
+select pg_temp.check((select array_agg(moved order by reign) from public.casino_lord_reigns) = array[false, true, true, true, true, true, true],
+                     'one coronation, then hand-overs');
 rollback;
 
 -- The commissioner plays by the same rules: nothing under the line, crowned when he crosses first, keeps it only
@@ -279,11 +295,10 @@ select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 10000
 select pg_temp.check((select active and team_id = 4 and reign = (select max(reign) from public.casino_lord_reigns) from public.casino_lord),
                      'a fresh crossing after the reset crowns again');
 
--- The crown follows the richest even after the new era's coronation.
+-- The new era's Lord goes broke too: nobody has a million, he keeps it; the first one who does takes it.
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test',
-  -(select balance - 500 from public.casino_wallets where user_id = '44444444-4444-4444-4444-444444444444'), null);
-select pg_temp.check((select user_id from public.casino_lord where active) =
-  (select w.user_id from public.casino_wallets w where exists (select 1 from public.teams t where t.user_id = w.user_id and not t.is_exhibition) order by w.balance desc limit 1),
-  'L2 went broke: the richest member is the Lord');
-select pg_temp.check((select team_id from public.casino_lord where active) = 5, 'and that is the commissioner');
+  -(select balance from public.casino_wallets where user_id = '44444444-4444-4444-4444-444444444444'), null);
+select pg_temp.check((select team_id from public.casino_lord where active) = 4, 'L2 went broke: still the Lord, the commissioner has 990,000');
+select public.casino_apply('66666666-6666-6666-6666-666666666666', 'test', 10000, null);
+select pg_temp.check((select team_id = 5 and moved from public.casino_lord where active), 'the commissioner reaches 1,000,000: his');
 select pg_temp.check(public.casino_reload_phrase() like (select team_name from public.casino_lord) || ' is the smartest%', 'the statement follows the crown');

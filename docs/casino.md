@@ -285,7 +285,7 @@ Migration `20261212080000_casino_diamond_lord.sql` (additive).
 
 - **Tiers** live in one place, `casino_tiers()`: Diamond at 225 reloads (`broke_grants`) = wins at blackjack, slots, video poker and the races pay 5% more, one-tap certify reload (`casino_broke_tap`, Diamond+ only on the server), badge. Black Diamond at 500 = 10% (not stacked) + High Roller Room. The bonus is folded into the payout row in `casino_apply` (`note.diamond_bonus`). Each unlock popup shows once (`diamond_seen_at` / `black_seen_at`).
 - **Bet cap**: every bet is capped at 50,000 in `casino_take_bet` unless the player is in the High Roller Room (`casino_wallets.room = 'high'`, entered with `casino_room('high')`: Black Diamond or the commissioner; the Lord has no pass since migration 20261212150000). Tables seat players from every room (see "Playing together"). Hold'em keeps its own 10,000 buy-in cap.
-- **Lord**: the first wallet to cross 1,000,000 is crowned, then the crown follows the richest (see the live Lord section below) (`casino_lord` + `reign`/`active`, history in `casino_lord_reigns`). The reload statement becomes "<Lord> is the smartest CFB Genius I have ever met" (`casino_reload_phrase()`). Commissioner: `casino_lord_admin('view' | 'reset')` (Leaderboard admin panel).
+- **Lord**: the first wallet to cross 1,000,000 is crowned, then it goes to whoever passes the Lord with 1,000,000 or more (see the live Lord section below) (`casino_lord` + `reign`/`active`, history in `casino_lord_reigns`). The reload statement becomes "<Lord> is the smartest CFB Genius I have ever met" (`casino_reload_phrase()`). Commissioner: `casino_lord_admin('view' | 'reset')` (Leaderboard admin panel).
 - **Blackjack split**: same rank only (K-K, not K-J), `casino_bj_can_split`.
 - **Picky**: `server/casino.py` reads the active Lord each snapshot (phrase flips live), TONE_LORD roasts Chuck P as the fallen king, `tiers_fact` in the lore. Group posts for a new Diamond / Black Diamond / Lord (`tick_events`, keys `casino-diamond:<team>`, `casino-black:<team>`, `casino-lord:r<reign>`) are OFF until `PICKY_CASINO_GROUP_POSTS=1`; while off nothing is marked, so events wait.
 - Tests: `tools/casino/run.sh` (SQL), `node --test tools/casino/*.test.mjs`, `tools/casino/e2e/diamond.mjs` and `lord.mjs` (local stack only), `server/test_casino.py`.
@@ -471,8 +471,10 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
 - The first wallet of an era to cross 1,000,000 is crowned on the spot (`casino_lord_crowning` →
   `casino_lord_crown`, the full coronation, `moved = false`). An era starts at 0 or at the last commissioner reset.
 - After that, `casino_lord_sync()` (called by the deferred `casino_vip_trg` after every wallet / seat / round
-  change) gives the crown to whoever holds the most (wallet + felt, ties keep it where it is), live, even under
-  1,000,000. Every hand-over is a reign with `moved = true`: the page shows a toast ("the crown has changed hands")
+  change) gives the crown to whoever holds the most (wallet + felt, ties keep it where it is), live, but only at
+  1,000,000 or more (Charlie, 2026-12-24; migration 20261225140000). While nobody richer than the Lord has a million he
+  keeps it, broke or not. The exception is a Lord arrested for bot play (`casino_in_custody`): with nobody at a million
+  his reign ends like a reset, and the next crossing gets the coronation. Every hand-over is a reign with `moved = true`: the page shows a toast ("the crown has changed hands")
   instead of the coronation.
 - The commissioner is eligible like anyone (Charlie, 2026-12-23: "if I have the most points I should be eligible to be
   the lord like anyone else"; migration 20261223200000, which only drops the two exclusions from `casino_lord_crown`

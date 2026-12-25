@@ -20,7 +20,7 @@ import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
 import { afterReveal } from './hold.js';
 
-const RULE = "Everybody's Picky Bucks, live. Most Picky Bucks wears the crown.";
+const RULE = "Everybody's Picky Bucks, live. Hit 1,000,000 to take the crown.";
 const POLL_MS = 30000;   // casino_leaderboard is the priciest RPC; the tab click + tab focus refresh right away
 const CSS = `
 .clb{max-width:40rem;margin:0 auto;padding:.75rem 1rem;border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14))}
@@ -223,7 +223,7 @@ export default function mount(el, casino) {
     house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
     list.innerHTML = ps.length ? ps.map(p => rowHtml(p)).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
     rule.textContent = b && b.lord
-      ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. Most Picky Bucks wears the crown.`
+      ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. Hit 1,000,000 and pass the Lord to take the crown.`
       : RULE;
     const boss = ps.find(p => p.is_me && p.commissioner);
     admin.hidden = !boss;

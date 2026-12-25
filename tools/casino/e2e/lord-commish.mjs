@@ -59,6 +59,18 @@ try {
   await b.waitForFunction(() => /back on the throne/i.test(document.body.textContent), null, { timeout: 60000 });
   await shot(b, 'handover-member');
   must(!BAD.test(await said(b)), 'the hand-over toast says he is back');
+  // Broke and still the Lord until somebody has 1,000,000 (Charlie 2026-12-24).
+  setBal(C, 0); setBal(B, 999999);
+  must(psql('select team_id from casino_lord where active') === String(C.team_id), 'he is broke, the runner-up has 999,999: he keeps it');
+  await reload(b);
+  await b.waitForFunction(() => document.querySelector('#cz-lord-text')?.textContent === 'Chuck P is the Lord with 0 Picky Bucks. 1 more takes the crown.', null, { timeout: 60000 });
+  must(/Hit 1,000,000 and pass the Lord to take the crown/.test(await said(b)), 'the board says what it takes');
+  await shot(b, 'broke-lord-member');
+  await reload(c);
+  await c.waitForFunction(() => /You are the Lord with 0 Picky Bucks\. The crown is yours until somebody richer has 1,000,000\./.test(document.querySelector('#cz-lord-text')?.textContent || ''), null, { timeout: 60000 });
+  await shot(c, 'broke-lord-him');
+  setBal(B, 1000000);
+  must(psql('select team_id from casino_lord where active') === String(B.team_id), 'the runner-up reaches 1,000,000: the crown moves');
   must(!errors.length, `no page errors ${errors.join(' | ')}`);
 } catch (e) { bad = 1; console.log('FAIL', String(e.stack).split('\n').filter(l => /Error|commish/.test(l) || !/^ +at /.test(l)).join(' ').slice(0, 500), errors.join('|')); } finally {
   await browser.close();

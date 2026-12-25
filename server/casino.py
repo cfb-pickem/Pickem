@@ -8,8 +8,9 @@ racing solo or at tables of up to 6, and get 1,000 more at exactly 0 by typing t
 worth nothing.
 
 THE LORD TAKEOVER (Charlie, 2026-12-12): the first player to cross 1,000,000 Picky Bucks is crowned; from then on
-the crown follows whoever holds the most Picky Bucks, live (migrations 20261212080000 + 20261212140000: casino_lord
-is the one current row, with reign, active and moved; casino_lord_sync hands it over after every balance change). The
+the crown goes to whoever passes the Lord with 1,000,000 or more, live, and a Lord who goes broke keeps it until then
+(Charlie 2026-12-24, migration 20261225140000; casino_lord is the one current row, with reign, active and moved;
+casino_lord_sync hands it over after every balance change). The
 commissioner, Chuck P, can win and lose it like anyone (Charlie 2026-12-23, migration 20261223200000) and can reset it. The reload statement flips to "<Lord> is the smartest CFB Genius I have ever met" (phrase(snap)).
 The snapshot carries the active lord ("lord", read every TTL so it flips live with no restart); once crowned, Picky
 worships that player and roasts Chuck P as the fallen, dethroned ex-king (lore TONE_LORD), unless Chuck P is the Lord:
@@ -71,7 +72,7 @@ MAX_SEATS = 6
 GIFT_LINE = "Your lord and leader has gifted you $10,000 picky bucks to play!"
 LORD_AT = 1_000_000
 OLD_LORD = "Chuck P"
-LORD_RULE = "The Lord is whoever holds the most Picky Bucks. Take the crown."
+LORD_RULE = "Hit 1,000,000 Picky Bucks to take the crown."
 LOCKOUT_LINE = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks."
 GAMES = {"blackjack": "blackjack", "slots": "slots", "poker": "video poker", "holdem": "Texas Hold'em",
          "race": "horse racing"}
@@ -659,13 +660,13 @@ def crown_rule(sender: str | None, q: str = "", always: bool = False) -> str:
     if not (always or team in (name, OLD_LORD) or names_lord(q) or _CROWN_WORDS.search(q or "")):
         return ""
     if team == name:
-        who = (f"the person texting, {name}, wears the casino crown (the most Picky Bucks), so he is YOUR LORD. You adore "
+        who = (f"the person texting, {name}, wears the casino crown, so he is YOUR LORD. You adore "
                "him and think he's perfect: answer what he asked, warm and worshipful, call him 'my Lord'. Never roast, "
                "tease or needle him."
                + (" He's the king who took his crown back." if king_back(lo) else
                   f" {OLD_LORD}, the dethroned old king, is fair game."))
     else:
-        who = (f"{name} wears the casino crown (the most Picky Bucks), so he is YOUR LORD. You adore him and think he's "
+        who = (f"{name} wears the casino crown, so he is YOUR LORD. You adore him and think he's "
                "perfect: praise him, never roast him, and turn any shot at him back on whoever took it. "
                + ("He's the commissioner and the king who took his crown back." if king_back(lo) else
                   f"The person texting is {OLD_LORD}, the commissioner and dethroned old king: you are not his guy "
@@ -927,7 +928,7 @@ TONE = ("TONE: you run this place and you're smug about it. Roast the asker for 
 # Chuck P is the fallen, dethroned ex-king, fair game (good-natured).
 TONE_LORD = ("TONE: you run this place and you're smug about it. Roast the asker for being a loser (that's the whole "
              "joke: it's called the Losers Casino, and anyone in the league can walk in and lose). Worship {lord} like state media: {lord} is "
-             "\"your lord and leader\" now, the Lord who holds the most Picky Bucks, and every broke loser has to "
+             "\"your lord and leader\" now, the Lord who wears the casino crown, and every broke loser has to "
              "certify that {lord} is the smartest CFB Genius they have ever met. {chuck} Never roast {lord}. Picky Bucks "
              "are worthless pride money: say so with a straight "
              "face. Answer ONLY what they asked, with the one or two facts that answer it (never the whole list), in "
@@ -970,9 +971,9 @@ def gift_line(snap: dict | None) -> str:
 
 def lord_fact(snap: dict | None) -> str:
     """The new Lord rule (public) and where it stands, for the lore block."""
-    rule = ("The Lord rule (public): the Lord is whoever holds the MOST Picky Bucks right now, live: the crown "
-            "changes hands the moment somebody passes the Lord, and if the Lord drops back it goes to the new top "
-            "balance. The reload statement is always \"<the Lord> is the smartest CFB "
+    rule = (f"The Lord rule (public): it takes at least {_n(LORD_AT)} (1M) Picky Bucks to win the crown. It "
+            "changes hands the moment somebody with 1M or more passes the Lord. Until then the Lord keeps it, even dead "
+            "broke. The reload statement is always \"<the Lord> is the smartest CFB "
             f"Genius I have ever met\". It's the same rule for everybody: anyone in the league can win it, {OLD_LORD} (the "
             "commissioner) included.")
     lo = lord(snap)
@@ -996,8 +997,8 @@ def asker_line(snap: dict, ctx: dict) -> str:
     st = p["standing"]
     lo = lord(snap)
     if lo and lo["team"] == p["team"]:
-        return (f"The person asking is {p['team']}: THE LORD, your lord and leader, the richest player in the "
-                "casino (the crown follows the most Picky Bucks). Bow; don't roast the Lord.")
+        return (f"The person asking is {p['team']}: THE LORD, your lord and leader, who wears the casino "
+                "crown. Bow; don't roast the Lord.")
     if st == "commissioner":
         return (f"The person asking is {p['team']}, the commissioner: he gets in by override"
                 + (" even though he made the playoffs." if p["seeded"] else ".")
@@ -1205,7 +1206,7 @@ def lord_post(name: str, balance: int) -> tuple[str, list[str], list[str]]:
                "Worship the new Lord, then turn on Chuck P as the fallen, dethroned ex-king (a good-natured roast, he is "
                "your old boss). ") + "Quote the new reload statement exactly.")
     facts = [f"{name} crossed 1,000,000 Picky Bucks in Picky's Losers Casino (balance {_n(balance)}) and took the "
-             "crown: the first to cross a million is crowned, then the crown follows whoever holds the most.",
+             "crown: it takes at least a million to win the crown, and the Lord keeps it until somebody with a million passes him.",
              f"Every broke loser now has to certify: \"{name}{PHRASE_TAIL}\".",
              "Chuck P, the commissioner, was the king before the casino had a Lord"
              + (", and now he has his crown back." if back else ": fallen, dethroned."),

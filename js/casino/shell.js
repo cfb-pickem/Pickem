@@ -27,7 +27,7 @@ import { arriving, arrive, arrivalLine } from './travel.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
-export const LORD_RULE_TEXT = 'The Lord is whoever holds the most Picky Bucks. Take the crown.';
+export const LORD_RULE_TEXT = 'Hit 1,000,000 Picky Bucks to take the crown.';
 export const welcomeText = lord => (lord && lord.name
   ? `Welcome to Picky's loser casino! Your lord and leader, ${lord.name}, has gifted you $10,000 picky bucks to play!`
   : WELCOME_TEXT);
@@ -302,14 +302,15 @@ till.wire({ show: showBalance, onClear: () => { if (state.statusDue) setTimeout(
 // the crown flair, and everybody gets the coronation once per reign
 // (lord.seen from the server; closing it calls casino_lord_seen).
 // The banner: the rule until somebody wears the crown, then the Lord, their
-// balance and what it takes to pass them (wallet + felt, like the server's).
+// balance and what it takes to pass them (wallet + felt, like the server's; never
+// under 1,000,000: a broke Lord keeps the crown until somebody has a million).
 function lordText() {
   const el = $('cz-lord-text');
   if (!el) return;
   const lo = state.lord;
-  const gap = lo ? Number(lo.balance) - (state.balance + state.riding) + 1 : 0;
+  const gap = lo ? Math.max(Number(lo.balance) + 1, 1000000) - (state.balance + state.riding) : 0;
   el.textContent = !lo ? LORD_RULE_TEXT
-    : lo.is_me ? `You are the Lord with ${fmt(lo.balance)} Picky Bucks. Most Picky Bucks holds the crown. Keep it.`
+    : lo.is_me ? `You are the Lord with ${fmt(lo.balance)} Picky Bucks. The crown is yours until somebody richer has 1,000,000.`
     : `${lo.name} is the Lord with ${fmt(lo.balance)} Picky Bucks.` + (Number.isFinite(gap) && gap > 0 ? ` ${fmt(gap)} more takes the crown.` : ' Take the crown.');
 }
 
@@ -327,8 +328,8 @@ function showLord(lord, fromPoll = false) {
   // The new Lord's own coronation waits for their round to settle (roundOver), so
   // the background poll never spoils a win before the reels stop.
   if (fromPoll && lord.is_me) return;
-  // After the first coronation the crown follows the richest wallet, live; a
-  // hand-over gets a smaller moment than the first 1,000,000.
+  // After the first coronation the crown goes to whoever passes the Lord with
+  // 1,000,000 or more, live; a hand-over gets a smaller moment than the first.
   const back = lord.name === 'Chuck P';   // the old king is the Lord again: no "fallen" lines, he's back
   if (lord.moved) {
     toast(lord.is_me ? `The crown has changed hands. It's yours ${back ? 'again' : 'now'}, Lord ${lord.name}. Try to keep it.`

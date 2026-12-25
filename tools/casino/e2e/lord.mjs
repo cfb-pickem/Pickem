@@ -31,7 +31,7 @@ const serverBal = u => Number(psql(`select balance from casino_wallets where use
 const setBal = (u, v) => psql(`select casino_apply('${u.id}','test',${v}-(select balance from casino_wallets where user_id='${u.id}'),'{"e2e":"lord"}'::jsonb)`);
 const SHOTS = arg('--shots');
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
-const RULE = 'The Lord is whoever holds the most Picky Bucks. Take the crown.';
+const RULE = 'Hit 1,000,000 Picky Bucks to take the crown.';
 const CHUCK = 'Chuck P is the smartest CFB Genius I have ever met';
 const stmt = n => `${n} is the smartest CFB Genius I have ever met`;
 
@@ -134,7 +134,7 @@ try {
     const row = JSON.parse(psql('select row_to_json(l) from casino_lord l'));
     must(row.user_id === A.id && row.active && row.team_name === A.name, `lord row ${JSON.stringify(row)}`);
     must(await tid(a.page, 'casino-lord-chip').isVisible(), 'the Lord wears the crown chip');
-    must(await text(a.page, 'casino-lord-text') === 'You are the new Lord. Chuck P has fallen.', 'lord banner');
+    must(await text(a.page, 'casino-lord-text') === `You are the Lord with ${serverBal(A).toLocaleString('en-US')} Picky Bucks. The crown is yours until somebody richer has 1,000,000.`, 'lord banner');
     await a.page.reload();
     await a.page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 15000 });
     await a.page.waitForTimeout(1500);
@@ -148,7 +148,7 @@ try {
     await b.page.waitForTimeout(2600);
     await shot(b.page, 'coronation-everyone-iphone');
     await closeCoronation(b.page);
-    must(await text(b.page, 'casino-lord-text') === `All hail ${A.name}, the new Lord. Chuck P has fallen.`, 'banner names the Lord');
+    must((await text(b.page, 'casino-lord-text')).startsWith(`${A.name} is the Lord with `), 'banner names the Lord');
   });
 
   await step('the reload statement flips to the Lord: Chuck P\'s is refused, the Lord\'s pays', async () => {

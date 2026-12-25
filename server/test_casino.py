@@ -361,7 +361,7 @@ def test_fetch_read_only_and_fixture():
         C._key.clear()
 
 
-# ---------------------------------------------------------------- the Lord takeover (first to 1,000,000, then the richest)
+# ---------------------------------------------------------------- the Lord takeover (1,000,000 to win it, kept until somebody with 1,000,000 passes the Lord)
 LORD_ROW = {"team_id": 3, "team_name": "Kevin Culligan", "balance_at_crowning": 1003500,
             "crowned_at": "2026-12-11T02:00:00+00:00", "reign": 4, "active": True}
 LORD_PHRASE = "Kevin Culligan is the smartest CFB Genius I have ever met"
@@ -372,7 +372,7 @@ def lord_ctx(you="Brian"):
 
 
 def test_lord_snapshot_and_threshold():
-    assert C.LORD_AT == 1_000_000 and C.LORD_RULE == "The Lord is whoever holds the most Picky Bucks. Take the crown."
+    assert C.LORD_AT == 1_000_000 and C.LORD_RULE == "Hit 1,000,000 Picky Bucks to take the crown."
     assert snap()["lord"] is None and C.lord(snap()) is None
     assert "active=is.true" in C.LORD_SELECT and "reign" in C.LORD_SELECT
     s = C.build(2026, TEAMS, PLAYOFFS, WALLETS, SEATS, ROUNDS, [LORD_ROW])
@@ -386,8 +386,8 @@ def test_lord_snapshot_and_threshold():
     assert rs["lord"]["team"] == "Kev" and C.phrase(rs) == LORD_PHRASE
     assert C.lord({"error": "x", "lord": s["lord"]}) is None
     f = C.lord_fact(snap())
-    assert "the Lord is whoever holds the MOST Picky Bucks right now, live" in f and "FIRST player" not in f, f
-    assert "changes hands the moment somebody passes the Lord" in f, f
+    assert "it takes at least 1,000,000 (1M) Picky Bucks to win the crown" in f and "FIRST player" not in f, f
+    assert "somebody with 1M or more passes the Lord. Until then the Lord keeps it, even dead broke." in f, f  # Charlie 12-24
     assert "Nobody wears the crown yet (the first coronation needs a player at 1,000,000 (1M)): the closest is Chuck P with 25,000." in f, f  # he counts since 12-23
     assert C.lord_fact(C.build(2026, TEAMS, PLAYOFFS, [], [], [])).endswith("Nobody wears the crown yet (the first coronation needs a player at 1,000,000 (1M)).")
     f = C.lord_fact(s)
@@ -438,7 +438,7 @@ def test_daily_chest_and_bowl_night_lore():
 def test_lord_lore():
     pre = C.lore_facts(ctx("Brian"), "who is the new lord", rng=random.Random(2))
     assert C.GIFT_LINE in pre and "Never roast Chuck P" in pre and "Nobody wears the crown yet" in pre, pre
-    assert "1,000,000" in pre and "the MOST Picky Bucks" in pre
+    assert "1,000,000" in pre and "the Lord keeps it, even dead broke" in pre
     for must in ("Picky's Casino Las Vegas", "50,000 (50k)", "100,000 (100k)", "Picky's Players Club", "odds are a house secret",
                  "150,000 (150k)", "Evil Picky's Casino", "The house always wins. Here it wins a little more.",
                  "Evil Picky's Players Club", "The $10 Million Club", "10,000,000 (10M)", "superyachts (10M)"):

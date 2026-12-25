@@ -34,7 +34,8 @@ select pg_temp.check(public.casino_arrest_seize('k1', :L, '{"hands": 14}') @> '{
 commit;
 select pg_temp.check(pg_temp.bal(:L) = 0, 'zero, and the Players Club did not bail him out');
 select pg_temp.check((select delta = -21117 and balance_after = 0 and note->>'key' = 'k1' from public.casino_ledger l join public.casino_arrests a on a.ledger_id = l.id), 'one ledger row');
-select pg_temp.check((select user_id from public.casino_lord) = :B, 'the crown moved to the richest');
+select pg_temp.check((select not active from public.casino_lord) and public.casino_reload_phrase() like 'Chuck P is%',
+                     'an arrested Lord loses the crown; nobody has a million, so there is no Lord');
 select pg_temp.check((select (x->>'allowed')::boolean from jsonb_array_elements(public.casino_promo_stats()) x where x->>'user_id' = :L) is false, 'no promos for him');
 select pg_temp.check((select (x->>'allowed')::boolean from jsonb_array_elements(public.casino_promo_stats()) x where x->>'user_id' = :B), 'promos for the others');
 -- Again: nothing more.
