@@ -16,7 +16,7 @@ $PGBIN/initdb -D $data -U postgres --auth=trust -E UTF8 >/dev/null
 $PGBIN/pg_ctl -D $data -o "-p $port -k $data -c listen_addresses=''" -l $data/log start >/dev/null
 trap "$PGBIN/pg_ctl -D $data stop -m fast >/dev/null; rm -rf $data" EXIT
 sleep 1
-migs=($mig/*_picky_loser_casino.sql(N) $mig/*_casino_*.sql(N) $mig/*_tiebreaker_blackjack_off_in_playoffs.sql(N))
+migs=($mig/*_picky_loser_casino.sql(N) $mig/*_casino_*.sql(N) $mig/*_tiebreaker_blackjack_off_in_playoffs.sql(N) $mig/*_login_pass.sql(N))
 tests=(); for a in ${@:-'*'}; do tests+=($here/sql/${~a}.test.sql(N)); done
 (( $#tests )) || { echo "no such test: $*"; exit 1; }
 P=($PGBIN/psql -h $data -p $port -U postgres -v ON_ERROR_STOP=1 -q -tA)

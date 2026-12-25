@@ -8,11 +8,12 @@ import { casinoHome, CASINO } from '../js/casinoHome.js';
 const DENIED = { code: '42501', hint: null, message: 'permission denied for function casino_status' };
 /** Two fake databases; `at` says where the casino is ('football', 'casino' or null = being moved). */
 function world(at) {
-  const w = { at, calls: [], made: 0 };
-  const db = name => ({ auth: { getSession: async () => ({ data: { session: { access_token: 'football-login' } } }) }, chans: [],
+  const w = { at, calls: [], made: 0, passes: 0, login: 'football-login' };
+  const db = name => ({ auth: { getSession: async () => ({ data: { session: w.login && { access_token: w.login } } }) }, chans: [],
     rpc(fn, args) {
       const q = { signal: null, abortSignal(s) { q.signal = s; return q; },
         then(ok, no) { w.calls.push([name, fn, args, q.signal]);
+          if (fn === 'login_pass') return Promise.resolve(w.nopass ? { data: null, error: null } : { data: `pass-${++w.passes}`, error: null }).then(ok, no);
           return Promise.resolve(fn.startsWith('casino_') && w.at !== name ? { data: null, error: DENIED } : { data: `${name}:${fn}`, error: null }).then(ok, no); } };
       return q; },
     channel(n) { const c = { n, on: name }; this.chans.push(c); return c; }, getChannels() { return this.chans; }, removeChannel(c) { w.removed = [name, c]; } });
@@ -31,9 +32,16 @@ test('a moved casino: the refused call goes to the other database once, and the 
   assert.equal((await w.fb.rpc('casino_bj_bet', { p_bet: 5 })).data, 'casino:casino_bj_bet');
   await w.fb.rpc('casino_bj_act');
   assert.deepEqual(w.calls.map(c => c[0]), ['football', 'casino', 'casino']);
-  assert.equal(await w.opts.accessToken(), 'football-login');
   assert.equal(w.home.home(), 'casino');
   assert.equal(w.fb.channel('casino-floor').on, 'casino'); assert.equal(w.fb.channel('all-games').on, 'football');
+});
+test('the login is swapped for a pass: one per login, a new one when it is renewed, none when signed out', async () => {
+  const w = world('casino'); await w.fb.rpc('casino_status'); const t = () => w.opts.accessToken();
+  assert.deepEqual(await Promise.all([t(), t()]), ['pass-1', 'pass-1']); assert.equal(await t(), 'pass-1');
+  w.login = 'renewed-login'; assert.equal(await t(), 'pass-2');
+  w.login = 'third'; w.nopass = true; await assert.rejects(t(), /moving the tables/);
+  w.nopass = false; assert.equal(await t(), 'pass-3');
+  w.login = null; assert.equal(await t(), null);
 });
 test('and back again', async () => {
   const w = world('casino'); await w.fb.rpc('casino_status'); w.at = 'football';

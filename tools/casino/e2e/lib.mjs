@@ -37,20 +37,22 @@ export function config(target, base) {
 }
 
 // The casino can live in its own database (docs/casino.md, "Its own database"). A test asks one address for everything:
-// what's about the casino goes to wherever it lives, with that database's keys. A player's own login works in both.
+// what's about the casino goes to wherever it lives, with that database's keys, and a player's login is swapped for a pass (login_pass).
 let elsewhere = null;
 function casinoLivesElsewhere(football) {
   if (elsewhere) return;
   try { elsewhere = JSON.parse(readFileSync(`${process.env.HOME}/cfb-pickem-private/casino_home.json`, 'utf8')); } catch { return; }
   const service = execFileSync('security', ['find-generic-password', '-s', elsewhere.key, '-w'], { encoding: 'utf8' }).trim();
   const role = k => { try { return JSON.parse(Buffer.from(k.split('.')[1], 'base64url')); } catch { return {}; } };
-  const swap = k => { const r = role(k); return r.sub ? k : r.role === 'service_role' ? service : elsewhere.anon; };
-  const send = globalThis.fetch;
-  globalThis.fetch = (url, o = {}) => {
+  const send = globalThis.fetch, passes = new Map();
+  const pass = k => { if (!passes.has(k)) passes.set(k, send(football + '/rest/v1/rpc/login_pass', { method: 'POST', body: '{}',
+    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' } }).then(r => r.json())); return passes.get(k); };
+  const swap = async k => { const r = role(k); return r.sub ? pass(k) : r.role === 'service_role' ? service : elsewhere.anon; };
+  globalThis.fetch = async (url, o = {}) => {
     const u = String(url);
     if (!u.startsWith(football + '/rest/v1/') || !/\/rest\/v1\/(rpc\/)?casino_/.test(u)) return send(url, o);
     const h = { ...o.headers };
-    for (const n of Object.keys(h)) { if (/^apikey$/i.test(n)) h[n] = swap(h[n]); if (/^authorization$/i.test(n)) h[n] = 'Bearer ' + swap(h[n].replace(/^Bearer /, '')); }
+    for (const n of Object.keys(h)) { if (/^apikey$/i.test(n)) h[n] = await swap(h[n]); if (/^authorization$/i.test(n)) h[n] = 'Bearer ' + await swap(h[n].replace(/^Bearer /, '')); }
     return send(elsewhere.url + u.slice(football.length), { ...o, headers: h });
   };
 }

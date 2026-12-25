@@ -1272,7 +1272,9 @@ an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`)
   wallet or the ledger.
 - **The page** asks one side, and when that side says "not here" it asks the other and stays there (`casinoHome.js`), so an open page follows a move by itself. A page opened before 12-25 4 PM CT
   doesn't know the second address: it gets an error on a bet, no chips move, and a refresh fixes it.
-- **Logins** are football's: same accounts, same password. The new project trusts football's login signature (the old shared secret, imported there as a standby key) and takes no sign-ups.
+- **Logins** are football's: same accounts, same password, no sign-ups on the new project. It can't check football's logins itself, so the page swaps the login for a pass: football's
+  `login_pass()` checks the login and signs one for the same player and session that ends when the login does. Its key (Vault `casino_pass_key`, keychain `CFB_PICKEM__CASINO_PASS_KEY`) is good for
+  the casino's database only, where it sits as a standby signing key; a pass is worth nothing on football's.
 - **Football tells the casino** what changed in teams, games, playoffs, picks and the bowls, each minute and right after live scores (`casino_mirror_tick`, inside the minute tick, only
   changed rows). Players can't read any of that there. **The casino tells football** the balances every 5 minutes, for the Bowl Mania tiebreak (`casino_balance_of`).
   Both carry a random word (Vault `casino_link_token`, keychain `CFB_PICKEM__CASINO_LINK_TOKEN`); neither side holds the other's admin key.

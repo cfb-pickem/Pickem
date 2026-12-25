@@ -2,7 +2,8 @@
 //
 // Football and the casino each have a free database with its own disk allowance, so a night at the tables can't slow
 // football down. Every page keeps one client: casino_* calls and casino-* channels are sent to the casino's home, all
-// the rest to football. The login is football's; the casino's database accepts it.
+// the rest to football. The login is football's: football swaps it for a pass the casino's database trusts (login_pass),
+// good for the same player until that login is renewed.
 //
 // A database that isn't the home (any more) refuses every casino call (casino_home_set() took the permission away, or its
 // guard says 'casino_moved'). The page then tries the other one and stays there: moving the casino, or moving it back,
@@ -19,10 +20,32 @@ export const isCasinoChannel = name => String(name).startsWith('casino-');
 export const moved = error => error?.hint === 'casino_moved' || (error?.code === '42501' && /for function casino_/.test(error.message || ''));
 const MOVING = "casino: Picky's moving the tables. Give it a minute.";
 
+function remembered(p) {
+  try {
+    if (p) sessionStorage.setItem('casino_pass', JSON.stringify(p));
+    else return JSON.parse(sessionStorage.getItem('casino_pass'));
+  } catch { /* no storage: ask again on the next page */ }
+}
+
 export function casinoHome(football, createClient, first = FIRST) {
   let own = null, home = first;
   const rpc = football.rpc.bind(football), channel = football.channel.bind(football), remove = football.removeChannel.bind(football);
-  const token = async () => (await football.auth.getSession()).data.session?.access_token ?? null;
+  let pass = null;   // { login, got }: one pass per login, kept for this tab's next pages too
+  const token = async () => {
+    const login = (await football.auth.getSession()).data.session?.access_token;
+    if (!login) return null;
+    const id = login.slice(-43);
+    if (pass?.login !== id) {
+      const kept = remembered();
+      const got = kept?.login === id ? Promise.resolve(kept.got) : rpc('login_pass').then(({ data, error }) => {
+        if (!data) { pass = null; throw new Error(error?.message || MOVING); }
+        remembered({ login: id, got: data });
+        return data;
+      });
+      pass = { login: id, got };
+    }
+    return pass.got;
+  };
   const casino = () => own || (own = createClient(CASINO.url, CASINO.key, { accessToken: token }));
   const ask = (where, ...a) => (where === 'casino' ? casino().rpc(...a) : rpc(...a));
 

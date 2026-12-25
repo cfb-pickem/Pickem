@@ -88,3 +88,24 @@ begin
   update casino_wallets set balance = 5 where true;
   assert casino_balance_of('00000000-0000-0000-0000-0000000000a1') = 5;
 end $$;
+
+-- the pass for the casino's own database: only for somebody signed in, same player, session and end, and signed with its key
+create schema if not exists extensions; create extension if not exists pgcrypto schema extensions;
+do $$
+declare p text; b jsonb; dec text;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","session_id":"s1","exp":2000000000}', true);
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+  assert public.login_pass() is null, 'no key, no pass';
+  insert into vault.decrypted_secrets values ('casino_pass_key', '00000000-0000-4000-8000-000000000000.' || repeat('ab', 32));
+  p := public.login_pass();
+  dec := translate(split_part(p, '.', 2), '-_', '+/');
+  b := convert_from(decode(dec || repeat('=', (4 - length(dec) % 4) % 4), 'base64'), 'UTF8')::jsonb;
+  assert b->>'sub' = '00000000-0000-0000-0000-0000000000a1' and b->>'session_id' = 's1' and b->>'role' = 'authenticated' and (b->>'exp')::bigint = 2000000000, b::text;
+  dec := translate(split_part(p, '.', 3), '-_', '+/');
+  assert decode(dec || repeat('=', (4 - length(dec) % 4) % 4), 'base64') = extensions.hmac(convert_to(split_part(p, '.', 1) || '.' || split_part(p, '.', 2), 'UTF8'), decode(repeat('ab', 32), 'hex'), 'sha256');
+  perform set_config('request.jwt.claims', '{"role":"anon","exp":2000000000}', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  assert public.login_pass() is null, 'nobody signed in';
+  assert has_function_privilege('authenticated', 'public.login_pass()', 'execute') and not has_function_privilege('anon', 'public.login_pass()', 'execute');
+end $$;
