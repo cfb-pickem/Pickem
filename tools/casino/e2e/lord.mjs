@@ -193,7 +193,7 @@ try {
 
   await step('after the reset, the next crossing takes the crown (latest wins)', async () => {
     setBal(B, 999000);
-    setBal(B, 1000500);
+    setBal(B, 5000000);   // past anything A's slots win paid, or A is the richest and takes it
     const row = JSON.parse(psql('select row_to_json(l) from casino_lord l'));
     must(row.user_id === B.id && row.active, `lord row ${JSON.stringify(row)}`);
     must(Number(psql("select count(*) from casino_lord_reigns where kind = 'crowned' and user_id in ('" + A.id + "','" + B.id + "')")) === 2,
