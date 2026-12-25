@@ -2,6 +2,8 @@
 // The database is tiny and every request costs it, whatever it asks. So the page has one clock, not one per box:
 // what comes due on the same beat goes out as one casino_pulse() request.
 export const BEAT_MS = 10000;
+/** How often a page looks at what's only nice to know (feed, meters, who's here, offers, the Leaderboard): one moment a minute, together. */
+export const BACKGROUND_MS = 60000;
 // Every phone's beat falls on the same second, a second after the Mac's readers have written (sportslive/logic.mjs toMark):
 // what the whole casino asks for together costs the database about what one phone does.
 const PAST = 3000;

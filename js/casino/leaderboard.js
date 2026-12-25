@@ -15,14 +15,14 @@
 // from the ledger, not wallets; can be negative).
 
 import { fmt } from './ui.js';
-import { every } from './pulse.js';
+import { every, BACKGROUND_MS } from './pulse.js';
 import { freshShell } from './fresh.js';
 import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
 import { afterReveal } from './hold.js';
 
 const RULE = "Everybody's Picky Bucks, live. Hit 1,000,000 to take the crown.";
-const POLL_MS = 30000;   // casino_leaderboard is the priciest RPC; the tab click + tab focus refresh right away
+const POLL_MS = BACKGROUND_MS;   // casino_leaderboard is the priciest RPC; the tab click + tab focus refresh right away
 const CSS = `
 .clb{max-width:40rem;margin:0 auto;padding:.75rem 1rem;border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .clb-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}

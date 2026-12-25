@@ -251,13 +251,14 @@ export default function mount(el, casino) {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SPEED = reduced ? 3 : 1;
 
+  const together = !casino.closed?.('floor');   // shared tables can be closed for now (casino_games_cfg)
   el.innerHTML = `
   <div class="chr-wrap">
     <section class="chr-lobby" hidden>
       <h2 class="chr-h">Picky Downs</h2>
-      <p>Six nags, six furlongs, one very loud grandstand. Win, place, show, exactas, trifectas, boxes. Watch it on TV, from the blimp, or from the saddle. Race solo or lose money alongside the other losers.</p>
+      <p>Six nags, six furlongs, one very loud grandstand. Win, place, show, exactas, trifectas, boxes. Watch it on TV, from the blimp, or from the saddle. ${together ? 'Race solo or lose money alongside the other losers.' : 'Racing together is closed for now. Solo races are open.'}</p>
       <div class="chr-lobby-btns">
-        <button class="chr-btn chr-gold" data-testid="race-join" data-act="join">Join a race</button>
+        <button class="chr-btn chr-gold" data-testid="race-join" data-act="join"${together ? '' : ' hidden'}>Join a race</button>
         <button class="chr-btn" data-testid="race-solo" data-act="solo">Race solo</button>
       </div>
     </section>
@@ -375,10 +376,10 @@ export default function mount(el, casino) {
   }
 
   // The timer's look. With the phase's end known, only a shared table taking bets can change before it
-  // (and a poke brings that at once): otherwise a check-in every 4 s, and right when the phase ends.
+  // (and a poke brings that at once): otherwise a check-in every 30 s, and right when the phase ends.
   function tick() {
     const left = view && view.phase_ends_at ? Date.parse(view.phase_ends_at) - offset - Date.now() : 0;
-    if (left > 0 && (view.solo || view.phase !== 'betting') && Date.now() - lastPoll < 4000) return;
+    if (left > 0 && (view.solo || view.phase !== 'betting') && Date.now() - lastPoll < 30000) return;
     lastPoll = Date.now();
     poll();
   }

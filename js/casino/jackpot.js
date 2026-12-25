@@ -9,7 +9,7 @@
 // when a spin comes back with jackpot wins in it.
 
 import { fmt } from './ui.js';
-import { every } from './pulse.js';
+import { every, BACKGROUND_MS } from './pulse.js';
 import { afterReveal } from './hold.js';
 import { fanfare, soundEnabled } from '../slotsound.js';
 import { FX, celebrate as fxCelebrate, shake as fxShake, countUp } from './fx.js';
@@ -142,7 +142,7 @@ export function startJackpots(casino) {
   if (timer) return;
   refreshJackpots();
   timer = true;
-  every(20000, refreshJackpots);
+  every(BACKGROUND_MS, refreshJackpots);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshJackpots(); });
 }
 

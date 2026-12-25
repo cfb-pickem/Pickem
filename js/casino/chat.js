@@ -30,7 +30,7 @@ import { face, injectLiveCss } from './live.js';
 
 export const QUICK = ['Nice hand', 'Unreal', "Dealer's hot", 'Hit me', 'GG', '😂', '🔥'];
 export const MAX = 140;
-const POLL_MS = 4000, LIVE_POLL_MS = 10000;   // with the table's socket up, a poke brings every line at once: the poll is the backup
+const POLL_MS = 4000, LIVE_POLL_MS = 30000;   // with the table's socket up, a poke brings every line at once: the poll is the backup
 const BUBBLE_MS = 4000;
 const KEEP = 200;
 const SEND_GAP_MS = 2100;

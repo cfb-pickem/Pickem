@@ -1271,12 +1271,39 @@ grows with the number of API calls, whatever they do. So:
   30 s, so whoever opens the tab during a game waits up to that long for live odds. Not slower: a bet or cash out waits 45 s at most, and the first one after somebody opens the tab has to make that.
   **Somebody on it**: live prices and open tickets every 5 s, a score or a pause at once, waiting cash outs every 3.
 - **A casino page has one clock** (`js/casino/pulse.js`): `every(ms, fn)` runs on its 10 s beat, the same second on every phone (3 s past the readers' minute), and the background reads of one
-  beat go out as one `casino_pulse()`. An open lobby made about 22 requests in 40 s, now 4; a hand asks once afterwards, not four times. New background read: add it to
+  beat go out as one `casino_pulse()`. An open lobby made about 22 requests in 40 s, now 4. What's only nice to know (feed, meters, offers, Leaderboard, who's
+  here) goes out once a minute (`BACKGROUND_MS`). A finished round asks for nothing: its answer has the balance (and, for spins, the history), and the page's minute
+  asks for the rest, at once only when the chips are gone or the total crosses 100k, 1M or 10M (`canWait()` in `shell.js`). New background read: add it to
   `TOGETHER` and to `casino_pulse()`, never a new `setInterval`.
 - Before adding a timer, look for one that already runs. Nothing polls from a hidden tab.
-- A table where only I can change something (`solo`) checks in every 20 seconds (blackjack; a race 4) and right when a clock runs out; a
-  shared one every 1.2. A table's chat waits for its poke and polls every 10 (4 when the socket is down).
+- A table where only I can change something (`solo`) checks in once a minute (blackjack; a race every 30 s) and right when a clock runs out; a
+  shared one every 1.2. A table's chat waits for its poke and polls every 30 (4 when the socket is down).
 - A program on the Mac asks for everything in one call a round, and slows down when nobody is around.
 - Don't listen to a table with `postgres_changes`: it holds four database connections and reads the change log twice a
   second while anybody listens. Send a message from a trigger instead (`trg_tell_pages` on `all_games`).
+- **Any live connection from a casino page (Realtime: who's here, a shared table) costs it too**: Supabase then holds three database connections
+  and asks the database for something every 2 seconds until the last page leaves. That's the `floor` switch below.
 - Watchdog: uptime service `database-disk`.
+
+## Closed for now (2026-12-25, migration 20261225200000, `tools/casino/games.sh`)
+
+Charlie, 12-25: cut back the casino until the database's disk allowance is safe, least used first. Nothing was deleted; each part is one switch, at once, no deploy.
+`tools/casino/games.sh status` shows what's closed and who still has chips on a closed table.
+
+| Part | Off | Back on |
+|---|---|---|
+| **The whole casino** (and the two programs that text people offers) | `games.sh close house` | `games.sh open house` |
+| The Sports tab (sportsbook, in-game, cash out, big board, playoffs bet) and its two programs on the Mac | `games.sh sports-off` | `games.sh sports-on` |
+| Texas Hold'em | `games.sh close holdem` | `games.sh open holdem` |
+| Playing together: shared blackjack and race tables, who's here, joining a friend, table chat | `games.sh close floor` | `games.sh open floor` |
+| Races, blackjack | `games.sh close race`, `blackjack` | `games.sh open ...` |
+
+- **Why all of it**: nobody playing is about 200 to 250 a second by itself, and every deal, hit or spin is one more moment (about 23 to 27 a second each). One person at solo
+  blackjack is 12 to 13 moments a minute on the 12-25 page (15 to 19 before): about 400 a second. Two people: about 650. No game anybody actually plays fits under 250.
+- The house (`casino_house(true|false)`): `casino_require_loser()` refuses everybody with nothing out. Somebody with a hand, a table or an open bet gets in, to that only. The page is one line
+  and asks for nothing after it; a page that was open reloads into it. Open offers and running bonus clocks stand still (moved a year ahead, moved back on opening), and a daily streak that was
+  alive at closing is alive on opening. Midnight in Aruba (Dec 31, 10 PM CT) doesn't wait.
+- `casino_games_cfg` holds the switches; `casino_open_check()` refuses a new seat with a plain line, so a page opened before the cut gets it too. Whoever is sitting
+  keeps playing, finishes and cashes out: the game stays open for them (`casino_closed(uid)`), and settling never looks at the switch.
+- The page hears `closed` in `casino_enter()` and `casino_status()` and puts a "closed for now" line in the game's place. A page opened before a switch follows on its next load.
+- Tests: `tools/casino/sql/closed_games.test.sql`, `tools/casino/e2e/closed.mjs` (LOCAL ONLY).

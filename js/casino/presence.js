@@ -23,16 +23,16 @@
 // on their screen, nothing stored and nothing sent outside the casino.
 //
 // casino_here (the server's check-in: join requests, seat hand-offs, Picky's view
-// of who's around) now runs every 20 s instead of 4 s, every 3 s only while a
+// of who's around) now runs once a minute instead of every 4 s, every 3 s only while a
 // request of mine is open, and back at 4 s if Realtime can't connect.
 import { supabase } from '../supabaseClient.js';
-import { every } from './pulse.js';
+import { every, BACKGROUND_MS } from './pulse.js';
 import { face, injectLiveCss } from './live.js';
 
 const GAME = { blackjack: 'Blackjack', race: 'the races', holdem: "Hold'em", slots: 'the slots', poker: 'video poker' };
 const TABLE = { blackjack: 'Blackjack table', race: 'race table', holdem: "Hold'em table" };
 const TAB = { blackjack: 'blackjack', race: 'racing', holdem: 'poker/holdem', slots: 'slots', poker: 'poker/vp' };
-const SLOW_MS = 20000;   // check-in while Realtime is up, on the page's one clock
+const SLOW_MS = BACKGROUND_MS;   // check-in while Realtime is up, on the page's one clock
 const FAST_MS = 4000;    // check-in without Realtime (the old cadence)
 const ASK_MS = 3000;     // while my join request is open
 const PANEL = { blackjack: 'blackjack', race: 'racing', holdem: 'holdem' };   // game -> its data-cz-game (shell.js)
@@ -468,7 +468,7 @@ export function startPresence(casino, { openTab }) {
       action: { label: 'Join', testid: 'casino-invite-join', run: () => { const q = people().find(x => x.name === name); if (q && canJoin(q)) return join(q, null); casino.toast(`${name} left that table.`); } } });
   }
   // someone new on the floor: one check-in soon, so their Join (which needs the
-  // server's say-so for a solo table) shows in a second or two, not up to 20 s
+  // server's say-so for a solo table) shows in a second or two, not up to a minute
   let soonT = 0;
   const soon = () => { if (!soonT) soonT = setTimeout(() => { soonT = 0; tick(); }, 1200); };
   function walkIn(p) {

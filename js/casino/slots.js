@@ -512,7 +512,7 @@ export default function mount(el, casino) {
 
     const jackpotParty = !!(res.jackpots && res.jackpots.length);
     const party = jackpotParty ? celebrate(res.jackpots, casino) : null;
-    hist?.refresh();
+    hist?.refresh(true, res.history);
     resultEl.textContent = resultText({ ...res, payout: paidOut(res) });
     const q = quipFor(res.win, losses + (res.win ? 0 : 1));
     if (res.win) {

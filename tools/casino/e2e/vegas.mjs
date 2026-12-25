@@ -127,7 +127,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 45000 });
     const prev = await page.evaluate(() => document.querySelector('.cbj').dataset.hand);
     psql(`select casino_bj_place('${A.id}', 20000, array[9, 22, 5, 6, 12])`);   // you 10+6, dealer 10+7, the hit is a king
-    await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 8000 });
+    await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 65000 });   // dealt behind the page's back: its next check-in
     await page.waitForFunction(() => !document.querySelector('[data-testid="bj-hit"]').disabled, null, { timeout: 8000 });
     await page.evaluate(() => { window.__czCineHold = 'escort'; });
     await page.getByTestId('bj-hit').click();

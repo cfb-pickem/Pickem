@@ -187,10 +187,10 @@ select pg_temp.check(pg_temp.row(public.casino_here('blackjack'), 'Loser 12') @>
                      'bot table: no Join');
 reset role;
 
--- Presence drops 45 s after the last check-in.
-update public.casino_presence set seen_at = now() - interval '46 seconds' where user_id = '44444444-4444-4444-4444-444444444444';
+-- Presence drops 90 s after the last check-in.
+update public.casino_presence set seen_at = now() - interval '91 seconds' where user_id = '44444444-4444-4444-4444-444444444444';
 set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111');
-select pg_temp.check(pg_temp.row(public.casino_here('blackjack'), 'Loser 2') is null, 'gone from Playing now after 45 s');
+select pg_temp.check(pg_temp.row(public.casino_here('blackjack'), 'Loser 2') is null, 'gone from Playing now after 90 s');
 reset role;
 select 'join: all passed';

@@ -437,7 +437,7 @@ export default function mount(el, casino) {
       setBusy(false, keys);
       perLine();   // the box may have come down to what's left
     }
-    hist.refresh();
+    hist.refresh(true, res.history);
     casino.roundOver();
   }
 

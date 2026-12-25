@@ -546,6 +546,7 @@ export default function mount(el, casino) {
   let link = null, linkId = null, again = false;
   let rev = null;            // my hand is settled but not up yet: the header waits for it (hold.js)
   let ride = null;           // my hand is out at a shared table, which settles on its own clock
+  const together = !casino.closed?.('floor');   // shared tables can be closed for now (casino_games_cfg)
 
   el.innerHTML = `
     <div class="cbj" data-testid="bj-root">
@@ -556,10 +557,10 @@ export default function mount(el, casino) {
       </div>
       <div class="cbj-lobby">
         <h3>Picky's Blackjack</h3>
-        <p>Sit alone with your shame or join a table and lose in front of up to five other losers.</p>
+        <p>${together ? 'Sit alone with your shame or join a table and lose in front of up to five other losers.' : 'Shared tables are closed for now. Solo tables are open.'}</p>
         <div class="cbj-row">
           <button type="button" class="cbj-btn cbj-gold" data-testid="bj-solo">Play solo</button>
-          <button type="button" class="cbj-btn" data-testid="bj-join">Join a table</button>
+          <button type="button" class="cbj-btn" data-testid="bj-join"${together ? '' : ' hidden'}>Join a table</button>
         </div>
       </div>
       <div class="cbj-felt" hidden>
@@ -1088,7 +1089,7 @@ export default function mount(el, casino) {
     drawClock();
     // ...and on this tab it only needs a check-in, unless one of its clocks has run out.
     const due = [view.phase_ends_at, view.turn_ends_at].some(t => t && local(t) <= Date.now());
-    if (!busy && !polling && (view.solo && !due ? mark(20000) !== mark(20000, lastPoll) : Date.now() - lastPoll >= 1200)) {
+    if (!busy && !polling && (view.solo && !due ? mark(60000) !== mark(60000, lastPoll) : Date.now() - lastPoll >= 1200)) {
       polling = true; lastPoll = Date.now();
       refresh().finally(() => { polling = false; });
     }

@@ -14,10 +14,10 @@
 // The commissioner also gets the Promo desk (casino_promo_dash / casino_promo_admin):
 // sent / redeemed / return rate by kind and segment, paused kinds, the kill switch.
 import { fmt } from './ui.js';
-import { every } from './pulse.js';
+import { every, BACKGROUND_MS } from './pulse.js';
 import { dockInHead } from './notice.js';
 
-const POLL_MS = 40000;
+const POLL_MS = BACKGROUND_MS;
 const WAITING = {
   reload_match: 'Armed. It pays on your next reload.',
   insurance: 'Armed. It pays on your next losing blackjack hand.',
@@ -112,7 +112,7 @@ function left(at) {
 
 const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '-');
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const CLOCK_POLL_MS = 5000;
+const CLOCK_POLL_MS = 30000;
 
 export function startOffers(casino, el) {
   if (!el) return;
@@ -233,7 +233,7 @@ export function startOffers(casino, el) {
     } catch (e) { /* extra: the next poll tries again */ } finally { st.clockBusy = false; }
   }
 
-  function clockTick() {  // every second: the countdown; a fresh read on a bet, every 5 s, and at the buzzer
+  function clockTick() {  // every second: the countdown; a fresh read on a bet, every 30 s, and at the buzzer
     const c = st.clock;
     if (!c || c.settled) return;
     drawClock();

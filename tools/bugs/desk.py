@@ -55,7 +55,7 @@ LOCK = Path(os.environ.get("BUG_LOCK") or "/tmp/casino-deploy.lock")
 TREE = Path("/private/tmp/bugdesk-tree")
 CT = ZoneInfo("America/Chicago")
 PROJECT = "vopdioszofwdkwnujtiq"
-EVERY = 60
+EVERY = 300   # the database pays for every look (docs/casino.md, "What a call costs")
 TOOLS = ["mcp__box__run", "mcp__box__write_file", "mcp__box__view_image", "mcp__box__safari"]
 
 AREAS = ["blackjack", "slots", "roulette", "craps", "poker", "holdem", "racing", "sportsbook", "markets", "lobby", "leaderboard", "chat", "rooms",

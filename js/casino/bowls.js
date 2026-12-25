@@ -315,13 +315,13 @@ async function refresh() {
   finally { busy = false; if (again) { again = false; refresh(); } }
 }
 
-// Every 10 s while a bowl is on (that's how often the feed moves), or about to kick off; else once a minute.
+// Every 30 s while a bowl is on, or about to kick off; else once a minute. A bonus a win just landed shows with the next look.
 let asked = 0;
 function tick() {
   if (document.hidden) return;
   const ct = new Date(Date.now() + 10 * 6e4).toLocaleString('sv-SE', { timeZone: 'America/Chicago' }).replace(' ', 'T');
   const soon = data?.live?.length || (data?.next || []).some(g => g.kickoff <= ct);
-  if (Date.now() - asked >= (soon ? 9500 : 59500)) { asked = Date.now(); refresh(); }
+  if (Date.now() - asked >= (soon ? 29500 : 59500)) { asked = Date.now(); refresh(); }
   else if (data?.live?.some(g => isStale(aged(g)))) paintScores();
 }
 
@@ -344,21 +344,11 @@ async function enter(gameId) {
   }
 }
 
-let balTimer = null;
 export function startBowls(casinoApi) {
   api = casinoApi;
   addCss();
   asked = Date.now();
   refresh();
-  // a win just settled: a bowl bonus may have landed with it
-  // (tables announce the balance on every poll, so only a number that moved counts)
-  let bal = null;
-  document.addEventListener('casino:balance', e => {
-    if (e.detail === bal) return;
-    bal = e.detail;
-    if (!data?.live?.length) return;   // no bowl on, no bonus to look for
-    clearTimeout(balTimer); balTimer = setTimeout(refresh, 1200);
-  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   every(10000, tick);
   // a game opened or closed: the score moves between the lobby and the room bar

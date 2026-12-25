@@ -130,10 +130,10 @@ export function historyPanel(el, casino, game, { testid = `${game}-history`, onR
   async function load() {
     try { const rows = await casino.rpc('casino_history', { p_game: game }); return Array.isArray(rows) ? rows : []; } catch { return null; }
   }
-  /** round: a round that did answer just ended (not the first look). */
-  async function refresh(round = true) {
+  /** round: a round that did answer just ended (not the first look). got: the rows, when the round's own answer carried them. */
+  async function refresh(round = true, got = null) {
     if (round && missed) missed.heard++;
-    const rows = await load();
+    const rows = Array.isArray(got) ? got : await load();
     if (rows) afterReveal(`history:${testid}`, () => take(rows, round));
   }
 

@@ -568,7 +568,7 @@ export default function mount(el, casino) {
     held.land(res.balance);
     try { await perform(res, sent, held); }
     finally { held.release(); busy = false; spinBtn.disabled = false; }
-    hist.refresh();
+    hist.refresh(true, res.history);
     casino.roundOver();
   }
 

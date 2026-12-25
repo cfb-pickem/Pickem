@@ -24,7 +24,7 @@ import { till, afterReveal } from './hold.js';
 import { humanCheck } from './human.js';
 import { playArrest } from './arrest.js';
 import { arriving, arrive, arrivalLine } from './travel.js';
-import { together, every } from './pulse.js';
+import { together, every, BACKGROUND_MS } from './pulse.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -85,7 +85,7 @@ export const RELOAD_TAIL = {
 
 const $ = (id) => document.getElementById(id);
 
-const state = { balance: 0, riding: 0, room: 'main', mounted: new Set(), brokeOpen: false, brokeChecking: false, statusDue: false, afterRound: false, rideGames: new Set(), lord: null,
+const state = { balance: 0, riding: 0, room: 'main', mounted: new Set(), brokeOpen: false, brokeChecking: false, statusDue: false, afterRound: false, rideGames: new Set(), lord: null, closed: [],
   phrase: 'Chuck P is the smartest CFB Genius I have ever met' };
 
 // The reload statement: Chuck P's until a new Lord is crowned, then the Lord's (the server says which).
@@ -152,6 +152,10 @@ async function rpc(fn, args, again = false) {
     trail(`${fn}: ${error.message || error}`);   // goes with a bug report
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
     throw Object.assign(new Error(cleanError(error)), { code: error.code, raw: String(error.message || '') });
+  }
+  if (Array.isArray(data?.closed)) {
+    if (state.inside && data.closed.includes('house') && !state.closed.includes('house')) location.reload();   // closed while they were in here
+    state.closed = data.closed;
   }
   if (fn === 'casino_sports_state') state.tickets = (data.open || []).reduce((n, t) => n + Number(t.stake), 0);
   if (!/_state$/.test(fn)) for (const [re, name] of RIDE_GAMES) if (re.test(fn)) state.rideGames.add(name);
@@ -266,13 +270,19 @@ function showRiding(r) {
 // A read that lands while a round is still on screen would give it away, and one
 // taken before a round started is out of date after it: both are asked again once
 // the last hold is released (hold.js).
-async function roundOver(afterRound) {
+// A finished round asks nothing of its own: the game's answer carried the balance, and the page's next minute asks for the
+// rest (Lord, Diamond, what's riding). At once only when it can't wait: no chips left, or a total that changes rooms or crowns.
+const LINES = [100000, 1000000, 10000000];
+const lineOf = n => LINES.filter(x => n >= x).length;
+const canWait = () => state.line !== undefined && till.balance() > 0 && lineOf(till.balance() + state.riding) === state.line;
+async function roundOver(afterRound, now = false) {
   if (state.brokeOpen) return;
   const mine = afterRound === true;
   if (mine) state.afterRound = true;
   if (state.brokeChecking || (mine ? till.revealing() : till.busy())) { state.statusDue = true; return; }
+  if (mine && !now && canWait()) { state.owed = true; state.afterRound = state.statusDue = false; return; }
   state.brokeChecking = true;
-  state.statusDue = false;
+  state.statusDue = state.owed = false;
   afterRound = state.afterRound;
   state.afterRound = false;
   const epoch = till.epoch();
@@ -282,6 +292,7 @@ async function roundOver(afterRound) {
     if (epoch !== till.epoch()) { state.statusDue = true; state.afterRound = state.afterRound || afterRound; return; }
     setBalance(st.balance);
     showRiding(st.riding);
+    state.line = lineOf(Number(st.balance) + Number(st.riding));
     showLord(st.lord);
     applyPhrase(st.phrase);
     tierUpdate(st.diamond, { settled: true, afterRound, riding: st.riding });
@@ -449,13 +460,20 @@ const casinoApi = {
   hold: (stake, opts) => till.hold(stake, opts),   // hold.js: a round is playing out on screen
   afterReveal,
   room: () => state.room,
+  closed: key => isClosed(key),
   maxBet: () => state.maxBet ?? 50000,
   minBet: () => state.minBet ?? 1,
   betInput: (el, opts) => betInput(el, casinoApi, opts),
 };
 
+// Switched off for now (casino_closed() in Postgres; tools/casino/games.sh): a line instead of the game, and nothing asks for it.
+const CLOSED = { holdem: "Texas Hold'em is closed for now.", racing: 'The races are closed for now.', blackjack: 'Blackjack is closed for now.',
+  sportsbook: 'The sportsbook is closed for now.' };
+const isClosed = key => state.closed.includes(key === 'racing' ? 'race' : key);
+
 async function mountGame(key, el) {
   if (state.mounted.has(key)) return;
+  if (isClosed(key)) { el.innerHTML = `<div class="cz-loading" data-testid="casino-closed">${CLOSED[key] || 'This game is closed for now.'}</div>`; return; }
   state.mounted.add(key);
   el.innerHTML = '<div class="cz-loading">Dealing you in...</div>';
   try {
@@ -480,8 +498,10 @@ function setHash(h) {
 // on the open hand.
 const SUBS = { poker: ['holdem', 'vp'], slots: ['classic', 'video'], tables: ['roulette', 'craps'] };
 function setSubMode(tab, mode) {
+  const wanted = mode;
   const panel = document.querySelector(`[data-panel="${tab}"]`);
   if (!SUBS[tab].includes(mode)) mode = panel.querySelector('[data-sub][aria-pressed="true"]')?.dataset.sub || SUBS[tab][0];
+  if (wanted === undefined && isClosed(mode)) mode = SUBS[tab].find(k => !isClosed(k)) || mode;
   panel.querySelectorAll('[data-sub]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.sub === mode)));
   panel.querySelectorAll('[data-sub-panel]').forEach(p => { p.hidden = p.dataset.subPanel !== mode; });
   setHash(tab + '/' + mode);
@@ -614,7 +634,11 @@ export async function startCasino() {
     return;
   }
 
+  // The whole casino is closed for now: one line, and nothing here asks for anything again.
+  if (isClosed('house')) { gate(`The casino is closed for now. Your ${fmt(entered.balance)} Picky Bucks are safe and will be here when it opens again.`); return; }
+
   await standing;
+  state.inside = true;
   $('cz-loading').hidden = true;
   $('cz-casino').hidden = false;
   watchHeroBalance();
@@ -648,7 +672,7 @@ export async function startCasino() {
 
   openTab(location.hash.slice(1) || 'leaderboard', { scroll: true });
   arrive();
-  startPresence(casinoApi, { openTab });
+  if (!isClosed('floor')) startPresence(casinoApi, { openTab });   // its live connection keeps the database busy the whole time a page is open
   startOffers(casinoApi, $('cz-offers'));
   import('./escape.js').then(m => m.default($('cz-escape'), casinoApi)).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
@@ -656,13 +680,14 @@ export async function startCasino() {
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
   startJackpots(casinoApi);
   refreshFeed();
-  every(20000, refreshFeed);
-  watchTables(casinoApi, 20000);
-  // A coronation or a Diamond unlock shows up for everyone in here within 20 seconds.
+  every(BACKGROUND_MS, refreshFeed);
+  if (!isClosed('floor')) watchTables(casinoApi, 20000);
+  // A coronation or a Diamond unlock shows up for everyone in here within a minute.
   // Lord, Diamond and statement only: the balance stays with the games (a poll
   // must never show a win before the reels stop).
   const look = async () => {
     if (document.hidden || state.brokeChecking || till.revealing()) return;
+    if (state.owed && !till.busy()) { roundOver(true, true); return; }   // the rounds since the last minute, all at once
     try {
       const epoch = till.epoch();
       const st = await rpc('casino_status');
@@ -673,7 +698,7 @@ export async function startCasino() {
       if (!till.busy()) tierUpdate(st.diamond);
     } catch (e) { /* decoration */ }
   };
-  every(20000, look);
+  every(BACKGROUND_MS, look);
   setTimeout(look, 8000);   // what happened while they were walking in (a club reload)
   if (!entered.first_visit) roundOver();
   let waiting = false;   // a bug report of mine without an answer yet (js/bugReport.js)

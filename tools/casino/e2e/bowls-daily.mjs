@@ -214,10 +214,10 @@ try {
     ok(/Away U\s+14\s+Home St\s+10/.test(t) && /Q2 7:12/i.test(t), 'teams, score, quarter and clock');
     ok(/3rd & 7 at HOM 38/.test(t) && /M\. Ford rush middle for 1 yard gain to the HOM 38$/m.test(t), 'down and distance, the last play in plain words');
     ok(await page.locator('.csb-t:nth-of-type(3) .csb-ball').count() === 1 && await page.locator('.csb-ball').count() === 1, 'the ball is with the home team');
-    // somebody scores: it shows within the 10 s check, with a flash
+    // somebody scores: it shows with the next check, 30 to 40 s, with a flash
     S.live = [{ ...MAYO, home_pts: 17, clock: '6:50' }];
     const t0 = Date.now();
-    await page.locator('.csb-plus').waitFor({ timeout: 16000 });
+    await page.locator('.csb-plus').waitFor({ timeout: 45000 });
     ok(true, `a touchdown is on screen ${((Date.now() - t0) / 1000).toFixed(1)} s later`);
     ok(await page.locator('.csb-t.is-new', { hasText: 'Home St' }).count() === 1 && await page.textContent('.csb-plus') === '+7', 'the side that scored is marked +7');
     await shot(page, 'one-scored');
@@ -253,9 +253,9 @@ try {
     await page.waitForFunction(() => /Halftime/i.test(document.querySelector('.czb-rooms').innerText), null, { timeout: 4000 });
     ok(await page.locator('.csb-ball').count() === 0, 'halftime: nobody has the ball');
     ok(await fitsWidth(page), '1 live: no sideways scroll');
-    // a bonus lands with the next settle
+    // a bonus a settle landed shows with the next look at the bowls
     S.recent = [{ id: 501, amount: 36, bonus: 'mayo', name: 'Mayo Dunk', game_id: 101, at: new Date().toISOString() }];
-    await page.evaluate(() => document.dispatchEvent(new CustomEvent('casino:balance', { detail: 10036 })));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // the next look
     // a phone: one thin banner line, no pop-up or rain over the game (Charlie, 2026-12-13)
     await page.waitForSelector('[data-testid="casino-bowl-pop"]', { timeout: 5000 });
     const pop = await page.textContent('.czn-row');
@@ -288,7 +288,7 @@ try {
     ok(S.calls.some(c => c.fn === 'casino_bowl_enter' && c.args.p_game_id === null), 'back to the main floor');
     ok(await page.locator('.czb-drift').count() === 0, 'reduced motion: no drift');
     S.recent = [{ id: 777, amount: 25, bonus: 'potato', name: 'Hot Potato', game_id: 102, at: new Date().toISOString() }];
-    await page.evaluate(() => document.dispatchEvent(new CustomEvent('casino:balance', { detail: 1 })));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // the next look
     await page.waitForSelector('[data-testid="casino-bowl-pop"]', { timeout: 5000 });
     ok(await page.locator('.czb-rain').count() === 0, 'reduced motion: no rain, just the pop');
     ok(await fitsWidth(page), '3 live: no sideways scroll on iPhone');

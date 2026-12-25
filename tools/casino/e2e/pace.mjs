@@ -49,7 +49,7 @@ try {
     const prev = await page.evaluate(() => document.querySelector('.cbj').dataset.hand);
     // you 10+8 = 18; dealer 6+5, then draws 2, 3, 4 = 20: three dealer draws after you stand
     psql(`select casino_bj_place('${A.id}', 1000, array[9, 5, 7, 4, 1, 2, 3])`);
-    await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 8000 });
+    await page.waitForFunction(h => document.querySelector('.cbj').dataset.hand !== h, prev, { timeout: 65000 });   // dealt behind the page's back: its next check-in
     await page.waitForFunction(() => !document.querySelector('[data-testid="bj-stand"]').disabled, null, { timeout: 8000 });
     const before = await balText(page);
     await page.getByTestId('bj-stand').click();
