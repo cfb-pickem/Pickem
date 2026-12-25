@@ -23,8 +23,9 @@ async function rig(answer, clob = () => true) {
 }
 const Q = { id: '7', token: 'tok7' };
 
+// one call at the start and then the shared marks, so one more or less depending on the second it started
 test('nobody around, somebody in the casino, somebody on the board: 30, 10 and 3 seconds', { concurrency: true }, async t => {
-  await Promise.all([[{}, 1, 1], [{ near: true }, 2, 2], [{ watching: true }, 4, 5]].map(async ([w, lo, hi]) => {
+  await Promise.all([[{}, 1, 2], [{ near: true }, 2, 3], [{ watching: true }, 4, 5]].map(async ([w, lo, hi]) => {
     const r = await rig(() => w); await wait(13500); r.stop();
     const n = r.hellos().length;
     assert.ok(n >= lo && n <= hi, `${JSON.stringify(w)}: ${n} calls in 13 s`);
