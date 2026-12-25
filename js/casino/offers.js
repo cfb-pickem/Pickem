@@ -14,9 +14,10 @@
 // The commissioner also gets the Promo desk (casino_promo_dash / casino_promo_admin):
 // sent / redeemed / return rate by kind and segment, paused kinds, the kill switch.
 import { fmt } from './ui.js';
+import { every } from './pulse.js';
 import { dockInHead } from './notice.js';
 
-const POLL_MS = 30000;
+const POLL_MS = 40000;
 const WAITING = {
   reload_match: 'Armed. It pays on your next reload.',
   insurance: 'Armed. It pays on your next losing blackjack hand.',
@@ -373,6 +374,6 @@ export function startOffers(casino, el) {
   el.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) act(b); });
   load();
   setInterval(() => { tick(); clockTick(); }, 1000);
-  setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
+  every(POLL_MS, load);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); pollClock(); } });
 }

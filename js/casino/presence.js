@@ -26,12 +26,13 @@
 // of who's around) now runs every 20 s instead of 4 s, every 3 s only while a
 // request of mine is open, and back at 4 s if Realtime can't connect.
 import { supabase } from '../supabaseClient.js';
+import { every } from './pulse.js';
 import { face, injectLiveCss } from './live.js';
 
 const GAME = { blackjack: 'Blackjack', race: 'the races', holdem: "Hold'em", slots: 'the slots', poker: 'video poker' };
 const TABLE = { blackjack: 'Blackjack table', race: 'race table', holdem: "Hold'em table" };
 const TAB = { blackjack: 'blackjack', race: 'racing', holdem: 'poker/holdem', slots: 'slots', poker: 'poker/vp' };
-const SLOW_MS = 20000;   // check-in while Realtime is up
+const SLOW_MS = 20000;   // check-in while Realtime is up, on the page's one clock
 const FAST_MS = 4000;    // check-in without Realtime (the old cadence)
 const ASK_MS = 3000;     // while my join request is open
 const PANEL = { blackjack: 'blackjack', race: 'racing', holdem: 'holdem' };   // game -> its data-cz-game (shell.js)
@@ -162,6 +163,8 @@ export function startPresence(casino, { openTab }) {
   const invited = new Map();  // name -> when I last invited them (or they me: 'from:' + name)
   const tables = {};          // game -> { table, solo, seats, max } that my game screens reported
   let rt = new Map();         // presence key -> payload (everyone on the floor, me included)
+  let calm = false;   // Realtime is up and nobody's asking: the slow check-in will do
+  every(SLOW_MS, () => { if (calm) tick(); });
   let rtOk = false, synced = false, ch = null, pollT = 0, trackT = 0;
   const seenKey = 'czj-seen';
   const seen = () => { try { return sessionStorage.getItem(seenKey) || ''; } catch (_) { return ''; } };
@@ -428,7 +431,8 @@ export function startPresence(casino, { openTab }) {
     clearTimeout(pollT);
     const o = last && last.outgoing;
     const asking = o && (o.status === 'pending' || o.status === 'accepted');
-    pollT = setTimeout(tick, asking ? ASK_MS : rtOk ? SLOW_MS : FAST_MS);
+    calm = rtOk && !asking;
+    if (!calm) pollT = setTimeout(tick, asking ? ASK_MS : FAST_MS);
   }
 
   // ---------- Realtime: presence + the join nudge ----------

@@ -15,6 +15,7 @@
 // from the ledger, not wallets; can be negative).
 
 import { fmt } from './ui.js';
+import { every } from './pulse.js';
 import { freshShell } from './fresh.js';
 import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
@@ -232,7 +233,7 @@ export default function mount(el, casino) {
   }
 
   refresh();
-  setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+  every(POLL_MS, refresh);
   document.querySelector('[data-tab="leaderboard"]')?.addEventListener('click', () => setTimeout(refresh, 0));
   el.addEventListener('click', e => { if (e.target.closest('[data-benefits]')) openBenefits(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

@@ -8,13 +8,15 @@
 import { execFileSync } from 'node:child_process';
 import { read, rankAll, top, result, settling } from './logic.mjs';
 
-const CATALOG_MS = 15 * 60000, BOOKS_MS = 5 * 60000, RESULTS_MS = 3 * 60000, LOOP_MS = 3000, NEAR_MS = 10000, IDLE_MS = 25000;   // looking at the board, in the casino, nobody around (under the 30 s after which the API drops its database connection)
+const CATALOG_MS = 15 * 60000, BOOKS_MS = 5 * 60000, RESULTS_MS = 3 * 60000, LOOP_MS = 3000, NEAR_MS = 10000, IDLE_MS = 30000;   // looking at the board, in the casino, nobody around. A bet waits 45 s at most, so no slower
 const LIQUID = 5000;   // dollars: thinner questions than this have prices nobody is watching
 const GAMMA = process.env.MARKETS_GAMMA || 'https://gamma-api.polymarket.com', CLOB = process.env.MARKETS_CLOB || 'https://clob.polymarket.com';
 const dry = process.argv.includes('--dry');
 const DB = process.env.MARKETS_URL || 'https://vopdioszofwdkwnujtiq.supabase.co';
 const KEY = dry ? '' : process.env.MARKETS_KEY || execFileSync('/usr/bin/security', ['find-generic-password', '-s', 'CFB_PICKEM__SUPABASE_SERVICE_KEY', '-w'], { encoding: 'utf8' }).trim();
 
+// the same marks as the sportsbook's reader (tools/casino/sportslive/logic.mjs): calls that come together cost the database less
+const toMark = (step, now = Date.now()) => step - (((now - 5000) % step) + step) % step;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const said = new Map();
 /** One line per kind of trouble every 5 minutes: the log stays readable through a long outage. */
@@ -161,5 +163,5 @@ for (;;) {
   } catch (e) { log('loop', e.message); failed = true; work = { ...work, asks: [] }; }   // ask again what's waiting
   if (failed) await sleep(LOOP_MS);
   else if (!work.asks?.length && (looked || !work.hot?.length))   // somebody just opened a question: its prices now
-    await sleep(Math.max(200, (work.watching || work.hot?.length ? LOOP_MS : work.near ? NEAR_MS : IDLE_MS) - (Date.now() - t)));
+    await sleep(work.watching || work.hot?.length ? Math.max(200, LOOP_MS - (Date.now() - t)) : toMark(work.near ? NEAR_MS : IDLE_MS));
 }

@@ -24,6 +24,7 @@ import { till, afterReveal } from './hold.js';
 import { humanCheck } from './human.js';
 import { playArrest } from './arrest.js';
 import { arriving, arrive, arrivalLine } from './travel.js';
+import { together, every } from './pulse.js';
 
 export const BLOCKED_TEXT = "Picky's casino is for league members. Claim a team and come lose some Picky Bucks.";
 export const WELCOME_TEXT = "Welcome to Picky's loser casino! Your lord and leader has gifted you $10,000 picky bucks to play!";
@@ -124,12 +125,13 @@ function resyncSoon(ms = 0) {
   resyncTimer = setTimeout(roundOver, ms || 400);
 }
 
+const send = together((fn, args) => supabase.rpc(fn, args));   // background reads of the same moment share a request
 async function rpc(fn, args, again = false) {
   let res;
   try {
-    res = await supabase.rpc(fn, args || {});
+    res = await send(fn, args || {});
     // Two tabs in each other's way (deadlock): the server undid this move completely, so it goes in once more.
-    if (res.error && res.error.code === '40P01') res = await supabase.rpc(fn, args || {});
+    if (res.error && res.error.code === '40P01') res = await send(fn, args || {});
   } catch (e) {
     res = { error: e };
   }
@@ -654,13 +656,13 @@ export async function startCasino() {
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
   startJackpots(casinoApi);
   refreshFeed();
-  setInterval(refreshFeed, 15000);
-  watchTables(casinoApi, 12000);
-  // A coronation or a Diamond unlock shows up for everyone in here within seconds.
+  every(20000, refreshFeed);
+  watchTables(casinoApi, 20000);
+  // A coronation or a Diamond unlock shows up for everyone in here within 20 seconds.
   // Lord, Diamond and statement only: the balance stays with the games (a poll
   // must never show a win before the reels stop).
-  setInterval(async () => {
-    if (document.hidden || state.brokeChecking || till.revealing()) return;
+  every(20000, async () => {
+    if (state.brokeChecking || till.revealing()) return;
     try {
       const epoch = till.epoch();
       const st = await rpc('casino_status');
@@ -670,7 +672,7 @@ export async function startCasino() {
       applyPhrase(st.phrase);
       if (!till.busy()) tierUpdate(st.diamond);
     } catch (e) { /* decoration */ }
-  }, 8000);
+  });
   if (!entered.first_visit) roundOver();
   let waiting = false;   // a bug report of mine without an answer yet (js/bugReport.js)
   try { waiting = !!localStorage.getItem('cfb_bug_news'); } catch (e) { /* private mode */ }

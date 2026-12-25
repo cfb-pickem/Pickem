@@ -18,6 +18,7 @@
 // Nothing shows on a day without bowls. prefers-reduced-motion: no rain.
 
 import { fmt } from './ui.js';
+import { every } from './pulse.js';
 import { afterReveal, till } from './hold.js';
 import { bowlWipe } from './travel.js';
 import { scoreRow, scoreSlim, scoreLine, gameState, isStale, addScoreCss } from './scorebug.js';
@@ -358,7 +359,7 @@ export function startBowls(casinoApi) {
     clearTimeout(balTimer); balTimer = setTimeout(refresh, 1200);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  setInterval(tick, 5000);
+  every(10000, tick);
   // a game opened or closed: the score moves between the lobby and the room bar
   new MutationObserver(() => { if (data) paintScores(); }).observe(document.body, { attributes: true, attributeFilter: ['data-cz-tab'] });
 }

@@ -157,3 +157,12 @@ test('the market\'s chance for exactly our line: on it, between two, whole numbe
   assert.ok(sameTeam({ name: 'Hurricanes', alias: 'Miami (FL)' }, team('Miami Hurricanes', 'Hurricanes', 'Miami', 'MIA'), true));
   assert.ok(!sameTeam({ name: 'RedHawks', alias: 'Miami (OH)' }, team('Miami Hurricanes', 'Hurricanes', 'Miami', 'MIA'), true));
 });
+
+test('toMark: every loop wakes on the same marks, never at once and never late', async () => {
+  const { toMark } = await import('./sportslive/logic.mjs');
+  for (const step of [10000, 20000, 30000, 60000]) for (const now of [0, 4999, 5000, 5001, 61234, 1798212028721]) {
+    const w = toMark(step, now);
+    assert.ok(w > 0 && w <= step, `${step} ${now} ${w}`);
+    assert.equal((now + w - 5000) % step, 0);
+  }
+});

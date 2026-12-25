@@ -2,7 +2,7 @@
 // Runs inside run.mjs, on its own loop. The database says which games and lines are on the board; this answers with the
 // market's own chance for exactly those (casino_sports_refs_push). Whether a price may be offered is the database's call.
 // If it stops, nothing pregame is offered after 3 minutes (75 seconds close to a start); the watchdog restarts it.
-import { matchEvent, marketsOf, top, seen, chanceAt } from './logic.mjs';
+import { matchEvent, marketsOf, top, seen, chanceAt, toMark } from './logic.mjs';
 
 const NEAR_MS = 20000, FAR_MS = 60000, FIND_MS = 600000, SOON = 6 * 36e5;
 const tick = ms => new Promise(r => setTimeout(r, ms));
@@ -17,7 +17,8 @@ export function reading(game, books, age) {
 }
 
 // found: ESPN id -> {home_id, markets}, shared with the cash out reads; extra(): more games to find, those with open tickets on them.
-export async function pregame({ get, quiet, log, push, leagues, found = new Map(), extra = () => [], rounds = Infinity }) {
+// near(): somebody is in the casino. Nobody: once a minute keeps every price good (they run out after 75 seconds close to a start).
+export async function pregame({ get, quiet, log, push, leagues, found = new Map(), extra = () => [], near: here = () => true, rounds = Infinity }) {
   const teams = new Map();                        // ESPN id -> {start, home, away}
   let want = [], lastFind = 0, lastFar = 0, fails = 0;
   for (let n = 0; n < rounds; n++) {
@@ -67,6 +68,6 @@ export async function pregame({ get, quiet, log, push, leagues, found = new Map(
         if (r?.bad) log('pregame push', `${r.bad} games refused`);
       }
     } catch (e) { log('pregame check', e.message); }
-    await tick(Math.max(1000, (want.some(g => new Date(g.start) - t < SOON) || !lastFind ? NEAR_MS : FAR_MS) - (Date.now() - t)));
+    await tick(!lastFind ? NEAR_MS : toMark(here() && want.some(g => new Date(g.start) - t < SOON) ? NEAR_MS : FAR_MS));
   }
 }

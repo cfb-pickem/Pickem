@@ -163,3 +163,9 @@ export function chanceAt(rows, kind, line) {
   return hard == null || easy == null || easy < hard - 0.02 ? null : r4(hard / (1 - Math.max(0, easy - hard)));
 }
 const r4 = x => Math.round(x * 1e4) / 1e4;
+
+/**
+ * How long to sleep so a loop runs on the shared mark: every `step` ms, 5 seconds past the minute. The database swaps to disk,
+ * so calls that come together cost about what one costs (docs/casino.md, "What a call costs"). The markets reader uses the same marks.
+ */
+export const toMark = (step, now = Date.now()) => step - (((now - 5000) % step) + step) % step;

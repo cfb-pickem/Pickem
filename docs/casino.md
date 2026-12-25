@@ -1057,7 +1057,7 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
     Watchdog: uptime service `sportsbook-live` restarts the program, and texts only if that didn't help for 30 minutes.
 - **Fair prices** (20261224160000, Charlie: "make sure all the odds are working perfectly so that no one arbitrages it").
   - *Before a game* every price is checked against the betting market (`casino_sports_refs`, read by `sportslive/pregame.mjs`
-    every 20 seconds within 6 hours of a start, every minute further out). A price more than half a cent better for the player
+    every 20 seconds within 6 hours of a start, every minute further out or with nobody in the casino). A price more than half a cent better for the player
     than the market's middle, a line the market isn't quoting, or a check older than 3 minutes (75 seconds within 3 hours of
     the start): that market is off the board and the server refuses it (`casino_sports_priced()`, inside every quote), ESPN is
     asked again at once, and it comes back by itself. No check, no bet, so a game the market doesn't list isn't offered.
@@ -1087,7 +1087,7 @@ their own (`casino_mkt_sell`).
 - **The house's part**: 4% x sqrt((1-p)/p) of it, legs added in squares, never over half: 2 cents on the dollar at even
   chances, 5% of the value at 50%, 1.5% at 95%, 27% at 5%. Rounded down. `casino_cash_cfg.cut`.
 - **The prices** come from the Mac (`tools/casino/sportslive/cash.mjs`, inside `com.pickem.sports-live`), for exactly the lines
-  on open tickets: every 3 s while one is being played, 10 s before. A buyer of a harder line counts for an easier one. If a
+  on open tickets: every 3 s while one is being played, 10 s before (10 and 30 with nobody in the casino). A buyer of a harder line counts for an easier one. If a
   line's own book is thin (over 5 cents apart in play, 8 before), basketball is read between the two nearest good lines at most
   5 points apart, less 2 cents; football in play never is (hidden-book replay: too high 2 to 7% of the time there, 0.3% in
   basketball). ESPN's own live odds aren't used: 4 cents or more off the market a quarter of the time.
@@ -1135,7 +1135,7 @@ about futures, other sports, movies, politics, money, crypto and tech.
 - **The reader** is `tools/casino/markets/run.mjs`, LaunchAgent `com.pickem.markets` on the Mac (copy in `~/pickem-markets`,
   put there by `install.sh`). Plain code, no model. Every question about every 15 minutes, every price every 5, prices of what
   somebody is looking at every 3 seconds, results of open tickets every 3 minutes. It asks for waiting bets in that
-  same call; with nobody at the board it says hello every 10 seconds, every 25 when nobody is in the casino at all. It hands everything to `casino_mkt_push()`,
+  same call; with nobody at the board it says hello every 10 seconds, every 30 when nobody is in the casino at all. It hands everything to `casino_mkt_push()`,
   which decides everything about money. If it stops, the board empties itself within 15 minutes and nothing new can be bet.
 - **What's listed**: at least $5,000 on the book, $5,000 traded ever and $500 traded today; $50 or more waiting on both sides
   within 4 cents; a side that costs 3 to 95. Busiest first, repeats of one theme pushed down. The front is a few of each.
@@ -1259,6 +1259,16 @@ The database is Supabase's free size: 407 MB of memory, already full, so the box
 250 operations a second. Measured 12-24: writes are nothing (0.3 MB a minute), nearly all of the disk use is swap, and it
 grows with the number of API calls, whatever they do. So:
 
+- **What keeps it awake is spread-out calls, not many calls** (measured 12-25, nobody on the site): the two readers on the Mac
+  asking every 10 to 25 s on their own clocks held it at 190 to 360 a second; frozen for nine minutes it fell to 46 to 80.
+  So everything that repeats runs on shared marks, 5 seconds past the minute and every 10, 20 or 30 s from there
+  (`toMark()` in `sportslive/logic.mjs`, the same line in `markets/run.mjs`, the bug desk), right after the minute tick.
+- **Nobody in the casino** (`casino_presence`, 3 minutes; `near` in the answers of `casino_cash_push` and `casino_mkt_push`):
+  both readers say hello every 30 s, pregame prices go once a minute, and live prices are read as often as ever but sent every
+  10 s. Not slower: a bet or cash out waits 45 s at most, and the first one after somebody walks in has to make that.
+- **A casino page has one clock** (`js/casino/pulse.js`): `every(ms, fn)` runs on its 10 s beat, and the background reads of one
+  beat go out as one `casino_pulse()`. An open lobby made about 22 requests in 40 s, now 4. New background read: add it to
+  `TOGETHER` and to `casino_pulse()`, never a new `setInterval`.
 - Before adding a timer, look for one that already runs. Nothing polls from a hidden tab.
 - A table where only I can change something (`solo`) checks in every 4 to 5 seconds and right when a clock runs out; a
   shared one every 1.2. A table's chat waits for its poke and polls every 10 (4 when the socket is down).

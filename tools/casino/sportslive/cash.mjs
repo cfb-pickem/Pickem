@@ -2,10 +2,10 @@
 // Runs inside run.mjs on its own loop, for the database's list of exactly the lines people hold. It reads the market's
 // books and says what each side could be sold for, or why there's no price. Every decision about money is the
 // database's (casino_cash_push). If it stops, cashing out pauses by itself within a minute; bets go on.
-import { top, agree, split } from './logic.mjs';
+import { top, agree, split, toMark } from './logic.mjs';
 import { worth } from './cashlogic.mjs';
 
-const LIVE_MS = 3000, PRE_MS = 10000, NONE_MS = 20000, HOLD_MS = 20000, ALIVE_MS = 90000, BREAK_MS = 600000;
+const LIVE_MS = 3000, AWAY_LIVE_MS = 10000, PRE_MS = 10000, NONE_MS = 20000, AWAY_MS = 30000, HOLD_MS = 20000, ALIVE_MS = 90000, BREAK_MS = 600000;
 const football = l => l === 'nfl' || l === 'cfb';
 const BREAKS = new Set(['STATUS_HALFTIME', 'STATUS_END_PERIOD', 'STATUS_END_OF_PERIOD', 'STATUS_DELAYED', 'STATUS_RAIN_DELAY']);
 
@@ -68,11 +68,13 @@ export async function cash({ get, quiet, log, games, states, found, held, pmScor
         .map(({ w, x }) => ({ ...price(w, x, books, at), age: Date.now() - Math.min(at, x.g ? Math.max(x.g.espnAt, at - 30000) : at) }));
       const r = await push({ rows });
       if (r) {
-        want = (r.want || []).map(w => ({ ...w, l: w.l == null ? null : Number(w.l) })); asks = r.asks || 0;
+        want = (r.want || []).map(w => ({ ...w, l: w.l == null ? null : Number(w.l) })); asks = r.asks || 0; held.near = r.near !== false;
         held.games = [...new Map(want.map(w => [w.g, { id: w.g, league: w.league, day: w.day, start: w.start }])).values()];
         if (r.error) log('cash row', r.error);
       }
     } catch (e) { log('cash out', e.message); }
-    await new Promise(r => setTimeout(r, Math.max(500, (busy ? LIVE_MS : want.length ? PRE_MS : NONE_MS) - (Date.now() - t))));
+    // nobody in the casino: often enough that a cash out asked for the moment somebody walks in still makes its 45 seconds
+    const near = held.near !== false, fast = busy && (near || asks > 0);
+    await new Promise(r => setTimeout(r, fast ? Math.max(500, LIVE_MS - (Date.now() - t)) : toMark(busy ? AWAY_LIVE_MS : !near ? AWAY_MS : want.length ? PRE_MS : NONE_MS)));
   }
 }

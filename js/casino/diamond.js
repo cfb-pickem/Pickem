@@ -40,6 +40,7 @@ const tiersOf = d => (d && Array.isArray(d.tiers) && d.tiers.length ? d.tiers : 
 const tierOf = (d, key) => tiersOf(d).find(t => t.key === key) || DEFAULT_TIERS.find(t => t.key === key);
 
 import { FX, shake as fxShake } from './fx.js';
+import { every as beat } from './pulse.js';
 import { backdropClip } from './vegas.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -444,7 +445,7 @@ export function watchTables(casino, every = 4000) {
       known = ids;
     } catch (e) { /* decoration */ } finally { busy = false; }
   };
-  setInterval(look, every);
+  beat(every, look);
   look();
 }
 

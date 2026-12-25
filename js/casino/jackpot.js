@@ -9,6 +9,7 @@
 // when a spin comes back with jackpot wins in it.
 
 import { fmt } from './ui.js';
+import { every } from './pulse.js';
 import { afterReveal } from './hold.js';
 import { fanfare, soundEnabled } from '../slotsound.js';
 import { FX, celebrate as fxCelebrate, shake as fxShake, countUp } from './fx.js';
@@ -63,7 +64,7 @@ function injectCss() {
 const TIERS = ['mini', 'minor', 'major', 'grand'];
 const NAMES = { mini: 'Mini', minor: 'Minor', major: 'Major', grand: 'Grand' };
 let latest = null;
-let timer = null;
+let timer = false;
 let api = null;
 const boards = new Set();
 const shown = {};          // tier -> number on screen (for the count-up)
@@ -140,7 +141,8 @@ export function startJackpots(casino) {
   api = casino;
   if (timer) return;
   refreshJackpots();
-  timer = setInterval(() => { if (document.visibilityState === 'visible') refreshJackpots(); }, 12000);
+  timer = true;
+  every(20000, refreshJackpots);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshJackpots(); });
 }
 
