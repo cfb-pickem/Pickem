@@ -12,7 +12,7 @@ import { pregame } from './pregame.mjs';
 import { cash } from './cash.mjs';
 
 const FAST = ['cfb', 'nfl', 'nba'], FAST_MAX = 10, FAST_MS = 15000;     // leagues and games read from ESPN's quicker feed, and how long that read counts
-const ROUND_MS = 2500, PUSH_MS = 5000, AWAY_PUSH_MS = 10000, FIND_MS = 120000, IDLE_MS = 60000, BEAT_MS = 60000;
+const ROUND_MS = 2500, PUSH_MS = 5000, AWAY_PUSH_MS = 30000, FIND_MS = 120000, IDLE_MS = 60000, BEAT_MS = 60000;
 const LEAGUES = {
   cfb: { path: 'football/college-football', params: '&groups=80', core: 'football/leagues/college-football', tag: 'cfb', college: true },
   nfl: { path: 'football/nfl', params: '', core: 'football/leagues/nfl', tag: 'nfl' },
@@ -202,7 +202,7 @@ for (let n = 0; n < rounds; n++, turn++) {
   const t1 = Date.now();
   await Promise.all([...keys.map(board), busy ? fast() : null, busy && on.size ? books() : null, busy && on.size ? refs() : null]);
   for (const g of games.values()) g.booksAt = g.markets && on.has(g.league) ? t1 : null;
-  // Somebody on the Sports tab: every 5 seconds, a score or a pause at once. Nobody: every 10 (a live price is good for 15).
+  // Somebody on the Sports tab: every 5 seconds, a score or a pause at once. Nobody: every 30, with the hello, so the first look at the tab waits up to that long for live prices.
   const now = Date.now(), list = payload(now), step = held.near === false ? AWAY_PUSH_MS : PUSH_MS;
   if (!games.size ? now - lastPush > BEAT_MS : mark(step, now) !== mark(step, lastPush) || (step === PUSH_MS && news(list) !== told)) await push(list);
   if (!games.size && sock) { sock.close(); sock = null; pmScores.clear(); }

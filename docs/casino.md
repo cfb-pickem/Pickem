@@ -1268,7 +1268,7 @@ grows with the number of API calls, whatever they do. So:
   after football's own score job (:00, :10, ...), which goes first (`toMark()`, `nextRound()` in `sportslive/logic.mjs`, the same line in `markets/run.mjs`, the bug desk), right after the minute tick.
 - **Nobody on the Sports tab** (`casino_sports_state()` leaves a `page` row in `casino_sports_beat`, 2 minutes; `near` in the answers of `casino_cash_push` and `casino_mkt_push`):
   both readers say hello every 30 s, pregame prices go once a minute, and live prices are read as often as ever but sent every
-  10 s. Not slower: a bet or cash out waits 45 s at most, and the first one after somebody opens the tab has to make that.
+  30 s, so whoever opens the tab during a game waits up to that long for live odds. Not slower: a bet or cash out waits 45 s at most, and the first one after somebody opens the tab has to make that.
   **Somebody on it**: live prices and open tickets every 5 s, a score or a pause at once, waiting cash outs every 3.
 - **A casino page has one clock** (`js/casino/pulse.js`): `every(ms, fn)` runs on its 10 s beat, the same second on every phone (3 s past the readers' minute), and the background reads of one
   beat go out as one `casino_pulse()`. An open lobby made about 22 requests in 40 s, now 4; a hand asks once afterwards, not four times. New background read: add it to

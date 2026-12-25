@@ -5,7 +5,7 @@
 import { top, agree, split, toMark, nextRound } from './logic.mjs';
 import { worth } from './cashlogic.mjs';
 
-const ASKED_MS = 3000, LIVE_MS = 5000, AWAY_LIVE_MS = 10000, PRE_MS = 10000, NONE_MS = 20000, AWAY_MS = 30000, HOLD_MS = 20000, ALIVE_MS = 90000, BREAK_MS = 600000;
+const ASKED_MS = 3000, LIVE_MS = 5000, PRE_MS = 10000, NONE_MS = 20000, AWAY_MS = 30000, HOLD_MS = 20000, ALIVE_MS = 90000, BREAK_MS = 600000;
 const football = l => l === 'nfl' || l === 'cfb';
 const BREAKS = new Set(['STATUS_HALFTIME', 'STATUS_END_PERIOD', 'STATUS_END_OF_PERIOD', 'STATUS_DELAYED', 'STATUS_RAIN_DELAY']);
 
@@ -75,6 +75,6 @@ export async function cash({ get, quiet, log, games, states, found, held, pmScor
     } catch (e) { log('cash out', e.message); }
     // nobody on the Sports tab: often enough that a cash out asked for the moment somebody opens it still makes its 45 seconds
     const near = held.near !== false, fast = busy && (asks > 0 ? ASKED_MS : near && LIVE_MS);
-    await new Promise(r => setTimeout(r, fast ? nextRound(fast, t) : toMark(busy ? AWAY_LIVE_MS : !near ? AWAY_MS : want.length ? PRE_MS : NONE_MS)));
+    await new Promise(r => setTimeout(r, fast ? nextRound(fast, t) : toMark(!near ? AWAY_MS : want.length ? PRE_MS : NONE_MS)));
   }
 }

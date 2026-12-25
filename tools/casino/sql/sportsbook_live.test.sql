@@ -183,6 +183,11 @@ select pg_temp.eq(sum(delta)::bigint, 584::bigint, 'and the ledger agrees') from
 select pg_temp.eq(public.casino_sports_live_health()->>'on', 'true', 'health: on');
 select pg_temp.check((public.casino_sports_live_health()->>'beat_minutes')::numeric < 1, 'health: alive');
 select pg_temp.eq(public.casino_sports_live_health(clock_timestamp() + interval '20 minutes')->>'fresh', '0', 'health: nothing fresh once it stops');
+insert into public.casino_sports_beat (part, at) values ('page', clock_timestamp()) on conflict (part) do update set at = excluded.at;
+select pg_temp.eq(public.casino_sports_live_health(clock_timestamp() + interval '25 seconds')->>'fresh', '0', 'health: somebody on the Sports tab, 25 seconds is late');
+delete from public.casino_sports_beat where part = 'page';
+select pg_temp.check((public.casino_sports_live_health(clock_timestamp() + interval '25 seconds')->>'fresh')::int > 0, 'health: nobody on it, 25 seconds is on time');
+select pg_temp.eq(public.casino_sports_live_health(clock_timestamp() + interval '60 seconds')->>'fresh', '0', 'health: nobody on it, a minute is not');
 select pg_temp.check(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute'), f || ' is not for players')
   from unnest(array['public.casino_sports_live_push(jsonb)', 'public.casino_sports_live_decide()', 'public.casino_sports_live_health(timestamptz)', 'public.casino_sports_live_games(timestamptz)',
     'public.casino_sports_ask_view(public.casino_sports_asks)', 'public.casino_sports_live_quote(public.casino_sports_live, text, text)']) f;
