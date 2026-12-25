@@ -31,7 +31,7 @@ export function config(target, base) {
   const keys = JSON.parse(execFileSync('supabase', ['projects', 'api-keys', '--project-ref', 'vopdioszofwdkwnujtiq', '-o', 'json'],
     { encoding: 'utf8', env: { ...process.env, SUPABASE_ACCESS_TOKEN: token }, stdio: ['ignore', 'pipe', 'ignore'] }));
   const k = n => keys.find(x => x.name === n && x.type === 'legacy').api_key;
-  casinoLivesElsewhere('https://vopdioszofwdkwnujtiq.supabase.co');
+  casinoLivesElsewhere('https://vopdioszofwdkwnujtiq.supabase.co', k('anon'));
   return { target, api: 'https://vopdioszofwdkwnujtiq.supabase.co', anon: k('anon'), service: k('service_role'),
     base: base || 'https://cfb-pickem.github.io/Pickem/', teamBase: 9100, storageKey: 'sb-vopdioszofwdkwnujtiq-auth-token' };
 }
@@ -39,14 +39,14 @@ export function config(target, base) {
 // The casino can live in its own database (docs/casino.md, "Its own database"). A test asks one address for everything:
 // what's about the casino goes to wherever it lives, with that database's keys, and a player's login is swapped for a pass (login_pass).
 let elsewhere = null;
-function casinoLivesElsewhere(football) {
+function casinoLivesElsewhere(football, anon) {
   if (elsewhere) return;
   try { elsewhere = JSON.parse(readFileSync(`${process.env.HOME}/cfb-pickem-private/casino_home.json`, 'utf8')); } catch { return; }
   const service = execFileSync('security', ['find-generic-password', '-s', elsewhere.key, '-w'], { encoding: 'utf8' }).trim();
   const role = k => { try { return JSON.parse(Buffer.from(k.split('.')[1], 'base64url')); } catch { return {}; } };
   const send = globalThis.fetch, passes = new Map();
   const pass = k => { if (!passes.has(k)) passes.set(k, send(football + '/rest/v1/rpc/login_pass', { method: 'POST', body: '{}',
-    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' } }).then(r => r.json())); return passes.get(k); };
+    headers: { apikey: anon, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' } }).then(r => r.json())); return passes.get(k); };
   const swap = async k => { const r = role(k); return r.sub ? pass(k) : r.role === 'service_role' ? service : elsewhere.anon; };
   globalThis.fetch = async (url, o = {}) => {
     const u = String(url);

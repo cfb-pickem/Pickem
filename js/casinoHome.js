@@ -13,7 +13,7 @@ export const CASINO = {
   key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5uYm5odGl4a2pyaHdydWhucGNrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMjkwMzQsImV4cCI6MjExMzgwNTAzNH0.racLjAFHann21OwbIywgc8sVS8D3cfalaCOgFYU7PK0',
 };
 /** Where a page looks first: 'football' or 'casino'. Only saves a wrong first try: 'casino_moved' decides. */
-export const FIRST = 'football';
+export const FIRST = 'casino';
 
 export const isCasinoCall = name => String(name).startsWith('casino_');
 export const isCasinoChannel = name => String(name).startsWith('casino-');
