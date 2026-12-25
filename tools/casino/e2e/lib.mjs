@@ -57,10 +57,10 @@ function casinoLivesElsewhere(football, anon) {
   };
 }
 /** A new player reaches the casino's own database with the next minute tick. */
-async function untilKnown(cfg, team_id) {
+async function untilKnown(cfg, team_id, user_id) {
   for (let i = 0; elsewhere && i < 60; i++) {
     const service = execFileSync('security', ['find-generic-password', '-s', elsewhere.key, '-w'], { encoding: 'utf8' }).trim();
-    const r = await fetch(`${elsewhere.url}/rest/v1/teams?select=team_id&team_id=eq.${team_id}`, { headers: { apikey: service, Authorization: `Bearer ${service}` } });
+    const r = await fetch(`${elsewhere.url}/rest/v1/teams?select=team_id&team_id=eq.${team_id}&user_id=eq.${user_id}`, { headers: { apikey: service, Authorization: `Bearer ${service}` } });
     if ((await r.json()).length) return;
     await new Promise(d => setTimeout(d, 2000));
   }
@@ -98,7 +98,7 @@ export async function makeUser(cfg, n, kind = 'loser') {
   await http(cfg, 'POST', '/rest/v1/teams', [{ team_id, team_name: `zz Casino Test ${n}`, user_id: u.id,
     active: false, commissioner: kind === 'commish', is_exhibition: false }], { headers: { Prefer: 'return=minimal' } });
   created.teams.push(team_id);
-  await untilKnown(cfg, team_id);
+  await untilKnown(cfg, team_id, u.id);
   // Production has the door on: mark the throwaway player as a test account (casino_door lets it play for a day).
   if (cfg.target === 'prod') await http(cfg, 'POST', '/rest/v1/casino_human', [{ user_id: u.id, session_id: '*', agent: '', how: 'test' }], { headers: { Prefer: 'return=minimal' } });
   if (kind !== 'loser') {
