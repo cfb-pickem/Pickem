@@ -2,7 +2,7 @@
 // Runs inside run.mjs on its own loop, for the database's list of exactly the lines people hold. It reads the market's
 // books and says what each side could be sold for, or why there's no price. Every decision about money is the
 // database's (casino_cash_push). If it stops, cashing out pauses by itself within a minute; bets go on.
-import { top, agree, split, toMark } from './logic.mjs';
+import { top, agree, split, toMark, nextRound } from './logic.mjs';
 import { worth } from './cashlogic.mjs';
 
 const LIVE_MS = 3000, AWAY_LIVE_MS = 10000, PRE_MS = 10000, NONE_MS = 20000, AWAY_MS = 30000, HOLD_MS = 20000, ALIVE_MS = 90000, BREAK_MS = 600000;
@@ -75,6 +75,6 @@ export async function cash({ get, quiet, log, games, states, found, held, pmScor
     } catch (e) { log('cash out', e.message); }
     // nobody in the casino: often enough that a cash out asked for the moment somebody walks in still makes its 45 seconds
     const near = held.near !== false, fast = busy && (near || asks > 0);
-    await new Promise(r => setTimeout(r, fast ? Math.max(500, LIVE_MS - (Date.now() - t)) : toMark(busy ? AWAY_LIVE_MS : !near ? AWAY_MS : want.length ? PRE_MS : NONE_MS)));
+    await new Promise(r => setTimeout(r, fast ? nextRound(LIVE_MS, t) : toMark(busy ? AWAY_LIVE_MS : !near ? AWAY_MS : want.length ? PRE_MS : NONE_MS)));
   }
 }

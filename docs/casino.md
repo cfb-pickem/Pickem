@@ -1261,8 +1261,8 @@ grows with the number of API calls, whatever they do. So:
 
 - **What keeps it awake is spread-out calls, not many calls** (measured 12-25, nobody on the site): the two readers on the Mac
   asking every 10 to 25 s on their own clocks held it at 190 to 360 a second; frozen for nine minutes it fell to 46 to 80.
-  So everything that repeats runs on shared marks, 5 seconds past the minute and every 10, 20 or 30 s from there
-  (`toMark()` in `sportslive/logic.mjs`, the same line in `markets/run.mjs`, the bug desk), right after the minute tick.
+  So everything that repeats runs on shared marks, 2 seconds past the minute and every 3, 10, 20 or 30 s from there, just
+  after football's own score job (:00, :10, ...), which goes first (`toMark()`, `nextRound()` in `sportslive/logic.mjs`, the same line in `markets/run.mjs`, the bug desk), right after the minute tick.
 - **Nobody in the casino** (`casino_presence`, 3 minutes; `near` in the answers of `casino_cash_push` and `casino_mkt_push`):
   both readers say hello every 30 s, pregame prices go once a minute, and live prices are read as often as ever but sent every
   10 s. Not slower: a bet or cash out waits 45 s at most, and the first one after somebody walks in has to make that.

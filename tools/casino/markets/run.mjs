@@ -16,7 +16,7 @@ const DB = process.env.MARKETS_URL || 'https://vopdioszofwdkwnujtiq.supabase.co'
 const KEY = dry ? '' : process.env.MARKETS_KEY || execFileSync('/usr/bin/security', ['find-generic-password', '-s', 'CFB_PICKEM__SUPABASE_SERVICE_KEY', '-w'], { encoding: 'utf8' }).trim();
 
 // the same marks as the sportsbook's reader (tools/casino/sportslive/logic.mjs): calls that come together cost the database less
-const toMark = (step, now = Date.now()) => step - (((now - 5000) % step) + step) % step;
+const toMark = (step, now = Date.now()) => step - (((now - 2000) % step) + step) % step;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const said = new Map();
 /** One line per kind of trouble every 5 minutes: the log stays readable through a long outage. */

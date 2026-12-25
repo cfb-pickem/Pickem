@@ -165,7 +165,9 @@ export function chanceAt(rows, kind, line) {
 const r4 = x => Math.round(x * 1e4) / 1e4;
 
 /**
- * How long to sleep so a loop runs on the shared mark: every `step` ms, 5 seconds past the minute. The database swaps to disk,
+ * How long to sleep so a loop runs on the shared mark: every `step` ms, 2 seconds past the minute. Football's score job runs on the minute and every 10 s from there, so it always goes first. The database swaps to disk,
  * so calls that come together cost about what one costs (docs/casino.md, "What a call costs"). The markets reader uses the same marks.
  */
-export const toMark = (step, now = Date.now()) => step - (((now - 5000) % step) + step) % step;
+export const toMark = (step, now = Date.now()) => step - (((now - 2000) % step) + step) % step;
+/** The same for a quick loop that began at t: on the mark, but a round that ran long goes again at once instead of missing a turn. */
+export const nextRound = (step, t, now = Date.now()) => (now - t >= step - 200 ? 200 : Math.max(200, toMark(step, now)));

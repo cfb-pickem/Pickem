@@ -844,8 +844,8 @@ def main() -> None:
             fails, more = fails + 1, False
             log(f"problem {fails}: {type(e).__name__}" + (f": {e}" if type(e) is RuntimeError else ""))
         if not more:
-            # 5 seconds past the minute, with the casino's other readers: calls together cost the database less
-            time.sleep(min(EVERY * 2 ** fails, 1800) if fails else EVERY - (time.time() - 5) % EVERY)
+            # 2 seconds past the minute, with the casino's other readers: calls together cost the database less
+            time.sleep(min(EVERY * 2 ** fails, 1800) if fails else EVERY - (time.time() - 2) % EVERY)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@
 // Reads ESPN's scoreboard and Polymarket's public order books every few seconds while a game is on, and hands them to
 // casino_sports_live_push(). It decides nothing about money. If it stops, in-game betting is off within 15 seconds.
 import { execFileSync } from 'node:child_process';
-import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take } from './logic.mjs';
+import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take, nextRound } from './logic.mjs';
 import { pregame } from './pregame.mjs';
 import { cash } from './cash.mjs';
 
@@ -206,6 +206,6 @@ for (let n = 0; n < rounds; n++, turn++) {
   if (!games.size && sock) { sock.close(); sock = null; pmScores.clear(); }
   // nothing on: look again in a minute, or a minute and a half before the next start
   if (!games.size && !soon) turn = turn - (turn % 20) + 19;
-  await sleep(Math.max(200, (games.size || soon ? ROUND_MS : IDLE_MS) - (Date.now() - t)));
+  await sleep(nextRound(games.size || soon ? ROUND_MS : IDLE_MS, t));   // with the cash out loop: two calls together cost the database about one
 }
 process.exit(0);

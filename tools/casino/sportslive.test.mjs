@@ -160,9 +160,17 @@ test('the market\'s chance for exactly our line: on it, between two, whole numbe
 
 test('toMark: every loop wakes on the same marks, never at once and never late', async () => {
   const { toMark } = await import('./sportslive/logic.mjs');
-  for (const step of [10000, 20000, 30000, 60000]) for (const now of [0, 4999, 5000, 5001, 61234, 1798212028721]) {
+  for (const step of [10000, 20000, 30000, 60000]) for (const now of [0, 1999, 2000, 2001, 61234, 1798212028721]) {
     const w = toMark(step, now);
     assert.ok(w > 0 && w <= step, `${step} ${now} ${w}`);
-    assert.equal((now + w - 5000) % step, 0);
+    assert.equal((now + w - 2000) % step, 0);
   }
+});
+
+test('nextRound: on the shared mark, and a round that ran long goes again at once', async () => {
+  const { nextRound } = await import('./sportslive/logic.mjs');
+  assert.equal((5700 + nextRound(3000, 5000, 5700) - 2000) % 3000, 0);
+  assert.equal(nextRound(3000, 5000, 7900), 200);
+  assert.equal(nextRound(3000, 5000, 11000), 200);
+  for (let now = 5000; now < 8000; now += 37) assert.ok(nextRound(3000, 5000, now) >= 200 && nextRound(3000, 5000, now) <= 3000);
 });
