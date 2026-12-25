@@ -356,6 +356,7 @@ export function startBowls(casinoApi) {
   document.addEventListener('casino:balance', e => {
     if (e.detail === bal) return;
     bal = e.detail;
+    if (!data?.live?.length) return;   // no bowl on, no bonus to look for
     clearTimeout(balTimer); balTimer = setTimeout(refresh, 1200);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

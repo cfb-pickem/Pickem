@@ -298,6 +298,11 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="casino-bowl-room"]').length === 0, null, { timeout: 5000 });
     ok(await page.locator('[data-testid="casino-bowl-next"]').isVisible() && !await page.textContent('[data-testid="casino-bowl-bonus"]'), 'none live: just the next kickoff');
     await shot(page, 'next');
+    await page.waitForTimeout(1600);   // the look the last bonus asked for
+    const asked = () => S.calls.filter(c => c.fn === 'casino_bowls').length, n = asked();
+    await page.evaluate(() => { for (const d of [7, 8]) document.dispatchEvent(new CustomEvent('casino:balance', { detail: d })); });
+    await page.waitForTimeout(1600);
+    ok(asked() === n, 'none live: a hand asks nothing about bowls');
     S.next = [];
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForSelector('[data-testid="casino-bowl-night"]', { state: 'hidden', timeout: 5000 });
