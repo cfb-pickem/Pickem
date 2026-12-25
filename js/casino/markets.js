@@ -5,6 +5,7 @@
 // every few seconds while it's open), _state() my tickets. casino_mkt_bet() and _sell() only ask: the server waits, reads
 // the price again and then decides. The stake is out of the wallet while it waits and comes back if the bet doesn't go in.
 import { fmt } from './ui.js';
+import { every, toMark } from './pulse.js';
 import { priceText } from './sportsLogic.js';
 import { whenText, fullDate, pickName, pctText, shutText, missText, ticketNote } from './marketsLogic.js';
 
@@ -280,8 +281,9 @@ export default function mount(el, casino, { slip, clear, tickets: mine, onCount 
   search.addEventListener('input', () => { clearTimeout(typed); typed = setTimeout(() => { if (!search.value.trim()) found = null; find(); }, 350); });
 
   // ---------- one slow timer for the lists, one quick one while an event is open
-  setInterval(() => { if (busy) return; if (showing() && !ev) load(); if (showing() || showingMine()) state(); }, 60000);
-  setInterval(() => { if (busy || slip.busy) return; if (ev && showing()) openEvent(ev.id, false); else if (showingMine() && st && st.open.length && !busy) state(); }, 4000);
+  every(60000, () => { if (busy) return; if (showing() && !ev) load(); if (showing() || showingMine()) state(); });
+  const quick = () => setTimeout(() => { quick(); if (busy || slip.busy) return; if (ev && showing()) openEvent(ev.id, false); else if (showingMine() && st && st.open.length && !busy) state(); }, Math.max(500, toMark(5000)));
+  quick();
   load(); state();
   return { light: () => { if (ev) free(drawEvent); }, show() { if (!ev) load(); }, mine: state, offers, redraw: drawMine };
 }

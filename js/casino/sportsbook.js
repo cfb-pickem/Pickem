@@ -8,6 +8,7 @@
 // In-game bets: casino_sports_live_state() is the live games' scores and prices, asked every 4 seconds. casino_sports_live_bet()
 // only asks; the server waits a few seconds and decides on a price read after that. Until then nothing has been taken.
 import { freshShell } from './fresh.js';
+import { toMark } from './pulse.js';
 import { fmt } from './ui.js';
 import { mountSlip } from './slip.js';
 import { priceText, combine, spreadText, quote, pickText, byDay, timeText, dayTimeText, gameText, standing, agoText, moved, pauseText, RESULT } from './sportsLogic.js';
@@ -16,7 +17,7 @@ import { mountTitle } from './title.js';
 import { mountCashout } from './cashout.js';
 import { mountMany } from './cashmany.js';
 
-const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 4000, MOVED_MS = 20000;
+const POLL_MS = 30000, POLL_LIVE_MS = 15000, PRICES_MS = 5000, MOVED_MS = 20000;
 const ANSWER_MS = 6000, BOARD_MS = 12000, OLD_MS = 20000, FINGER_MS = 10000;   // no answer by then (live prices, the whole tab): ask again; live prices older than this are off; no tap lasts longer
 
 const CSS = `
@@ -345,13 +346,14 @@ export default function mount(el, casino) {
   const showing = () => !document.hidden && !el.hidden;
   // one timer, always the right length for what's on; a slow answer never stacks a second question on top
   const playing = () => ((st && st.live) || []).some(g => g.status === 'in');
-  const again = () => setTimeout(async () => { try { if (showing() && !slip.busy) await refresh(); } finally { again(); } }, playing() || !st || lost() ? POLL_LIVE_MS : POLL_MS);
+  const again = () => setTimeout(async () => { try { if (showing() && !slip.busy) await refresh(); } finally { again(); } }, Math.max(1000, toMark(playing() || !st || lost() ? POLL_LIVE_MS : POLL_MS)));
   again();
   // live prices and scores in between, only while there's a live game on the board, or one I bet on in My bets, and someone looking
   const watching = () => (view === 'games' ? st.live_on && playing() : view === 'bets' && (st.open || []).some(isOn));
-  const tick = () => setTimeout(async () => { try { if (st && showing() && !slip.busy && watching()) await prices(); } catch { drawBoard(); slip.requote(); } finally { tick(); } }, PRICES_MS);
+  const tick = () => setTimeout(async () => { try { if (st && showing() && !slip.busy && watching()) await prices(); } catch { drawBoard(); slip.requote(); } finally { tick(); } }, Math.max(500, toMark(PRICES_MS)));
   tick();
-  setInterval(() => { if (showing() && view === 'bets') many.look(); }, PRICES_MS);
+  const look = () => setTimeout(() => { if (showing() && view === 'bets') many.look(); look(); }, Math.max(500, toMark(PRICES_MS)));
+  look();
   setInterval(() => { if (showing()) { ages(); if (lost()) { drawBoard(); slip.requote(); } } }, 5000);
   document.addEventListener('visibilitychange', () => { if (!showing()) return; steady.lift(); if (lost()) { drawBoard(); slip.requote(); } if (!slip.busy) refresh(); });
   document.querySelector('[data-tab="sportsbook"]')?.addEventListener('click', () => { if (st && !slip.busy) refresh(); });

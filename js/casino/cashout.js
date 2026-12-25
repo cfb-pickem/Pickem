@@ -1,12 +1,13 @@
 // js/casino/cashout.js: the "Cash out 540" row on every open ticket in My bets (docs/casino.md, "Cash out").
 //
 // casino_cash_state() says what each of my open tickets would pay right now, or why there's no price this second; asked
-// every 4 seconds while My bets is showing. casino_cash_out() only asks: like a live bet it waits a few seconds, and the
+// every 5 seconds while My bets is showing. casino_cash_out() only asks: like a live bet it waits a few seconds, and the
 // server pays exactly the amount shown, or nothing when the price dropped. A playoff bet is paid on the spot.
 // My bets leaves <div data-cash="ticket id"></div> on each open ticket and calls paint() after it redraws.
 import { fmt } from './ui.js';
+import { toMark } from './pulse.js';
 
-const POLL_MS = 4000, ASK_MS = 1500;
+const POLL_MS = 5000, ASK_MS = 1500;
 const CSS = `
 .cco{margin-top:.6rem;padding-top:.6rem;border-top:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .cco:empty{display:none}
@@ -112,7 +113,7 @@ export function mountCashout(pane, casino, { steady, showing, onDone, mark, fres
     steady.release();
     if (b.dataset.cashAsk) { sure = Number(b.dataset.cashAsk); msgs.delete(sure); paint(); } else if (b.dataset.cashNo) { sure = 0; paint(); } else if (b.dataset.cashGo) take(Number(b.dataset.cashGo), Number(b.dataset.amount));
   });
-  const again = () => setTimeout(async () => { try { if (!busy && showing() && pane.querySelector('[data-cash]')) await read(); } catch { paint(); } finally { again(); } }, POLL_MS);
+  const again = () => setTimeout(async () => { try { if (!busy && showing() && pane.querySelector('[data-cash]')) await read(); } catch { paint(); } finally { again(); } }, Math.max(500, toMark(POLL_MS)));
   again();
   /** What a ticket pays this second, for cashing out several: the same number its own button shows, and why when there's none. */
   function offer(id) {

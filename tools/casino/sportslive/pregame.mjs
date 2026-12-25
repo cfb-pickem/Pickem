@@ -17,7 +17,7 @@ export function reading(game, books, age) {
 }
 
 // found: ESPN id -> {home_id, markets}, shared with the cash out reads; extra(): more games to find, those with open tickets on them.
-// near(): somebody is in the casino. Nobody: once a minute keeps every price good (they run out after 75 seconds close to a start).
+// near(): somebody is on the Sports tab. Nobody: once a minute keeps every price good (they run out after 75 seconds close to a start).
 export async function pregame({ get, quiet, log, push, leagues, found = new Map(), extra = () => [], near: here = () => true, rounds = Infinity }) {
   const teams = new Map();                        // ESPN id -> {start, home, away}
   let want = [], lastFind = 0, lastFar = 0, fails = 0;

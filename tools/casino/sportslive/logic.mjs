@@ -171,3 +171,5 @@ const r4 = x => Math.round(x * 1e4) / 1e4;
 export const toMark = (step, now = Date.now()) => step - (((now - 2000) % step) + step) % step;
 /** The same for a quick loop that began at t: on the mark, but a round that ran long goes again at once instead of missing a turn. */
 export const nextRound = (step, t, now = Date.now()) => (now - t >= step - 200 ? 200 : Math.max(200, toMark(step, now)));
+/** Which mark we're past: a different number than last time means it's time again. */
+export const mark = (step, now = Date.now()) => Math.floor((now - 2000) / step);

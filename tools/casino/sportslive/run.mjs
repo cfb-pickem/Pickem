@@ -7,12 +7,12 @@
 // Reads ESPN's scoreboard and Polymarket's public order books every few seconds while a game is on, and hands them to
 // casino_sports_live_push(). It decides nothing about money. If it stops, in-game betting is off within 15 seconds.
 import { execFileSync } from 'node:child_process';
-import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take, nextRound } from './logic.mjs';
+import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take, nextRound, mark } from './logic.mjs';
 import { pregame } from './pregame.mjs';
 import { cash } from './cash.mjs';
 
 const FAST = ['cfb', 'nfl', 'nba'], FAST_MAX = 10, FAST_MS = 15000;     // leagues and games read from ESPN's quicker feed, and how long that read counts
-const ROUND_MS = 3000, AWAY_PUSH_MS = 10000, FIND_MS = 120000, IDLE_MS = 60000, BEAT_MS = 60000;
+const ROUND_MS = 2500, PUSH_MS = 5000, AWAY_PUSH_MS = 10000, FIND_MS = 120000, IDLE_MS = 60000, BEAT_MS = 60000;
 const LEAGUES = {
   cfb: { path: 'football/college-football', params: '&groups=80', core: 'football/leagues/college-football', tag: 'cfb', college: true },
   nfl: { path: 'football/nfl', params: '', core: 'football/leagues/nfl', tag: 'nfl' },
@@ -43,7 +43,7 @@ const quiet = (kind, p) => p.catch(e => { log(kind, e.message); return null; });
 const games = new Map();      // ESPN id -> what we know of a game being played
 const states = new Map();     // ESPN id -> {state: pre|in|post, at}, every game on a board we read
 const next = {};              // league -> when its next game starts
-let on = new Set(Object.keys(LEAGUES)), lastFind = 0, lastPush = 0, turn = 0;
+let on = new Set(Object.keys(LEAGUES)), lastFind = 0, lastPush = 0, turn = 0, told = '';
 
 // ---------- ESPN: scores and clocks
 const etDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replaceAll('-', '');
@@ -172,8 +172,9 @@ function payload(now) {
       paused: why, ml: ml && [r4(ml.bid), r4(ml.ask)], spread: sp && [g.q.spread.line, r4(sp.bid), r4(sp.ask)], total: tot && [g.q.total.line, r4(tot.bid), r4(tot.ask)] };
   });
 }
+const news = list => JSON.stringify(list.map(g => [g.id, g.home, g.away, g.paused]));
 async function push(list) {
-  lastPush = Date.now();
+  lastPush = Date.now(); told = news(list);
   const note = `${list.length} live, ${list.filter(g => !g.paused).length} priced`;
   if (dry) {
     for (const g of list) { const x = games.get(g.id); console.log(`${x.awayTeam.abbreviation} ${x.away} at ${x.homeTeam.abbreviation} ${x.home} ${g.detail} | ${g.paused || 'open'} | ml ${g.ml} | sp ${g.spread} | tot ${g.total} | dk ${x.refP?.toFixed(3)} | age ${g.age}`); }
@@ -188,7 +189,7 @@ async function push(list) {
 // ---------- the loop
 process.on('unhandledRejection', e => { console.log('stopping:', e); process.exit(1); });   // launchd starts it again
 const rpc = (kind, fn, p) => quiet(kind, get(`${DB}/rest/v1/rpc/${fn}`, { body: { p }, headers: { apikey: KEY, authorization: `Bearer ${KEY}` }, ms: 8000 }));
-const found = new Map(), held = { games: [] };   // markets of games not started yet; games with open tickets on them, and whether anybody is in the casino (cash.mjs)
+const found = new Map(), held = { games: [] };   // markets of games not started yet; games with open tickets on them, and whether anybody is on the Sports tab (cash.mjs)
 if (!dry) {
   pregame({ get, quiet, log, leagues: LEAGUES, found, extra: () => held.games, near: () => held.near !== false, push: p => rpc('refs push', 'casino_sports_refs_push', p) });   // pregame prices against the market, on its own clock
   cash({ get, quiet, log, games, states, found, held, pmScores, push: p => rpc('cash push', 'casino_cash_push', p) });                      // what open tickets are worth, on its own clock too
@@ -201,8 +202,9 @@ for (let n = 0; n < rounds; n++, turn++) {
   const t1 = Date.now();
   await Promise.all([...keys.map(board), busy ? fast() : null, busy && on.size ? books() : null, busy && on.size ? refs() : null]);
   for (const g of games.values()) g.booksAt = g.markets && on.has(g.league) ? t1 : null;
-  // nobody in the casino: the same reads, told to the database every 10 seconds (a live price is good for 15)
-  if (Date.now() - lastPush > (!games.size ? BEAT_MS : held.near === false ? AWAY_PUSH_MS - 1500 : 0)) await push(payload(Date.now()));
+  // Somebody on the Sports tab: every 5 seconds, a score or a pause at once. Nobody: every 10 (a live price is good for 15).
+  const now = Date.now(), list = payload(now), step = held.near === false ? AWAY_PUSH_MS : PUSH_MS;
+  if (!games.size ? now - lastPush > BEAT_MS : mark(step, now) !== mark(step, lastPush) || (step === PUSH_MS && news(list) !== told)) await push(list);
   if (!games.size && sock) { sock.close(); sock = null; pmScores.clear(); }
   // nothing on: look again in a minute, or a minute and a half before the next start
   if (!games.size && !soon) turn = turn - (turn % 20) + 19;

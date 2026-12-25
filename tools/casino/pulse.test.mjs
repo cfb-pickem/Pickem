@@ -1,7 +1,7 @@
 // js/casino/pulse.js: a page's background reads share one request, and each caller still gets its own answer or error.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { together } from '../../js/casino/pulse.js';
+import { toMark, mark, together } from '../../js/casino/pulse.js';
 
 function fake(answers) {
   const calls = [];
@@ -34,4 +34,12 @@ test('when the shared request fails, everybody hears it', async () => {
   const g = together(async () => { throw new Error('Failed to fetch'); });
   const all = await Promise.allSettled([g('casino_status'), g('casino_bowls')]);
   assert.ok(all.every(x => x.status === 'rejected'));
+});
+
+test('every phone beats on the same second, whenever it opened the page', () => {
+  for (const step of [5000, 10000, 20000]) for (const now of [1798212028721, 1798212031999, 1798212033000, 1798212033001]) {
+    assert.equal((now + toMark(step, now) - 3000) % step, 0);
+    assert.ok(toMark(step, now) > 0 && toMark(step, now) <= step);
+    assert.equal(mark(step, now + toMark(step, now)), mark(step, now) + 1);
+  }
 });

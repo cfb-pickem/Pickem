@@ -11,6 +11,7 @@
 // moves makes the other phones fetch right away (live.js).
 import { cardRank, cardSuit, handTotal, isRed, RANKS, SUITS } from './blackjackLogic.js';
 import { freshShell } from './fresh.js';
+import { mark } from './pulse.js';
 import { tableLink, chips, anim, RING, ringTick, injectLiveCss, face, rollNums, delta } from './live.js';
 import { dealerStage, dealerAt, line, handoffText } from './dealer.js';
 import { quip } from './standing.js';
@@ -1087,7 +1088,7 @@ export default function mount(el, casino) {
     drawClock();
     // ...and on this tab it only needs a check-in, unless one of its clocks has run out.
     const due = [view.phase_ends_at, view.turn_ends_at].some(t => t && local(t) <= Date.now());
-    if (!busy && !polling && Date.now() - lastPoll >= (view.solo && !due ? 5000 : 1200)) {
+    if (!busy && !polling && (view.solo && !due ? mark(20000) !== mark(20000, lastPoll) : Date.now() - lastPoll >= 1200)) {
       polling = true; lastPoll = Date.now();
       refresh().finally(() => { polling = false; });
     }

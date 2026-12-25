@@ -58,6 +58,7 @@ try {
   const solo = async deck => {
     await live('bj-deal'); const h = await hand();
     psql(`select 1 from casino_bj_place('${A.id}', 100, array[${[...deck, ...FIVES]}])`);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('casino:seated', { detail: { game: 'blackjack' } })));   // dealt behind the page's back: a solo table looks by itself only every 20 s
     await page.waitForFunction(x => document.querySelector('.cbj').dataset.hand !== x, h, { timeout: 10000 });
     return hand();
   };

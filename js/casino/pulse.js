@@ -2,6 +2,13 @@
 // The database is tiny and every request costs it, whatever it asks. So the page has one clock, not one per box:
 // what comes due on the same beat goes out as one casino_pulse() request.
 export const BEAT_MS = 10000;
+// Every phone's beat falls on the same second, a second after the Mac's readers have written (sportslive/logic.mjs toMark):
+// what the whole casino asks for together costs the database about what one phone does.
+const PAST = 3000;
+/** Milliseconds to the next shared mark of this step. */
+export const toMark = (step, now = Date.now()) => step - (((now - PAST) % step) + step) % step;
+/** Which mark we're past: a different number than last time means it's time again. */
+export const mark = (step, now = Date.now()) => Math.floor((now - PAST) / step);
 export const TOGETHER = new Set(['casino_status', 'casino_history', 'casino_jackpots_view', 'casino_feed', 'casino_table_diamonds', 'casino_bowls', 'casino_offers', 'casino_here']);
 
 /** send(fn, args) -> {data, error}, one request. Returns the same call, where reads asked for in the same moment share one. */
@@ -26,16 +33,17 @@ export function together(send) {
 
 const jobs = [];
 let timer = null;
-/** Run fn about every ms, on the page's one clock (so on a multiple of BEAT_MS). Not from a hidden tab. */
+/** Run fn every ms, on the page's one clock (so on a multiple of BEAT_MS). Not from a hidden tab. */
 export function every(ms, fn) {
   const n = Math.max(1, Math.round(ms / BEAT_MS));
   jobs.push({ n, fn });
   if (!timer) {
-    let beat = 0;
-    timer = setInterval(() => {
+    const go = () => {
+      timer = setTimeout(go, toMark(BEAT_MS) + 5);
       if (document.hidden) return;
-      beat++;
+      const beat = mark(BEAT_MS);
       for (const j of jobs) if (beat % j.n === 0) { try { j.fn(); } catch (e) { console.warn('casino beat:', e); } }
-    }, BEAT_MS);
+    };
+    timer = setTimeout(go, toMark(BEAT_MS) + 5);
   }
 }

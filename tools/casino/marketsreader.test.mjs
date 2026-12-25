@@ -24,16 +24,16 @@ async function rig(answer, clob = () => true) {
 const Q = { id: '7', token: 'tok7' };
 
 // one call at the start and then the shared marks, so one more or less depending on the second it started
-test('nobody around, somebody in the casino, somebody on the board: 30, 10 and 3 seconds', { concurrency: true }, async t => {
-  await Promise.all([[{}, 1, 2], [{ near: true }, 2, 3], [{ watching: true }, 4, 5]].map(async ([w, lo, hi]) => {
+test('nobody around, somebody on the Sports tab, somebody on the board: 30, 10 and 5 seconds', { concurrency: true }, async t => {
+  await Promise.all([[{}, 1, 2], [{ near: true }, 2, 3], [{ watching: true }, 3, 4]].map(async ([w, lo, hi]) => {
     const r = await rig(() => w); await wait(13500); r.stop();
     const n = r.hellos().length;
     assert.ok(n >= lo && n <= hi, `${JSON.stringify(w)}: ${n} calls in 13 s`);
   }));
 });
 
-test('a question somebody opens is priced at once and every 3 seconds, one call a round', async () => {
-  const r = await rig((p, n) => ({ watching: true, hot: n >= 2 ? [Q] : [] })); await wait(9500); r.stop();
+test('a question somebody opens is priced at once and every 5 seconds, one call a round', async () => {
+  const r = await rig((p, n) => ({ watching: true, hot: n >= 2 ? [Q] : [] })); await wait(13500); r.stop();
   const first = r.prices()[0], seen = r.pushes[1];
   assert.ok(first && first.at - seen.at < 1000, `first price ${first?.at - seen?.at} ms after the look`);
   assert.ok(r.prices().length >= 3, `${r.prices().length} price reads`);
