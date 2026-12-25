@@ -10,6 +10,7 @@ spends zero CFBD calls.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import sys
 import tempfile
@@ -186,6 +187,62 @@ with tempfile.TemporaryDirectory() as d:
           c.paid == n and out["failed"] == {"team_stats": 502} and len(out["rows"]) == n - 1, out)
 
     check("count is per calendar month", cfbd.calls_used(db, "1999-01") == 0)
+
+# -- the daily pull can't be starved (2026-12-19: 297 of 300 spent, no refresh for 6 days) ---------------
+FULL = len(cfbd.DATASETS) - len(cfbd.STATIC_MAX_AGE)  # calls in a daily pull
+
+
+def month_db(d, name, used, today):
+    """A cache whose static datasets are fresh and whose month already spent `used` calls."""
+    db = cfbd.connect(os.path.join(d, name))
+    cfbd.refresh(db=db, client=FakeClient(), year=2026)
+    db.execute("DELETE FROM call_log")
+    db.execute("DELETE FROM calls")
+    db.execute("INSERT INTO calls VALUES(?,?)", (cfbd._month(today), used))
+    db.commit()
+    return db
+
+
+def spend(db, only=None):
+    c = FakeClient()
+    try:
+        cfbd.refresh(db=db, client=c, year=2026, only=only)
+    except cfbd.BudgetExceeded:
+        pass
+    return c.paid
+
+
+real_now = cfbd._utcnow
+with tempfile.TemporaryDirectory() as d:
+    clock = [dt.datetime(2026, 12, 25, 14, tzinfo=dt.timezone.utc)]
+    cfbd._utcnow = lambda: clock[0]
+    try:
+        db = month_db(d, "dec.sqlite", 297, clock[0])
+        check("Dec 25 with 297 used: the daily pull runs", spend(db) == FULL, cfbd.calls_used(db))
+
+        # a 31-day month with 5 Saturdays, on the real schedule, with a greedy by-hand puller every day
+        clock[0] = dt.datetime(2027, 1, 1, 12, 15, tzinfo=dt.timezone.utc)
+        db = month_db(d, "jan.sqlite", 0, clock[0])
+        missed = []
+        for day in range(1, 32):
+            clock[0] = dt.datetime(2027, 1, day, 12, 15, tzinfo=dt.timezone.utc)
+            for _ in range(20):
+                spend(db, ["records", "lines", "ats"])
+            if spend(db) != FULL:
+                missed.append(day)
+        check("extra pulls can't use up the daily pulls' calls", missed == [], missed)
+        check("... and the month stays under the cap", cfbd.calls_used(db) <= cfbd.MONTHLY_CAP, cfbd.calls_used(db))
+
+        # a second full pull the same day (Saturday 10:30, a kick) is an extra: it can't spend what is held
+        clock[0] = dt.datetime(2027, 1, 2, 12, 15, tzinfo=dt.timezone.utc)
+        db = month_db(d, "kick.sqlite", cfbd.MONTHLY_CAP - 29 * cfbd.DAILY_HOLD - FULL, clock[0])
+        check("first full pull of the day runs, the next one that day is refused",
+              (spend(db), spend(db)) == (FULL, 0), cfbd.calls_used(db))
+    finally:
+        cfbd._utcnow = real_now
+check("the cap fits the real schedule: 31 daily pulls, 5 Saturdays of extras, the static datasets",
+      31 * FULL + 5 * (FULL + 3 * 3) + 30 + 10 <= cfbd.MONTHLY_CAP, cfbd.MONTHLY_CAP)
+check("the cap leaves the shared reserve alone", cfbd.MONTHLY_CAP <= 1000 - cfbd.SHARED_RESERVE)
 
 # -- coach careers (plan phase 5): every season in ONE call, refreshed at most monthly ------------------
 check("coaches_all is one /coaches call over a year range (full careers)",

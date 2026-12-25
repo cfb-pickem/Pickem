@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   CFBD bulk refresh for Picky. 7 calls per run (one all-teams pull per
-  dataset): daily 6:15 AM plus Saturday 10:30 AM, about 245 calls/month max.
-  cfbd.py refuses to run past its own 300/month cap or to leave fewer than
+  dataset): daily 6:15 AM plus Saturday 10:30 AM, about 250 calls/month.
+  cfbd.py refuses to run past its own 450/month cap or to leave fewer than
   500 calls on the shared CFBD/CBBD key. Key comes from the login keychain.
   Install: cp to ~/Library/LaunchAgents and launchctl load it.
 -->

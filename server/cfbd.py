@@ -8,8 +8,10 @@ len(DATASETS) calls no matter how many pool games there are. Results live in
 server/cache/cfbd.sqlite (gitignored); chat.py only ever reads that file.
 
 Budget: the free tier is 1,000 calls/month, shared with CollegeBasketballData.
-Two guards, both checked before a refresh spends anything:
+Three guards, all checked before a refresh spends anything:
   - our own count for the month (calls table) may not pass MONTHLY_CAP;
+  - anything but the day's first full pull (Saturday extras, finals, kicks, player games, by-hand
+    pulls) must leave DAILY_HOLD calls for every daily pull still to come this month;
   - CFBD's own count (/info, which is free) must leave SHARED_RESERVE calls
     for everything else on the key.
 A refresh that can't afford every dataset spends nothing and keeps the old
@@ -23,6 +25,7 @@ Run:  ./.venv/bin/python3 -I cfbd.py refresh   (or: status)
 
 from __future__ import annotations
 
+import calendar
 import collections
 import datetime as dt
 import difflib
@@ -45,7 +48,7 @@ API = "https://api.collegefootballdata.com"
 KEYCHAIN_SERVICE = "CFB_PICKEM__CFBD_API_KEY"
 DB_PATH = Path(os.environ.get("PICKY_CFBD_DB", Path(__file__).with_name("cache") / "cfbd.sqlite"))
 
-MONTHLY_CAP = int(os.environ.get("PICKY_CFBD_MONTHLY_CAP", "300"))
+MONTHLY_CAP = int(os.environ.get("PICKY_CFBD_MONTHLY_CAP", "450"))  # a normal in-season month is ~320
 SHARED_RESERVE = 500  # always leave this many of the shared 1,000 untouched
 
 # name -> (path, params). {year} is filled in at refresh time.
@@ -71,6 +74,8 @@ DATASETS = {
     "coaches_all": ("/coaches", {"minYear": "1980", "maxYear": "{year}"}),
 }
 
+DAILY_HOLD = 8  # calls held per daily pull: the 7 daily datasets + ~1 a day for the static ones below
+
 # Datasets that barely change: refreshed only when the cached copy is older
 # than this (seconds), so venues cost ~1 call a month, not 30.
 STATIC_MAX_AGE = {"venues": 30 * 86400, "games": 6 * 86400, "srs": 6 * 86400, "fpi": 6 * 86400, "lines_prev": 120 * 86400,
@@ -82,8 +87,12 @@ def season_year(today: dt.date | None = None) -> int:
     return d.year if d.month >= 7 else d.year - 1
 
 
+def _utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
 def _month(now: dt.datetime | None = None) -> str:
-    return (now or dt.datetime.now(dt.timezone.utc)).strftime("%Y-%m")
+    return (now or _utcnow()).strftime("%Y-%m")
 
 
 # -----------------------------------------------------------------------------
@@ -118,7 +127,7 @@ def _record_call(db, endpoint: str, status: int, remaining: int | None) -> None:
         "ON CONFLICT(month) DO UPDATE SET count = count + 1",
         (m,),
     )
-    db.execute("INSERT INTO call_log VALUES(?,?,?,?)", (time.time(), endpoint, status, remaining))
+    db.execute("INSERT INTO call_log VALUES(?,?,?,?)", (_utcnow().timestamp(), endpoint, status, remaining))
     db.commit()
 
 
@@ -126,11 +135,27 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
-def check_budget(db, needed: int, shared_used: int | None = None) -> None:
-    """Raise BudgetExceeded unless `needed` more calls fit both caps."""
-    mine = calls_used(db)
-    if mine + needed > MONTHLY_CAP:
-        raise BudgetExceeded(f"local cap: {mine} used + {needed} > {MONTHLY_CAP}/month")
+def _daily_done(db) -> bool:
+    """True once a full pull was tried today (UTC), whether it worked or not: retries are extras."""
+    midnight = _utcnow().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return bool(db.execute("SELECT 1 FROM call_log WHERE endpoint=? AND ts>=? LIMIT 1",
+                           (DATASETS["player_stats"][0], midnight)).fetchone())
+
+
+def _held(db) -> int:
+    """Calls an extra pull must leave for the daily pulls still to come this month."""
+    now = _utcnow()
+    days = calendar.monthrange(now.year, now.month)[1] - now.day + (not _daily_done(db))
+    return DAILY_HOLD * days
+
+
+def check_budget(db, needed: int, shared_used: int | None = None, daily: bool = False) -> None:
+    """Raise BudgetExceeded unless `needed` more calls fit both caps (and, unless this is the
+    day's first full pull, leave the coming daily pulls their calls)."""
+    mine, held = calls_used(db), 0 if daily else _held(db)
+    if mine + needed + held > MONTHLY_CAP:
+        raise BudgetExceeded(f"local cap: {mine} used + {needed}"
+                             + (f" + {held} held for the daily pulls" if held else "") + f" > {MONTHLY_CAP}/month")
     if shared_used is not None and shared_used + needed > 1000 - SHARED_RESERVE:
         raise BudgetExceeded(
             f"shared pool: {shared_used} used on the key + {needed} would leave "
@@ -172,12 +197,13 @@ def refresh(db=None, client=None, year: int | None = None, only: list[str] | Non
         names = list(only) if only else [n for n in DATASETS if not _fresh_static(db, n)]
         names = [n for n in names if n in DATASETS]
         info = client.get("/info").json() or {}  # free: doesn't count against the tier
-        check_budget(db, len(names), info.get("usedCalls"))
+        daily = not only and not _daily_done(db)
+        check_budget(db, len(names), info.get("usedCalls"), daily=daily)
         rows, failed = {}, {}
         for name in names:
             path, params = DATASETS[name]
             # re-check per call so nothing can run past the cap mid-refresh
-            check_budget(db, 1)
+            check_budget(db, 1, daily=daily)
             q = {k: v.format(year=year, prev=year - 1) for k, v in params.items()}
             try:
                 r = client.get(path, params=q)
