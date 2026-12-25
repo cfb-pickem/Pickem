@@ -93,7 +93,8 @@ async function mock(page) {
     if (m) {
       let args = {};
       try { args = JSON.parse(req.postData() || '{}'); } catch (_) { /* GET */ }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rpc(m[1], args)) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m[1] === 'casino_pulse'   // several background reads in one (js/casino/pulse.js)
+        ? Object.fromEntries(Object.entries(args.p).map(([f, x]) => [f, { data: rpc(f, x) }])) : rpc(m[1], args)) });
     }
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.split('/').pop();

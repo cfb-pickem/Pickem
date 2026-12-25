@@ -661,8 +661,8 @@ export async function startCasino() {
   // A coronation or a Diamond unlock shows up for everyone in here within 20 seconds.
   // Lord, Diamond and statement only: the balance stays with the games (a poll
   // must never show a win before the reels stop).
-  every(20000, async () => {
-    if (state.brokeChecking || till.revealing()) return;
+  const look = async () => {
+    if (document.hidden || state.brokeChecking || till.revealing()) return;
     try {
       const epoch = till.epoch();
       const st = await rpc('casino_status');
@@ -672,7 +672,9 @@ export async function startCasino() {
       applyPhrase(st.phrase);
       if (!till.busy()) tierUpdate(st.diamond);
     } catch (e) { /* decoration */ }
-  });
+  };
+  every(20000, look);
+  setTimeout(look, 8000);   // what happened while they were walking in (a club reload)
   if (!entered.first_visit) roundOver();
   let waiting = false;   // a bug report of mine without an answer yet (js/bugReport.js)
   try { waiting = !!localStorage.getItem('cfb_bug_news'); } catch (e) { /* private mode */ }
