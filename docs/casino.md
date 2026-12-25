@@ -1267,7 +1267,7 @@ grows with the number of API calls, whatever they do. So:
   both readers say hello every 30 s, pregame prices go once a minute, and live prices are read as often as ever but sent every
   10 s. Not slower: a bet or cash out waits 45 s at most, and the first one after somebody walks in has to make that.
 - **A casino page has one clock** (`js/casino/pulse.js`): `every(ms, fn)` runs on its 10 s beat, and the background reads of one
-  beat go out as one `casino_pulse()`. An open lobby made about 22 requests in 40 s, now 4. New background read: add it to
+  beat go out as one `casino_pulse()`. An open lobby made about 22 requests in 40 s, now 4; a hand asks once afterwards, not four times. New background read: add it to
   `TOGETHER` and to `casino_pulse()`, never a new `setInterval`.
 - Before adding a timer, look for one that already runs. Nothing polls from a hidden tab.
 - A table where only I can change something (`solo`) checks in every 4 to 5 seconds and right when a clock runs out; a

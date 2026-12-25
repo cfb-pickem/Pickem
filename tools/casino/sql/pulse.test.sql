@@ -8,12 +8,13 @@ set role authenticated;
 select casino_test.as_user('11111111-1111-1111-1111-111111111111'); select public.casino_enter();
 select casino_test.as_user('44444444-4444-4444-4444-444444444444'); select public.casino_enter();
 do $$
-declare p jsonb := public.casino_pulse('{"casino_status":{},"casino_feed":{},"casino_bowls":{},"casino_offers":{},"casino_table_diamonds":{},"casino_jackpots_view":{},"casino_here":{"p_game":"slots"}}');
+declare p jsonb := public.casino_pulse('{"casino_status":{},"casino_history":{"p_game":"slots"},"casino_feed":{},"casino_bowls":{},"casino_offers":{},"casino_table_diamonds":{},"casino_jackpots_view":{},"casino_here":{"p_game":"slots"}}');
 begin
-  perform pg_temp.check((select count(*) from jsonb_object_keys(p)) = 7, 'all seven answered ' || p::text);
+  perform pg_temp.check((select count(*) from jsonb_object_keys(p)) = 8, 'all eight answered ' || p::text);
   perform pg_temp.check(not jsonb_path_exists(p, '$.*.error'), 'none failed ' || p::text);
   perform pg_temp.check(p #> '{casino_status,data}' = public.casino_status(), 'status is mine');
   perform pg_temp.check(p #> '{casino_feed,data}' = public.casino_feed(), 'same feed');
+  perform pg_temp.check(p #> '{casino_history,data}' = public.casino_history('slots'), 'same history');
   perform pg_temp.check(p #> '{casino_bowls,data}' = public.casino_bowls(), 'same bowls');
   perform pg_temp.check((p #> '{casino_jackpots_view,data,tiers}') = public.casino_jackpots_view()->'tiers', 'same meters');
   perform pg_temp.check(public.casino_pulse('{"casino_enter":{},"casino_status":{}}') ? 'casino_status'

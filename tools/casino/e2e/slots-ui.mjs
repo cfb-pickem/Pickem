@@ -69,11 +69,13 @@ async function lost(browser) {
   await page.evaluate(() => { window.__said = []; new MutationObserver(() => { const t = document.querySelector('.czn')?.textContent || ''; if (t && window.__said.at(-1) !== t) window.__said.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
   await page.route('**/rest/v1/rpc/casino_status', dead);
   await page.route('**/rest/v1/rpc/casino_history', dead);
+  await page.route('**/rest/v1/rpc/casino_pulse', dead);
   st.lose = true;
   await click('slots-spin');
   await page.waitForTimeout(1500);
   await page.unroute('**/rest/v1/rpc/casino_status', dead);
   await page.unroute('**/rest/v1/rpc/casino_history', dead);
+  await page.unroute('**/rest/v1/rpc/casino_pulse', dead);
   st.lose = false;
   await page.waitForTimeout(6000);
   rec(num(await T('casino-balance')) === bal(), 'a lost answer: the header comes right by itself', `${await T('casino-balance')} / ${bal()}`);

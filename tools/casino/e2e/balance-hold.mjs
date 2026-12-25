@@ -72,6 +72,7 @@ function fakeCasino() {
     casino_holdem_state: () => ({ table_id: null, balance: W.balance }),
     casino_craps_state: () => ({ point: null, bets: [], rolls: [], balance: W.balance }),
     casino_chat: () => [],
+    casino_pulse: ({ p }) => Object.fromEntries(Object.entries(p).map(([fn, args]) => { W.calls[fn] = (W.calls[fn] || 0) + 1; return [fn, { data: R[fn](args) }]; })),   // several background reads in one (js/casino/pulse.js)
   };
   W.on = (fn, f) => { W.next[fn] = f; };
   const rpc = async (fn, args) => {

@@ -2,7 +2,7 @@
 // The database is tiny and every request costs it, whatever it asks. So the page has one clock, not one per box:
 // what comes due on the same beat goes out as one casino_pulse() request.
 export const BEAT_MS = 10000;
-export const TOGETHER = new Set(['casino_status', 'casino_jackpots_view', 'casino_feed', 'casino_table_diamonds', 'casino_bowls', 'casino_offers', 'casino_here']);
+export const TOGETHER = new Set(['casino_status', 'casino_history', 'casino_jackpots_view', 'casino_feed', 'casino_table_diamonds', 'casino_bowls', 'casino_offers', 'casino_here']);
 
 /** send(fn, args) -> {data, error}, one request. Returns the same call, where reads asked for in the same moment share one. */
 export function together(send) {
