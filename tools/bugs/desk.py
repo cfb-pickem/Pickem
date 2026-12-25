@@ -111,7 +111,6 @@ class Prod:
     """The live site and its database. rehearse.py swaps in a private one."""
     live = "https://cfb-pickem.github.io/Pickem/"
     kind = "prod"
-    api = f"https://{PROJECT}.supabase.co"
     patience = 1500         # seconds for a push to reach the live site
 
     def __init__(self):
@@ -122,8 +121,20 @@ class Prod:
             self._keys[name] = sh("/usr/bin/security", "find-generic-password", "-s", f"CFB_PICKEM__{name}", "-w").strip()
         return self._keys[name]
 
+    @property
+    def home(self) -> dict:
+        """Where the casino lives (tools/casino/home.sh writes the file): read each time, so a move needs no restart."""
+        try:
+            return json.loads((HOME / "cfb-pickem-private/casino_home.json").read_text())
+        except (OSError, ValueError):
+            return {"url": f"https://{PROJECT}.supabase.co", "ref": PROJECT, "key": "CFB_PICKEM__SUPABASE_SERVICE_KEY"}
+
+    @property
+    def api(self) -> str:
+        return self.home["url"]
+
     def service(self) -> str:
-        return self.key("SUPABASE_SERVICE_KEY")
+        return self.key(self.home["key"].removeprefix("CFB_PICKEM__"))
 
     def rest(self, path: str, body=None):
         k = self.service()
@@ -148,14 +159,14 @@ class Prod:
     def sql(self, repo: Path, text: str, read: bool = False) -> list:
         f = DESK / "state/query.sql"
         f.write_text(text)
-        out = self._supabase(repo, "db", "query", "--remote", "--read-only" if read else "--yes", "-o", "json", "-f", str(f)).strip()
+        out = self._supabase(repo, "db", "query", f"--remote={self.home['ref']}", "--read-only" if read else "--yes", "-o", "json", "-f", str(f)).strip()
         if not read:
             return []
         d = json.loads(out if out[:1] == "[" else out[out.index("{"):])
         return d["rows"] if isinstance(d, dict) else d
 
     def record(self, repo: Path, version: str, status: str) -> None:
-        self._supabase(repo, "migration", "repair", "--status", status, version, "--remote", "--yes")
+        self._supabase(repo, "migration", "repair", "--status", status, version, f"--remote={self.home['ref']}", "--yes")
 
     def text(self, words: str) -> bool:
         wd = module("delegate_watchdog", HOME / ".imessage-claude/delegate/watchdog.py")

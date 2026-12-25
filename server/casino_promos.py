@@ -90,7 +90,7 @@ STATE_FILE = PRIVATE / "casino_promos_state.json"
 OPTOUT_FILE = PRIVATE / "casino_promos_optout.json"
 LOG_FILE = PRIVATE / "casino_promos.jsonl"
 LOCK_FILE = PRIVATE / "casino_promos.lock"
-REST = os.environ.get("PICKY_PROMO_REST", "https://vopdioszofwdkwnujtiq.supabase.co/rest/v1")
+REST = os.environ.get("PICKY_PROMO_REST")   # tests; otherwise wherever the casino lives (casino_db.py)
 CASINO_URL = os.environ.get("PICKY_PROMO_URL", "https://cfb-pickem.github.io/Pickem/casino.html")
 UPTIME = Path(os.environ.get("PICKY_PROMO_UPTIME", "/Users/Agent/uptime/uptime.py"))
 
@@ -164,25 +164,23 @@ def set_optout(team: str, out: bool, via: str = "picky dm") -> None:
 
 
 # ----------------------------------------------------------------------------------------------------------- REST
-_key: list = []
+def _rest() -> str:
+    import casino_db
+    return REST or casino_db.rest()
 
 
 def _service_key() -> str:
-    if not _key:
-        k = os.environ.get("PICKY_PROMO_KEY")
-        if not k:
-            import casino
-            k = casino._service_key()
-        if not k:
-            raise RuntimeError("no Supabase service key")
-        _key.append(k)
-    return _key[0]
+    import casino_db
+    k = os.environ.get("PICKY_PROMO_KEY") or casino_db.key()
+    if not k:
+        raise RuntimeError("no Supabase service key")
+    return k
 
 
 def rpc(fn: str, args: dict | None = None, timeout: float = 20.0):
     import httpx
     k = _service_key()
-    r = httpx.post(f"{REST}/rpc/{fn}", json=args or {}, timeout=timeout,
+    r = httpx.post(f"{_rest()}/rpc/{fn}", json=args or {}, timeout=timeout,
                    headers={"apikey": k, "Authorization": f"Bearer {k}", "Content-Type": "application/json"})
     if r.status_code >= 400:
         raise RuntimeError(f"{fn} -> {r.status_code} {r.text[:300]}")
@@ -193,7 +191,7 @@ def rest_get(path: str, timeout: float = 20.0) -> list:
     """GET a table through PostgREST with the service key (reads only)."""
     import httpx
     k = _service_key()
-    r = httpx.get(f"{REST}/{path}", timeout=timeout, headers={"apikey": k, "Authorization": f"Bearer {k}"})
+    r = httpx.get(f"{_rest()}/{path}", timeout=timeout, headers={"apikey": k, "Authorization": f"Bearer {k}"})
     if r.status_code >= 400:
         raise RuntimeError(f"GET {path.split('?')[0]} -> {r.status_code} {r.text[:300]}")
     return r.json()
@@ -883,7 +881,7 @@ def dm_test(oid: int, now: dt.datetime | None = None) -> dict:
     import httpx
     now = now or dt.datetime.now(CT)
     k = _service_key()
-    r = httpx.get(f"{REST}/casino_promo_offers?id=eq.{int(oid)}&select=id,user_id,kind,params,status", timeout=20,
+    r = httpx.get(f"{_rest()}/casino_promo_offers?id=eq.{int(oid)}&select=id,user_id,kind,params,status", timeout=20,
                   headers={"apikey": k, "Authorization": f"Bearer {k}"})
     r.raise_for_status()
     rows = r.json()

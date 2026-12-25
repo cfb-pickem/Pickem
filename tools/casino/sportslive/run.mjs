@@ -7,6 +7,7 @@
 // Reads ESPN's scoreboard and Polymarket's public order books every few seconds while a game is on, and hands them to
 // casino_sports_live_push(). It decides nothing about money. If it stops, in-game betting is off within 15 seconds.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take, nextRound, mark } from './logic.mjs';
 import { pregame } from './pregame.mjs';
 import { cash } from './cash.mjs';
@@ -21,9 +22,12 @@ const LEAGUES = {
 };
 const ON = new Set(['STATUS_IN_PROGRESS', 'STATUS_HALFTIME', 'STATUS_END_PERIOD', 'STATUS_END_OF_PERIOD']);
 const dry = process.argv.includes('--dry'), rounds = dry ? Number(process.argv[process.argv.indexOf('--dry') + 1]) || 5 : Infinity;
-const DB = process.env.SPORTS_LIVE_URL || 'https://vopdioszofwdkwnujtiq.supabase.co';
+// where the casino lives (tools/casino/home.sh writes the file; server/casino_db.py is the same for Python). Read at the start: a move restarts this.
+const home = (() => { try { return JSON.parse(readFileSync(`${process.env.HOME}/cfb-pickem-private/casino_home.json`, 'utf8')); } catch { return null; } })()
+  || { url: 'https://vopdioszofwdkwnujtiq.supabase.co', key: 'CFB_PICKEM__SUPABASE_SERVICE_KEY' };
+const DB = process.env.SPORTS_LIVE_URL || home.url;
 const KEY = dry ? '' : process.env.SPORTS_LIVE_KEY
-  || execFileSync('/usr/bin/security', ['find-generic-password', '-s', 'CFB_PICKEM__SUPABASE_SERVICE_KEY', '-w'], { encoding: 'utf8' }).trim();
+  || execFileSync('/usr/bin/security', ['find-generic-password', '-s', home.key, '-w'], { encoding: 'utf8' }).trim();
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const said = new Map();

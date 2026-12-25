@@ -30,6 +30,8 @@ regexes = [
   # (js/supabaseClient.js); RLS is the gate. Matched on its exact payload segment (role=anon), so a
   # service_role key or another project's key is still caught.
   '''^eyJ[A-Za-z0-9_-]+\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvcGRpb3N6b2Z3ZGt3bnVqdGlxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE1ODI2MjksImV4cCI6MjA3NzE1ODYyOX0\.[A-Za-z0-9_-]+$''',
+  # The same for the casino's own project, nnbnhtixkjrhwruhnpck (js/casinoHome.js): role=anon, this exact payload only.
+  '''^eyJ[A-Za-z0-9_-]+\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5uYm5odGl4a2pyaHdydWhucGNrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMjkwMzQsImV4cCI6MjExMzgwNTAzNH0\.[A-Za-z0-9_-]+$''',
   # Fake test phone numbers: 555 exchange, or 555 area code (e.g. +15555550123), or one repeated digit.
   '''^\+?1?\d{3}555\d{4}$''',
   '''^\+?1?555\d{7}$''',

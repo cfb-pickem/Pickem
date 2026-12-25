@@ -318,8 +318,10 @@ def test_fetch_read_only_and_fixture():
                 "casino_house": HOUSE}[path]
         return httpx.Response(200, json=rows)
 
+    import casino_db
+    casino_db.FILE = Path("/nonexistent")   # the stand-in database, wherever the casino really lives
     os.environ["SUPABASE_SERVICE_KEY"] = "svc-test"
-    C._key.clear()
+    casino_db._keys.clear()
 
     async def go():
         C._cache.update(t=0.0, snap=None)
@@ -344,7 +346,7 @@ def test_fetch_read_only_and_fixture():
     finally:
         os.environ.pop("PICKY_CASINO_FIXTURE", None)
         os.environ.pop("SUPABASE_SERVICE_KEY", None)
-        C._key.clear()
+        casino_db._keys.clear()
         C._cache.update(t=0.0, snap=None)
 
     def boom(req):
@@ -358,7 +360,7 @@ def test_fetch_read_only_and_fixture():
         assert asyncio.run(bad()).get("error"), "a failed read is an error dict, never an exception"
     finally:
         os.environ.pop("SUPABASE_SERVICE_KEY", None)
-        C._key.clear()
+        casino_db._keys.clear()
 
 
 # ---------------------------------------------------------------- the Lord takeover (1,000,000 to win it, kept until somebody with 1,000,000 passes the Lord)

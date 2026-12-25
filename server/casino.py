@@ -252,12 +252,13 @@ def _cheat_token() -> str | None:
 def _cheat_rpc(team_id: int, asked: str) -> dict:
     import httpx
 
-    import chat
+    import casino_db
     tok = _cheat_token()
     if not tok:
         return {"status": "error", "why": "no_token"}
-    r = httpx.post(f"{chat.REST}/rpc/casino_cheat_diamond", timeout=TIMEOUT,
-                   headers={"apikey": chat.SUPABASE_ANON, "Authorization": f"Bearer {chat.SUPABASE_ANON}"},
+    anon = casino_db.anon()
+    r = httpx.post(f"{casino_db.rest()}/rpc/casino_cheat_diamond", timeout=TIMEOUT,
+                   headers={"apikey": anon, "Authorization": f"Bearer {anon}"},
                    json={"p_token": tok, "p_team_id": int(team_id), "p_asked": (asked or "")[:300]})
     r.raise_for_status()
     return r.json() or {}
@@ -312,24 +313,12 @@ def cheat_fact(st: dict | None) -> str:
 
 
 # ---------------------------------------------------------------- reading the books (service key, read-only)
-_key: list = []
 _cache: dict = {"t": 0.0, "snap": None}
 
 
 def _service_key() -> str | None:
-    if not _key:
-        k = os.environ.get("SUPABASE_SERVICE_KEY")
-        if not k:
-            try:
-                k = subprocess.run(["security", "find-generic-password", "-a", "drake", "-s",
-                                    "CFB_PICKEM__SUPABASE_SERVICE_KEY", "-w"], capture_output=True, text=True,
-                                   timeout=10).stdout.strip()
-            except (OSError, subprocess.TimeoutExpired):
-                k = ""
-        if not k:
-            return None
-        _key.append(k)
-    return _key[0]
+    import casino_db
+    return casino_db.key()
 
 
 def build(season, teams: list[dict], playoffs: list[dict], wallets: list[dict], seats: list[dict],
@@ -473,26 +462,27 @@ async def fetch(client=None) -> dict:
         return _cache["snap"]
     import httpx
 
-    import chat
+    import casino_db
     key = _service_key()
     if not key:
         return {"error": "no_service_key"}
+    rest = casino_db.rest()
     h = {"apikey": key, "Authorization": f"Bearer {key}"}
     own = client is None
     c = client or httpx.AsyncClient()
     try:
         fx = os.environ.get("PICKY_CASINO_FIXTURE")
-        reads = [_get(c, h, chat.REST, "all_games?select=cfb_season&order=cfb_season.desc&limit=1"),
-                 _get(c, h, chat.REST, "teams?select=team_id,team_name,user_id,is_exhibition,commissioner")]
+        reads = [_get(c, h, rest, "all_games?select=cfb_season&order=cfb_season.desc&limit=1"),
+                 _get(c, h, rest, "teams?select=team_id,team_name,user_id,is_exhibition,commissioner")]
         if not fx:
-            reads += [_get(c, h, chat.REST, "casino_wallets?select=user_id,balance,broke_grants"),
-                      _get(c, h, chat.REST, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
-                      _get(c, h, chat.REST, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
-                      _get_lord(c, h, chat.REST), _get_house(c, h, chat.REST), _get_granted(c, h, chat.REST),
-                      _get_bowls(c, h, chat.REST)]
+            reads += [_get(c, h, rest, "casino_wallets?select=user_id,balance,broke_grants"),
+                      _get(c, h, rest, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
+                      _get(c, h, rest, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
+                      _get_lord(c, h, rest), _get_house(c, h, rest), _get_granted(c, h, rest),
+                      _get_bowls(c, h, rest)]
         got = await asyncio.gather(*reads)
         season = (got[0] or [{}])[0].get("cfb_season")
-        playoffs = await _get(c, h, chat.REST, f"playoffs?select=team_id,seed&season=eq.{int(season)}") if season else []
+        playoffs = await _get(c, h, rest, f"playoffs?select=team_id,seed&season=eq.{int(season)}") if season else []
         if fx:
             with open(fx) as f:
                 rows = json.load(f)
@@ -544,12 +534,12 @@ def read_crown() -> dict | None:
     try:
         import httpx
 
-        import chat
+        import casino_db
         key = _service_key()
         h = {"apikey": key or "", "Authorization": f"Bearer {key}"}
 
         def get(path: str) -> list[dict]:
-            r = httpx.get(f"{chat.REST}/{path}", headers=h, timeout=CROWN_TIMEOUT)
+            r = httpx.get(f"{casino_db.rest()}/{path}", headers=h, timeout=CROWN_TIMEOUT)
             r.raise_for_status()
             return r.json()
         fx = os.environ.get("PICKY_CASINO_FIXTURE")

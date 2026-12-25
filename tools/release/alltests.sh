@@ -23,6 +23,7 @@ if [ "$1" = __one ]; then  # __one <name> <file>: one file with its own flag dir
   export PICKY_BITS_STATE=$d/bits.json PICKY_ARMED_BITS=$d/armed.json
   export PICKY_COLD_OPEN=$d/cold_open.json  # nor the armed voice cold open (voice.py)
   export PICKY_BRAIN_STATE=$d/brain.json  # model defaults stay gemma's whatever runs live (brain.py)
+  export PICKY_CASINO_HOME=$d/casino_home.json  # the casino's stand-in database, wherever the real one lives (casino_db.py)
   case $name in
     eval-no-model) $PY -I eval/run.py --no-model > /tmp/kt-$TAG-nomodel.log 2>&1;;
     import-contract) $LINTPY -I $WT/tools/release/import_contract.py $WT > /tmp/kt-$TAG-imports.log 2>&1;;

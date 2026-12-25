@@ -7,12 +7,13 @@
 #   tools/casino/door.sh back <key>        undo an escape: Evil Picky's room and Evil Picky's texts again
 # DOOR_DB=postgres://... runs it on another database (tests).
 set -euo pipefail
+HOME_REF=$(jq -r .ref ~/cfb-pickem-private/casino_home.json 2> /dev/null || true)   # the casino's own database, when it lives there (home.sh)
 cd "$(dirname "$0")/../.."
 run() {
   if [[ -n "${DOOR_DB:-}" ]]; then psql "$DOOR_DB" -v ON_ERROR_STOP=1 -c "$1"; return; fi
   local f; f=$(mktemp /tmp/door.XXXXXX); echo "$1" > "$f"
   SUPABASE_ACCESS_TOKEN=${SUPABASE_ACCESS_TOKEN:-$(security find-generic-password -s CFB_PICKEM__SUPABASE_ACCESS_TOKEN -w)} \
-    supabase db query --remote --yes -o table -f "$f" < /dev/null
+    supabase db query --remote${HOME_REF:+=$HOME_REF} --yes -o table -f "$f" < /dev/null
   rm -f "$f"
 }
 case "${1:-status}" in
