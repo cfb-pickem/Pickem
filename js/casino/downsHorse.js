@@ -141,17 +141,6 @@ export function pose(B, o, Q = null) {
   return B;
 }
 const half = (B, Q, b) => { for (; b < BONES; b++) { const c = Math.cos(A[b] / 2), s = Math.sin(A[b] / 2), x = B[b * 4 + 2], y = B[b * 4 + 3]; Q[b * 4] = c; Q[b * 4 + 1] = s; Q[b * 4 + 2] = (x * c + y * s) / 2; Q[b * 4 + 3] = (y * c - x * s) / 2; } };
-// The same man on his own two feet, for the gate crew and the people round the winner: he stands at 0 facing +x. o: { t, seed, lean (0
-// upright), lh, rh: where each hand is ([x, y], left out: hanging), up: looks up, step: feet apart }. The shader brings his knees together.
-export function man(B, o, Q) {
-  const t = o.t || 0, sd = o.seed || 0, sw = .012 * Math.sin(t * .9 + sd), st = o.step == null ? .10 : o.step, ln = (o.lean || 0) + .015 * Math.sin(t * 1.3 + sd * 2);
-  const set = (b, r, c, a, up = -1) => { if (up >= 0) a -= PI2 * Math.round((a - A[up]) / PI2); A[b] = a; const C = Math.cos(a), S = Math.sin(a); B.set([C, S, c[0] - (C * r[0] - S * r[1]), c[1] - (S * r[0] + C * r[1])], b * 4); };
-  const ap = (b, q) => { const C = B[b * 4], S = B[b * 4 + 1]; return [C * q[0] - S * q[1] + B[b * 4 + 2], S * q[0] + C * q[1] + B[b * 4 + 3]]; };
-  const hip = [sw - .10 * ln, .872 - .06 * ln], up = 1.27 - ln; set(J, JR.hip, hip, up); set(JCHEST, JR.waist, ap(J, JR.waist), up + .08 - ln * .3, J); set(JHEAD, JR.hd, ap(JCHEST, JR.hd), .06 + (o.up || 0) + .05 * Math.sin(t * .6 + sd * 3), JCHEST);
-  const ft = [st * -.3, .085], kn = ik(hip, ft, L_JT, L_JS, 1), a = ang(kn, ft); set(JTHIGH, JR.hip, hip, ang(hip, kn) - ang(JR.hip, JR.knee), J); set(JSHIN, JR.knee, kn, a - ang(JR.knee, JR.foot), JTHIGH); set(JFOOT, JR.foot, [kn[0] + Math.cos(a) * L_JS, kn[1] + Math.sin(a) * L_JS], 0, JSHIN);
-  const shd = ap(JCHEST, JR.sh), arm = (u, l, h) => { const e = ik(shd, h, L_JU, L_JF, -1); set(u, JR.sh, shd, ang(shd, e) - ang(JR.sh, JR.el), JCHEST); set(l, JR.el, e, ang(e, h) - ang(JR.el, JR.hn), u); }, hang = [shd[0] + .06, shd[1] - .45];
-  arm(JUPL, JLOL, o.lh || hang); arm(JUPR, JLOR, o.rh || hang); set(WHIP, JR.hn, [0, -60], 0); half(B, Q, J); return B;   // his stick is left in the tack room
-}
 // where a foot's toe is on the horse right now (for dirt, prints and contact shade), and whether it is on the ground
 export const toeOf = (B, n) => { const b = LEG[n] + 4, q = LG[n].toe; return [B[b * 4] * q[0] - B[b * 4 + 1] * q[1] + B[b * 4 + 2], B[b * 4 + 1] * q[0] + B[b * 4] * q[1] + B[b * 4 + 3]]; };
 
@@ -161,13 +150,43 @@ export function readMesh(buf) {
   for (let k = 0; k < 2; k++) { const vb = h[k * 2] * 24, ib = h[k * 2 + 1] * 2; out.push({ v: new Uint8Array(buf, at, vb), i: new Uint16Array(buf, at + vb, h[k * 2 + 1]) }); at += vb + ib + ((4 - (vb + ib) % 4) % 4); }
   return out;
 }
+// The fleece noseband some horses race in: a fat soft ring round the nose, over the leather one. Adds it to a jockey mesh.
+export function fleece(m) {
+  const nv = m.v.length / 24, d = new DataView(m.v.buffer, m.v.byteOffset), ax = [.6977, -.7164], up = [.7164, .6977], R0 = []; let tie = 0;
+  for (let i = 0; i < nv; i++) if (m.v[i * 24 + 23] === 17) { const p = [0, 2, 4].map(o => d.getInt16(i * 24 + o, true) / 32767 * 2.4), t = (p[0] - 1.193) * ax[0] + (p[1] - 1.665) * ax[1]; if (t > .245 && t < .305) { R0.push([t, (p[0] - 1.193) * up[0] + (p[1] - 1.665) * up[1], p[2]]); tie = i; } }
+  if (R0.length < 12) return m; const n = R0.length, c = [0, 1, 2].map(j => R0.reduce((a, p) => a + p[j], 0) / n), A = 22, B = 7, out = [], idx = [];
+  for (let a = 0; a < A; a++) { const g = a / A * 6.2832, e = [Math.cos(g), Math.sin(g)]; let r = 0; for (const p of R0) { const q = [p[1] - c[1], p[2]], l = Math.hypot(...q) || 1, k = (q[0] * e[0] + q[1] * e[1]) / l; if (k > .93) r = Math.max(r, l * k); }
+    r = r || .055; for (let b = 0; b < B; b++) { const h = b / B * 6.2832, w = .021 * (1 + .10 * Math.sin(a * 5.1 + b * 2.3)), rr = r + .008 + w * Math.cos(h), t = c[0] + w * 1.25 * Math.sin(h), y = c[1] + e[0] * rr; out.push([1.193 + ax[0] * t + up[0] * y, 1.665 + ax[1] * t + up[1] * y, e[1] * rr]); const i = nv + a * B + b, j = nv + ((a + 1) % A) * B + b, i2 = nv + a * B + (b + 1) % B, j2 = nv + ((a + 1) % A) * B + (b + 1) % B; idx.push(i, j, j2, i, j2, i2); } }
+  const v = new Uint8Array((nv + out.length) * 24), D = new DataView(v.buffer); v.set(m.v); out.forEach((p, k) => { const o = (nv + k) * 24; v.set(m.v.subarray(tie * 24, tie * 24 + 24), o); p.forEach((x, j) => D.setInt16(o + j * 2, Math.round(x / 2.4 * 32767), true)); v[o + 23] = 18; });
+  const i = new Uint16Array(m.i.length + idx.length); i.set(m.i); i.set(idx, m.i.length); return { v, i };
+}
+// The spare pair of goggles every rider wears on his cap (three or four on a wet day): the pair on his eyes, lifted
+export function spare(m) {
+  const nv = m.v.length / 24, d = new DataView(m.v.buffer, m.v.byteOffset), map = new Map(), add = [], idx = [];
+  for (let t = 0; t < m.i.length; t += 3) { if (m.v[m.i[t] * 24 + 23] !== 6) continue; for (let k = 0; k < 3; k++) { const i = m.i[t + k]; if (!map.has(i)) { map.set(i, nv + add.length); add.push(i); } idx.push(map.get(i)); } }
+  const v = new Uint8Array((nv + add.length) * 24), D = new DataView(v.buffer); v.set(m.v); add.forEach((i, k) => { const o = (nv + k) * 24; v.set(m.v.subarray(i * 24, i * 24 + 24), o); const p = [0, 2, 4].map(j => d.getInt16(i * 24 + j, true) / 32767 * 2.4), q = [.512 + (p[0] - .512) * 1.08 - (p[1] - 1.888) * .30 - .006, 1.958 + (p[1] - 1.888) * .55, p[2] * 1.05]; q.forEach((x, j) => D.setInt16(o + j * 2, Math.round(x / 2.4 * 32767), true)); });
+  const i = new Uint16Array(m.i.length + idx.length); i.set(m.i); i.set(idx, m.i.length); return { v, i };
+}
 // Which triangles are the rider, the tack and the winner's roses, so each can be drawn (or left out) on its own: sorts m.i in
 // place and says where each group starts and how long it is. The material is the last byte of a vertex.
 export function groups(m) {
-  const kind = [[], [], []], at = {}; let n = 0;
-  for (let t = 0; t < m.i.length; t += 3) { const k = m.v[m.i[t] * 24 + 23]; kind[k === 16 ? 2 : k === 8 || (k > 9 && k < 15) || k === 17 ? 1 : 0].push(m.i[t], m.i[t + 1], m.i[t + 2]); }
-  ['man', 'tack', 'roses'].forEach((g, k) => { m.i.set(kind[k], n); at[g] = [n, kind[k].length]; n += kind[k].length; });
+  const kind = [[], [], [], []], at = {}; let n = 0;
+  for (let t = 0; t < m.i.length; t += 3) { const k = m.v[m.i[t] * 24 + 23]; kind[k === 18 ? 3 : k === 16 ? 2 : k === 8 || (k > 9 && k < 15) || k === 17 ? 1 : 0].push(m.i[t], m.i[t + 1], m.i[t + 2]); }
+  ['man', 'tack', 'roses', 'roll'].forEach((g, k) => { m.i.set(kind[k], n); at[g] = [n, kind[k].length]; n += kind[k].length; });
   return at;
+}
+// Blinker cups: a stiff half bowl behind each eye, open to the front. Part 3 of the horse mesh, drawn only when he wears a hood; byte 7
+// says inside or out.
+export function cups(m) {
+  const nv = m.v.length / 24, d = new DataView(m.v.buffer, m.v.byteOffset), eye = [[], []], out = [], idx = [], f = [.6977, -.7164], u = [.7164, .6977]; let tie = 0;
+  for (let i = 0; i < nv; i++) if (m.v[i * 24 + 23] === 2) { const p = [0, 2, 4].map(o => d.getInt16(i * 24 + o, true) / 32767 * 2); eye[p[2] > 0 ? 0 : 1].push(p); tie = i; }
+  eye.forEach((e, k) => {
+    if (!e.length) return; const c = [0, 1, 2].map(j => e.reduce((a, p) => a + p[j], 0) / e.length), s = k ? -1 : 1;
+    for (const side of [0, 1]) { const b = nv + out.length, A = 8, B = 5, r = side ? .046 : .050; for (let a = 0; a <= A; a++) for (let q = 0; q <= B; q++) { const g = Math.PI * a / A, t = q / B * 1.75, x = -Math.cos(t) * r, y = Math.sin(t) * Math.cos(g) * r * 1.05, z = Math.sin(t) * Math.sin(g) * r * .95 - .010; out.push([[c[0] + f[0] * x + u[0] * y, c[1] + f[1] * x + u[1] * y, c[2] + s * z], side * 255]); }
+      for (let a = 0; a < A; a++) for (let q = 0; q < B; q++) { const i = b + a * (B + 1) + q; idx.push(i, i + 1, i + B + 1, i + 1, i + B + 2, i + B + 1); } }
+  });
+  const v = new Uint8Array((nv + out.length) * 24), D = new DataView(v.buffer); v.set(m.v); out.forEach(([p, h], k) => { const o = (nv + k) * 24; v.set(m.v.subarray(tie * 24, tie * 24 + 24), o); p.forEach((x, j) => D.setInt16(o + j * 2, Math.round(x / 2 * 32767), true)); v[o + 7] = h; v[o + 23] = 3; });
+  const i = new Uint16Array(m.i.length + idx.length); i.set(m.i); i.set(idx, m.i.length); return { v, i };
 }
 // The mane and tail, the way games build hair: a few dozen thin strips laid over each other, which the shader cuts into strands.
 // They take the place of the solid locks the horse was sculpted with, and move with whatever those were tied to. Adds them to the end

@@ -9,10 +9,10 @@
 const VS = `#version 300 es
 precision highp float; out vec2 v; void main(){ v=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(v*2.-1.,0.,1.); }`;
 export const LENS = {
-  // a third of the size: the background only (horses cut out, so they leave no halo), weight in alpha
+  // a third of the size: only what is out of focus (a horse or a sharp white rail would leave a halo), weight in alpha
   down: [VS, `#version 300 es
-precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uSc; uniform vec2 uPx;
-void main(){ vec4 s=vec4(0.); for(int i=0;i<4;i++){ vec4 t=texture(uSc,v+uPx*vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)); float w=smoothstep(.02,.2,t.a); s+=vec4(t.rgb*w,w); } o=s*.25; }`],
+precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uSc; uniform vec2 uPx; uniform highp float uFoc;
+void main(){ vec4 s=vec4(0.); for(int i=0;i<4;i++){ vec4 t=texture(uSc,v+uPx*vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)); highp float d=20.*t.a/max(1.001-t.a,.001); float w=smoothstep(.02,.2,t.a)*(.04+smoothstep(uFoc*1.05,uFoc*1.5,d)+1.-smoothstep(uFoc*.35,uFoc*.7,d)); s+=vec4(t.rgb*w,w); } o=s*.25; }`],
   bright: [VS, `#version 300 es
 precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uSc; uniform vec2 uPx;
 void main(){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec3 t=texture(uSc,v+uPx*vec2(float(i&1)*4.-2.,float(i>>1)*4.-2.)).rgb; s+=t*smoothstep(.87,1.,max(t.r,max(t.g,t.b))); } o=vec4(s*.25,1.); }`],
@@ -20,16 +20,17 @@ void main(){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec3 t=texture(uSc,v+uPx*vec
 precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uSc; uniform vec2 uPx;
 void main(){ o=texture(uSc,v)*.227; vec2 a=uPx*1.385,b=uPx*3.231; o+=(texture(uSc,v+a)+texture(uSc,v-a))*.3162+(texture(uSc,v+b)+texture(uSc,v-b))*.0703; }`],
   lens: [VS, `#version 300 es
-precision highp float; in vec2 v; out vec4 o; uniform sampler2D uSc,uBl,uBr,uNoise; uniform mat4 uPrev; uniform vec3 uF,uR,uU,uEye,uLift,uGain; uniform vec2 uTan,uPx,uRnd; uniform float uShut,uDof,uFoc,uGlow,uSat,uGrain,uVig,uSharp;
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uSc,uBl,uBr,uNoise; uniform mat4 uPrev; uniform vec3 uF,uR,uU,uEye,uLift,uGain; uniform vec2 uTan,uPx,uRnd; uniform float uShut,uDof,uFoc,uGlow,uSat,uGrain,uVig,uSharp,uCoc;
 void main(){ vec4 s=texture(uSc,v); vec3 c=s.rgb; vec2 q=v*2.-1.; float d=20.*s.a/max(1.001-s.a,.001);
  vec4 e0=texture(uSc,v+vec2(uPx.x,0.)),e1=texture(uSc,v-vec2(uPx.x,0.)),e2=texture(uSc,v+vec2(0.,uPx.y)),e3=texture(uSc,v-vec2(0.,uPx.y));
  // a pixel half horse and half track keeps its soft edge: blurring it as track would leave the horse a staircase outline
  float r=s.a/max(max(max(e0.a,e1.a),max(e2.a,e3.a)),.001),edge=min(min(e0.a,e1.a),min(e2.a,e3.a))<.02?smoothstep(.65,1.,r):smoothstep(.3,.7,r);
  // sharpen the way a broadcast camera does, only what's in focus
- c+=clamp((c-(e0.rgb+e1.rgb+e2.rgb+e3.rgb)*.25)*uSharp,-.09,.09)*(1.-smoothstep(.25,.75,s.a));
- if(uShut>0.&&s.a>.03){ vec4 p=uPrev*vec4(uEye+(uF+uR*q.x*uTan.x+uU*q.y*uTan.y)*d,1.); vec2 m=(v-(p.xy/max(p.w,.05)*.5+.5))*uShut; float l=length(m); m*=min(1.,.045/max(l,1e-5));
-   if(l>uPx.x*.6){ float j=texture(uNoise,gl_FragCoord.xy/256.+uRnd).a-.5; vec4 a=vec4(c,1.); for(int i=0;i<7;i++){ vec4 t=texture(uSc,v+m*((float(i)+.5+j)/7.-.5)); float w=smoothstep(.02,.12,t.a); a+=vec4(t.rgb*w,w); } c=mix(c,a.rgb/a.a,edge); } }
- if(uDof>0.){ vec4 b=texture(uBl,v); float k=uDof*smoothstep(uFoc*1.15,uFoc*4.,d)*smoothstep(.02,.1,s.a)*smoothstep(0.,.35,b.a)*edge; c=mix(c,b.rgb/max(b.a,.01),k); }
+ c+=clamp((c-(e0.rgb+e1.rgb+e2.rgb+e3.rgb)*.25)*uSharp,-.09,.09)*(1.-smoothstep(.25,.75,s.a))*(1.-smoothstep(.02,.12,max(max(e0.a,e1.a),max(e2.a,e3.a))-min(min(e0.a,e1.a),min(e2.a,e3.a))));   // never across an outline: that draws a pale line round a horse
+ // the shutter's smear and a mild softness share the same seven looks; far out of focus comes from the small blurred copy
+ if(s.a>.03){ float k=uDof*max(smoothstep(uFoc*1.06,uFoc*2.3,d),smoothstep(uFoc*.62,uFoc*.25,d)),coc=min(k,.6)*uPx.y*uCoc; vec2 m=vec2(0.); if(uShut>0.){ vec4 p=uPrev*vec4(uEye+(uF+uR*q.x*uTan.x+uU*q.y*uTan.y)*d,1.); m=(v-(p.xy/max(p.w,.05)*.5+.5))*uShut; } float l=length(m); m*=min(1.,.045/max(l,1e-5));
+   if(l>uPx.x*.6||coc>uPx.y*.6){ float j=texture(uNoise,gl_FragCoord.xy/256.+uRnd).a-.5; vec4 a=vec4(c,1.); for(int i=0;i<7;i++){ float f=float(i),g=f*2.4+j*6.; vec4 t=texture(uSc,v+m*((f+.5+j)/7.-.5)+vec2(cos(g)*uPx.x/uPx.y,sin(g))*coc*sqrt((f+.7)/7.)); float w=smoothstep(.02,.12,t.a)*mix(1.,.05+smoothstep(uFoc*.95,uFoc*1.25,20.*t.a/max(1.001-t.a,.001)),min(1.,k*2.)*step(uFoc,d)); a+=vec4(t.rgb*w,w); } c=mix(c,a.rgb/a.a,edge); }
+   if(k>.3){ vec4 b=texture(uBl,v); c=mix(c,b.rgb/max(b.a,.01),smoothstep(.35,.85,k)*smoothstep(0.,.35,b.a)*edge); } }
  c+=texture(uBr,v).rgb*uGlow*(1.-c*.7);
  float y=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(y),c,uSat); c=c*uGain+uLift*(1.-c);
  c*=1.-uVig*dot(q*vec2(.62,.8),q*vec2(.62,.8)); c+=(texture(uNoise,gl_FragCoord.xy/256.*.9+uRnd).a-.5)*uGrain*(1.-.6*y); o=vec4(c,1.); }`],
@@ -47,10 +48,10 @@ export class Lens {
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h };
   }
   drop() { const gl = this.gl; for (const x of this.fbs) { gl.deleteFramebuffer(x.f); if (x.t) gl.deleteTexture(x.t); for (const r of x.r || []) gl.deleteRenderbuffer(r); } this.fbs = []; }
-  // level 2: everything. 1: no focus falloff, half the antialiasing. 0: no glow either
+  // level 3: everything. 2: half the antialiasing. 1: no focus falloff. 0: no glow either
   size(w, h, level) {
     if (w === this.w && h === this.h && level === this.level) return; this.drop(); this.w = w; this.h = h; this.level = level; const gl = this.gl;
-    const ms = { f: gl.createFramebuffer(), r: [gl.createRenderbuffer(), gl.createRenderbuffer()] }, n = Math.min(level > 1 ? 4 : 2, gl.getParameter(gl.MAX_SAMPLES)); gl.bindFramebuffer(gl.FRAMEBUFFER, ms.f);
+    const ms = { f: gl.createFramebuffer(), r: [gl.createRenderbuffer(), gl.createRenderbuffer()] }, n = Math.min(level > 2 ? 4 : 2, gl.getParameter(gl.MAX_SAMPLES)); gl.bindFramebuffer(gl.FRAMEBUFFER, ms.f);
     gl.bindRenderbuffer(gl.RENDERBUFFER, ms.r[0]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA8, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, ms.r[0]);
     gl.bindRenderbuffer(gl.RENDERBUFFER, ms.r[1]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, ms.r[1]);
     this.ms = ms; this.sc = this.target(w, h); this.fbs = [ms, this.sc]; const s = k => [Math.max(2, Math.round(w / k)), Math.max(2, Math.round(h / k))];
@@ -68,13 +69,13 @@ export class Lens {
     const gl = this.gl, { w, h, level } = this; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.sc.f); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(this.vao);
     const px = (u, x, a = 1, b = 1) => gl.uniform2f(u.uPx, a / x.w, b / x.h), dof = level > 1 ? o.dof : 0, G = o.grade;
-    if (dof > 0) { const [a, b] = this.bg; this.pass('down', this.sc, a, u => px(u, this.sc)); for (let k = 0; k < 2; k++) { this.pass('blur', a, b, u => px(u, a, 1 + k * 0.6, 0)); this.pass('blur', b, a, u => px(u, a, 0, 1 + k * 0.6)); } }
+    if (dof > 0) { const [a, b] = this.bg; this.pass('down', this.sc, a, u => { px(u, this.sc); gl.uniform1f(u.uFoc, o.foc); }); this.pass('blur', a, b, u => px(u, a, 1, 0)); this.pass('blur', b, a, u => px(u, a, 0, 1)); }
     if (level > 0) { const [a, b] = this.br; this.pass('bright', this.sc, a, u => px(u, this.sc)); this.pass('blur', a, b, u => px(u, a, 1.4, 0)); this.pass('blur', b, a, u => px(u, a, 0, 1.4)); }
     this.pass('lens', this.sc, null, u => {
       const T = (n, k, t) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u[n], k); }; T('uBl', 9, dof > 0 ? this.bg[0].t : this.sc.t); T('uBr', 10, level > 0 ? this.br[0].t : this.sc.t); gl.uniform1i(u.uNoise, 0);
       const still = !this.prev || o.cut || o.dt <= 0; gl.uniformMatrix4fv(u.uPrev, false, still ? o.VP : this.prev); gl.uniform1f(u.uShut, still ? 0 : Math.min(1, (1 / 110) / o.dt));   // the shutter stays open for the same time however fast the phone draws
       gl.uniform3fv(u.uF, o.bas.f); gl.uniform3fv(u.uR, o.bas.r); gl.uniform3fv(u.uU, o.bas.u); gl.uniform2fv(u.uTan, o.bas.tan); gl.uniform3fv(u.uEye, o.eye); px(u, this.sc); gl.uniform2f(u.uRnd, Math.random(), Math.random());
-      gl.uniform1f(u.uDof, dof); gl.uniform1f(u.uFoc, o.foc); gl.uniform1f(u.uGlow, level > 0 ? G.glow : 0); gl.uniform1f(u.uSat, G.sat); gl.uniform3fv(u.uGain, G.gain); gl.uniform3fv(u.uLift, G.lift); gl.uniform1f(u.uVig, G.vig); gl.uniform1f(u.uGrain, G.grain); gl.uniform1f(u.uSharp, G.sharp);
+      gl.uniform1f(u.uDof, dof); gl.uniform1f(u.uCoc, h / 90); gl.uniform1f(u.uFoc, o.foc); gl.uniform1f(u.uGlow, level > 0 ? G.glow : 0); gl.uniform1f(u.uSat, G.sat); gl.uniform3fv(u.uGain, G.gain); gl.uniform3fv(u.uLift, G.lift); gl.uniform1f(u.uVig, G.vig); gl.uniform1f(u.uGrain, G.grain); gl.uniform1f(u.uSharp, G.sharp);
     });
     this.prev = Float32Array.from(o.VP); gl.bindVertexArray(null);
   }

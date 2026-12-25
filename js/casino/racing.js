@@ -860,7 +860,7 @@ export default function mount(el, casino) {
   async function go3d() {
     let d = null;
     try {
-      d = new Downs(cv, glcv, { onLost: flat });
+      d = new Downs(cv, glcv, { onLost: flat, next: () => view });
       if (d.software()) throw new Error('software gl');
       await d.build3d();
       if (dead) { d.destroy(); return; }

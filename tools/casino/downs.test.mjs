@@ -1,10 +1,11 @@
 // node --test tools/casino/downs.test.mjs : the 3D Picky Downs, everything that isn't pixels
+import { readFolk } from '../../js/casino/downsFolk.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { makeCard, drawOrder, racePlan, raceTime, wallTime, slowFinish, standings, pos, ticketNow, betPayout, oddsTable, raceCalls, mulberry32, NAMES, RACE_SECS } from '../../js/casino/racingLogic.js';
 import { racePaths, at, FINISH_S, LAP } from '../../js/casino/downsTrack.js';
-import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf, groups, hair, man } from '../../js/casino/downsHorse.js';
+import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf, groups, hair } from '../../js/casino/downsHorse.js';
 import { OPS, follow, cover } from '../../js/casino/downsCam.js';
 import { footfalls } from '../../js/casino/raceSound.js';
 import { CUES } from '../../js/casino/raceVoice.js';
@@ -132,7 +133,7 @@ test('the rider, the tack and the roses can each be drawn alone, and nothing is 
   const b = readFileSync(new URL('../../img/downs/jockey.bin', import.meta.url));
   for (const m of readMesh(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))) {
     const tris = i => { const o = []; for (let k = 0; k < i.length; k += 3) o.push(i.slice(k, k + 3).join()); return o.sort(); }, was = tris(m.i), at_ = groups(m);
-    assert.deepEqual(tris(m.i), was); assert.equal(at_.man[1] + at_.tack[1] + at_.roses[1], m.i.length);
+    assert.deepEqual(tris(m.i.slice(0, at_.roll[0])), was); assert.equal(at_.man[1] + at_.tack[1] + at_.roses[1] + at_.roll[1], m.i.length);   // the fleece noseband is made here, after the rest
     for (let k = at_.roses[0]; k < at_.roses[0] + at_.roses[1]; k++) assert.equal(m.v[m.i[k] * 24 + 23], 16);
   }
 });
@@ -147,7 +148,21 @@ test('mane and tail: every strip hangs from the horse, moves with its bones, and
   });
 });
 
-test('the men on foot stand on the ground, and their hands go where they are told', () => {
-  const B = new Float32Array(BONES * 4), Q = new Float32Array(BONES * 4), on = (b, q) => [B[b * 4] * q[0] - B[b * 4 + 1] * q[1] + B[b * 4 + 2], B[b * 4 + 1] * q[0] + B[b * 4] * q[1] + B[b * 4 + 3]];
-  for (let t = 0; t < 20; t += .7) { man(B, { t, seed: t, rh: [.36, 1.02], lean: .12 }, Q); assert.ok(B.every(Number.isFinite) && Q.every(Number.isFinite)); const foot = on(34, [.0384, 1.2812]), hand = on(38, [.5975, 1.6677]), head = on(31, [.5, 2.0]); assert.ok(Math.abs(foot[1] - .085) < .03, foot.join()); assert.ok(Math.hypot(hand[0] - .36, hand[1] - 1.02) < .03, hand.join()); assert.ok(head[1] > 1.4 && head[1] < 1.8, head.join()); }
+test('the people with faces: the file is whole, everybody stands on the ground at a real height, and the poses stay close', () => {
+  const b = readFileSync(new URL('../../img/downs/near.bin', import.meta.url)), m = readFolk(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), d = new DataView(m.v.buffer, m.v.byteOffset), nv = m.v.length / 24;
+  assert.equal(m.who.reduce((a, w) => a + w.n, 0), m.i.length);
+  for (const w of m.who) { let lo = 9, hi = 0; for (let k = w.at; k < w.at + w.n; k++) { assert.ok(m.i[k] < nv); const y = d.getInt16(m.i[k] * 24 + 2, true) / 32767 * 2.4; lo = Math.min(lo, y); hi = Math.max(hi, y); } assert.ok(Math.abs(lo) < .01 && hi > 1.7 && hi < 1.95, `${lo} ${hi}`); assert.ok(w.b < .2 && w.c < .45); }
+});
+
+test('a phone that falls behind is helped within a second, and the parade at 30 never counts against it', async () => {
+  globalThis.localStorage ||= { getItem: () => null, setItem() {} };
+  const { Downs } = await import('../../js/casino/downs3d.js');
+  const phone = () => Object.assign(Object.create(Downs.prototype), { step: 0, level: 3, q: 1, big: false });
+  const run = (o, dt, s) => { let t = 0; for (; t < s; t += dt) o.pace(dt); return t; };
+  let o = phone(); run(o, 1 / 30, 40); assert.equal(o.step, 0, 'a whole parade at 30');
+  o.big = true; run(o, 1 / 60, 60); assert.equal(o.step, 0, 'a smooth race');
+  let t = 0; while (o.step === 0 && t < 5) { o.pace(0.026); t += 0.026; } assert.ok(t < 1, `helped after ${t.toFixed(2)} s`);
+  o = phone(); o.big = true; run(o, 0.040, 1); assert.ok(o.step >= 2, 'far behind: two steps at once');
+  o = phone(); o.big = true; run(o, 1 / 30, 20); assert.equal(o.step, 0, 'Low Power Mode holds it to 30: not a slow phone');
+  o = phone(); o.big = true; run(o, 0.060, 30); assert.ok(o.step <= 5);
 });

@@ -51,6 +51,15 @@ sounds. Code: `js/casino/downs*.js`, `raceSound.js`. How the race runs is in `do
 - Each camera has its own mix (`MIX`): close hooves and breath on the jockey cam, a far rumble from the roof.
 - The crowd climbs in decibels down the stretch and still has 6 dB left for the wire. The caller ducks the rest a little.
 
+**The woods are photographs** (third round, 12-24-2026)
+- Drawn trees gave the picture away at once; a real treeline doesn't. Poly Haven's panoramas are photographs with real woods in
+  them. Each is projected onto a flat wall (a road's edge comes out level that way), the sky is taken out, and the ends are joined.
+- One for each light, so the leaves are lit the way the sky says. Only tonight's is fetched and kept: 200 to 280 KB, at most 10 MB of graphics memory.
+- Two winding walls at different depths, one mirrored and larger, and bushes cut out of the same picture in front: they slide past
+  each other when the camera moves. One draw for all of it, one more for the shade on the grass.
+- Seen through air: the darkest third is lifted toward the average leaf. Nothing 100 m off is black.
+- When a lens is so long that the picture runs out of leaves, it goes soft on purpose, like a real background.
+
 **Cheap on a phone**
 - One pass for the scene, one for the lens. Opaque first, then the sky, then blended things. Throw the depth away before
   the resolve. 16-bit shadow depth. Light meshes for the shadow and for small horses.
@@ -70,7 +79,7 @@ a game's files. Where no first-hand source exists it says so.
 | Separate layers for contact: shadow maps, small-gap shade, a map of the mud for hoofprints | [RDR2 frame study](https://imgeself.github.io/posts/2020-06-19-graphics-study-rdr2) | The ground needs no shadow bias (it isn't in the shadow map), so a shadow starts at the hoof and not 13 cm away. Hooves also block the sun by formula. Prints are part of the dirt's own pattern |
 | Night is lit lamp by lamp, dark colors drift to blue, and the rest goes black | [GTA V frame study](http://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study/), [Ghost of Tsushima, SIGGRAPH 2021](https://advances.realtimerendering.com/s2021/jpatry_advances2021.pdf) | Four lamps light the pack, each with its own shadow, handing over from mast to mast. Warm lamps over the barns |
 | A film curve with a toe (true blacks) as well as a shoulder | GTA V study above; [Hable](http://filmicworlds.com/blog/filmic-tonemapping-with-piecewise-power-curves/) | `tv()` |
-| Trees: leaf light bent round the whole crown, dark at the foot, a tint per plant | [GPU Gems 3, ch. 4 and 16](https://developer.nvidia.com/gpugems/gpugems3/) | Same three, still on flat cards |
+| Trees: leaf light bent round the whole crown, dark at the foot, a tint per plant | [GPU Gems 3, ch. 4 and 16](https://developer.nvidia.com/gpugems/gpugems3/) | Now photographs, see the rules above |
 | A world that has a life besides you | No first-hand source found for GTA's clutter; real race photos instead | Gate crew at the horses' heads, stable hands, trucks and hay by the barns, the ambulance that follows every field ([model rule](https://rtip.arizona.edu)), a groom with the winner on a lead rope |
 | Dust that glows when you look toward the sun | [Wronski, SIGGRAPH 2014](https://advances.realtimerendering.com/s2014/) | `dots` |
 
@@ -80,13 +89,36 @@ Not found: any first-hand source on GTA V's animals, on crowds in sports games, 
 - The camera has hands (`downsCam.js`): it leads, overshoots a little and breathes. It must also hold the leader's nose,
   the next two and your horse in the picture (tested).
 - Anything seen small and often (pole, tractor, wreath, ambulance) needs its real size before it needs detail.
-- People on foot are the jockey's mesh in other clothes (`man()`, `stand()` in the shader). Keep them behind or beside a
-  horse: up close they are plain.
+- People on foot close by (`downsFolk.js`: six gate men, the groom, the owner) are real modeled people in three poses the
+  shader blends, one draw call a scene. They load after the first picture is up; until then nobody stands there and the
+  lead rope isn't drawn. The groom's hand is where the rope starts (`HAND`): a new pose needs a new number there.
+- The crowd is flat cards, but each card is a picture of a real modeled person (21 people, 9 poses, `crowd.webp`) with its
+  own slopes to light (`crowd-n.webp`). Fine at 15 m and more; don't put the camera closer.
 - `Geo.box` has no texture coordinates; glass (`MAT.glass`) on a box is therefore one whole pane.
 - The wire picture is taken from high up (7 m), straight along the line, with the lens slid sideways (`side`) instead of
   turned: the far horse's nose shows over the near one, and the line stays vertical.
 - Cloth baked in the racing crouch goes black in its creases when he sits up or stands; the kit shader opens them up.
 - Nothing may stand on the inside rail between a camera and the field.
+
+**Light, ground and lens, round 3** (what changed the look most, in order)
+
+- Tone. Real race photos measure about .31 / .48 (darkest quarter / middle brightness) with modest color; round 2 measured .14 / .30 with half again as much. Getting that right did more than any model. Dirt is pale brown, not orange; shade is never black in daylight.
+- Dirt (`downsGround.js`) is sculpted on the phone's own chip when racing opens: crumbs, harrow lines, old prints, real slopes
+  that catch the sun. No download. Every hoof in the race leaves a print that stays until the next one. Prints must be
+  shallow, ragged and uneven in size, or it looks like the moon.
+- A photographed sky lights everything shiny (`env()`).
+- Focus falls off behind the field like a long lens. Keep it light: the place must stay recognizable. Only what is out of focus goes into
+  the blurred copy (or sharp white rails glow), and sharpening never crosses an outline (or horses get a pale line round them).
+  The parade and the wire keep more of the background (`soft`): the board has to be readable and the crowd is worth seeing.
+- The photo finish is a strip camera: one line filmed over time, so the ground is streaks and the horses are sharp.
+
+**Horses and jockeys, round 3.** No new textures: folds, faces, bandages and hood patterns are worked out in the shader.
+
+- Coat: a narrow pale streak along the hair plus a wide brown one, both broken up by hair noise, with veins and loose skin in
+  the bump map. Real chestnuts are brown with dark lower legs; orange and even is what read as plastic.
+- Flesh: shoulder, belly and quarters shake for a moment after each foot lands. Hooves and the nose never move with it.
+- Tack from the horse's name: bandages, fleece noseband, one of three hood patterns, cups behind the eyes. It means nothing.
+- Cost: 72 KB of maps, about 7 KB of script, near horse 13.4k and jockey 7.2k triangles, no added graphics memory for textures.
 
 ## What it costs
 
@@ -101,12 +133,24 @@ Measured 12-24 at iPhone size (375 wide, 2x): one full frame, before and after.
 The second round (evening of 12-24), against the version before it on the same Mac: 0.95 to 1.6 ms a frame (was 0.8 to 2.2), 226 to 253 thousand triangles (was 233 to 237), graphics memory 88 MB (was 87), and 18 KB more code to download, no new pictures. The scene takes as long to
 build as it did (the shaders now compile side by side), and the page never stalls longer than before.
 
+The third round, against 60eda63 on the same Mac at 402 points wide, alternating runs: about 0.1 to 0.2 ms more a frame (0.9 to 1.7 ms
+before, 1.1 to 1.9 after). Budgets set beforehand, because it has to run on Charlie's iPhone: a frame within about 10% of the second round
+(which does), about 100 MB of graphics memory, 3 MB of pictures. Now about 97 MB at an iPhone's size and the same after six skies in a row (only one sky and
+one treeline are kept; the second round kept all it had seen, 75 MB growing to 93), and about 2.7 MB of pictures and models for the first race (was 2.0).
+
+How a phone that can't keep up is helped, fastest first:
+- Before the 3D shows, ten frames are timed and the gear is picked from that (`calibrate`). The flat picture is up meanwhile.
+- In the race a phone that falls behind drops a gear within half a second, two if it's far behind (`pace`). The gear is kept for the next race.
+- The people on foot and the scenery arrive after the first picture. A download that fails leaves something out, never the race.
+
 Not measured on a real iPhone.
 
 ## Still not real
 
-Faces and hands up close. The people on foot are plain and barely move. Trees are flat cards that turn with you. All the
-horses share one skeleton and one set of muscles: no flesh ripples when a foot lands. No fresh hoofprint is left behind.
+Jockeys have skin, mouths and goggles but no expression, and their sleeves fold in the shader only. People on foot blend
+between three poses: they breathe, turn and clap, but don't walk, and the gate men are one man six times. All the horses share one
+skeleton and one body shape, and the ripple when a foot lands is small bumps, not muscle. The crowd is flat pictures up close. The
+same stretch of woods comes round every 130 to 175 m, and nothing in it moves in the wind. Dust is thin; the track is never sloppy.
 
 ## Looking at it
 
@@ -118,11 +162,13 @@ the commit that added this file. The second round is its own commits after it (1
 
 | File in `img/downs/` | From | License |
 |---|---|---|
-| `horse.bin`, `horse-n.webp`, `horse-m.webp` | ["Horse running"](https://sketchfab.com/3d-models/horse-running-cd75d662c61e47be9b7eed198bbc4653) by verena stabel (Sketchfab: kling). Reduced from 2.28M triangles, boned, mane shortened, textures rebuilt | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). **The credit on the racing page is required: keep it.** |
-| `jockey.bin`, `jockey-n.webp`, `people.webp` | The [MakeHuman](https://github.com/makehumancommunity/makehuman) base body, posed and dressed by us. Tack, silks and cap are ours | CC0 |
+| `horse.bin`, `horse-n.webp`, `horse-m.webp` | ["Horse running"](https://sketchfab.com/3d-models/horse-running-cd75d662c61e47be9b7eed198bbc4653) by verena stabel (Sketchfab: kling). Reduced from 2.28M triangles, boned, mane shortened, textures rebuilt; round 3 adds our own veins, ribs and loose-skin folds and softens the muscle bumps | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). **The credit on the racing page is required: keep it.** |
+| `jockey.bin`, `jockey-n.webp` | The [MakeHuman](https://github.com/makehumancommunity/makehuman) base body, posed and dressed by us. Tack, silks and cap are ours; faces are painted in the shader and match no real person | CC0 |
+| `crowd.webp`, `crowd-n.webp` | [Microsoft Rocketbox avatars](https://github.com/microsoft/Microsoft-Rocketbox) (artist-made characters, not real people) and their animations: 21 people in 9 poses, rendered by us | [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md), Copyright (c) 2020 Microsoft |
+| `near.bin`, `near.webp` | Microsoft Rocketbox avatars again (Construction_Male_08, Wood_Male_01, Male_Adult_03): thinned to 3 to 4 thousand triangles, posed, recolored and baked by us (`tools/casino/downsart/people`) | MIT, Copyright (c) 2020 Microsoft |
 | `sky-*.webp` | Poly Haven: kloofendal_48d_partly_cloudy_puresky, kloppenheim_06_puresky, overcast_soil_puresky, kloofendal_overcast_puresky | CC0 |
-| `dirt.webp`, `grass.webp` | Poly Haven: dry_mud_field_001, leafy_grass | CC0 |
-| `trees.webp` | Poly Haven: tree_small_02, jacaranda_tree, island_tree_01, island_tree_02, fir_tree_01, fir_sapling_medium, pine_tree_01, searsia_lucida | CC0 |
+| `grass.webp` | Poly Haven: leafy_grass | CC0 |
+| `woods-*.webp` | Treelines out of Poly Haven panoramas: epping_forest_02 (day), small_rural_road_02 and gothic_manor_01 (gold), autumn_road (gray, night), snowy_forest_path_02 (snow). Made by `tools/casino/downsart/woods.py` | CC0 |
 
 Sounds are synthesized here. Reference photos were only looked at and are not in the repo. Don't use the horse from the
 three.js examples: its license forbids commercial use.

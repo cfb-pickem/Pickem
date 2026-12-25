@@ -19,7 +19,7 @@ let tv, A, v, plan, clock = 1e6, F = null, was = null;
 window.setup = async ({ w = 375, seed = 7, order = [3, 1, 5, 2, 6, 4], photo = false, sky = 'day', cam = 'tv', big = true, q = 1 } = {}) => {
   const host = document.getElementById('host'); host.style.width = w + 'px';
   if (!tv) { host.innerHTML = '<canvas></canvas><canvas></canvas>'; tv = new Downs(host.children[1], host.children[0]); tv.big = big; window.tv = tv; tv.resize(); window.t0build = performance.now(); await tv.build3d(); window.buildMs = performance.now() - window.t0build; await document.fonts.load("700 20px 'Oswald'"); await new Promise(r => setTimeout(r, 300)); }
-  tv.big = big; tv.q = q; tv.pace = () => {}; tv.resize(); tv.forceSky = sky; tv.skyKey = null; tv.mode = cam; tv.shot = ''; tv.dots = []; tv._fv = null; if (tv.skyPic) await tv.skyPic({ day: 'day', gold: 'gold', snow: 'snow' }[sky] || 'gray'); tv.last = 0;
+  tv.big = big; tv.q = q; tv.pace = () => {}; tv.resize(); tv.forceSky = sky; tv.skyKey = null; tv.mode = cam; tv.shot = ''; tv.dots = []; tv._fv = null; if (tv.skyPic) await tv.skyPic({ day: 'day', gold: 'gold', snow: 'snow' }[sky] || 'gray'); if (tv.woodPic) await tv.woodPic({ day: 'day', gold: 'gold', snow: 'snow', snownight: 'snow' }[sky] || 'gray'); tv.last = 0;
   v = { table_id: 1, race_no: 4, seed, order, horses, odds: oddsTable(horses) };
   for (let s = seed; ; s++) { plan = racePlan(order, { rng: mulberry32(s), duration: 53 }); if (!!plan.hold === photo) { v.seed = s; break; } }
   if (plan.hold) { plan.hold = 2.4; plan.total = plan.end + plan.hold; } plan = slowFinish(plan);

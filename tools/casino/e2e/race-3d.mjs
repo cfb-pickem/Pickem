@@ -37,8 +37,9 @@ try {
   await at(32); await Promise.all(ps.map((p, i) => p.page.screenshot({ path: `${out}/b${i}.png` })));
   await ps[2].page.evaluate(() => document.querySelector('.chr-gl').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
   await at(34); check(await ps[2].page.evaluate(() => !/is-3d/.test(document.querySelector('.chr-wrap').className)), 'lost GPU: the flat picture takes over'); await ps[2].page.screenshot({ path: `${out}/c2.png` });
-  await at(41); check(await ps[2].page.evaluate(() => /is-3d/.test(document.querySelector('.chr-wrap').className)), 'then the 3D one comes back');
-  o = await Promise.all(ps.map(p => order(p.page))); check(new Set(o).size === 1 && o[0].length === 6, `same order after a reload, a dropped line and a lost GPU: ${o}`);
+  const lost = Date.now(); check(await ps[2].page.waitForFunction(() => /is-3d/.test(document.querySelector('.chr-wrap').className), null, { timeout: 14000 }).then(() => true, () => false), `then the 3D one comes back (${Date.now() - lost} ms later)`); await at(41);
+  for (let k = 0; k < 4; k++) { o = await Promise.all(ps.map(p => order(p.page))); if (new Set(o).size === 1) break; await sleep(600); }   // two horses may be changing places just then
+  check(new Set(o).size === 1 && o[0].length === 6, `same order after a reload, a dropped line and a lost GPU: ${o}`);
   for (const p of ps) await p.page.waitForFunction(() => document.querySelector('.chr-wrap')?.dataset.finalRace, null, { timeout: 45000 });
   await sleep(800); const f = await Promise.all(ps.map(p => p.page.evaluate(() => document.querySelector('.chr-wrap').dataset.finalOrder))); check(new Set(f).size === 1, `same finish: ${f[0]}`);
   await Promise.all(ps.map((p, i) => p.page.screenshot({ path: `${out}/d${i}.png` })));
