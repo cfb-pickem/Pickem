@@ -9,7 +9,7 @@ const DENIED = { code: '42501', hint: null, message: 'permission denied for func
 /** Two fake databases; `at` says where the casino is ('football', 'casino' or null = being moved). */
 function world(at) {
   const w = { at, calls: [], made: 0, passes: 0, login: 'football-login' };
-  const db = name => ({ auth: { getSession: async () => ({ data: { session: w.login && { access_token: w.login } } }) }, chans: [],
+  const db = name => ({ supabaseUrl: 'https://vopdioszofwdkwnujtiq.supabase.co', auth: { getSession: async () => ({ data: { session: w.login && { access_token: w.login } } }) }, chans: [],
     rpc(fn, args) {
       const q = { signal: null, abortSignal(s) { q.signal = s; return q; },
         then(ok, no) { w.calls.push([name, fn, args, q.signal]);
@@ -62,6 +62,11 @@ test('a refusal that is not about the move stays where it is', async () => {
   fb.rpc = () => { n++; return Promise.resolve({ data: null, error: { code: 'P0001', message: 'casino: not enough' } }); };
   casinoHome(fb, () => assert.fail('no'), 'football');
   assert.equal((await fb.rpc('casino_bj_bet')).error.message, 'casino: not enough'); assert.equal(n, 1);
+});
+test('a private test copy of the site never reaches for the real casino', async () => {
+  const rpc = () => 'its own', fb = { ...world('football').fb, supabaseUrl: 'http://127.0.0.1:8871', rpc };
+  casinoHome(fb, () => assert.fail('no'), 'casino');
+  assert.equal(fb.rpc, rpc);
 });
 test('every page may talk to the casino database (CSP)', () => {
   const host = CASINO.url.slice(8), root = new URL('../', import.meta.url);

@@ -12,6 +12,7 @@ export const CASINO = {
   url: 'https://nnbnhtixkjrhwruhnpck.supabase.co',
   key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5uYm5odGl4a2pyaHdydWhucGNrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMjkwMzQsImV4cCI6MjExMzgwNTAzNH0.racLjAFHann21OwbIywgc8sVS8D3cfalaCOgFYU7PK0',
 };
+const FOOTBALL = 'https://vopdioszofwdkwnujtiq.supabase.co';
 /** Where a page looks first: 'football' or 'casino'. Only saves a wrong first try: 'casino_moved' decides. */
 export const FIRST = 'casino';
 
@@ -28,6 +29,7 @@ function remembered(p) {
 }
 
 export function casinoHome(football, createClient, first = FIRST) {
+  if (football.supabaseUrl !== FOOTBALL) return;   // a private test copy of the site: everything stays in its one database
   let own = null, home = first;
   const rpc = football.rpc.bind(football), channel = football.channel.bind(football), remove = football.removeChannel.bind(football);
   let pass = null;   // { login, got }: one pass per login, kept for this tab's next pages too
