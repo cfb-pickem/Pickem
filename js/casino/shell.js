@@ -697,7 +697,7 @@ export async function startCasino() {
   startDaily(casinoApi);
   startBowls(casinoApi);
   startWall(casinoApi, { openTab });
-  jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
+  jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots', bet: () => state.minBet || 1 });   // the pair the room's smallest bet plays for
   startJackpots(casinoApi);
   refreshFeed();
   every(BACKGROUND_MS, refreshFeed);

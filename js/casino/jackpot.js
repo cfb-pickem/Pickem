@@ -4,11 +4,13 @@
 // Every slot spin and video poker deal feeds them a small slice; Mini and Minor
 // are "must hit by" mystery jackpots (they drop on a random bet before their
 // cap), Major and Grand drop on Picky Crowns lines and a max-coin Royal Flush.
+// Bets over 1,000 play for a Mini and Minor of their own size (latest.sizes): a machine's
+// strip shows the pair its bet plays for, the lobby the pair of the room's smallest bet.
 // The server pays them under row locks. This file only shows the meters
 // (casino_jackpots_view, polled while the page is visible) and throws the party
 // when a spin comes back with jackpot wins in it.
 
-import { fmt } from './ui.js';
+import { fmt as whole } from './ui.js';
 import { every, BACKGROUND_MS } from './pulse.js';
 import { afterReveal } from './hold.js';
 import { fanfare, winStop, soundEnabled } from '../slotsound.js';
@@ -62,37 +64,57 @@ function injectCss() {
   document.head.appendChild(s);
 }
 
+/** The rule in words, for the machines' paytables (casino_jackpots_big). */
+export const SIZES_NOTE = 'They go by the size of the bet. Up to 1,000 a spin, the Mini starts at 1,000 and must hit by 2,500, and the Minor starts at 10,000 and must hit by 25,000. '
+  + 'Over 1,000 there is a pair ten times bigger, over 10,000 a hundred times, and so on up. A bigger pair takes ten times the play to hit, so the chance per chip and the return are the same at every size.';
+
 const TIERS = ['mini', 'minor', 'major', 'grand'];
 const NAMES = { mini: 'Mini', minor: 'Minor', major: 'Major', grand: 'Grand' };
 let latest = null;
 let timer = false;
 let api = null;
 const boards = new Set();
-const shown = {};          // tier -> number on screen (for the count-up)
+const shown = {};          // meter (tier, or tier:max_bet for a big one) -> number on screen (for the count-up)
+
+/** Pure: ten million and up get short, so four meters fit side by side on a phone: 17.52M, 1.75B. */
+export const fmt = n => (n >= 1e9 ? `${(Math.floor(n / 1e7) / 100).toFixed(2)}B` : n >= 1e7 ? `${(Math.floor(n / 1e4) / 100).toFixed(2)}M` : whole(n));
+
+/** Pure: the four meters a bet of this size plays for, each with its key in `shown`. */
+export function metersFor(v, bet = 1) {
+  const sizes = v?.sizes || [];
+  const big = bet > 1000 && (sizes.find(s => bet <= s.max_bet) || sizes[sizes.length - 1]);
+  return (v?.tiers || []).map(t => {
+    const b = big && big.tiers.find(x => x.tier === t.tier);
+    return b ? { ...t, ...b, key: `${t.tier}:${big.max_bet}` } : { ...t, key: t.tier };
+  });
+}
 
 export const jackpotsNow = () => latest;
 
+/** Pure: a cap: 2,500, then 25K, 2.5M, 2.5B. */
+const short = cap => { const [d, u] = cap >= 1e9 ? [1e9, 'B'] : cap >= 1e6 ? [1e6, 'M'] : cap > 25000 && cap % 1000 === 0 ? [1e3, 'K'] : [1, '']; return `${whole(cap / d)}${u}`; };
 /** Pure: the subtitle under a meter. */
 export function meterNote(t) {
-  if (t.must_hit_by) return `Must hit by ${fmt(t.must_hit_by)}`;
+  if (t.must_hit_by) return `Must hit by ${short(t.must_hit_by)}`;
   return t.tier === 'grand' ? '5 crowns or a max-coin royal' : '4 crowns on a line';
 }
 
 /** Pure: the same, short enough to sit beside the name on a machine's narrow strip: " by 2.5K". */
-export const byNote = cap => ` by ${cap >= 1000 && cap % 100 === 0 ? `${cap / 1000}K` : fmt(cap)}`;
+export const byNote = cap => ` by ${cap >= 1000 && cap < 1e6 && cap % 100 === 0 ? `${cap / 1000}K` : short(cap)}`;
 
 /** Pure: one line about the latest jackpot winner, or ''. */
 export function recentLine(recent) {
   const w = Array.isArray(recent) && recent[0];
   if (!w) return '';
-  return `Last hit: ${w.name} took the ${NAMES[w.tier] || w.tier} for ${fmt(w.amount)}`;
+  return `Last hit: ${w.name} took the ${NAMES[w.tier] || w.tier} for ${whole(w.amount)}`;
 }
 
 function paint(board) {
   if (!latest || !board.el.isConnected) return;
-  for (const t of latest.tiers || []) {
+  for (const t of metersFor(latest, board.size = board.bet())) {
     const m = board.el.querySelector(`[data-tier="${t.tier}"]`);
     if (!m) continue;
+    m.querySelector('.cjp-v').textContent = fmt(shown[t.key] ?? t.amount);
     m.querySelector('.cjp-s').textContent = meterNote(t);
     if (board.compact && t.must_hit_by) m.querySelector('.cjp-by').textContent = byNote(t.must_hit_by);
   }
@@ -107,19 +129,18 @@ function animate() {
   if (!latest) return;
   const start = performance.now();
   const from = { ...shown };
-  const to = Object.fromEntries((latest.tiers || []).map(t => [t.tier, Number(t.amount)]));
+  const to = Object.fromEntries([1, ...(latest.sizes || []).map(s => s.max_bet)].flatMap(b => metersFor(latest, b)).map(t => [t.key, Number(t.amount)]));
   const step = now => {
     const k = Math.min(1, (now - start) / 1400);
-    for (const tier of TIERS) {
-      if (to[tier] == null) continue;
-      const a = from[tier] == null || from[tier] > to[tier] ? to[tier] : from[tier];
-      shown[tier] = Math.round(a + (to[tier] - a) * k);
+    for (const key of Object.keys(to)) {
+      const a = from[key] == null || from[key] > to[key] ? to[key] : from[key];
+      shown[key] = Math.round(a + (to[key] - a) * k);
     }
     for (const b of boards) {
       if (!b.el.isConnected) { boards.delete(b); continue; }
-      for (const tier of TIERS) {
-        const v = b.el.querySelector(`[data-tier="${tier}"] .cjp-v`);
-        if (v && shown[tier] != null) v.textContent = fmt(shown[tier]);
+      for (const t of metersFor(latest, b.size)) {
+        const v = b.el.querySelector(`[data-tier="${t.tier}"] .cjp-v`);
+        if (v) v.textContent = fmt(shown[t.key]);
       }
     }
     if (k < 1) raf = requestAnimationFrame(step);
@@ -151,15 +172,22 @@ export function startJackpots(casino) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshJackpots(); });
 }
 
-/** A row of the four meters inside el. compact = the strip on a machine. */
-export function jackpotBoard(el, { compact = false, testid = 'jackpots' } = {}) {
+// The bet box says nothing when a chip moves it, so look after every tap: a strip whose bet changed shows its own pair.
+function rebet() {
+  setTimeout(() => { for (const b of boards) if (b.bet() !== b.size) paint(b); }, 0);
+}
+const wire = () => ['click', 'input', 'change', 'casino:room', 'casino:balance'].forEach(e => document.addEventListener(e, rebet));
+
+/** A row of the four meters inside el. compact = the strip on a machine. bet() = the bet whose Mini and Minor it shows. */
+export function jackpotBoard(el, { compact = false, testid = 'jackpots', bet = () => 1 } = {}) {
   injectCss();
+  if (!boards.size) wire();   // the same function: adding it again does nothing
   el.innerHTML = `<div class="cjp${compact ? ' cjp-mini' : ''}" data-testid="${testid}" aria-label="Progressive jackpots">
     ${TIERS.map(t => `<div class="cjp-m" data-tier="${t}" data-testid="${testid}-${t}">
-      <div class="cjp-n">${NAMES[t]}<span class="cjp-by"></span></div><div class="cjp-v">${shown[t] != null ? fmt(shown[t]) : '...'}</div><div class="cjp-s"></div></div>`).join('')}
+      <div class="cjp-n">${NAMES[t]}<span class="cjp-by"></span></div><div class="cjp-v">...</div><div class="cjp-s"></div></div>`).join('')}
     ${compact ? '' : '<div class="cjp-recent" aria-live="polite"></div>'}
   </div>`;
-  const b = { el, compact };
+  const b = { el, compact, bet };
   boards.add(b);
   paint(b);
   return b;
@@ -200,7 +228,7 @@ export function celebrate(wins, casino) {
   // The count-up lands with a spring when it hits the total.
   let counted;
   const shownAll = new Promise(res => { counted = res; });
-  countUp(amt, 0, total, { ms: reduce ? 0 : 2200, fmt: n => '+' + fmt(Math.round(n)) })
+  countUp(amt, 0, total, { ms: reduce ? 0 : 2200, fmt: n => '+' + whole(Math.round(n)) })
     .then?.(() => { if (box.isConnected) amt.classList.add('is-done'); counted(); });
   let fx = null;
   if (!reduce) {

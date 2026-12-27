@@ -624,7 +624,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
 `gen_random_bytes`, rejection sampled, no modulo bias). The page only sends the bet and the player's choices.
 
 - **Progressive jackpots** (`160000`): one casino-wide pool, `casino_jackpots`, four tiers.
-  Mini seed 1,000, must hit by 2,500 (0.30% of every bet); Minor seed 10,000, must hit by 25,000 (0.25%);
+  Mini seed 1,000, must hit by 2,500 (0.30% of every bet); Minor seed 10,000, must hit by 25,000 (0.25%): for bets
+  up to 1,000, bigger bets have their own pair (next point);
   Major seed 100,000 (0.20%); Grand seed 500,000 (0.25%). 1.0% of every slot and video poker bet feeds them.
   Mini and Minor drop at a hidden, random `hit_at` drawn at each reset (seed + 1 to must-hit-by), so a must-hit
   meter can't be timed. Major: a line of 4 Picky Crowns on Tailgate Inferno / Prospector's Gold (3 on Neon 7s),
@@ -635,6 +636,30 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   the reset meter). The lobby and machines show `casino_jackpots_view()` (polled every 12 s). Minor / Major / Grand
   hits become Picky group posts (`casino_jackpot_unposted`, key `casino-jackpot:<id>`), only with
   `PICKY_CASINO_GROUP_POSTS=1` (OFF).
+- **Mini and Minor by size of bet** (`20261227020000`, `casino_jackpots_big`): one pair for everybody meant a 600,000
+  bet put 1,800 in a Mini that must hit by 2,500, so it "hit" on every pull. Now a bet over 1,000 plays for a pair of
+  its own size, picked by the bet and nothing else (`casino_jp_scale`), in every room:
+
+  | Bet | Mini, from / must hit by | Minor, from / must hit by | Mini, about 1 pull in | Minor, about 1 pull in |
+  |---|---|---|---|---|
+  | up to 1,000 | 1,000 / 2,500 | 10,000 / 25,000 | 250 at 1,000; 2,500 at 100 | 3,000 at 1,000 |
+  | up to 10,000 | 10,000 / 25,000 | 100,000 / 250,000 | 500 at 5,000 | 6,000 at 5,000 |
+  | up to 100,000 | 100,000 / 250,000 | 1M / 2.5M | 1,000 at 25,000; 250 at 100,000 | 3,000 at 100,000 |
+  | up to 1M | 1M / 2.5M | 10M / 25M | 417 at 600,000 | 5,000 at 600,000 |
+  | up to 10M | 10M / 25M | 100M / 250M | 833 at 3M | 10,000 at 3M |
+  | up to 100M | 100M / 250M | 1B / 2.5B | 500 at 50M | 6,000 at 50M |
+  | up to 1B and over | 1B / 2.5B | 10B / 25B | 250 at 1B | 3,000 at 1B |
+
+  - So a Mini always pays at least the bet, a Minor at least ten bets (up to a billion a bet), and never more often than
+    about 1 pull in 250. The $100 Million Club needs nothing: its bets already have their sizes. One more size is one
+    more pair of rows.
+  - Return: a slice of 0.55% plus the seeds = 1.28% of the bet at every size (`rtp/jackpot-sizes.mjs`). Before, a small bet got the
+    same 1.28%, but the seeds stopped counting on big ones: 1.21% at 100,000, 1.02% at 600,000, 0.81% at 3M.
+  - One Major and one Grand for the whole house, as before.
+  - Undo at once, on the casino's database: `update public.casino_jackpots_big set is_open = false where scale > 1;`. Every bet
+    is back on the small pair, the page follows within a minute, and the big meters keep what's in them until it's `true` again.
+  - A machine's strip shows the pair the bet in the box plays for (`metersFor`), the lobby the one the room's minimum plays for.
+  - Tests: `run.sh jackpot_sizes`, `ui.test.mjs`, `e2e/jackpot-sizes.mjs local`.
 - **History**: `casino_results` + `casino_history(game)` (the caller's last 20); the page adds a session tally
   (sessionStorage) under each game. Classic and Video Slots share one. A spin whose answer is lost is looked up there
   until it is found (`lost()` in history.js) and the player is told "That spin went through: bet X, paid Y".
@@ -1378,8 +1403,11 @@ moment. It never holds up a refill, and it costs and pays nothing. `casino_broke
 - Win: exactly 10,000,000, whatever the high was. Push: dealt again. Lose or no thanks: zero, nothing owed. After a lost hand every refill is 5,000 for good, "your rich
   friends bailed you out" (`casino_refill(uid)`; the clubs' own reload too, which waits for the hand).
 - Hit or stand only, six fresh decks, dealer stands on 17. **47 in 100**, said before the tap (`margin_odds.py`: 47.4 exact, 600,000 hands agree).
-- One a run. Being put back by the win isn't a new run: `casino_runs.after` wants them above ten million again by playing. The hand is a row (`casino_margin`), so a reload, a lost answer or
+- One a run. Being put back by the win isn't a new run: after one, the next takes a million won at the tables (`casino_runs.after`). The hand is a row (`casino_margin`), so a reload, a lost answer or
   a second phone is the same hand; `casino_margin_act(move, step)` ignores an old tap.
+
+- Closed the first night, after an attack review (20261229020000, `margin_holes.test.sql`): an open prediction ticket means not broke, even one marked at zero; hold'em is friends' money, so it
+  never makes a run and a million lost there is no margin call; an arrest ends the hand; `casino_vip_sync` locks the wallet before it reads it. A 'tax' row never opens one either.
 
 **The $100 Million Club** (`palace.js`, `palaceLines.js`, bets in `clubs.js`; room key `club100`). Open at 100,000,000 (wallet and felt), checked by Postgres: no max, 1,000,000 minimum, the odds everybody
 has, no chips for getting in. Castles, stadiums, space programs, small countries, football conferences and moons; every one is just a number to the server.
@@ -1390,7 +1418,7 @@ has, no chips for getting in. Castles, stadiums, space programs, small countries
 - Sir Picky deals every blackjack hand in there (`dealer.js`, not on the shift roster).
 
 **Too Big to Fail** (`bailout.js`). Had 100,000,000 or more on this run, at zero, margin hand lost, passed or used: one pick of five, each exactly 20 in 100
-(`casino_bailout_roll`), for exactly 1,000,000. All said on the screen first. Then the refills as usual. Once a run; the robbery is off for those players only.
+(`casino_bailout_roll`), for exactly 1,000,000. All said on the screen first. Then the refills as usual. Once a run, and it's instead of the robbery, for those players only.
 
 **What it does to the economy.** Next to nothing at the bottom, a cushion at the top. Of about 4,240 refills, two ever climbed to ten million, so a margin hand is rare, and it pays exactly what the
 climb already had. The one that lasts is the 5,000 refill: about five times the chance per refill of reaching any given height, for whoever has lost a margin hand. A bailout is worth 200,000 on average, once per
@@ -1406,14 +1434,20 @@ hundred million. Refills are counted, not summed, everywhere (leaderboard, Diamo
 | visits that start while a friend is playing | 54 of 209 | up |
 Not a goal: more minutes from anybody who's losing. If the Punishment is closed in under two seconds nearly every time, turn it off.
 
-Tests: `tools/casino/run.sh punish margin club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
-## The Members' Lounge and Picky's Store (2026-12-26, migration 20261228000000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
+Tests: `tools/casino/run.sh punish margin margin_holes club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+
+
+## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
 
 Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
 
 **Where it stands (12-27).** Finished: both games, the pass, the store page, the order connection, the print files, the command that opens it all. Waiting on Charlie: the Printify account
 (below) and his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
 anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
+Checked 12-27 on the live site with throwaway players (`lounge-smoke.mjs prod`): an ordinary one sees and reaches nothing, one with a preview pass plays both games and the money adds up. One small Picky
+change (never counting a rocket in the air as "riding") waits for his next release; it only matters while somebody has a pass.
+
+**Charlie's call before opening:** the cheapest item, the sticker, opens the same door as the shirt and leaves about a dollar and a half. Suggested: price it higher, or sell it without the pass.
 
 **The games.** Everybody's odds, on the screen, whatever anybody bought. No Diamond, room, bowl or promo bonus applies, no record or crown help. The table limits are the casino's own (`casino_take_bet`).
 - *The Drop* (`plinko`): 1 to 10 footballs, twelve pegs, thirteen slots, three risks. Gives back 96.01%, 95.99% and 95.99% (exact, from the pay table). Top slot 100x.
@@ -1426,7 +1460,7 @@ anything opens, and if a message never comes the buyer's order number at the lou
 
 **An order becomes a pass** by itself. The shop's message goes to the edge function `merch-order`, which hands it byte for byte to `casino_merch_hook()`: signature (HMAC, key in Vault), is it our shop, then the order is
 read back from the shop's own API, because a message is only a hint. Paid means it went to print. The buyer's email matches a login: pass given. It doesn't: the order waits for its number and email at the lounge door
-(`casino_lounge_claim`, ten tries a day). One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
+(`casino_lounge_claim`, through the casino's own door, ten tries a day). If the shop names no buyer email at all, its own 24-character order id is enough by itself: once, league members only, and `lounge.sh gift`/`end` settles a mix-up. One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
 Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_hook`.
 
 **The store** is a Printify Pop-Up Store: no monthly fee, takes the cards at its own checkout, prints, ships, answers support, pays out monthly. `store.html` lists what `casino_store()` says, and goes home when it says nothing;
