@@ -9,9 +9,9 @@ export const STORY = {
   caper: { name: 'Creative Accounting', line: 'Four shell companies, one nervous accountant, zero receipts.', tier: 'club100', club: '$100 Million Club', at: 100000000, art: 'door-caper' },
 };
 const CSS = `
-.st-door{border:1px solid var(--tier);border-radius:var(--cz-r,10px);background:linear-gradient(90deg,rgba(8,10,14,.94) 40%,rgba(8,10,14,.25) 80%),var(--st-art) 100% 50%/auto 100% no-repeat,var(--tier-ink);cursor:pointer;width:100%;text-align:left;font:inherit;color:var(--cz-ivory,#efe8d6)}
+.st-door{border:1px solid var(--tier);border-radius:var(--cz-r,10px);background:linear-gradient(90deg,rgba(8,10,14,.94) 40%,rgba(8,10,14,.25) 80%),var(--st-art) 78% 40%/auto 118% no-repeat,var(--tier-ink);cursor:pointer;width:100%;text-align:left;font:inherit;color:var(--cz-ivory,#efe8d6)}
 .st-door>div{flex:1 1 auto;min-width:0;padding:.35rem .2rem .35rem .45rem}.st-door h2{font:600 1rem/1.15 'Oswald',sans-serif;letter-spacing:.05em;color:var(--tier-hi);text-transform:uppercase}
-.st-door p{margin:.15rem 0 0;font-size:.8rem;line-height:1.3}.st-door .rk-plate{margin-top:.35rem;font-size:.66rem}.st-door em{font:500 .8rem/1 'Oswald',sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:var(--tier-hi);flex:0 0 auto;padding:.7rem .4rem}
+.st-door p{margin:.15rem 0 0;font-size:.8rem;line-height:1.3}.st-door .rk-plate{margin-top:.35rem;font-size:.66rem}.st-door em{font:500 .8rem/1 'Oswald',sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:var(--tier-hi);flex:0 0 auto;padding:.75rem .7rem;border:1px solid var(--tier);border-radius:6px;background:rgba(8,10,14,.82)}
 .st-door:focus-visible{outline:2px solid var(--tier-hi);outline-offset:2px}
 `;
 

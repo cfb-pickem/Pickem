@@ -16,9 +16,9 @@ export async function player(have = 50000000, room = 'tenm') {
 }
 export async function phone(b, u, { vp = { width: 375, height: 740 }, still = false, flat = false, init } = {}) {
   const { page, ctx } = await newContext(b); await page.setViewportSize(vp); if (still) await page.emulateMedia({ reducedMotion: 'reduce' }); await signInFast(cfg, page, u); page._ctx = ctx;
-  await page.addInitScript(() => { try { localStorage.setItem('cz-welcomed', '1'); } catch { /* no storage */ } }); if (init) await page.addInitScript(init);
+  await page.addInitScript(() => { try { localStorage.setItem('cz-welcomed', '1'); } catch { /* no storage */ } }); if (flat) await page.addInitScript(() => localStorage.setItem('cz-story-flat', '1')); if (init) await page.addInitScript(init);
   await page.addLocatorHandler(page.locator('.cv-modal button, .czl-ok, [data-testid="casino-tenm-tease-ok"], [data-testid="casino-welcome-ok"], [data-testid="casino-palace-ok"]').first(), async m => { await m.click({ timeout: 2000 }).catch(() => {}); }, { noWaitAfter: true });
-  page._flat = flat; await page.goto(`${cfg.base}casino.html?r=${Math.random()}${flat ? '&flat' : ''}#leaderboard`); await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 40000 }); return page;
+  await page.goto(`${cfg.base}casino.html?r=${Math.random()}#leaderboard`); await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 40000 }); return page;
 }
 export async function openHunt(p, game = 'hunt') { await p.getByTestId(`casino-story-${game}`).click({ timeout: 40000 }); await p.getByTestId('story').waitFor({ timeout: 20000 }); }
 /** Wait for the next choice or the last page. 'choice' | 'end'. */
