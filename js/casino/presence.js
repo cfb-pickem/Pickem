@@ -222,7 +222,9 @@ export function startPresence(casino, { openTab }) {
       for (const [k, p] of rt) {
         if (k === me.uid || !p || !p.name || !mySide(p.name)) continue;
         const srv = by.get(p.name);
-        live.set(p.name, { ...(srv || {}), ...p, srv });
+        // a solo table opens up once and stays open: his own page can be a minute behind on that
+        const opened = p.solo && srv && srv.table === p.table && !srv.solo;
+        live.set(p.name, { ...(srv || {}), ...p, ...(opened ? { solo: false, seats: srv.seats, max: srv.max } : {}), srv });
       }
       // a server row the socket hasn't caught up with (they're on a phone that dropped it)
       for (const [n, p] of by) if (!live.has(n)) live.set(n, p);
@@ -407,6 +409,7 @@ export function startPresence(casino, { openTab }) {
     if (o.status === 'pending') return;
     if (o.status === 'accepted') { casino.toast(`${o.host} let you in. You'll sit down after this hand.`); return; }
     if (o.status === 'seated') {
+      nudge(o.host, o.game);
       casino.toast(`${o.host} let you in. Pull up a chair.`);
       casino.say(`Look at you, making friends. ${o.host} will take your Picky Bucks personally.`);
       goTo(o.game);
@@ -462,8 +465,9 @@ export function startPresence(casino, { openTab }) {
     }, 250);
   }
   // wake someone's page (a request for them, an answer for them): they check in now
-  function nudge(name) {
-    try { if (ch && rtOk) ch.send({ type: 'broadcast', event: 'join', payload: { to: name } }); } catch (_) { /* their poll catches up */ }
+  // seated: I just sat down at their table in this game, so their screen looks again too
+  function nudge(name, seated = null) {
+    try { if (ch && rtOk) ch.send({ type: 'broadcast', event: 'join', payload: { to: name, seated } }); } catch (_) { /* their poll catches up */ }
   }
   // "come sit with me": only a name goes out. The other side finds my table by itself.
   function invite(name) {
@@ -504,7 +508,7 @@ export function startPresence(casino, { openTab }) {
         draw();
       });
       ch.on('presence', { event: 'join' }, ({ key, newPresences }) => { if (key !== me.uid) walkIn(newPresences && newPresences[0]); });
-      ch.on('broadcast', { event: 'join' }, ({ payload: p }) => { if (p && p.to && p.to === me.name) tick(); });
+      ch.on('broadcast', { event: 'join' }, ({ payload: p }) => { if (p && p.to && p.to === me.name) { if (PANEL[p.seated]) seatedAt(p.seated); tick(); } });
       ch.on('broadcast', { event: 'invite' }, ({ payload: p }) => { if (p && p.to && p.to === me.name && p.from) invitedBy(String(p.from)); });
       ch.subscribe(status => {
         if (status === 'SUBSCRIBED') { rtOk = true; track(); schedule(); }

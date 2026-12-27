@@ -363,7 +363,7 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
   `node tools/casino/e2e/join.mjs local` (two browsers, mid-hand accept, decline,
   timeout), `node tools/casino/e2e/join-smoke.mjs prod` (RPC round trip).
 
-### Ask to join any table you see (2026-12-26, migration 20261229005000)
+### Ask to join any table you see (2026-12-26, migration 20261229006000)
 
 Charlie, with a screenshot of "Brian, Solo table (Vegas)" and nothing to tap: "I should be able to ask to join Brian's".
 
