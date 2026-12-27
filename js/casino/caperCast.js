@@ -23,7 +23,7 @@ export function auditor() {
   mk('case', g => { g.bone(B.propL); g.at([-CO.shW, .74, .02], [0, 0, 0], 1, g => { g.color(0x3a2a22).set({ gloss: .45 }); g.box(.11, .30, .46, .03); g.color(0xd9a441).set({ gloss: .9 }); for (const z of [-.13, .13]) g.at([-.058, .09, z], [0, 0, 0], 1, g => g.box(.012, .05, .05)); g.color(0x23181a); g.tube([[0, .15, -.07], [0, .21, -.05], [0, .21, .05], [0, .15, .07]], .014, 6); }); });
   mk('stamp', g => { g.bone(B.propR); g.at([CO.shW, .945, .02], [0, 0, 0], 1, g => { g.color(0x7a3f26).set({ gloss: .6 }); g.spin([[.045, -.20], [.030, -.12], [.026, -.02], [.05, .05], [.055, .09], [.03, .125], [0, .13]], 14); g.color(0x23262e).at([0, -.235, 0], [0, 0, 0], 1, g => g.box(.24, .07, .17, .01)); g.color(0xc8302a).set({ gloss: .3 }); g.at([0, -.278, 0], [0, 0, 0], 1, g => g.box(.23, .02, .16)); }); });
   mk('pen', g => { g.bone(B.propR); g.at([CO.shW - .02, .93, .09], [1.1, 0, 0], 1, g => { g.color(0x23262e).set({ gloss: .9 }); g.tube([[0, -.09, 0], [0, .07, 0]], .010, 6); g.color(0xd9a441); g.tube([[0, .07, 0], [0, .10, 0]], .006, 5); }); });
-  return { kind: 'biped', d: CO, J, parts, wear: { body: 1, glasses: 1, case: 1, stamp: 0, pen: 0 } };
+  return { kind: 'biped', d: { ...CO }, J, parts, wear: { body: 1, glasses: 1, case: 1, stamp: 0, pen: 0 } };
 }
 
 /** You, dressed for work. The hat is not part of the dress code. */
