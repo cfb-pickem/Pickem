@@ -98,6 +98,9 @@ const CSS = `
 .chr-wrap .is-order .chr-sw{width:22px;height:22px;font-size:.82rem;line-height:20px}
 .chr-wrap .is-order .n{flex:1}
 .chr-lp .g{flex:none;color:var(--cz-muted,#a29d8e);font-variant-numeric:tabular-nums}
+/* the odds he went off at stay up all race, the favorite's in brass; then how far back he is */
+.chr-lp .o{flex:none;color:var(--cz-ivory,#efe8d6);font-weight:600;font-variant-numeric:tabular-nums}.chr-lp .o.is-fav{color:var(--cz-brass-hi,#dfbd6e)}.chr-lp .o i{font:600 .58rem 'Oswald',sans-serif;letter-spacing:.04em;margin-right:.25rem;opacity:.85}
+.chr-wrap .is-order .g{width:4.3rem;text-align:right;white-space:nowrap}
 .chr-lp.is-first .g{color:var(--cz-brass-hi,#dfbd6e)}
 @media (prefers-reduced-motion:reduce){.chr-wrap .is-order .chr-lp{transition:none}}
 .chr-lp{display:flex;align-items:center;gap:.3rem;background:var(--cz-panel,#131815);border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r-sm,6px);padding:.15rem .3rem;font-size:.72rem;min-width:0;height:1.9rem}
@@ -178,8 +181,9 @@ const CSS = `
   .chr-betbox.is-idle .chr-bet,.chr-betbox.is-idle [data-act="add"],.chr-betbox.is-bare .chr-acts,.chr-betbox.is-bare .chr-note{display:none}
   .chr-betbox.is-idle .chr-acts{grid-template-columns:1fr}.chr-betbox.is-bare{padding-top:.3rem}
   /* the race on one screen: picture, cameras, call, your bets, all six horses */
-  .chr-wrap .chr-lead.is-order{height:calc(6 * 1.72rem)}.chr-wrap .is-order .chr-lp{height:1.6rem;font-size:.78rem;transform:translateY(calc(var(--r) * 1.72rem))}
+  .chr-wrap .chr-lead.is-order{height:calc(6 * 1.72rem)}.chr-wrap .is-order .chr-lp{height:1.6rem;font-size:.78rem;gap:.35rem;padding:0 .45rem;transform:translateY(calc(var(--r) * 1.72rem))}
   .chr-wrap .is-order .chr-sw{width:19px;height:19px;font-size:.74rem;line-height:17px}
+  .chr-wrap .is-order .chr-lp em{width:1.6rem}.chr-wrap .is-order .g{width:3.75rem;font-size:.72rem}
   .chr-ride{margin:.25rem 0;padding:.25rem .5rem}.chr-ride-t{min-height:1.45rem}.chr-camb{min-height:40px}
   .chr-wrap{padding-bottom:.3rem}.chr-credit{margin:.7rem 0 .2rem}
 }
@@ -825,7 +829,8 @@ export default function mount(el, casino) {
     if (leadKey !== key) {
       leadKey = key; gapAt = 0;
       leadEl.className = 'chr-lead is-order';
-      leadEl.innerHTML = v.horses.map(h => `<div class="chr-lp${mineSet.has(h.n) ? ' chr-me' : ''}" data-n="${h.n}"><em></em>${sw(h)}${silksSvg(looksOf(h, h.n), 20)}<span class="n">${mineSet.has(h.n) ? 'YOU: ' : ''}${esc(h.name)}</span><span class="g"></span></div>`).join('');
+      const fav = favoriteOf(v.horses);
+      leadEl.innerHTML = v.horses.map(h => `<div class="chr-lp${mineSet.has(h.n) ? ' chr-me' : ''}" data-n="${h.n}"><em></em>${sw(h)}${silksSvg(looksOf(h, h.n), 20)}<span class="n">${mineSet.has(h.n) ? 'YOU: ' : ''}${esc(h.name)}</span><span class="o${h.n === fav ? ' is-fav' : ''}">${h.n === fav ? '<i>FAV</i>' : ''}${oddsText(h.num, h.den)}</span><span class="g"></span></div>`).join('');
     }
     const now = Date.now(), gaps = !gate && (official || now - gapAt > 600 || st[0] !== gapLead);
     if (gaps) { gapAt = now; gapLead = st[0]; }
@@ -833,9 +838,9 @@ export default function mount(el, casino) {
     st.forEach((n, r) => {
       const row = leadEl.children[n - 1], put = (sel, x) => { const e = row.querySelector(sel); if (e.textContent !== x) e.textContent = x; };
       row.style.setProperty('--r', r); row.classList.toggle('is-first', r === 0 && !gate);
-      if (gate) { put('em', ''); put('.g', oddsText(v.horses[n - 1].num, v.horses[n - 1].den)); return; }
+      if (gate) { put('em', ''); put('.g', ''); return; }
       put('em', ordinal(r + 1));
-      if (gaps) put('.g', r === 0 ? (official ? 'Winner' : 'Leader') : `${lengthsText(Math.max(0, lead - pos(plan, n - 1, end)))} back`);
+      if (gaps) put('.g', r === 0 ? (official ? 'Winner' : 'Leader') : `${lengthsText(Math.max(0, lead - pos(plan, n - 1, end)))}`);
     });
   }
 

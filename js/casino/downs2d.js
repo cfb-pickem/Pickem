@@ -2,7 +2,7 @@
 //
 // Broadcast is the picture for phones without WebGL2, and the base class of the 3D one (downs3d.js), which
 // keeps its graphics (the race bug, the lower thirds, the track map, the pins) and replaces the world.
-import { oddsText, raceTime, pos, standings, mulberry32, TRACK_M, lengthsText } from './racingLogic.js';
+import { oddsText, favoriteOf, raceTime, pos, standings, mulberry32, TRACK_M, lengthsText } from './racingLogic.js';
 
 // ======================= Picky Downs: the broadcast =======================
 // What makes a racebook / track feed feel real (research notes, 2026-12-13), and what this draws for each:
@@ -421,12 +421,12 @@ export class Broadcast {
     // the hedge behind the inner rail
     g.fillStyle = '#163a22';
     g.beginPath(); g.moveTo(-10, this.ys(-0.07, -10) - 5);
-    for (let x = 0; x <= W + 10; x += 24) g.lineTo(x, this.ys(-0.07, x) - 5 - 1.5 * Math.sin(x * 0.3 + this.acc.inf * 0.02));
+    for (let x = 0; x < W + 34; x += 24) g.lineTo(x, this.ys(-0.07, x) - 5 - 1.5 * Math.sin(x * 0.3 + this.acc.inf * 0.02));
     for (let x = W + 10; x >= -10; x -= 24) g.lineTo(x, this.ys(-0.01, x) + 1);
     g.fill();
     // the racing surface
     const pts = [];
-    for (let x = -10; x <= W + 10; x += 20) pts.push(x);
+    for (let x = -10; x < W + 30; x += 20) pts.push(x);
     g.beginPath(); g.moveTo(-10, this.ys(0, -10));
     for (const x of pts) g.lineTo(x, this.ys(0, x));
     for (let j = pts.length - 1; j >= 0; j--) g.lineTo(pts[j], this.ys(1.06, pts[j]));
@@ -489,11 +489,11 @@ export class Broadcast {
     g.globalAlpha = 1;
     g.strokeStyle = near ? '#f3f3ee' : '#f7f7f2'; g.lineWidth = Math.max(1.5, 0.13 * c.zoom * s0);
     g.beginPath();
-    for (let x = -10; x <= W + 10; x += 20) { const y = this.ys(z, x) - hh(x); x === -10 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    for (let x = -10; x < W + 30; x += 20) { const y = this.ys(z, x) - hh(x); x === -10 ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
     if (!near) {   // its shadow on the dirt
       g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
-      g.beginPath(); for (let x = -10; x <= W + 10; x += 20) { const y = this.ys(z + 0.03, x); x === -10 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
+      g.beginPath(); for (let x = -10; x < W + 30; x += 20) { const y = this.ys(z + 0.03, x); x === -10 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
     }
   }
 
@@ -743,6 +743,19 @@ export class Broadcast {
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + (f + 8) / 2 + 0.5);
     g.globalAlpha = 1;
   }
+  // the running order along the bottom, first to last, each with the odds he went off at (what a win ticket pays). The favorite's are gold.
+  running(v, st, mine, a = 1) {
+    const g = this.g, free = this.W - 62, w = Math.min(62, free / 6), h = 18, y = this.H - h - 8, fav = favoriteOf(v.horses); if (a <= 0) return;
+    if (this.runKey !== v.race_no) { this.runKey = v.race_no; this.runX = {}; }
+    g.save(); g.globalAlpha = a; this.panel(6, y, w * 6 + 2, h, .74); g.textBaseline = 'middle';
+    st.forEach((n, r) => {
+      const c = v.horses[n - 1], X = this.runX[n] = this.runX[n] == null ? r : r + (this.runX[n] - r) * Math.exp(-this.dt * 9), x = 8 + X * w;   // they slide past each other
+      g.fillStyle = TOWEL[n - 1]; g.fillRect(x, y + 2, 14, 14); if (mine.has(n)) { g.strokeStyle = '#F0C75E'; g.lineWidth = 1.5; g.strokeRect(x - .25, y + 1.75, 14.5, 14.5); }
+      g.fillStyle = TOWEL_INK[n - 1]; g.textAlign = 'center'; g.font = "700 10px 'Oswald',sans-serif"; g.fillText(String(n), x + 7, y + 9.5);
+      g.textAlign = 'left'; g.fillStyle = n === fav ? '#ffcf6e' : '#dfe3e8'; g.font = `${n === fav ? 700 : 500} 10.5px 'Oswald',sans-serif`; g.fillText(oddsText(c.num, c.den), x + 18, y + 9.5, w - 20);
+    });
+    g.restore();
+  }
   // the track map: three quarters of the oval from the backstretch chute to the wire
   map(fr, mine) {
     const g = this.g, W = this.W, mw = Math.min(96, W * 0.27), mh = mw * 0.42, ox = W - mw - 6, oy = 6;
@@ -880,6 +893,7 @@ export class Broadcast {
     this.map(fr, A.horsesMine);
     const cap = A.caps.find(e => lead >= e.m && lead < e.m + 38);
     if (cap) this.caption(cap.text, Math.min(1, (lead - cap.m) / 6, (cap.m + 38 - lead) / 6));
+    if (rt > 1.8 && t < t0) this.running(v, st, A.horsesMine, Math.min(1, (rt - 1.8) / .3));
     if (rt < 1.8) this.third("AND THEY'RE OFF!", `Race ${v.race_no} · six furlongs`, Math.min(1, rt / 0.15, (1.8 - rt) / 0.3));
     else if (t > t0 + 0.05) {
       const w = plan.order[0], h = v.horses[w - 1];

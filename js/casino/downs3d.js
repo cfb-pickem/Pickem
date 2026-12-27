@@ -525,6 +525,7 @@ export class Downs extends Broadcast {
     this.bug(`RACE ${v.race_no} \u00b7 ${Math.max(0, Math.round((TRACK_M - lead) / 10) * 10)} M TO GO`, raceTimeText(clock), f3 || ' '); if (lead < 840) this.map(fr, A.horsesMine);   // nothing over the stretch but the horses
     const cap = !A.replay && A.caps.find(e => lead >= e.m && lead < e.m + 38); if (cap) this.caption(cap.text, Math.min(1, (lead - cap.m) / 6, (cap.m + 38 - lead) / 6));
     if (A.replay) { this.caption('REPLAY', 1); if (!wire) return; }
+    if (rt > 1.8 && !wire && !photo) this.running(v, st, A.horsesMine, Math.min(1, (rt - 1.8) / .3));
     if (rt < 1.8) this.third("AND THEY'RE OFF!", `Race ${v.race_no} \u00b7 six furlongs`, Math.min(1, rt / 0.15, (1.8 - rt) / 0.3));
     else if (wire && t > t0 + 0.05) { const w = plan.order[0], h = v.horses[w - 1]; this.third(`${h.name.toUpperCase()} WINS`, `Final time ${raceTimeText(t0 * A.clock)} \u00b7 ${oddsText(h.num, h.den)}`, Math.min(1, (t - t0) / 0.3), w); }
     if (hold && t > t0 && t < t0 + 0.2) this.flash(1 - (t - t0) / 0.2);
