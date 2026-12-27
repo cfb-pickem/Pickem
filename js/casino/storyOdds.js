@@ -112,4 +112,69 @@ export const STORIES = {
         { id: 'charge', w: 24, way: 'lodge' }],
     },
   },
+  // Creative Accounting: midnight to nine, the audit is at the end. Tags: sneak, talk, paper, run.
+  caper: {
+    legs: 5, cut: 96, first: 'countroom', last: 'audit',
+    pools: { paper: ['shredder', 'meeting', 'board'], town: ['laundry', 'airport', 'gala'], island: ['bank', 'yacht'] },
+    twists: { calm: {}, dark: { sneak: 8, paper: -6 }, party: { talk: 6, sneak: -6 }, coffee: { paper: 6, talk: -6 }, early: { run: 6, sneak: -4 } },
+    scenes: {
+      countroom: [
+        { id: 'cook', w: 82, tag: 'paper', way: 'paper' },
+        { id: 'shells', spots: { n: 4, k: 1 }, way: 'island' },
+        { id: 'wear', w: 54, tag: 'talk', gives: 'cash', way: 'town', when: ['calm', 'party', 'early'] },
+        { id: 'vent', w: 62, tag: 'sneak', way: 'town', when: ['dark', 'coffee'] },
+        { id: 'blame', w: 35, way: 'island', when: ['coffee', 'early', 'party'] }],
+      shredder: [
+        { id: 'shred', w: 80, h: 14, keep: 60, lose: 'tie', way: 'town' },
+        { id: 'box', spots: { n: 5, k: 2 }, way: 'town' },
+        { id: 'eat', w: 42, tag: 'paper', way: 'island' },
+        { id: 'safe', rare: 25, w: 88, tag: 'sneak', way: 'office' }],
+      meeting: [
+        { id: 'chart', w: 78, tag: 'talk', way: 'town' },
+        { id: 'jargon', w: 55, tag: 'talk', way: 'island' },
+        { id: 'faint', w: 32, way: 'island' },
+        { id: 'crab', w: 90, need: 'crab', way: 'town' }],
+      board: [
+        { id: 'seat', spots: { n: 5, k: { party: 1, else: 2 } }, way: 'town' },
+        { id: 'merge', w: 85, tag: 'paper', way: 'paper' },
+        { id: 'hire', w: 50, gives: 'crab', way: 'island' }],
+      laundry: [
+        { id: 'machine', spots: { n: 5, k: 2 }, way: 'island' },
+        { id: 'dry', w: 86, tag: 'sneak', way: 'town' },
+        { id: 'soap', w: 46, h: 20, keep: 50, lose: 'pants', way: 'island' },
+        { id: 'suit', w: 92, need: 'cash', way: 'island' },
+        { id: 'dryer', rare: 25, w: 85, tag: 'sneak', way: 'office' }],
+      airport: [
+        { id: 'line', w: 80, tag: 'talk', way: 'island' },
+        { id: 'belt', w: 58, h: 24, keep: 50, lose: 'hat', tag: 'run', way: 'island' },
+        { id: 'pet', w: 48, gives: 'dog', way: 'town' },
+        { id: 'pilot', w: 28, tag: 'talk', way: 'island' }],
+      gala: [
+        { id: 'toast', w: 82, tag: 'talk', way: 'town' },
+        { id: 'bid', w: 62, way: 'island' },
+        { id: 'tango', w: 38, tag: 'run', way: 'island' },
+        { id: 'sit', rare: 20, w: 86, tag: 'talk', way: 'office' }],
+      bank: [
+        { id: 'sign', w: 86, tag: 'paper', way: 'paper' },
+        { id: 'box', spots: { n: 4, k: 1 }, way: 'town' },
+        { id: 'cards', w: 48, gives: 'deed', way: 'paper' }],
+      yacht: [
+        { id: 'rename', w: 72, h: 18, keep: 50, lose: 'shoe', way: 'town' },
+        { id: 'lifeboat', w: 87, tag: 'sneak', way: 'paper' },
+        { id: 'captain', w: 40, tag: 'talk', way: 'town' }],
+      audit: [
+        { id: 'books', w: 76, tag: 'paper', end: 'books' },
+        { id: 'norman', w: 48, end: 'norman' },
+        { id: 'truth', w: 18, end: 'truth' },
+        { id: 'ceo', w: 64, need: 'crab', end: 'ceo' },
+        { id: 'dog', w: 57, need: 'dog', end: 'dog' },
+        { id: 'deed', w: 40, need: 'deed', end: 'deed' },
+        { id: 'his', w: 68, need: 'ledger', end: 'his' }],
+      // ---- the secret: whose casino is it, anyway
+      office: [
+        { id: 'copy', w: 84, tag: 'sneak', way: 'town' },
+        { id: 'ledger', w: 56, tag: 'sneak', gives: 'ledger', way: 'island' },
+        { id: 'deal', w: 30, end: 'deal' }],
+    },
+  },
 };

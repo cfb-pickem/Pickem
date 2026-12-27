@@ -61,7 +61,7 @@ for (const game of Object.keys(STORIES)) {
   });
 }
 test('every way a story can end has a name and a line of its own', async () => {
-  const books = { hunt: (await import('../../js/casino/huntBook.js')).BOOK };
+  const books = { hunt: (await import('../../js/casino/huntBook.js')).BOOK, caper: (await import('../../js/casino/caperBook.js')).BOOK };
   for (const [game, s] of Object.entries(STORIES)) { const want = new Set(['left']), B = books[game]; for (const [scene, list] of Object.entries(s.scenes)) for (const o of list) { assert.ok(B.scenes[scene].o[o.id], `${scene}.${o.id} has words`); if (o.end) want.add(o.end); if (Object.keys(s.twists).some(twist => options(game, { scene, twist, gear: o.need ? [o.need] : [], signs: [o.id], step: 1 }).find(y => y.id === o.id)?.out.some(x => x.k === 'caught'))) want.add(`x-${scene}-${o.id}`); }
     assert.deepEqual(Object.keys(B.ends).sort(), [...want].sort()); assert.ok(!/\u2014|\u2013/.test(JSON.stringify(B)), 'no long dashes'); }
 });

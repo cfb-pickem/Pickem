@@ -10,12 +10,12 @@ const NB = 26, PI = Math.PI;
 
 // ---------------------------------------------------------------- building a body
 const skin = (g, a, b, y0, y1) => { g.boneAt = q => [a, b, smooth(y0, y1, q[1])]; };   // bone a above y0 slides into b below y1 (y1 < y0)
-function limb(g, top, len, r0, r1, a, b, col, sleeve) {   // a tube hanging straight down from `top`, bent by two bones
+export function limb(g, top, len, r0, r1, a, b, col, sleeve) {   // a tube hanging straight down from `top`, bent by two bones
   const mid = top[1] - len / 2; g.boneAt = q => [a, b, 1 - smooth(mid - r0 * 1.1, mid + r0 * 1.1, q[1])]; g.color(col);
   g.tube(Array.from({ length: 9 }, (_, i) => [top[0], top[1] - len * i / 8, top[2]]), t => lerp(r0, r1, t) * (1 + .06 * Math.sin(t * PI)), 10, { col: sleeve ? (u, v) => (v < sleeve[0] ? sleeve[1] : col) : null }); g.boneAt = null;
   g.bone(a).color(sleeve ? sleeve[1] : col); g.at(top, [0, 0, 0], 1, g => g.ball(r0 * 1.04, 11, 8));
 }
-function face(g, J, F) {   // eyes with lids and brows, a mouth that opens. F: { y, z, gap, r, lidCol, browCol, pupil, brow }
+export function face(g, J, F) {   // eyes with lids and brows, a mouth that opens. F: { y, z, gap, r, lidCol, browCol, pupil, brow }
   const [hx, hy, hz] = J[B.head]; g.set({ gloss: .75, leaf: 0 });
   [[B.eyeL, -1], [B.eyeR, 1]].forEach(([b, s]) => { const c = J[b]; g.bone(b).color(F.white || 0xfdf8ec); g.at(c, [0, 0, 0], 1, g => g.ball([F.r, F.r * 1.12, F.r * .8], 12, 9)); g.color(F.pupil || 0x1a1622); g.at([c[0], c[1], c[2] + F.r * .55], [0, 0, 0], 1, g => g.ball([F.r * .5, F.r * .56, F.r * .34], 9, 7)); g.color(0xffffff); g.set({ em: .35 }); g.at([c[0] - F.r * .16, c[1] + F.r * .22, c[2] + F.r * .84], [0, 0, 0], 1, g => g.ball(F.r * .13, 6, 5)); g.set({ em: 0 }); });
   g.set({ gloss: .15 }).bone(B.lid).color(F.lidCol); for (const s of [-1, 1]) g.at([J[B.lid][0] + s * F.gap, J[B.lid][1], J[B.lid][2]], [0, 0, 0], 1, g => g.sheet(12, 5, (u, v) => { const t = (u - .5) * PI * 1.25, p = v * PI * .5; return [F.r * 1.13 * Math.sin(p) * Math.sin(t), F.r * 1.24 * Math.cos(p), F.r * .95 * Math.sin(p) * Math.cos(t)]; }));
@@ -23,21 +23,21 @@ function face(g, J, F) {   // eyes with lids and brows, a mouth that opens. F: {
   if (F.mouth) { g.bone(B.mouth).set({ gloss: .3 }); const c = J[B.mouth]; g.color(0x3b1420); g.at(c, [0, 0, 0], 1, g => g.ball([F.mouth, F.mouth * .8, .02], 12, 8)); g.color(0xd9606a); g.at([c[0], c[1] - F.mouth * .4, c[2] + .006], [0, 0, 0], 1, g => g.ball([F.mouth * .6, F.mouth * .34, .018], 10, 6)); g.color(0xfff6e6); g.at([c[0], c[1] + F.mouth * .52, c[2] + .008], [0, 0, 0], 1, g => g.ball([F.mouth * .62, F.mouth * .16, .016], 10, 5)); }
   void hx; void hy; void hz; g.set({ gloss: 0 });
 }
-const hand = (g, b, p, r, col) => { g.bone(b).color(col).set({ gloss: .1 }); g.at(p, [0, 0, 0], 1, g => g.ball([r * .92, r * 1.05, r * .9], 10, 8)); g.at([p[0], p[1] - r * .2, p[2] + r * .8], [.5, 0, 0], 1, g => g.ball([r * .38, r * .62, r * .38], 7, 6)); g.set({ gloss: 0 }); };
+export const hand = (g, b, p, r, col) => { g.bone(b).color(col).set({ gloss: .1 }); g.at(p, [0, 0, 0], 1, g => g.ball([r * .92, r * 1.05, r * .9], 10, 8)); g.at([p[0], p[1] - r * .2, p[2] + r * .8], [.5, 0, 0], 1, g => g.ball([r * .38, r * .62, r * .38], 7, 6)); g.set({ gloss: 0 }); };
 
-const joints = d => { const J = []; J[B.hip] = [0, d.hip, 0]; J[B.chest] = [0, d.chest, 0]; J[B.head] = [0, d.head, 0]; for (const [s, a, f, t, h, o] of [[-1, B.armL, B.foreL, B.thL, B.shL, B.ftL], [1, B.armR, B.foreR, B.thR, B.shR, B.ftR]]) { J[a] = [s * d.shW, d.shY, 0]; J[f] = [s * d.shW, d.shY - d.arm, 0]; J[t] = [s * d.hipW, d.thY, 0]; J[h] = [s * d.hipW, d.thY - d.thigh, 0]; J[o] = [s * d.hipW, d.thY - d.thigh - d.shin, 0]; }
+export const joints = d => { const J = []; J[B.hip] = [0, d.hip, 0]; J[B.chest] = [0, d.chest, 0]; J[B.head] = [0, d.head, 0]; for (const [s, a, f, t, h, o] of [[-1, B.armL, B.foreL, B.thL, B.shL, B.ftL], [1, B.armR, B.foreR, B.thR, B.shR, B.ftR]]) { J[a] = [s * d.shW, d.shY, 0]; J[f] = [s * d.shW, d.shY - d.arm, 0]; J[t] = [s * d.hipW, d.thY, 0]; J[h] = [s * d.hipW, d.thY - d.thigh, 0]; J[o] = [s * d.hipW, d.thY - d.thigh - d.shin, 0]; }
   J[B.hat] = d.hat; J[B.mouth] = d.mouth; J[B.eyeL] = [-d.eye[0], d.eye[1], d.eye[2]]; J[B.eyeR] = [...d.eye]; J[B.lid] = [0, d.eye[1], d.eye[2]]; J[B.browL] = [-d.brow[0], d.brow[1], d.brow[2]]; J[B.browR] = [...d.brow]; J[B.propR] = [d.shW, d.shY - d.arm - d.fore, 0]; J[B.propL] = [-d.shW, d.shY - d.arm - d.fore, 0]; J[B.capeA] = d.cape || [0, d.shY, -.1]; J[B.capeB] = V.add(J[B.capeA], [0, -(d.capeL || .3), 0]); J[B.capeC] = V.add(J[B.capeB], [0, -(d.capeL || .3), 0]); J[B.x] = d.x || J[B.head]; return J; };
 const PAR = []; Object.assign(PAR, { [B.chest]: B.hip, [B.head]: B.chest, [B.hat]: B.head, [B.mouth]: B.head, [B.eyeL]: B.head, [B.eyeR]: B.head, [B.lid]: B.head, [B.browL]: B.head, [B.browR]: B.head, [B.propR]: B.foreR, [B.propL]: B.foreL, [B.capeA]: B.chest, [B.capeB]: B.capeA, [B.capeC]: B.capeB, [B.x]: B.head });
 
-const YOU = { hip: .50, chest: .62, head: .97, shW: .215, shY: .90, arm: .19, fore: .19, hipW: .105, thY: .47, thigh: .21, shin: .20, hat: [0, 1.38, 0], mouth: [0, 1.09, .262], eye: [.098, 1.215, .218], brow: [.10, 1.325, .245], foot: .06 };
+export const YOU = { hip: .50, chest: .62, head: .97, shW: .215, shY: .90, arm: .19, fore: .19, hipW: .105, thY: .47, thigh: .21, shin: .20, hat: [0, 1.38, 0], mouth: [0, 1.09, .262], eye: [.098, 1.215, .218], brow: [.10, 1.325, .245], foot: .06 };
 /** You: a yellow bucket hat, an orange life vest, and nothing else going for you. */
 export function you(o = {}) {
   const J = joints(YOU), sk = o.skin || 0xd99a6c, shirt = o.shirt || 0x2f7f86, hairC = o.hair || 0x4a2c22, parts = {}, mk = (k, f) => { const g = new Geo(); f(g); parts[k] = g; };
   mk('body', g => {
     g.set({ gloss: .12 }); limb(g, [-YOU.hipW, YOU.thY, 0], .41, .075, .058, B.thL, B.shL, sk); limb(g, [YOU.hipW, YOU.thY, 0], .41, .075, .058, B.thR, B.shR, sk);
-    const st = (u, v) => (Math.floor(v * 7) % 2 ? shirt : 0xf4e7c8); g.boneAt = q => [B.hip, B.chest, smooth(.48, .66, q[1])];
+    const st = o.suit ? (u, v) => { const t = Math.abs(((u + .5) % 1) - .5) * 2; return v < .62 && t < .30 * (.62 - v) + .015 ? 0xfaf6ea : shirt; } : (u, v) => (Math.floor(v * 7) % 2 ? shirt : 0xf4e7c8); g.boneAt = q => [B.hip, B.chest, smooth(.48, .66, q[1])];
     g.spin([[0, .40], [.12, .41], [.175, .46], [.185, .54], [.18, .66], [.185, .80], [.16, .90], [.08, .955], [.06, .97]], 16, { col: st }); g.boneAt = null;
-    for (const [s, a, f] of [[-1, B.armL, B.foreL], [1, B.armR, B.foreR]]) { limb(g, [s * YOU.shW, YOU.shY, 0], .38, .062, .05, a, f, sk, [.42, shirt]); hand(g, f, [s * YOU.shW, YOU.shY - .41, 0], .068, sk); }
+    for (const [s, a, f] of [[-1, B.armL, B.foreL], [1, B.armR, B.foreR]]) { limb(g, [s * YOU.shW, YOU.shY, 0], .38, .062, .05, a, f, sk, [o.suit ? .9 : .42, shirt]); hand(g, f, [s * YOU.shW, YOU.shY - .41, 0], .068, sk); }
     g.bone(B.head).color(sk).set({ gloss: .14 }); g.at([0, 1.17, 0], [0, 0, 0], 1, g => g.ball([.262, .25, .25], 20, 15, d => 1 + .05 * Math.max(0, -d[1]) * Math.max(0, d[2]) - .06 * Math.max(0, d[1])));
     for (const s of [-1, 1]) g.at([s * .262, 1.15, 0], [0, 0, 0], 1, g => g.ball([.035, .055, .045], 8, 7)); g.at([0, 1.155, .258], [0, 0, 0], 1, g => g.ball([.036, .032, .035], 9, 7));
     g.color(0xe9806a); for (const s of [-1, 1]) g.at([s * .165, 1.115, .185], [0, s * .7, 0], 1, g => g.ball([.045, .028, .012], 8, 5));
@@ -52,14 +52,14 @@ export function you(o = {}) {
   for (const [k, s, b, sh] of [['shoeL', -1, B.ftL, B.shL], ['shoeR', 1, B.ftR, B.shR]]) { void sh; mk(k, g => { g.bone(b).color(0xc8402f).set({ gloss: .2 }); g.at([s * YOU.hipW, .062, .045], [0, 0, 0], 1, g => g.ball([.078, .066, .135], 14, 9, d => (d[1] < -.45 ? .82 : 1))); g.color(0xf4e7c8); g.at([s * YOU.hipW, .022, .045], [0, 0, 0], 1, g => g.ball([.084, .024, .142], 14, 6)); g.at([s * YOU.hipW, .11, .075], [.5, 0, 0], 1, g => g.box(.07, .012, .05)); }); }
   for (const [k, s, b] of [['bareL', -1, B.ftL], ['bareR', 1, B.ftR]]) mk(k, g => { g.bone(b).color(0xf4e7c8).set({ gloss: .05 }); g.at([s * YOU.hipW, .05, .035], [0, 0, 0], 1, g => g.ball([.062, .05, .11], 12, 8, null, { col: (u, v) => (v > .5 && u < .1 ? 0xd99a6c : 0xf4e7c8) })); g.color(sk); g.at([s * YOU.hipW + .02, .055, .142], [0, 0, 0], 1, g => g.ball(.022, 7, 6)); });
   const leg = (g, col, len) => { g.boneAt = q => (Math.abs(q[0]) < .03 || q[1] > YOU.thY - .02 ? [B.hip, B.hip, 0] : q[0] < 0 ? [B.hip, B.thL, smooth(.50, .42, q[1])] : [B.hip, B.thR, smooth(.50, .42, q[1])]); g.color(col); g.spin([[0, .385], [.14, .39], [.192, .43], [.196, .50], [.188, .56]], 18); g.boneAt = null; for (const [s, a, b] of [[-1, B.thL, B.shL], [1, B.thR, B.shR]]) { const top = [s * YOU.hipW, YOU.thY + .01, 0], mid = YOU.thY - .205; g.boneAt = q => [a, b, 1 - smooth(mid - .06, mid + .06, q[1])]; g.tube(Array.from({ length: 6 }, (_, i) => [top[0], top[1] - len * i / 5, 0]), t => lerp(.094, .108, t), 12, { cap: false }); g.boneAt = null; } };
-  mk('pants', g => { g.set({ gloss: .05 }); leg(g, 0x5b4470, .21); }); mk('boxers', g => { g.set({ gloss: .05 }); g.colorAt = (q, n, c) => { const x = Math.atan2(q[0], q[2]) * 3.2, y = q[1] * 22, i = Math.round(y), d = Math.hypot((x + (i % 2) * .5) - Math.round(x + (i % 2) * .5), y - i); return d < .24 ? 0xe2505e : c; }; leg(g, 0xfbf3e4, .13); });
+  mk('pants', g => { g.set({ gloss: .05 }); leg(g, o.pants || 0x5b4470, o.suit ? .34 : .21); }); mk('boxers', g => { g.set({ gloss: .05 }); g.colorAt = (q, n, c) => { const x = Math.atan2(q[0], q[2]) * 3.2, y = q[1] * 22, i = Math.round(y), d = Math.hypot((x + (i % 2) * .5) - Math.round(x + (i % 2) * .5), y - i); return d < .24 ? 0xe2505e : c; }; leg(g, 0xfbf3e4, .13); });
   return { kind: 'biped', d: YOU, J, parts, wear: { ...(o.beard && { beard: 1 }),  body: 1, vest: 1, hat: 1, shoeL: 1, shoeR: 1, bareL: 0, bareR: 0, pants: 1, boxers: 0 } };
 }
 
 /** Gary. He's been here a while. */
 export const gary = () => { const g = you({ skin: 0xc07a50, shirt: 0x8a8a5a, hair: 0xb8b0a4, beard: true }); g.wear = { body: 1, beard: 1, boxers: 1, bareL: 1, bareR: 1, hat: 0, vest: 0, pants: 0, shoeL: 0, shoeR: 0 }; return g; };
 
-const CO = { hip: 1.06, chest: 1.30, head: 1.86, shW: .235, shY: 1.74, arm: .40, fore: .38, hipW: .10, thY: 1.02, thigh: .47, shin: .46, hat: [0, 2.20, 0], mouth: [0, 1.955, .165], eye: [.075, 2.10, .135], brow: [.078, 2.185, .16], foot: .07, cape: [0, 1.76, -.10], capeL: .42, x: [.075, 2.10, .19] };
+export const CO = { hip: 1.06, chest: 1.30, head: 1.86, shW: .235, shY: 1.74, arm: .40, fore: .38, hipW: .10, thY: 1.02, thigh: .47, shin: .46, hat: [0, 2.20, 0], mouth: [0, 1.955, .165], eye: [.075, 2.10, .135], brow: [.078, 2.185, .16], foot: .07, cape: [0, 1.76, -.10], capeL: .42, x: [.075, 2.10, .19] };
 /** Count von Punt: two meters of bad manners in a very good coat. */
 export function count() {
   const J = joints(CO), sk = 0xe6c6b4, coat = 0x3c2147, parts = {}, mk = (k, f) => { const g = new Geo(); f(g); parts[k] = g; };

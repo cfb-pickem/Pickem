@@ -2,27 +2,8 @@
 // something dark close to the lens, the people in the middle, a paler world beyond. docs/story-games.md has the rules of the look.
 import { V, M, lerp, smooth, rgb } from './storyGl.js';
 import { Geo, Plants, PAL, ground, places, scatter, rng, tone, noise, fbm } from './storyKit.js';
+import { P2, lin, plant, Set, sandy, post, torch } from './storySet.js';
 
-const P2 = Math.PI * 2, lin = (h, k = 1) => V.mul(rgb(h), k);
-/** The shared plant shed: made once, planted everywhere. */
-const plant = (T, name, make) => { if (!T.cache.has(name)) T.cache.set(name, make().pack()); return T.cache.get(name); };
-const SHED = { palm0: () => Plants.palm(3, 5), palm1: () => Plants.palm(8, 6.2), giant0: () => Plants.giant(2, 9), giant1: () => Plants.giant(5, 11), fern0: () => Plants.fern(1), fern1: () => Plants.fern(4, 1.1, 11, 0x24654a, 0x7fb552), big0: () => Plants.bigleaf(2), big1: () => Plants.bigleaf(6, 5, 1.5, 0x1a4e40, 0x3f8f58), grass: () => Plants.grass(1), reed: () => Plants.grass(5, 1.5, 0x4a6b3a, 0xc2b465), bush0: () => Plants.bush(1), bush1: () => Plants.bush(4, .9, [0x2a5f52, 0x37785a, 0x1e4c48]), rock0: () => { const g = new Geo(); g.o.flat = true; g.o.jit = .12; g.aoAt = q => .45 + .55 * smooth(-.4, .5, q[1]); g.colorAt = (p, n, c) => (n[1] > .72 ? tone(c, PAL.moss, .45) : c); g.color(PAL.rock).rock(.6, 3, 1); return g; }, rock1: () => { const g = new Geo(); g.o.flat = true; g.o.jit = .12; g.aoAt = q => .45 + .55 * smooth(-.4, .5, q[1]); g.color(PAL.rock2).rock(.6, 11, 1, 1.1); return g; } };
-
-class Set {
-  constructor(T, h) { this.T = T; this.h = h; this.items = []; this.own = []; this.ticks = []; this.marks = {}; this.lamps = []; }
-  add(g, inst, o = {}) { const m = this.T.s.mesh(g, inst); this.own.push(m); const it = { mesh: m, ...o }; this.items.push(it); return it; }
-  /** Copies of a plant from the shed. */
-  grow(name, list, o) { if (list.length) return this.add(plant(this.T, name, SHED[name]), places(list), o); return null; }
-  geo(f, o) { const g = new Geo(); f(g); return this.add(g, null, o); }
-  /** A thing that moves: its own bone. .at(p, r, s) puts it somewhere. */
-  prop(f, p = [0, 0, 0], r, s) { const it = this.geo(f); it.bones = new Float32Array(16); it.at = (q, a = [0, 0, 0], z = 1) => { it.p = q; it.r = a; it.z = z; it.bones.set(M.trs(q, a, z)); return it; }; return it.at(p, r, s); }
-  land(color, o) { this.floor = this.add(ground(this.h, color, o)); return this.floor; }
-  sea(size = 120, step = 1.6, o = {}) { const { cx = 0, cz = 0, y = 0, ...w } = o; void y; const m = this.T.s.sheet(size, step, (x, z) => -this.h(x, z), cx, cz); this.own.push(m); this.water = { mesh: m, deep: lin(0x14506a), shal: lin(0x4fb3a8), ...w }; return this; }
-  tick(t, dt) { for (const f of this.ticks) f(t, dt); }
-  lamp(p, c = [1.5, .85, .35], r = .30, a = .55) { const l = { p, c, r, a, on: 1, ph: Math.random() * 9 }; this.lamps.push(l); return l; }
-  glows(t) { return this.lamps.filter(l => l.on > .01).flatMap(l => { const f = l.on * (1 + .07 * Math.sin(t * 13 + l.ph) + .05 * Math.sin(t * 29 + l.ph * 2)); return [{ p: l.p, r: l.r * .35, c: l.c, a: Math.min(1, l.a * 1.4 * f) }, { p: l.p, r: l.r * 1.6, c: l.c, a: l.a * .28 * f }]; }); }
-}
-const sandy = (h, wet = .25) => (p, n) => { const w = smooth(wet + .1, wet - .12, p[1] + .05 * noise(p[0] * 1.7, p[2] * 1.7)); let c = tone(PAL.sand, 0xdfba86, .5 + .5 * noise(p[0] * .7, p[2] * .7)); c = tone(c, PAL.sandW, w); if (n[1] < .8) c = tone(c, PAL.dirtL, .5); void h; return c; };
 const jungleFloor = (path = () => 0) => (p, n) => { const k = .5 + .5 * fbm(p[0] * .5, p[2] * .5); let c = tone(0x3b4a34, 0x587040, k); if (n[1] < .75) c = tone(c, PAL.rock, .6); const q = path(p[0], p[2]); return q > 0 ? tone(c, tone(PAL.dirt, PAL.dirtL, k), Math.min(1, q)) : c; };
 const crate = (g, w = .5) => { g.o.flat = true; g.color(PAL.woodL).box(w, w, w); g.color(PAL.wood); for (const y of [-1, 1]) for (const s of [0, 1, 2, 3]) g.at([0, 0, 0], [0, s * Math.PI / 2, 0], 1, g => g.at([0, y * w * .42, w * .51], [0, 0, 0], 1, g => g.box(w * 1.04, w * .14, w * .05))); };
 const candle = (g, p, h = .16) => { g.color(0xfaf2dc).set({ gloss: .2 }); g.at(p, [0, 0, 0], 1, g => { g.spin([[.022, 0], [.02, h], [0, h]], 8); g.color(0xffc860).set({ em: 1 }); g.at([0, h + .035, 0], [0, 0, 0], 1, g => g.ball([.013, .032, .013], 6, 6)); g.set({ em: 0 }); }); };
@@ -36,8 +17,6 @@ function jungle(S, r, { open = () => false, back = -4, deep = -20, wide = 9, fro
   for (let k = 0; k < vines; k++) { const L = r.in(2, 4), x = (k % 2 ? 1 : -1) * r.in(.9, 2.8), z = r.in(-3.5, 2.2); if (!T_V[L | 0]) T_V[L | 0] = 1; S.add(plant(S.T, 'vine' + (k % 3), () => Plants.vine(2.4 + (k % 3) * .8, k + 2)), places([{ x, z, y: top - L, s: 1, a: r() * 6 }])); }
 }
 const T_V = {};
-const torch = (S, p, on = 1, k = 1) => { S.geo(g => { g.color(0x4a3426).tube([[p[0], p[1] - .5, p[2]], p], .03, 6); g.color(0x2c2430).set({ gloss: .5 }); g.at(p, [0, 0, 0], 1, g => g.spin([[.03, -.06], [.07, .02], [.055, .03]], 8)); }); const l = S.lamp(V.add(p, [0, .12, 0]), [1.7, .75, .22], .30 * k, .55 * on); S.ticks.push(t => { if (on && Math.random() < .25) S.T.puff({ p: V.add(p, [(Math.random() - .5) * .06, .05, (Math.random() - .5) * .06]), v: [0, .55 + Math.random() * .5, 0], life: .35 + Math.random() * .25, r0: .07 * k, r1: .01, c: [1.7, .7, .18], a: .8, add: 1 }); void t; }); return l; };
-const post = (g, x, y, z, h, r = .06, c = PAL.wood) => { g.o.flat = true; g.color(c).tube([[x, y, z], [x, y + h * .5, z], [x, y + h, z]], r, 7); g.o.flat = false; };
 const gem = (g, p, r, c, em = .8) => { g.o.flat = true; g.set({ em, gloss: .8 }).color(c); g.at(p, [.2, p[0] * 9, .3], 1, g => g.spin([[0, -r], [r * .6, 0], [0, r * 1.5]], 5)); g.set({ em: 0, gloss: 0 }); g.o.flat = false; };
 const cliffTone = (p, n) => { const b = .5 + .5 * Math.sin(p[1] * 3.2 + noise(p[0] * .6, p[1] * .5) * 2.4); let c = tone(0x5f5468, 0x8d7a80, b); if (n[1] > .6) c = tone(c, PAL.moss, .75); return c; };
 
