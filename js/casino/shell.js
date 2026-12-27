@@ -18,6 +18,7 @@ import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
 import { startWall } from './wall.js';
+import startStories from './storyDoor.js';
 import { punishUpdate } from './punish.js';
 import { marginUpdate, marginDue, refill, refillLine, BAILED } from './margin.js';
 import { notify } from './notice.js';
@@ -107,7 +108,7 @@ const lordName = () => (state.lord && state.lord.name) || 'Chuck P';
 // Which games moved money since the felt was last empty, so "riding" can say
 // where to go finish ("+500 riding at Blackjack"). Learned from the moves this
 // page made; after a reload it falls back to "riding".
-const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vpx?_/, 'Video Poker'], [/^casino_craps_/, 'Craps'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing'], [/^casino_rocket_/, 'Moonshot']];
+const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vpx?_/, 'Video Poker'], [/^casino_craps_/, 'Craps'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing'], [/^casino_story_/, 'a story'], [/^casino_rocket_/, 'Moonshot']];
 
 export const NETWORK_TEXT = 'Lost the connection. Check your signal and try again.';
 
@@ -578,7 +579,7 @@ function relTime(at) {
 }
 
 const GAME_NAMES = { blackjack: 'blackjack', slots: 'the slots', poker: 'video poker', holdem: "hold'em", race: 'the races',
-  roulette: 'roulette', craps: 'the craps table', sportsbook: 'the sportsbook', plinko: 'The Drop', rocket: 'Moonshot' };
+  roulette: 'roulette', craps: 'the craps table', sportsbook: 'the sportsbook', plinko: 'The Drop', rocket: 'Moonshot', hunt: 'Fourth and Long Island', caper: 'Creative Accounting' };
 function feedLine(r) {
   const who = `<b>${escapeHtml(r.name)}</b>`;
   if (r.game === 'welcome') return `${who} walked in and took Picky's 10,000. Welcome, loser.`;
@@ -695,6 +696,7 @@ export async function startCasino() {
   startDaily(casinoApi);
   startBowls(casinoApi);
   startWall(casinoApi, { openTab });
+  startStories(casinoApi, $('cz-stories'));
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
   startJackpots(casinoApi);
   refreshFeed();

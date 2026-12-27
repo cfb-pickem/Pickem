@@ -82,7 +82,7 @@ export const SETS = {
     // birds asleep on the middle ledge, for now
     S.birds = [0, 1, 2, 3, 4].map(k => { const b = S.prop(g => { g.color(0xf4efe4); g.ball([.07, .07, .11], 9, 7); g.at([0, .07, .08], [0, 0, 0], 1, g => g.ball(.045, 8, 6)); g.color(0xf2a02e); g.at([0, .065, .135], [1.5, 0, 0], 1, g => g.spin([[.016, 0], [0, .05]], 5)); g.color(0x8d8a96); for (const s of [-1, 1]) g.at([s * .06, .01, -.02], [0, 0, s * .2], 1, g => g.ball([.02, .05, .09], 7, 5)); }, [.3 + k * .24, 2.44, -1.0 - .04 * (k % 2)], [0, .4 - k * .3, 0]); b.home = b.p; return b; });
     S.fly = 0; S.ticks.push((t, dt) => S.birds.forEach((b, k) => { if (S.fly) { b.go = (b.go || 0) + dt; const q = b.go * (2.6 + k * .3); b.at(V.add(b.home, [q * (k % 2 ? .8 : -.3), q * 1.2, q * 1.4]), [-.4, q + k, Math.sin(t * 30 + k) * .6]); } else b.at(b.home, [.05 * Math.sin(t * 1.4 + k), b.r[1], 0]); }));
-    S.ticks.push(t => { const w = Math.sin(t * .8); if (w > .97 && !S.sw) { S.sw = 1; T.splash([.9, 0, .9], 16, .9); T.sound?.surf(); } if (w < 0) S.sw = 0; });
+    S.ticks.push(t => { const w = Math.sin(t * .8); if (w > .97 && !S.sw) { S.sw = 1; T.splash([.9, 0, .9], 16, .9); T.sound?.play('splash', .35); } if (w < 0) S.sw = 0; });
     S.marks.you = [-1.75, .62, -.05, 1.2]; S.cam = { eye: [2.7, 2.9, 5.9], at: [-.80, 2.25, -1.3], fov: 1.08, shift: .30 }; S.reach = 9; S.focus = [0, 2, -1]; return S;
   },
   // ---------------------------------------------------------------- four ways out of a cave, and one golden football

@@ -60,7 +60,7 @@ export const lastLine = l => (!l ? '' : `${l.yesterday ? "Yesterday's" : 'The la
 const LABELS = { ten: "Picky's Ten, best score", bj_streak: 'Blackjack wins in a row', slot_x: 'Biggest slot hit', big_win: 'Biggest single win', bj_cards: 'Most cards in a winning hand' };
 // machines.js has the full machines; it only loads with the Slots tab
 const MACHINES = { classic: "Picky's Classic", tailgate: 'Tailgate Inferno', goldrush: "Prospector's Gold", neon: 'Neon 7s' };
-const GAMES = { blackjack: 'blackjack', slots: 'slots', roulette: 'roulette', craps: 'craps', poker: 'video poker' };
+const GAMES = { blackjack: 'blackjack', slots: 'slots', roulette: 'roulette', craps: 'craps', poker: 'video poker', hunt: 'Fourth and Long Island', caper: 'Creative Accounting' };
 /** Pure: a mark's number and what it was on. */
 export function markText(m) {
   const v = Number(m.value);
