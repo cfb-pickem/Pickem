@@ -136,7 +136,7 @@ select pg_temp.check(pg_temp.row(public.casino_here('lobby'), 'Loser') @> '{"joi
 select pg_temp.check(pg_temp.err('public.casino_join_request(pg_temp.pid(''Loser''))') = 'casino: can''t join: table full', 'full table refused');
 reset role;
 
--- High Roller Room: the commissioner plays solo in the room; who may walk in may ask (20261229006000), and keeps his own room.
+-- High Roller Room: the commissioner plays solo in the room; who may walk in may ask (20261229030000), and keeps his own room.
 set role authenticated;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select public.casino_enter();
