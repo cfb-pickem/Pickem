@@ -12,7 +12,7 @@
 import { freshShell } from './fresh.js';
 import {
   oddsText, racePlan, raceTime, wallTime, slowFinish, pos, standings, raceCalls, mulberry32, ordinal, TRACK_M, lengthsText,
-  BET_TYPES, betType, validPick, normPicks, combos, payoutRange, priceFor, ret, betLabel, paidOf, overMax, ticketNow,
+  BET_TYPES, betType, validPick, normPicks, combos, payoutRange, priceFor, ret, betLabel, paidOf, overMax, ticketNow, favoriteOf,
 } from './racingLogic.js';
 import { fmt } from './ui.js';
 import { tableLink, chips, anim as liveAnim, injectLiveCss, face, rollNums, delta } from './live.js';
@@ -21,9 +21,10 @@ import { soundEnabled, setSoundEnabled, unlock, fanfare } from '../slotsound.js'
 import { Broadcast, looksOf, silksSvg, dress, clockOf, raceTimeText, zPost, smooth, TOWEL, TOWEL_INK } from './downs2d.js';
 import { Downs, CAMS, CAM_NAMES } from './downs3d.js';
 import { raceSound } from './raceSound.js';
+import { racePaths } from './downsTrack.js';
 
 const POLL_MS = 1200;
-const HOLD_MS = 7000;       // keep the finish and the winner's circle on the track this long
+const HOLD_MS = 12000;      // the winner's ride out, the circle and the board; betting, or a tap on a horse, cuts it short
 
 const CSS = `
 .chr-wrap{color:var(--cz-ivory,#efe8d6);max-width:680px;margin:0 auto;padding:.25rem .1rem 1.5rem;box-sizing:border-box}
@@ -285,6 +286,7 @@ export default function mount(el, casino) {
         <div class="chr-mine" data-testid="race-result"></div>
         <div class="chr-tix" data-testid="race-tickets"></div>
         <div class="chr-payouts"></div>
+        <button type="button" class="chr-btn chr-small chr-replay" data-act="replay" data-testid="race-replay" hidden>Watch the finish again</button>
       </div>
       <div class="chr-board">
         <div class="chr-types" role="group" aria-label="Bet type">
@@ -325,6 +327,7 @@ export default function mount(el, casino) {
   let pending = null;       // view that arrived mid-animation
   let anim = null;          // { v, plan, calls, startLocal, mine, horsesMine }
   let finale = null;        // { v, plan, until } final frame kept on the track
+  let ran = null, replay = null;   // the last race run on this page, and { a, start, from } while its stretch is shown again
   let tableId = null;       // race numbers restart on every table
   let finished = 0;         // race_no (at tableId) of the last race we showed a result for
   let btype = 'win', picks = [], heroN = 0, heroAt = 0;   // heroN: the horse just tapped, the parade camera goes to it
@@ -405,7 +408,8 @@ export default function mount(el, casino) {
       picks = picks.slice(0, t.max);
       renderAll(); return;
     }
-    if (b.dataset.horse) { heroN = +b.dataset.horse; heroAt = Date.now(); tapHorse(heroN); renderAll(); return; }
+    if (b.dataset.act === 'replay') { replayStretch(); return; }
+    if (b.dataset.horse) { if (finale && view && view.race_no !== finale.v.race_no) finale.until = 0; replay = null; heroN = +b.dataset.horse; heroAt = Date.now(); tapHorse(heroN); renderAll(); return; }
     if (b.dataset.cam) { setCam(b.dataset.cam); return; }
     if (b.dataset.cancel !== undefined) {
       busy = true; renderControls();
@@ -482,7 +486,7 @@ export default function mount(el, casino) {
     }
     if (v.table_id !== tableId) {
       // a different table: its race numbers start over, so forget what we showed
-      tableId = v.table_id; finished = 0; anim = null; finale = null; pending = null; picks = [];
+      tableId = v.table_id; finished = 0; anim = null; finale = null; ran = null; replay = null; pending = null; picks = [];
       resultEl.hidden = true;
       $('.chr-board').before(resultEl);   // back from the lobby
     }
@@ -521,13 +525,14 @@ export default function mount(el, casino) {
     const t0 = plan.T[plan.order[0] - 1], clock = clockOf(plan, v.seed);
     // the caller: the gate first, then the race (raceCalls' times are from the break)
     const name = n => `#${n} ${v.horses[n - 1].name}`;
+    const paths = racePaths(plan, v.seed);
     const calls = (intro ? [
-      { t: 0.1, text: `Race ${v.race_no} at Picky Downs, six furlongs on the dirt. They're at the gate.` },
+      { t: 0.1, text: `Race ${v.race_no} at Picky Downs, six furlongs on the dirt. They're at the gate.`, say: ['load'] },
       { t: 1.0, text: `${name(1)} is the first one in.` },
       { t: 2.3, text: `${name(6)} walks in, the last to load.` },
       { t: intro - 1.1, text: 'The flag is up...', say: ['flag'] },
       { t: intro - 0.45, text: 'They\'re all in line...' },
-    ] : []).concat(raceCalls(plan, v.horses, mulberry32((Number(v.seed) ^ 0x5bd1e995) >>> 0)).map(c => ({ t: wallTime(plan, c.t) + intro, text: c.text, say: c.say })));
+    ] : []).concat(raceCalls(plan, v.horses, mulberry32((Number(v.seed) ^ 0x5bd1e995) >>> 0), paths.lane).map(c => ({ ...c, t: wallTime(plan, c.t) + intro })));
     if (intro) {
       calls.push({ t: intro + wallTime(plan, t0) + (plan.hold ? plan.hold + 0.4 : 2), text: `The final time, ${raceTimeText(t0 * clock)}.` });
       calls.sort((a, b) => a.t - b.t);
@@ -537,9 +542,9 @@ export default function mount(el, casino) {
     else startLocal = Date.now() - 1e7;     // already over: jump to the finish
     const mine = myResult(v);
     const horsesMine = new Set((mine && mine.bets ? mine.bets.flatMap(b => b.horses) : mine ? [mine.horse] : []).map(Number));
-    anim = { v, plan, calls, startLocal, mine, horsesMine, intro };
+    anim = { v, plan, calls, startLocal, mine, horsesMine, intro, paths };
     dress(anim); anim.wire = wallTime(plan, t0);
-    finale = null; leadKey = '';
+    finale = null; replay = null; leadKey = '';
     resultEl.hidden = true;
     root.dataset.finalOrder = '';
     // show the post-bet number until the finish (an old server already paid)
@@ -563,6 +568,14 @@ export default function mount(el, casino) {
     if (visible() && (r.top < under || r.bottom > window.innerHeight - 120)) window.scrollBy({ top: r.top - under - 2, behavior });
   }
 
+  // the last quarter mile again: from the air with the winner's name on him, then the wire in slow motion. This phone only.
+  function replayStretch() {
+    if (!ran || anim) return;
+    const { plan } = ran, w = ran.v.order[0] - 1; let lo = 0, hi = plan.T[w]; for (let k = 0; k < 30; k++) { const c = (lo + hi) / 2; if (pos(plan, w, c) * TRACK_M < 930) lo = c; else hi = c; }
+    replay = { a: { ...ran, replay: true, talk: { hold: Infinity } }, start: Date.now(), from: wallTime(plan, hi) }; if (finale) finale.until = 0;
+    toTrack(reduced ? 'auto' : 'smooth');
+  }
+
   function finishRace() {
     renderRide(null);
     const { v, plan, mine } = anim;
@@ -579,7 +592,7 @@ export default function mount(el, casino) {
         fracs: (a.fracs || []).map(f => raceTimeText(f.s)).join('  ') || ' ',
         tote: { race: `RACE ${v.race_no}`, right: raceTimeText(t0 * clock), lamp: 'OFFICIAL', cols: v.horses.map(h => ({ n: h.n, bot: oddsText(h.num, h.den), hot: a.horsesMine.has(h.n) })),
           foot: `1ST ${v.order[0]}   2ND ${v.order[1]}   3RD ${v.order[2]}` } } };
-    anim = null;
+    finale.talk = a.talk; ran = a; anim = null;
     raceSound.crowd(0.6);
     showResult(v, plan);
     const latest = pending && pending.table_id === v.table_id && pending.race_no === v.race_no ? pending : v;
@@ -641,6 +654,7 @@ export default function mount(el, casino) {
     $('.chr-payouts').innerHTML = others.length
       ? others.map(b => { const net = paidOf(b) - Number(b.bet); return `${esc(b.name)} <span class="${net >= 0 ? 'chr-win' : 'chr-lose'}">${net >= 0 ? '+' : '-'}${fmt(Math.abs(net))}</span>`; }).join(' · ')
       : '';
+    $('.chr-replay').hidden = !(plan && rich(r));
     resultEl.hidden = false;
   }
 
@@ -902,10 +916,22 @@ export default function mount(el, casino) {
     leadEl.innerHTML = v.horses.map(h => `<div class="chr-lp${mineSet.has(h.n) ? ' chr-me' : ''}"><em>${oddsText(h.num, h.den)}</em>${sw(h)}<span class="n">${esc(h.name)}</span></div>`).join('');
   }
 
-  const NOW = new Set(['off', 'stretch', 'camera', 'photo', 'win']);   // the calls that cut in on another
+  const NOW = new Set(['load', 'off', 'stretch', 'camera', 'photo', 'win']);   // the calls that cut in on another
   // rebuilt only for a new call: read back, innerHTML never matches a line with an apostrophe, and each rebuild wipes it in again
   let commHtml = '';
   function callBox(html) { if (commHtml !== html) { commHtml = html; commEl.innerHTML = html; } }
+  // The track announcer before the race, once a card: the horses are out, each one as the camera gets to him, the favorite, post time.
+  let card = { race: -1 };
+  function announce(v, now, post, n) {
+    if (!soundEnabled()) return;
+    if (card.race !== v.race_no) card = { race: v.race_no, q: [['track', 'race']], seen: new Set(), at: now + 6500 };   // the bugler first
+    if (post && !card.post) { card.post = 1; card.q = [['post', 'race']]; }
+    if (!post && n && now > card.at && !card.seen.has(n) && !card.q.length) {
+      card.seen.add(n); card.q.push(['n' + n, 'race'], ['p', v.horses[n - 1].name]);
+      if (favoriteOf(v.horses) === n) card.q.push(['fav', v.horses[n - 1].name]);
+    }
+    if (card.q.length && (now > card.at || post) && raceSound.say(...card.q[0])) card.q.shift();
+  }
   let lastText = 0, quietSince = 0, skip = false, bugled = -1;
   function frame() {
     if (dead) return;
@@ -915,7 +941,7 @@ export default function mount(el, casino) {
     const live = !!anim || !!(finale && view && view.phase !== 'betting' && view.race_no === finale.v.race_no);
     root.classList.toggle('is-live', live); root.classList.toggle('is-race', !!anim);
     tv.big = live;
-    if (!anim && tv.is3d && (skip = !skip)) return;   // the parade is a walk: 30 frames a second is plenty, and easy on the battery
+    if (!anim && !replay && tv.is3d && (skip = !skip)) return;   // the parade is a walk: 30 frames a second is plenty, and easy on the battery
     tv.resize();
     const now = Date.now();
     if (anim) {
@@ -925,7 +951,7 @@ export default function mount(el, casino) {
       if (!a.sfx) a.sfx = {};
       if (a.said == null) a.said = 0;
       for (; a.said < calls.length && calls[a.said].t <= tw; a.said++) {   // out loud, unless this page came in late
-        const c = calls[a.said]; if (c.say && tw - c.t < 0.6) { if (c.say[0] === 'win' || c.say[0] === 'photo') a.talk = { ...a.talk, over: 1 }; raceSound.say(c.say[0], c.say[1] && v.horses[c.say[1] - 1].name, NOW.has(c.say[0])); }
+        const c = calls[a.said]; if (c.say && tw - c.t < 0.6) { if (c.say[0] === 'win' || c.say[0] === 'photo') a.talk = { ...a.talk, over: 1, then: c.then }; raceSound.say(c.say[0], c.say[1] && v.horses[c.say[1] - 1].name, NOW.has(c.say[0])); }
       }
       if (tw < a.intro) {
         raceSound.stalls(tw);
@@ -960,25 +986,32 @@ export default function mount(el, casino) {
       }
       if (tw >= a.intro + plan.total) finishRace();
       quietSince = now;
+    } else if (replay) {
+      const { a, start, from } = replay, rt = from + (now - start) / 1000;
+      if (rt > a.wire + (a.plan.hold || 0) + 1.6 || !view) { replay = null; raceSound.quiet(); raceSound.crowd(0); } else { tv.raceScene(a.v, now, rt, a, a.plan); raceSound.race(a, rt, a.v, a.plan, a.horsesMine, tv); }
+      quietSince = now;
     } else if (finale && (now < finale.until || !view || view.race_no === finale.v.race_no)) {
       const { v, plan } = finale;
       raceSound.quiet(); tv.finaleScene(v, now, finale.F, plan, finale);
       raceSound.crowd(Math.max(0, 0.45 - (now - finale.F.start) / 9000));
+      if (finale.talk && !finale.said) { raceSound.call(finale.talk, v.horses, plan.order, [1201, 1201, 1201, 1201, 1201, 1201], -1); if (now - finale.F.start > 5600 && raceSound.say('official')) finale.said = 1; }
       renderLeader(v, plan, plan.end, finale.horsesMine, true);
     } else if (view) {
       finale = null;
       if (now - quietSince > 600) { raceSound.quiet(); if (view.phase !== 'betting') raceSound.crowd(0); }
       const mineSet = new Set([...myBets(view).flatMap(b => b.horses), ...picks]);
-      const live = view.phase === 'betting';
-      tv.paradeScene(view, now, { mine: mineSet, tote: paradeTote(view, mineSet), pick: now - heroAt < 12000 ? heroN : 0,
-        bug: [`RACE ${view.race_no} · 6 FURLONGS · DIRT`, live ? mtp(view) : 'OFFICIAL', live ? 'POST PARADE' : 'NEXT CARD COMING'] });
+      const live = view.phase === 'betting', left = live && view.phase_ends_at ? (Date.parse(view.phase_ends_at) - offset - now) / 1000 : 99;
+      const info = { mine: mineSet, tote: paradeTote(view, mineSet), pick: now - heroAt < 12000 ? heroN : 0,
+        bug: [`RACE ${view.race_no} · 6 FURLONGS · DIRT`, live ? mtp(view) : 'OFFICIAL', live ? 'POST PARADE' : 'NEXT CARD COMING'] };
+      const post = left < 9 && tv.is3d; if (post) tv.toGate(view, now, left, info); else tv.paradeScene(view, now, info);
+      if (live) announce(view, now, post, post ? 0 : tv.onHorse);
       if (now - lastText > 300) {
         lastText = now;
         gateList(view, mineSet);
         raceSound.callers(view.horses.map(h => h.name));   // the announcer reads up on the field
         if (live) { if (bugled !== view.race_no && raceSound.bugle()) bugled = view.race_no; raceSound.crowd(0.05); }   // the call to the post, over the people coming back to the rail
         const fav = view.horses.reduce((b, h) => (h.num / h.den < b.num / b.den ? h : b));
-        const html = `<div>Morning line favorite: #${fav.n} ${esc(fav.name)} (${oddsText(fav.num, fav.den)}).</div><div>The horses are on the track for the post parade. Welcome to Picky Downs.</div>`;
+        const html = left < 9 ? `<div>It's post time. ${Math.max(0, Math.ceil(left))} seconds to bet.</div><div>They're heading behind the gate.</div>` : `<div>Morning line favorite: #${fav.n} ${esc(fav.name)} (${oddsText(fav.num, fav.den)}).</div><div>The horses are on the track for the post parade. Welcome to Picky Downs.</div>`;
         callBox(html);
       }
     }

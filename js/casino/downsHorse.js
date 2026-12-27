@@ -122,10 +122,10 @@ export function pose(B, o, Q = null) {
   }
 
   // ---- the jockey: feet and hands belong to the horse, hips and head to the world. crouch 1 = the racing seat, 0 = sitting tall.
-  const cr = o.crouch == null ? 1 : o.crouch, push = o.push || 0, pu = gal * (0.25 + 0.75 * push) * C1(p, 0.30), pn = o.punch || 0;
+  const cr = o.crouch == null ? 1 : o.crouch, push = o.push || 0, pu = gal * (0.25 + 0.75 * push) * C1(p, 0.30), pn = o.punch || 0, tall = o.tall || 0;   // tall: up in the irons, legs nearly straight, the way they all are once it's won
   const sad = ap(MID, [0.05, 1.45]), sx = sad[0] - 0.05, sy = sad[1] - 1.45, ride = mix(1, 0.4, cr * gal), hy = gal * cr * -0.115 * (1 - 0.4) + sy * ride;
-  const hip = [mix(-0.04, JR.hip[0] - 0.03 * pu, cr) + sx * 0.3, mix(1.545, JR.hip[1] - 0.03 * push, cr) + hy];
-  const lean = mix(0.95, -0.04 * push + 0.05 * pu, cr), bend = mix(0.12, 0.03 * pu, cr);
+  const hip = [mix(-0.04, JR.hip[0] - 0.03 * pu, cr) + sx * 0.3 + 0.08 * tall, mix(1.545, JR.hip[1] - 0.03 * push, cr) + hy + 0.20 * tall];
+  const lean = mix(0.95, -0.04 * push + 0.05 * pu, cr) - 0.12 * tall, bend = mix(0.12, 0.03 * pu, cr);
   set(J, JR.hip, hip, lean); set(JCHEST, JR.waist, ap(J, JR.waist), lean + bend, J);
   set(JHEAD, JR.hd, ap(JCHEST, JR.hd), mix(0.10, 0.02 * pu, cr), JCHEST);
   const ft = ap(MID, [mix(0.20, JR.foot[0], cr), mix(1.10, JR.foot[1], cr)]), kn = ik(hip, ft, L_JT, L_JS, 1);
