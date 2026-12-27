@@ -313,6 +313,8 @@ game they should be able to play together."
 - Changing room (by hand, Vegas, thrown out, over or under 10M) doesn't stand anybody up. By hand it is still refused with
   anything on the felt. Thrown out by losing at another game while a hand or race is on: that bet settles at the odds of
   the room it was bet in (`casino_seats.bet_room`, set when the first chip goes down), the next one is a main floor bet.
+- **Since 12-26 a table that opened up for a guest has a host**, and there his room's limits go for everybody: see "Ask to
+  join" below.
 - Solo tables still need the host's "Let in". Sitting down mid-hand waits for the next hand. Six seats, then "Full".
 - The page: each of the three games lists the tables playing now (who, from which room, seats, Join) over its lobby, and
   under the felt once you sit; there you can also **Invite** people who are elsewhere in the casino (a broadcast on
@@ -346,8 +348,8 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
   2026-12-13, see "Who's here now" below). `casino_presence`
   keeps one row per player; the "Playing now" strip (`#cz-playing`, above the tabs,
   so it shows in the lobby and on the Leaderboard) lists everyone seen in the last
-  45 s. Join shows only where `casino_join_why_not()` is null: a table game
-  (blackjack, races, hold'em), a free seat, and not a hold'em bot table (any room since 12-23).
+  90 s. `casino_join_why_not()` says why somebody can't be joined (null: they can): a table game
+  (blackjack, races, hold'em), a free seat, not a hold'em bot table, and a room you may walk into.
 - `casino_join_request(p_presence)` -> the host's banner (`casino-join-banner`,
   Let in / No thanks, 30 s). One open request per requester; 60 s cooldown on the
   same host after a decline or a timeout. `casino_join_cancel()` takes it back.
@@ -360,6 +362,34 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
 - Knobs: `casino_join_cfg()`. Tests: `tools/casino/run.sh join`,
   `node tools/casino/e2e/join.mjs local` (two browsers, mid-hand accept, decline,
   timeout), `node tools/casino/e2e/join-smoke.mjs prod` (RPC round trip).
+
+### Ask to join any table you see (2026-12-26, migration 20261231010000)
+
+Charlie, with a screenshot of "Brian, Solo table (Vegas)" and nothing to tap: "I should be able to ask to join Brian's".
+
+- **What was wrong**: the row came from Realtime (at once), its button from the server's last answer (`joinable`), which a
+  page asks for once a minute since the 12-25 cutback. Somebody who had the game open and then sat down stayed "not at a
+  table" in that answer, and the page only asked early about people it had never heard of. So the row had no button for
+  up to a minute. Not the rooms, not Charlie's own seat: the server said yes all along. Also, a check-in asked for while
+  another was out was dropped, so the server could think he was still in the lobby. Now it runs right after.
+- **The button** ("Ask to join", or "Join" at a shared table) goes by the table on the row. `casino_join_table(p_table)`
+  asks whoever sits there, whatever tab the server last heard about. `casino_join_request` stays for older pages.
+- **Or a reason** (`casino-table-why`): Full, Bots only (hold'em against Picky's bots), Needs 10,000,000 (or 100,000,000), Vegas guests only,
+  Black Diamond only, No guests (Evil Picky's). A tap from an older answer gets the server's full sentence.
+- **The host's limits**: a solo table that lets somebody in keeps its host (`casino_tables.host`). While he sits there his
+  room's minimum and maximum go for everybody (`casino_seat_stake`, `casino_room_limits`; the page's bet box gets them as
+  `limits` in the table's state). What rides on a bet (a double, a split) goes by the limits that bet went in under
+  (`casino_seats.limit_room`). Odds stay each player's own room's, nobody's room changes, and when the guest or the host
+  gets up everybody is back to their own limits. Shared tables without a host are as before: everybody by their own room.
+- **Who may sit there**: whoever may walk into the host's room (`casino_room_shut`, by `casino_room_ok`), when asking, when
+  the seat is given, and at a Join later. So nobody under 10,000,000 at a Club player's table, and nobody uninvited at a
+  Vegas player's. Down is always fine: a Club or Vegas player can ask at any main floor table. The lobby's "Join a table"
+  never picks a table with a host.
+- A new room needs its line in `casino_room_limits` and `casino_room_shut`, and `WHY` in presence.js.
+- **Test players** (`casino_is_test`: let in as a test, or named "zz ...") and real players don't see each other: who's
+  here, the counts, the tables, invites, asking, the seat the lobby's Join picks. Real players don't get them in the feed, on the
+  Leaderboard or in Picky's Ten; test players see everybody there. The page filters by name too (`isTest` in presence.js).
+- Tests: `run.sh ask_join join play_together`, `e2e/ask-join.mjs local --game blackjack|race`, `join-smoke.mjs prod`.
 
 ### Who's here now + one-tap Join (2026-12-13, migration 20261213200000)
 
