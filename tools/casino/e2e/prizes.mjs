@@ -23,7 +23,8 @@ const give = (u, win = 'street') => sql(`select casino_prize_give('${u.id}', '${
 const item = w => sql(`select item from casino_prize_windows where win = '${w}'`);
 const pages = [];
 const who = async u => { const { page } = await newContext(b); await page.setViewportSize({ width: 390, height: 740 }); await signInFast(cfg, page, u); page.T = id => page.getByTestId(id); pages.push(page); return page; };
-const open = async (p, h = 'leaderboard') => { await p.goto(`${cfg.base}casino.html?n=${++n}#${h}`); await p.locator('#cz-casino').waitFor({ state: 'visible' }); await p.waitForTimeout(700); if (await p.T('casino-welcome').isVisible()) await p.T('casino-welcome-ok').click(); };
+const open = async (p, h = 'leaderboard') => { await p.goto(`${cfg.base}casino.html?n=${++n}#${h}`); await p.locator('#cz-casino').waitFor({ state: 'visible' }); await p.waitForTimeout(700); for (const c of await p.locator('.czl-ok').all()) await c.click({ timeout: 20000 }).catch(() => {});   // crowned on a fresh stack
+  if (await p.T('casino-welcome').isVisible()) await p.T('casino-welcome-ok').click(); };
 const shot = async (p, f) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${f}.png` }); };
 const [pc, pa] = await Promise.all([who(C), who(A)]);
 await open(pc); await pc.waitForTimeout(1200);

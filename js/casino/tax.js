@@ -67,7 +67,7 @@ const CSS = `
 .tx-p.is-100{box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 0 3px #d9d6e3,0 0 0 7px #4b2a78}
 @media (max-width:359px){.tx-h h2{font-size:1.7rem}.tx-h svg{width:4.2rem}}
 `;
-const BUSY = '.cv-cine,.czt,.cv-modal,.cv-hold,.cpu,.pz-bg,.pz-win,.pt-bg,.tm-modal,.cz-modal:not([hidden])';
+const BUSY = '.czl,.cv-cine,.czt,.cv-modal,.cv-hold,.cpu,.pz-bg,.pz-win,.pt-bg,.tm-modal,.cz-modal:not([hidden])';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let showing = false;
 const shown = new Set();   // on this page: an answer that was already on its way doesn't open it twice

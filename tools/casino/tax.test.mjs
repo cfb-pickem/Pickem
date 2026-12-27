@@ -26,7 +26,7 @@ test('the ladder: off says nothing about the dealer, the felt says what the serv
   assert.equal(level('tenm').harder.length, 1); assert.equal(level('tenm', { ladder: true }).harder.length, 2);
   assert.equal(tableLevel(undefined), 'main'); assert.equal(tableLevel({ s17: true, surrender: true }), 'main'); assert.equal(feltLine({ s17: true }), '');
   assert.equal(tableLevel({ s17: false, surrender: true }), 'tenm'); assert.equal(tableLevel({ s17: false, surrender: false }), 'club100');
-  assert.match(feltLine({ s17: false, surrender: false }), /no surrender\. House edge 0\.63%, main floor 0\.34%/);
+  assert.match(feltLine({ s17: false, surrender: false }), /no surrender\. House edge 0\.63% \(main floor 0\.34%\)/);
 });
 test('the posted edges are the calculated ones, and a step is under half a point', () => {
   assert.match(execFileSync('python3', ['-I', new URL('./ladder_odds.py', import.meta.url).pathname, '--check'], { encoding: 'utf8' }), /the page is right/);

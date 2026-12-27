@@ -184,7 +184,7 @@ body.cz-club100 .cbj{--felt:#3f2270}
 body.cz-club100 :is(.cbj-table,.crl-felt,.ccr-felt){background:radial-gradient(ellipse 58% 42% at 50% 0%,rgba(255,255,255,.2),rgba(255,255,255,0) 72%),radial-gradient(ellipse at 50% 30%,#6b3fae 0%,#472579 45%,#2a1350 100%)}
 body.cz-club100 .cbj-table::after{border-bottom-color:#d9d6e3;box-shadow:0 2px 0 #8d879c,0 6px 10px rgba(0,0,0,.45)}
 @media (min-width:481px){#cz-club-terms.is-100{max-height:2.4em;overflow:hidden}}
-@media (max-width:430px){body.cz-club100 .cz-panel{border-width:6px;padding:0}}
+@media (max-width:430px){body.cz-club100 .cz-panel{border-width:5px;padding:0!important}}
 body.cz-club100 .cz-tab[aria-selected="true"]{border-bottom-color:#e6e4ec}
 .cpl-up{position:fixed;bottom:-70px;z-index:300;width:46px;height:46px;pointer-events:none;animation:cplUp 2.700s cubic-bezier(.5,0,.8,.5) both}
 .cpl-arr{position:fixed;inset:0;z-index:400;display:block;overflow:hidden;background:#0e0b1a;color:#f1eff6;cursor:pointer}

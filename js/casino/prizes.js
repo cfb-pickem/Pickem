@@ -192,7 +192,7 @@ function mineUp(casino) {
   const v = ranks(), m = v?.mine;
   if (!m || showing) return;
   afterReveal('prize', async () => {
-    while (midHand()) await wait(400);
+    while (midHand() || document.querySelector('.czl,.tx-bg,.cv-cine')) await wait(400);
     if (showing || !ranks()?.mine) return;
     const id = ranks().mine.id;
     const me = v.people?.find(p => p.me)?.name || v.shelf.find(s => s.me)?.owner;

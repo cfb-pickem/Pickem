@@ -91,7 +91,7 @@ const CSS = `
 .cbj-result:empty{animation:none}
 .cbj-ctrl{display:flex;flex-direction:column;gap:.5rem;margin-top:.3rem}
 .cbj-betrow{display:flex;flex-direction:column;gap:.5rem;padding:.5rem}
-.cbj-club{margin:0;text-align:center;font-size:.78rem;line-height:1.3;color:var(--cz-brass-hi,#dfbd6e)}
+.cbj-club{margin:0;text-align:center;font:500 clamp(.6rem,2.95vw,.8rem)/1.3 'Oswald',sans-serif;letter-spacing:.01em;white-space:nowrap;color:var(--cz-brass-hi,#dfbd6e)}
 .cbj-rules{margin:.5rem 0 0;font-size:.72rem;line-height:1.4;color:var(--cz-muted,#a29d8e)}
 .cbj-rules summary{cursor:pointer;text-align:center;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:.25rem 0}
 .cbj-rules p{margin:.25rem 0 0}
@@ -1483,13 +1483,14 @@ export default function mount(el, casino) {
     const lv = tableLevel(view.rules);
     if (root.dataset.level !== lv) {   // the rules are on the felt before the bet: the arc, a line over the buttons, the small print
       root.dataset.level = lv;
-      $('.cbj-p3 textPath').textContent = lv === 'main' ? 'DEALER MUST DRAW TO 16 AND STAND ON ALL 17s' : 'DEALER HITS SOFT 17';
+      $('.cbj-p3 textPath').textContent = lv === 'main' ? 'DEALER MUST DRAW TO 16 AND STAND ON ALL 17s' : `DEALER HITS SOFT 17. HOUSE EDGE ${LADDER[lv].edge}%`;
       $('.cbj-club').textContent = feltLine(view.rules); $('.cbj-club').hidden = lv === 'main';
       $('.cbj-rules p').textContent = rulesText(view.rules);
     }
     const rsv = $('.cbj-rsv');
     rsv.hidden = !(view.solo && me && lv !== 'main' && view.phase === 'betting' && !el.querySelector('.cbj-dcards > *, .cbj-hands .cbj-card'));
     if (!rsv.hidden) rsv.lastElementChild.textContent = me.name;
+    if (lv !== 'main') { const say = view.phase === 'betting' && !resultEl.textContent && !me?.bet; $('.cbj-club').hidden = !say; if (say) msg.hidden = true; }   // the rule has the message's line until the bet is in
     // side bet results come up with the deal
     const sr = me && me.side_res;
     const sideBits = [];

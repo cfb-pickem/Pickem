@@ -257,7 +257,7 @@ body.cz-tenm .cbj{--felt:#1b1a1f}
 body.cz-tenm :is(.cbj-table,.crl-felt,.ccr-felt){background:radial-gradient(ellipse 58% 42% at 50% 0%,rgba(255,226,160,.26),rgba(255,226,160,0) 72%),radial-gradient(ellipse at 50% 30%,#34323b 0%,#1d1c22 48%,#0d0c10 100%)}
 body.cz-tenm .cbj-table::after{border-bottom-color:#d9b25a;box-shadow:0 2px 0 #7a5a17,0 6px 10px rgba(0,0,0,.45)}
 body.cz-tenm .cz-tab[aria-selected="true"]{border-bottom-color:#d9b25a}
-@media (max-width:430px){body.cz-tenm .cz-panel{border-width:5px;padding:0}}
+@media (max-width:430px){body.cz-tenm .cz-panel{border-width:4px;padding:0!important}}
 body.cz-tenm :is(.cbj-card,.che-card,.cpk-card){box-shadow:0 0 0 1.5px #d9b25a,0 4px 8px rgba(0,0,0,.5)}   /* gilt edges */
 body.cz-tenm :is(.cbj-back,.che-card.back,.che-card .bk){background:radial-gradient(circle at 50% 50%,#f3d68a 0 9%,#0d0d10 10% 17%,#c79b3b 18% 20%,transparent 21%),repeating-linear-gradient(45deg,transparent 0 6px,rgba(217,178,90,.75) 6px 7px),repeating-linear-gradient(-45deg,transparent 0 6px,rgba(217,178,90,.75) 6px 7px),#0d0d10;border-color:#d9b25a}
 body.cz-tenm .cbj-back::after{border-color:#d9b25a}

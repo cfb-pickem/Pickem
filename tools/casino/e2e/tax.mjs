@@ -22,7 +22,8 @@ const [A, B, C] = us, bal = u => Number(sql(`select balance from casino_wallets 
 const pages = [], wide = p => noHorizontalScroll(p, 'page').then(() => true, () => false);
 const who = async (u, o = {}) => { const { page } = await newContext(b); if (o.reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: o.w || 390, height: o.h || 740 }); await signInFast(cfg, page, u); page.T = id => page.getByTestId(id); pages.push(page);
   await page.addInitScript(() => { localStorage.setItem('cz-cine-tenm', '1'); }); return page; };
-const open = async (p, h = 'leaderboard') => { await p.goto(`${cfg.base}casino.html?n=${++n}#${h}`); await p.locator('#cz-casino').waitFor({ state: 'visible' }); await p.waitForTimeout(700); if (await p.T('casino-welcome').isVisible()) await p.T('casino-welcome-ok').click(); };
+const open = async (p, h = 'leaderboard') => { await p.goto(`${cfg.base}casino.html?n=${++n}#${h}`); await p.locator('#cz-casino').waitFor({ state: 'visible' }); await p.waitForTimeout(700); for (const c of await p.locator('.czl-ok').all()) await c.click({ timeout: 20000 }).catch(() => {});   // crowned on a fresh stack
+  if (await p.T('casino-welcome').isVisible()) await p.T('casino-welcome-ok').click(); };
 const shot = async (p, f) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${f}.png` }); };
 const paper = async p => p.T('tax-paper').waitFor({ timeout: 12000 }).then(() => true, () => false);
 const none = async (p, m) => { await p.waitForTimeout(2500); ok(!(await p.T('tax-paper').count()), m); };
@@ -71,12 +72,12 @@ await pa.T('tower-tenm').tap({ position: { x: 60, y: 8 } }); t = await pa.T('tow
 const inside = p => p.evaluate(() => [...document.querySelectorAll('.cbj-ctrl > .cbj-row:first-child > .cbj-btn')].filter(x => x.offsetWidth).every(x => { const r = x.getBoundingClientRect(), q = document.querySelector('.cbj').getBoundingClientRect(); return r.right <= q.right + 1; }));
 for (const u of [A, C]) await rpcAs(cfg, u.s, 'casino_sit', { p_game: 'blackjack', p_solo: true });
 await Promise.all([open(pa, 'blackjack'), open(pc, 'blackjack')]);
-for (const [p, re, sur, f] of [[pa, /dealer hits soft 17\. House edge 0\.54%, main floor 0\.34%/, true, 't9-table'], [pc, /dealer hits soft 17, no surrender\. House edge 0\.63%/, false, 't10-table100']]) {
+for (const [p, re, sur, f] of [[pa, /Dealer hits soft 17\. House edge 0\.54% \(main floor 0\.34%\)/, true, 't9-table'], [pc, /Dealer hits soft 17, no surrender\. House edge 0\.63%/, false, 't10-table100']]) {
   await p.T('bj-club-rules').waitFor({ timeout: 15000 }).catch(() => {}); await p.waitForTimeout(1500);
   ok(re.test(await p.T('bj-club-rules').innerText()), `before the bet: ${await p.T('bj-club-rules').innerText()}`); ok(/DEALER HITS SOFT 17/.test(await p.locator('.cbj-p3').textContent()), 'and on the felt');
   ok(await p.T('bj-surrender').isVisible() === sur, sur ? 'surrender is there' : 'nobody surrenders'); await shot(p, f); ok(await inside(p), 'every button inside the table');
 }
-await open(pc); await pc.T('casino-club100-inside').waitFor(); await pc.waitForTimeout(2500); await shot(pc, 't11-palace'); ok(/In here you're worth 1 moon/.test(await pc.T('casino-club100-inside').innerText()), 'the hall');
+await open(pc); await pc.T('casino-club100-inside').waitFor(); await pc.waitForTimeout(2500); await shot(pc, 't11-palace'); ok(/1 moon/.test(await pc.T('casino-club100-terms').innerText()) && /zzclam/i.test(await pc.T('casino-club100-plate').innerText()), 'the hall, my name on it');
 await rpcAs(cfg, A.s, 'casino_leave', { p_game: 'blackjack' }); await rpcAs(cfg, A.s, 'casino_sit', { p_game: 'blackjack', p_solo: false }); await open(pa, 'blackjack'); await pa.T('bj-deal').waitFor(); await pa.waitForTimeout(1500);
 ok(!(await pa.T('bj-club-rules').isVisible()) && /STAND ON ALL 17s/.test(await pa.locator('.cbj-p3').textContent()), 'a shared table plays the main floor\'s rules');
 ok(pages.every(p => !p._errors?.length), `no page errors ${JSON.stringify(pages.map(p => p._errors).filter(x => x?.length))}`);
