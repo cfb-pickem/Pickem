@@ -849,7 +849,7 @@ Display only. `casino_slot_spin` still draws the stops and settles the money fir
 `reelart.js` draws the video machines' symbols (flat drawings with an outline, no emoji).
 
 - Cabinet: brass (classic) or chrome (video) rim, glass reflections over the reels, drum shading, a lit
-  topper with chasing bulbs, LED CREDIT / BET / WIN meters (the video BET label carries the per-line
+  topper with chasing bulbs, LED CREDIT / BET / PAID (WIN when ahead) meters (the video BET label carries the per-line
   split on phones). Kept plain on purpose (Charlie 2026-12-13): no neon purple, no glow halos, no
   sparkles, rays or confetti, no hype words.
 - Reels: kick back, run blurred at speed (the fast rows are drawn blurred once, never a per-frame filter),
@@ -858,14 +858,15 @@ Display only. `casino_slot_spin` still draws the stops and settles the money fir
   two Trophies on the line; video: two scatters, or crowns on every landed reel one short of the Major),
   the next reel gets a blinking gold frame and crawls in late under a rising drone. `closeAt()` reads only
   landed reels (`tools/casino/reelfx.test.mjs` proves it), so it plays the same whether the bonus hits.
-- Wins: paylines drawn in their own colors across the glass (the classic line blinks), winning symbols
-  pulse in a gold frame, the rest dims; the WIN meter counts up with a rising tick and the credits with
-  it. Under 10x the bet: a few coins and the count. 10x and up: a BIG WIN card over the cabinet with the
-  count and coins thrown from the tray, longer and with more coins as the win grows. Tap to collect.
-  A progressive jackpot keeps its own full-screen party instead.
+- **A result plays exactly as big as it is** (2026-12-26): `ladder(paid, bet)` in `reelfx.js`, one ladder for both slots, a feature's total and roulette, by what came back against
+  the TOTAL bet. Under the bet: "Paid 40 of 100", no coins, no rising ticks, no notes. The bet itself: "Bet back". Over it the last meter turns from Paid to a gold Win: a few coins and
+  two notes, a phrase from 3x, and from 10x, 25x and 75x a BIG WIN card over the cabinet, each longer, with more coins and a longer phrase. Tap to collect. Don't add a party to anything
+  at or under the bet. A progressive jackpot keeps its own full-screen party and the only full fanfare. Win sounds fade on collect or the next spin.
+- Picky's line after a miss comes up as often on the tenth miss as on the first: never more on a losing run.
+- Mini and Minor say what they must hit by next to the reels too.
 - Free spins: a FREE SPINS card, the spins played brisker with a running total, a retrigger card, a
   FEATURE WIN total, then the win card. A tap on the reels during the feature hurries the rest.
-- Tests: `node tools/casino/cine/slotshots.mjs DIR` (real rounds, every machine) and
+- Tests: `node tools/casino/e2e/slots-ui.mjs local` (its `size` part checks the ladder on the page), `tools/casino/reelfx.test.mjs`, `node tools/casino/cine/slotshots.mjs DIR` (real rounds, every machine) and
   `node tools/casino/cine/slotfeatures.mjs DIR [--throttle 4] [--noshots]` (scripted jackpot, anticipation,
   25x, free spins, Neon big win; frame timing split reels vs takeover). LOCAL ONLY, run the browser on the
   PC (`PW_WS`). `layout.mjs` keeps both machines on one 375x667 screen (short phones get shorter rows).
