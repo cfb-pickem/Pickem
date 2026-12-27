@@ -1,4 +1,4 @@
--- The story games (20261230000000). Run: tools/casino/run.sh story
+-- The story games (20261231020000). Run: tools/casino/run.sh story
 --   1. off = nothing goes in; a tester may; only the page's four functions are callable
 --   2. EVERY choice in EVERY scene, night and set of gear is worth exactly what's held (96% of it on the first one), to the seventh decimal
 --   3. a bet: the club's door and its limits, 100 and up, one run at a time, it rides, no bonus for anybody
@@ -43,10 +43,10 @@ begin
       for tw in select jsonb_object_keys(b->'twists') loop
         for gears in select '[]'::jsonb union all select (select jsonb_agg(distinct q->'need') from jsonb_each(b->'scenes') s, jsonb_array_elements(s.value) q where q ? 'need') loop
           for st in 0 .. 1 loop
-            continue when st = 0 and sc <> b->>'first';
+            continue when st = 0 and not coalesce(b->'starts', jsonb_build_array(b->'first')) ? sc;
             want := case when st = 0 then (b->>'cut')::numeric / 100 else 1 end;
-            perform pg_temp.check(jsonb_array_length(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears, 'signs', '["crack", "bottle", "hatch", "door", "horse", "balloon"]'::jsonb))) >= 3, 'three choices at least in ' || sc);
-            for o in select q from jsonb_array_elements(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears, 'signs', '["crack", "bottle", "hatch", "door", "horse", "balloon"]'::jsonb))) q loop
+            perform pg_temp.check(jsonb_array_length(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears, 'signs', case when st = 0 then '[]' else '["crack", "bottle", "hatch", "door", "horse", "balloon", "safe", "dryer", "sit"]' end::jsonb))) >= 3, 'three choices at least in ' || sc);
+            for o in select q from jsonb_array_elements(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears, 'signs', case when st = 0 then '[]' else '["crack", "bottle", "hatch", "door", "horse", "balloon", "safe", "dryer", "sit"]' end::jsonb))) q loop
               ev := 0; ways := 0;
               for x in select q from jsonb_array_elements(o->'out') q loop
                 ev := ev + (x->>'w')::int * (x->>'x')::numeric; ways := ways + (x->>'w')::int;

@@ -37,6 +37,9 @@ do $$ declare t record; scenes int; begin
     if t.scenes <> scenes then raise exception 'FAIL: % of % scenes seen in %', t.scenes, scenes, t.game; end if;
     if abs(t.got - t.ex) > 4.5 * sqrt(t.vr) then raise exception 'FAIL: wins % expected %', t.got, t.ex; end if;
   end loop;
+  if (select array_agg(distinct state->'path'->0->>0 order by state->'path'->0->>0) from public.casino_rounds where game = 'caper') <> array['countroom', 'laundry', 'meeting', 'shredder']
+    or (select count(distinct state->'path'->0->>0) from public.casino_rounds where game = 'hunt') <> 1
+    or exists (select 1 from (select distinct on (user_id) state->'path'->0->>0 at from public.casino_rounds where game = 'caper' order by user_id, id) q where q.at <> 'countroom') then raise exception 'FAIL: openings'; end if;
   if exists (select 1 from public.casino_wallets w where w.balance <> 5000000 + (select sum(delta) from public.casino_ledger l where l.user_id = w.user_id and l.game in ('hunt', 'caper'))) then raise exception 'FAIL: a wallet and its ledger differ'; end if;
   if exists (select 1 from public.casino_rounds r where r.status = 'done' and r.game in ('hunt', 'caper') and (select count(*) from public.casino_ledger l where l.game = r.game and (l.note->>'round_id')::bigint = r.id and l.delta = r.payout) <> (r.payout > 0)::int)
     then raise exception 'FAIL: a run paid twice, or not at all'; end if;

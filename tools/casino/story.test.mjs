@@ -37,7 +37,7 @@ export function worth(game) {
     }
     return [best, low, most];
   };
-  const all = nights.map(twist => go({ scene: s.first, leg: 1, step: 0, gear: [], seen: [s.first], twist }));
+  const all = nights.flatMap(twist => (s.starts || [s.first]).map(at => go({ scene: at, leg: 1, step: 0, gear: [], seen: [at], twist })));
   return { best: Math.max(...all.map(a => a[0])), worst: Math.min(...all.map(a => a[1])), most: Math.max(...all.map(a => a[2])), states: memo.size };
 }
 
@@ -55,7 +55,7 @@ for (const game of Object.keys(STORIES)) {
     for (const [name, list] of Object.entries(s.scenes)) for (const o of list) {
       assert.ok(o.end || s.scenes[o.way] || s.pools[o.way], `${name}.${o.id} leads somewhere`);
       if (o.need) assert.ok(given.has(o.need), `${o.need} can be found`);
-      for (const twist of o.when || Object.keys(s.twists)) for (const x of options(game, { scene: name, twist, gear: o.need ? [o.need] : [], signs: [o.id], step: name === s.first ? 0 : 1 }).find(y => y.id === o.id).out)
+      for (const twist of o.when || Object.keys(s.twists)) for (const x of options(game, { scene: name, twist, gear: o.need ? [o.need] : [], signs: [o.id], step: !o.rare && (s.starts || [s.first]).includes(name) ? 0 : 1 }).find(y => y.id === o.id).out)
         if (x.k === 'win') assert.ok(x.x >= 1.04, `${name}.${o.id} pays on a ${twist} night (${x.x})`);
     }
   });

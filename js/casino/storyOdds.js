@@ -14,6 +14,7 @@
 //             need / uses / gives   things you carry
 //             way    where it leads: a pool, or one scene by name (still the same leg)
 //             end    the story ends here, well
+// `first` is where your first run ever begins; after that a story with `starts` opens in any of those, drawn when you bet.
 //             when   only on these nights
 //             rare   a secret: it is only there on this many arrivals in 100 (the server rolls when you get there). The page doesn't list
 //                    it, it shows a clue in the picture. Worth what every other choice is worth, so missing one costs nothing but the story
@@ -114,7 +115,7 @@ export const STORIES = {
   },
   // Creative Accounting: midnight to nine, the audit is at the end. Tags: sneak, talk, paper, run.
   caper: {
-    legs: 5, cut: 96, first: 'countroom', last: 'audit',
+    legs: 5, cut: 96, first: 'countroom', starts: ['countroom', 'shredder', 'meeting', 'laundry'], last: 'audit',
     pools: { paper: ['shredder', 'meeting', 'board'], town: ['laundry', 'airport', 'gala'], island: ['bank', 'yacht'] },
     twists: { calm: {}, dark: { sneak: 8, paper: -6 }, party: { talk: 6, sneak: -6 }, coffee: { paper: 6, talk: -6 }, early: { run: 6, sneak: -4 } },
     scenes: {
@@ -140,7 +141,7 @@ export const STORIES = {
         { id: 'hire', w: 50, gives: 'crab', way: 'island' }],
       laundry: [
         { id: 'machine', spots: { n: 5, k: 2 }, way: 'island' },
-        { id: 'dry', w: 86, tag: 'sneak', way: 'town' },
+        { id: 'dry', w: 84, tag: 'sneak', way: 'town' },
         { id: 'soap', w: 46, h: 20, keep: 50, lose: 'pants', way: 'island' },
         { id: 'suit', w: 92, need: 'cash', way: 'island' },
         { id: 'dryer', rare: 25, w: 85, tag: 'sneak', way: 'office' }],

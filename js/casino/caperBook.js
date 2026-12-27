@@ -54,7 +54,7 @@ export const BOOK = {
       sign: ['Sign here, here and here', 'Page one of nine hundred.'],
       box: ['Rent a deposit box', '{k} of the {n} has bees in it.', 'Which box?'],
       cards: ['Play him for the bank', 'It comes with the palm tree.'] } },
-    yacht: { name: 'The Yacht', ask: 'It is a business expense. So is the slide.', o: {
+    yacht: { name: 'The Yacht', ask: 'Technically it is an office. It floats.', o: {
       rename: ['Rename the boat', 'It is a different boat now. Legally.'],
       lifeboat: ['Hide in the lifeboat', 'It says "not a hiding place."'],
       captain: ['Be the captain', 'You have the hat. How hard is it?'] } },
@@ -131,7 +131,7 @@ export const BOOK = {
   flat: { win: 'He looks right at you. He looks right past you.', hurt: 'It goes badly, but you are still employed.', caught: 'A pen clicks. A stamp comes down. "Filed," says the Auditor.' },
 };
 /** What he says next time, by where he got you. */
-export const LAST = { countroom: 'We met last night. You were on fire.', shredder: 'I had the shredder moved to my office.', meeting: 'I have a follow-up question. It has twelve parts.', board: 'I still write to the plant.', laundry: 'You smell like lavender and guilt.', airport: 'The dog asked about you.', gala: 'My back still hurts from the tango.', bank: 'I read page 611 to my mother.', yacht: 'I kept the anchor.', audit: 'You were so close. I put a star on your folder.', office: 'I did not see any office. Neither did you.' };
+export const LAST = { countroom: 'We met last night. You were on fire.', shredder: 'I had the shredder moved to my office.', meeting: 'I have a follow-up question. It has twelve parts.', board: 'I still write to the plant.', laundry: 'You smell like lavender and guilt.', airport: 'The dog asked about you.', gala: 'My back still hurts from the tango.', bank: 'I read page 611 to my mother.', yacht: 'I kept the anchor.', audit: 'I put a gold star on your folder. For attendance.', office: 'I did not see any office. Neither did you.' };
 export const MORE = {
   'Nine hours. We are FINE. Are we fine?': ['I put it all in one folder. The folder is on fire.', 'I rounded DOWN. That is good, right? RIGHT?', 'I have not blinked since Tuesday.', 'I told my mom I work at a bakery.'],
   'He is in the ELEVATOR. He takes the STAIRS for fun!': ['He just parked. He parked PERFECTLY.', 'That is his pen. I know that click!', 'He brought his own chair. HIS OWN CHAIR.'],
