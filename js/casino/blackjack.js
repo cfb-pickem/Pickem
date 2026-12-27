@@ -362,6 +362,12 @@ const CSS2 = `
 .cbj-shoebox svg{display:block;width:46px;height:42px;overflow:visible}
 .cbj-shoetxt{margin-top:1px;font:600 .55rem/1.1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--cz-ivory,#efe8d6);opacity:.75;text-align:center;white-space:nowrap}
 .cbj-printbox{position:relative;height:0;pointer-events:none}
+.cbj-rsv{position:absolute;left:50%;top:56%;z-index:1;transform:translate(-50%,-50%);max-width:80%;padding:.45rem 1.4rem .5rem;text-align:center;border-radius:3px;border:1px solid #8f6a1d;color:#17110a;
+  background:linear-gradient(178deg,#fff0bd 0 5%,#e3c067 34%,#bf9335 64%,#e9cf86);box-shadow:inset 0 0 0 2px rgba(255,246,214,.5),0 10px 14px rgba(0,0,0,.55)}   /* a brass sign on the felt until the cards come */
+.cbj-rsv small{display:block;font:500 .66rem/1.3 'Oswald',sans-serif;letter-spacing:.2em;text-transform:uppercase}
+.cbj-rsv b{display:block;font:600 1.3rem/1.1 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.cz-club100 .cbj-rsv{border-color:#77728c;color:#2a1a4a;background:linear-gradient(178deg,#fff 0 5%,#dcd9e6 34%,#b5b0c4 64%,#e6e4ec)}
+.cbj-table:has(.cbj-others>*) .cbj-print{opacity:.35}
 .cbj-print{position:absolute;left:50%;top:-2px;transform:translateX(-50%);width:100%;max-width:440px;height:auto;overflow:visible}
 .cbj-print text{font-family:'Oswald',sans-serif;font-weight:600;fill:rgba(240,199,94,.78)}
 .cbj-p1{font-size:13px;letter-spacing:.2em}.cbj-p2{font-size:7.6px;letter-spacing:.32em}.cbj-p3{font-size:6.4px;letter-spacing:.14em;fill:rgba(240,199,94,.55)!important}
@@ -705,6 +711,7 @@ export default function mount(el, casino) {
         </div>
         <div class="cbj-printbox" aria-hidden="true">${PRINT_SVG}</div>
         <div class="cbj-others"></div>
+        <div class="cbj-rsv" data-testid="bj-reserved" hidden><small>Reserved for</small><b></b></div>
         <div class="cbj-area cbj-mine"><div class="cbj-myplate cbj-mylabel" data-testid="bj-me">You</div><div class="cbj-hands"></div></div>
         </div>
         <div class="cbj-result" data-testid="bj-result"></div>
@@ -1472,6 +1479,9 @@ export default function mount(el, casino) {
       $('.cbj-club').textContent = feltLine(view.rules); $('.cbj-club').hidden = lv === 'main';
       $('.cbj-rules p').textContent = rulesText(view.rules);
     }
+    const rsv = $('.cbj-rsv');
+    rsv.hidden = !(view.solo && me && lv !== 'main' && view.phase === 'betting' && !el.querySelector('.cbj-dcards > *, .cbj-hands .cbj-card'));
+    if (!rsv.hidden) rsv.lastElementChild.textContent = me.name;
     // side bet results come up with the deal
     const sr = me && me.side_res;
     const sideBits = [];

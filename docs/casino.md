@@ -1473,6 +1473,47 @@ Off, at once: `tools/casino/lounge.sh close`, `off plinko`, `off rocket`, `store
 Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop: forged, changed, repeated, refunded, and every way opening can fail);
 live `e2e/lounge-smoke.mjs prod`.
 
+## Being rich: the tax, the clubs, the ladder, the tower, the prizes (2026-12-27, migrations 20261230110000 to 130000)
+
+Charlie, 12-26: "his prizes and shit make people watch", "the upper tiers really need to feel special", "tax the rich", "slightly harder as you get more money".
+Four switches, `tools/casino/tiers.sh status | on|off tax|prizes|tower|ladder`: at once, no deploy, on whichever database the casino lives on. Off takes nothing away from anybody.
+
+@@STATUS@@
+
+**Tax the Rich** (`tax.js`, `casino_tax_*`). Worth 10,000,000 or more (wallet and felt, as the crown counts it): 500,000 a day. 100,000,000 or more, while that club is open: 1,000,000 instead. It leaves the game.
+- The pop-up comes first. It says the amount, every day, until when, and the day of the first bill, and it's also the "you moved up" note (what's harder, what you got). **Nobody is billed until a whole
+  day after it was on their screen**: the first 5 AM Central at least 24 hours later. Until it's seen there is no bill at all. The big club has its own; until that one is a day old, the small rate goes on.
+- `casino_tax_run()` is asked every hour by `pg_cron` ("casino-tax"). The first time at or after 5 AM decides who owes that day (`casino_tax_days`, one row a day), the other times only finish what a hand held up.
+  One bill a player a day is the table's key, so reruns and two copies at once can't bill twice. A day nobody ran it is a day nobody pays; nothing is collected later in a lump.
+- Only from the wallet, never the last 100,000 in it, never a bet. A hand on the table (or one touched in the last half hour): it waits, that day only.
+- Under the line at 5 AM: nothing, and coming back into the club starts over with the pop-up and its free day.
+- The ledger row is game `tax`. It isn't a gambling loss (big losses, records, Diamond, the Punishment and Grudge Match read bets and results), not the house's winnings (`casino_house()`), and never opens a margin
+  call or a bailout (`casino_taxed_out`). "Picky collected 500,000 this morning" shows once, on the next visit.
+- `tiers.sh on tax` puts everybody who's in a club right then on the pop-up list; `tiers.sh tax-show "TEAM NAME"` shows it once to somebody who may be under the line, in words that are true for them ("nothing is being taken").
+
+**The ladder** (`ladder.js`, `casino_ladder_rules`). One tougher rule a club, at your own blackjack table only, the same for everybody who plays there. On the felt before the bet, with the edge:
+| | the dealer | house edge, best play | smallest bet | tax a day |
+|---|---|---|---|---|
+| Main floor, Vegas, every shared table | stands on all 17s | 0.34% | 1 (Vegas 5,000) | none |
+| $10 Million Club | hits soft 17 | 0.54% | 100,000 | 500,000 |
+| $100 Million Club | hits soft 17, no surrender | 0.63% | 1,000,000 | 1,000,000 |
+- `ladder_odds.py` works the edges out (six decks, every first deal weighed exactly); 3.7 million hands through our own engine agree on the steps (0.20 and 0.28, give or take 0.02). `--check` holds the page to them.
+- It's the room the bet came from, written on the deal (`state.rules`) and settled by that: changing rooms, tabs or the switch mid-hand changes nothing. Cards, reels, wheels, horses, Margin Call and Too Big to Fail are the same for everybody.
+
+**The clubs from the inside.** `tenm.js`: the penthouse with the member's name on the brass plate on the desk, black tables with a gold rail, black and gold cards, the same room behind every game. `rank.js`: a metal plate around the name of
+everybody with 100,000 or more, wherever names show (tables, the board, who's here), and the thing they own next to it. A walk-in by somebody from the clubs is announced in gold. The dealer greets them by name (`dealer.js` CLUB_LINES).
+
+**Picky Tower** (`tower.js`, top of the lobby). A building with its front off, one floor a casino, everybody standing on the floor their money puts them on, lit up when they're in here. Tap a floor: who's there, what you get, what's harder, how far away you are.
+
+**The prize windows** (`prizes.js`, `casino_prize_*`). Eight ridiculous things, one of each in the whole casino. One is in the street window, one in the $10 Million Club's. Every hand, spin or roll of 100 or more is a flat 1 in 1,500 at the one in the
+window of the floor you're playing on: the same for every bet size, said on the window. Win it and it's yours until somebody else wins it: by your name everywhere and on your floor. One a player a day. A thing to show off: no chips, no odds, no resale.
+Hold'em, races and the sportsbook don't count (nobody can trade them back and forth).
+- The draw is a trigger on `casino_results`, after the round has paid; anything wrong in it can't touch the round. The hand-over locks the window. The page only believes `casino_prizes()`, not the "somebody won" message.
+- One read, `casino_prizes()`: at the start and once a minute in the lobby. It carries the tax pop-up and the ladder switch too.
+- Pictures: `tools/casino/prizes/*.py` (Blender, on the PC), a 72-frame turntable each.
+
+Tests: `tools/casino/run.sh tax ladder prizes`; `tax.test.mjs`; on a lite stack `tax.mjs`, `prizes.mjs`, `tenm.mjs`. Local only.
+
 ## What a call costs
 
 The database is Supabase's free size: 407 MB of memory, already full, so the box swaps to disk and its disk budget is

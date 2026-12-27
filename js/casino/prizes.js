@@ -128,10 +128,11 @@ export function openPrize(item) {
   w.className = 'pz-bg'; w.dataset.testid = 'prize-sheet';
   w.innerHTML = `<div class="pz-card" role="dialog" aria-modal="true" aria-labelledby="pz-h"><div class="pz-show"><canvas aria-hidden="true"></canvas></div><div class="pz-b">
     <h2 id="pz-h">${esc(title(p.name))}</h2><p>${esc(LINES[item] || '')}${p.owner ? ` <b>${p.me ? "It's yours." : `${esc(p.owner)} ${up ? 'has it now' : 'has it'}.`}</b>` : ''}</p>
+    <p><b>Only one exists. Win it and it's yours until somebody wins it off you.</b></p>
     ${up ? `<div class="pz-odds" data-testid="prize-odds"><b>1 in ${fmt(v.odds)}</b><span>every hand, spin or roll of ${fmt(v.min)} or more${club ? ' inside the $10 Million Club' : ''}. A bigger bet doesn't help.</span></div>`
       : `<p class="pz-dim">It goes back in the window when its turn comes around.</p>`}
-    <p class="pz-dim">There's only one. Win it and it sits by your name until somebody else wins it. One prize a day each. It can't be sold for Picky Bucks. Hold'em, the races and the sportsbook don't count.</p>
-    <ul class="pz-shelf" aria-label="All the prizes">${v.shelf.map(s => `<li class="${s.owner ? '' : 'is-free'}${Object.values(v.windows).includes(s.item) ? ' is-up' : ''}"><img src="${itemImg(s.item, true)}" alt="${esc(title(s.name))}" loading="lazy">${s.owner ? `<b>${s.me ? 'You' : esc(s.owner)}</b>` : Object.values(v.windows).includes(s.item) ? 'In the window' : 'Nobody yet'}</li>`).join('')}</ul>
+    <p class="pz-dim">It sits by your name, everywhere. One prize a day each. It can't be sold for Picky Bucks. Hold'em, the races and the sportsbook don't count.</p>
+    <ul class="pz-shelf" aria-label="All the prizes">${v.shelf.map(s => `<li class="${s.owner ? '' : 'is-free'}${Object.values(v.windows).includes(s.item) ? ' is-up' : ''}"><img src="${itemImg(s.item, true)}" alt="${esc(title(s.name))}" loading="lazy">${s.owner ? `<b>${s.me ? 'You' : esc(s.owner)}</b>` : Object.values(v.windows).includes(s.item) ? 'In the window' : 'Not out yet'}</li>`).join('')}</ul>
     <button type="button" class="pz-ok" data-testid="prize-close">Got it</button></div></div>`;
   const t = turntable(w.querySelector('canvas'), item, { drag: true }), shut = modal(w, w.querySelector('.pz-ok'));
   const bye = () => { t.stop(); shut(); };
@@ -154,7 +155,7 @@ export function showWin(m, { me = 'you', seen = () => {} } = {}) {
     <div class="pz-c l"></div><div class="pz-c r"></div>
     <div class="pz-top" aria-live="polite"><small>You won what's in the window</small><span class="pz-late">${esc(name)}</span></div>
     <div class="pz-prop pz-late" data-testid="prize-plate"><small>Property of</small>${esc(me)}</div>
-    <p class="pz-late">${m.was ? `It used to be ${esc(m.was)}'s. Not anymore.` : m.again ? 'You already had it. Nobody is taking it off you today.' : "You're the first one to ever own it."} Everybody can see it by your name now.</p>
+    <p class="pz-late">${m.was ? `It used to be ${esc(m.was)}'s. Not anymore.` : m.again ? 'You already had it. Nobody is taking it off you today.' : "You're the first one to ever own it."} It's yours until somebody wins it off you, and everybody can see it by your name.</p>
     <button type="button" class="pz-ok pz-late" data-testid="prize-ok">Take it home</button>`;
   const q = s => w.querySelector(s), t = turntable(q('.pz-item canvas'), m.item, { drag: true }), shut = modal(w, null);
   const late = [...w.querySelectorAll('.pz-late')], beams = [...w.querySelectorAll('.pz-beam')];

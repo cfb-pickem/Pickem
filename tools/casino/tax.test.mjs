@@ -8,7 +8,7 @@ import { tableLevel, feltLine, LADDER } from '../../js/casino/ladder.js';
 const v = { ladder: true, prizes: true, tax: { tenm: 500000, club100: 1000000, keep: 100000, at: { tenm: 10000000, club100: 100000000 } } };
 test('the pop-up: the amount, every day, until when, from when', () => {
   const w = words({ kind: 'join', tier: 'tenm', rate: 500000, first: '2026-12-29T11:00:00Z' }, v), all = JSON.stringify(w);
-  assert.match(w.body, /As long as you're worth 10,000,000 or more, I'm taking 500,000 out of your balance every day/); assert.match(w.body, /income equality/);
+  assert.match(w.body, /As long as you're worth 10,000,000 or more, I'm taking 500,000 Picky Bucks out of your balance every day/); assert.match(w.body, /income equality/);
   assert.match(all, /Tuesday, Dec 29, 5 AM Central/); assert.match(all, /soft 17/); assert.match(all, /100,000/); assert.doesNotMatch(all, /\u2014/);
   const top = words({ kind: 'join', tier: 'club100', rate: 1000000, first: '2026-12-29T11:00:00Z' }, v);
   assert.match(top.body, /100,000,000 or more, I'm taking 1,000,000 .* It replaces the 500,000/);

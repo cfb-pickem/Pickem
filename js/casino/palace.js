@@ -11,9 +11,9 @@ import { CLUBS, worth } from './clubs.js';
 import { TEASE, ROYAL, draw } from './palaceLines.js';
 import { travel, land } from './travel.js';
 import { till } from './hold.js';
-import { LADDER } from './ladder.js';
 import { ranks } from './rank.js';
 
+const THRONE = new URL('../../img/tower/throne.webp', import.meta.url).href;   // tools/casino/prizes/throne.py
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,21 +27,6 @@ const WIG = `<g fill="#f4f2f7" stroke="#8d879c" stroke-width="1.600"><path d="M2
 const FACE = '<circle cx="48" cy="26" r="6" fill="#fff"/><circle cx="72" cy="26" r="6" fill="#fff"/><path d="M42 23.500a6 6 0 0 1 12 0zM66 23.500a6 6 0 0 1 12 0z" fill="#7a3f16"/><circle cx="49" cy="28" r="2.500" fill="#111"/><circle cx="73" cy="28" r="2.500" fill="#111"/><path d="M50 53Q60 60 70 53" fill="none" stroke="#2a1708" stroke-width="2.400" stroke-linecap="round"/>';
 const COAT = '<path d="M34 64Q60 78 86 64L96 118H24z" fill="#4b2a78" stroke="#1d1030" stroke-width="2.500" stroke-linejoin="round"/><path d="M60 70v48" stroke="#d9d6e3" stroke-width="2"/><g fill="#e6e4ec" stroke="#8d879c" stroke-width="1"><circle cx="54" cy="84" r="2.400"/><circle cx="54" cy="96" r="2.400"/><circle cx="54" cy="108" r="2.400"/><circle cx="66" cy="84" r="2.400"/><circle cx="66" cy="96" r="2.400"/><circle cx="66" cy="108" r="2.400"/></g><path d="M46 66l14 4 14-4-4 15-10-6-10 6z" fill="#fbfafd" stroke="#8d879c" stroke-width="1.400" stroke-linejoin="round"/>';
 const HOST = `<g>${COAT}<g>${BALL}${FACE}${WIG}</g></g>`;
-/** The hall: columns to a far window, the moon in it, a runner down the middle and the chair. */
-const hall = (id, w = 390, h = 250, extra = '') => {
-  const cx = w / 2, vy = h * .42, col = (x, s) => `<g transform="translate(${x} ${vy}) scale(${s})"><path d="M-13-92h26v184h-26z" fill="url(#${id}m)"/><path d="M-7-88v176M0-88v176M7-88v176" stroke="#a9a4ba" stroke-width="1.400" opacity=".7"/><path d="M-19-104h38l-5 14h-28zM-19 104h38l-5-14h-28z" fill="#f4f2f7" stroke="#8d879c" stroke-width="1.200"/></g>`;
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true"><defs>
-    <linearGradient id="${id}m" x1="0" x2="1"><stop offset="0" stop-color="#8f8aa3"/><stop offset=".35" stop-color="#f1eff6"/><stop offset=".7" stop-color="#d2cedd"/><stop offset="1" stop-color="#77728c"/></linearGradient>
-    <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d4760"/><stop offset="1" stop-color="#cbc7d6"/></linearGradient>
-    <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1033"/><stop offset="1" stop-color="#3f3a78"/></linearGradient></defs>
-    <path d="M0 0h${w}v${h}H0z" fill="#1b1730"/><path d="M0 0L${cx - 46} ${vy - 60}h92L${w} 0z" fill="#262040"/>
-    <path d="M${cx - 34} ${vy + 42}V${vy - 34}a34 34 0 0 1 68 0v76z" fill="url(#${id}s)" stroke="#d9d6e3" stroke-width="3"/><circle cx="${cx + 7}" cy="${vy - 26}" r="17" fill="#f4f2fa"/><circle cx="${cx + 1}" cy="${vy - 31}" r="3.500" fill="#d3cfdf"/><circle cx="${cx + 11}" cy="${vy - 19}" r="4.500" fill="#d3cfdf"/>
-    <path d="M${cx} ${vy - 67}v109M${cx - 34} ${vy - 4}h68" stroke="#d9d6e3" stroke-width="2"/><g fill="#fff"><circle cx="${cx - 22}" cy="${vy - 38}" r="1"/><circle cx="${cx - 14}" cy="${vy - 16}" r="1.200"/><circle cx="${cx + 26}" cy="${vy - 12}" r="1"/><circle cx="${cx - 24}" cy="${vy + 14}" r="1"/><circle cx="${cx + 16}" cy="${vy + 18}" r="1.200"/></g>
-    <path d="M${cx - 50} ${vy + 42}h100L${w + 40} ${h}H-40z" fill="url(#${id}f)"/><path d="M${cx - 30} ${vy + 42}L${-10} ${h}M${cx + 30} ${vy + 42}L${w + 10} ${h}M-40 ${h - 34}H${w + 40}M0 ${h - 62}H${w}" stroke="#8d879c" stroke-width="1" opacity=".55"/>
-    <path d="M${cx - 13} ${vy + 42}h26l${w * .2} ${h - vy}H${cx - 13 - w * .2}z" fill="#5a2f92"/><path d="M${cx - 10} ${vy + 42}L${cx - 6 - w * .2} ${h}M${cx + 10} ${vy + 42}L${cx + 6 + w * .2} ${h}" stroke="#e6e4ec" stroke-width="2.200"/>
-    <g transform="translate(${cx} ${vy + 34})"><path d="M-15 8V-30q15-15 30 0V8z" fill="#6b3aa8" stroke="#e6e4ec" stroke-width="3"/><path d="M-20 8h40v7h-40z" fill="#4b2a78" stroke="#e6e4ec" stroke-width="2"/><circle cx="-15" cy="-31" r="3.500" fill="#f4f2f7"/><circle cx="15" cy="-31" r="3.500" fill="#f4f2f7"/></g>
-    ${col(cx - 72, .72)}${col(cx + 72, .72)}${col(cx - 116, .98)}${col(cx + 116, .98)}${col(cx - 178, 1.4)}${col(cx + 178, 1.4)}${extra}</svg>`;
-};
 const herald = flip => `<svg viewBox="0 -14 200 140" width="100%" height="100%" aria-hidden="true">${HOST}<g stroke="#23222b" stroke-width="2" stroke-linejoin="round"><path d="M74 50h84l24-17v44l-24-17H74z" fill="#d9d6e3"/><path d="M106 59h40v36l-20-9-20 9z" fill="#6b3aa8"/></g><text transform="translate(126 80)${flip ? ' scale(-1 1)' : ''}" text-anchor="middle" font-family="Oswald,sans-serif" font-size="15" font-weight="700" fill="#f4f2f7">100</text><path d="M84 92Q100 88 98 66" stroke="#f5efe4" stroke-width="9" fill="none" stroke-linecap="round"/></svg>`;
 // down on one knee, hand on his heart
 const bowing = `<svg viewBox="-6 -20 150 150" width="100%" height="100%" aria-hidden="true"><path d="M22 116q26-16 60-8l34 14H18z" fill="#2b1647" stroke="#1d1030" stroke-width="2.500" stroke-linejoin="round"/><path d="M96 98q26-4 30 24h-26z" fill="#f4f2f7" stroke="#8d879c" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(13 60 80)">${HOST}</g><path d="M92 84Q84 100 62 92" stroke="#1d1030" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M92 84Q84 100 62 92" stroke="#4b2a78" stroke-width="10" fill="none" stroke-linecap="round"/><circle cx="62" cy="92" r="7" fill="#f5efe4" stroke="#8d879c" stroke-width="1.500"/></svg>`;
@@ -57,7 +42,7 @@ export function arrival({ name, no, first }) {
     el.className = `cpl-arr cv-cine${still() ? ' is-end' : ''}`; el.dataset.testid = 'casino-palace-arrival';
     for (const [k, v] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-label', NAME]]) el.setAttribute(k, v);
     const gate = s => `<i class="cpl-gate ${s}"></i>`;
-    el.innerHTML = `<div class="cpl-hall">${hall('cplA', 390, 700)}</div><i class="cpl-dark"></i>${gate('l')}${gate('r')}<b class="cpl-seal">100</b>
+    el.innerHTML = `<div class="cpl-hall"><img src="${THRONE}" alt=""></div><i class="cpl-dark"></i>${gate('l')}${gate('r')}<b class="cpl-seal">100</b>
       <span class="cpl-her l">${herald()}</span><span class="cpl-her r">${herald(true)}</span>
       <div class="cpl-bow">${bowing}</div>
       <p class="cpl-bub">${first ? `Your Excellency ${who}. You're the first one ever. We built all of this and honestly thought nobody was coming.`
@@ -107,15 +92,18 @@ export function palaceUpdate(d, casino, { settled = false } = {}) {
     drawn = key;
     document.getElementById('cz-club100-door')?.remove();
     if (inside) {
-      bar.innerHTML = `<div class="cpl-in" data-testid="casino-club100-inside"><div class="cpl-pic">${hall('cplB', 390, 190, `<g transform="translate(262 72) scale(.92)">${HOST}</g>`)}</div>
-        <div class="cpl-bar"><div><h2>${NAME}</h2><small>${c?.no ? `Member No. ${fmt(c.no)}. ` : ''}No max bet. The smallest is a castle (1,000,000). The cards, reels and wheels are the ones everybody gets.${ranks()?.ladder ? ` At your own blackjack table: ${LADDER.club100.rule.toLowerCase().replace('. no', ', no')}.` : ''}</small></div>
-        <button type="button" class="chh-out" data-testid="casino-club100-leave">Main floor</button></div><div id="cz-club100-games" hidden></div></div>`;
+      const me = d.vip?.name || 'Moneybags';
+      bar.innerHTML = `<div class="cpl-in" data-testid="casino-club100-inside"><div class="cpl-throne"><img src="${THRONE}" width="1170" height="702" alt="A marble hall under the moon. At the end of it, a throne">
+          <b data-testid="casino-club100-plate" style="--fs:${Math.min(5.2, 38 / Math.max(4, me.length)).toFixed(2)}cqw">${esc(me)}</b></div>
+        <div class="cpl-bar"><div><h2>${NAME}</h2><small>${c?.no ? `Member No. ${fmt(c.no)}. ` : ''}No max bet. Smallest bet 1,000,000.${ranks()?.ladder ? ' The dealer hits soft 17 here, and nobody surrenders.' : ''}</small></div>
+        <button type="button" class="chh-out" data-testid="casino-club100-leave">Main floor</button></div><button type="button" class="cpl-sit" data-testid="casino-club100-sit">Sit at your table</button><div id="cz-club100-games" hidden></div></div>`;
+      bar.querySelector('.cpl-sit').addEventListener('click', () => document.querySelector('[data-tab="blackjack"]')?.click());
       const out = bar.querySelector('.chh-out');
       out.addEventListener('click', async () => { out.disabled = true; try { await travel('club100', 'main', () => casino.rpc('casino_room', { p_room: 'main' })); } catch (e) { out.disabled = false; casino.toast('Finish your hand first.'); } });
     } else if (c) {
       const w = document.createElement('div'), poor = d.room === 'tenm', quiet = ls.get(HUSH);
       w.id = 'cz-club100-door'; w.dataset.testid = 'casino-club100-door';
-      w.innerHTML = `<div class="cpl-door${c.open ? ' is-open' : ''}"><div class="cpl-pic">${hall('cplC', 390, 120)}${c.open ? '' : ROPE}${tray}</div>
+      w.innerHTML = `<div class="cpl-door${c.open ? ' is-open' : ''}"><div class="cpl-pic"><img src="${THRONE}" width="1170" height="702" alt="">${c.open ? '' : ROPE}${tray}</div>
         <div class="cpl-bar"><div><h2>${NAME}</h2><small>${c.open ? "The gates are open. Picky's already bowing." : 'Opens at 100,000,000. You can look.'}${c.members ? ` <span>${members(c)}</span>` : ' Nobody has ever been in.'}</small></div>
         ${c.open ? '<button type="button" class="cpl-go" data-testid="casino-club100-enter">Go in</button>' : ''}</div>
         ${poor ? `<p class="cpl-line" data-testid="casino-club100-tease"${quiet ? ' hidden' : ''}></p><button type="button" class="cpl-hush" data-testid="casino-club100-hush">${quiet ? 'Let Picky talk' : 'Enough, Picky'}</button>` : ''}</div>`;
@@ -170,9 +158,13 @@ function liftoff() {
 // ---------- styles
 const MARBLE = 'linear-gradient(115deg,transparent 0 22%,rgba(120,112,145,.28) 22.4% 22.9%,transparent 23.600% 58%,rgba(120,112,145,.2) 58.3% 59%,transparent 59.6%),linear-gradient(62deg,transparent 0 40%,rgba(120,112,145,.22) 40.3% 40.8%,transparent 41.500%),#eceaf1';
 const CSS = `
+body.cz-club100::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(rgba(14,11,26,.6),rgba(14,11,26,.92) 58%),url("${THRONE}") 50% 0/auto 72vh no-repeat}   /* the same hall behind every table */
+body.cz-club100 .cz-wrap{position:relative;z-index:1}
 .cpl-in,.cpl-door{overflow:hidden;margin:0 0 .75rem;border-radius:var(--cz-r,10px);border:1px solid #b9b4c9;background:#120f1f;color:#f1eff6}
-.cpl-pic{position:relative;height:clamp(150px,44vw,220px);overflow:hidden}.cpl-door .cpl-pic{height:112px}
-.cpl-pic>svg:first-child{display:block}
+.cpl-throne{position:relative;container-type:inline-size}.cpl-throne img{display:block;width:100%;height:auto}
+.cpl-throne b{position:absolute;left:@L;top:@T;width:@W;height:@H;display:grid;place-items:center;overflow:hidden;white-space:nowrap;color:#2a1a4a;text-shadow:0 1px 0 rgba(255,255,255,.8);font:600 var(--fs,5cqw)/1 'Oswald',sans-serif;letter-spacing:.03em;text-transform:uppercase}
+.cpl-pic{position:relative;height:150px;overflow:hidden}.cpl-pic img,.cpl-hall img{display:block;width:100%;height:100%;object-fit:cover}.cpl-pic img{object-position:50% 44%}
+.cpl-sit{display:block;width:calc(100% - 1.6rem);min-height:50px;margin:0 .8rem .85rem;border:0;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:linear-gradient(180deg,#fff,#cfcbdb);color:#2a1a4a;font:600 1.05rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase}
 .cpl-bar{display:flex;align-items:center;gap:.75rem;padding:.7rem .8rem;border-top:3px solid #d9d6e3}
 .cpl-bar>div{flex:1 1 auto;min-width:0}.cpl-bar h2{margin:0;font:600 1.15rem/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#f4f2f7}
 .cpl-bar small{display:block;margin-top:.25rem;font:400 .82rem/1.35 'Roboto',sans-serif;color:#cbc6da}.cpl-bar small span{color:#f1eff6}
@@ -194,7 +186,6 @@ body.cz-club100 .cbj-table::after{border-bottom-color:#d9d6e3;box-shadow:0 2px 0
 #cz-club-terms.is-100{margin-top:.35rem;color:#d9d6e3}
 @media (max-width:430px){body.cz-club100 .cz-panel{border-width:6px;padding:0}}
 body.cz-club100 .cz-tab[aria-selected="true"]{border-bottom-color:#e6e4ec}
-@media (min-width:900px){body.cz-club100::before,body.cz-club100::after{content:"";position:fixed;top:0;bottom:0;width:54px;background:linear-gradient(90deg,rgba(60,54,84,.75),transparent 40%,transparent 60%,rgba(60,54,84,.8)),repeating-linear-gradient(90deg,#f1eff6 0 9px,#c3bed2 9px 12px)}body.cz-club100::before{left:10px}body.cz-club100::after{right:10px}}
 .cpl-up{position:fixed;bottom:-70px;z-index:300;width:46px;height:46px;pointer-events:none;animation:cplUp 2.700s cubic-bezier(.5,0,.8,.5) both}
 .cpl-arr{position:fixed;inset:0;z-index:400;display:block;overflow:hidden;background:#0e0b1a;color:#f1eff6;cursor:pointer}
 .cpl-arr .cpl-hall{position:absolute;inset:0;animation:cplPush 6s ease-out both}.cpl-dark{position:absolute;inset:0;background:#0e0b1a;animation:cplOut 1.4s ease-out 2.200s both}

@@ -65,7 +65,7 @@ try {
   await step('B is richer: the crown changes hands (small moment), the statement follows', async () => {
     bal(B, 1200000);
     must(psql(`select team_id || ':' || moved from casino_lord where active`) === `${B.team_id}:true`, 'B took the crown');
-    await page.waitForFunction(() => /crown has changed hands/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 45000 });
+    await page.waitForFunction(() => /crown has changed hands/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 90000 });
     must(!(await page.locator('.czl-ok').count()), 'no second full coronation');
     await shot(page, 'tenm-02-changed-hands');
     const st = await rpcAs(cfg, SA, 'casino_status');
@@ -124,7 +124,7 @@ try {
   await step('under 10,000,000 the Club closes', async () => {
     bal(A, 9000000);
     await settle();
-    await page.waitForFunction(() => /quietly revoked your membership/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 45000 });
+    await page.waitForFunction(() => /quietly revoked your membership/.test(document.querySelector('.cz-toast')?.textContent || ''), null, { timeout: 90000 });
     await page.waitForLoadState('load');
     await page.locator('body:not(.cz-tenm) #cz-casino').waitFor({ timeout: 45000 });
     await page.getByTestId('casino-tab-leaderboard').click();

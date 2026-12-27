@@ -27,11 +27,11 @@ const AT = {
 };
 const UP = ['club100', 'tenm', 'vegas', 'main', 'evil'];
 export const FLOORS = {
-  club100: { label: '100M', name: TIERS.club100.name, gets: ['The throne room: white marble, purple felt, no max bet', 'Your name in platinum at every table'], door: 'casino-club100-enter' },
-  tenm: { label: '10M', name: TIERS.tenm.name, gets: ['Your name on a gold plate at every table', 'Dealers who know your name, and black and gold cards', 'Its own prize window, with the best things in the building', 'No max bet. You play with diamonds and gold bars'], door: 'casino-tenm-enter' },
-  vegas: { label: '100K', name: "Picky's Casino Las Vegas", gets: ['A ride to Las Vegas and its bigger tables: 5,000 is the smallest bet', 'A brass plate around your name'], door: 'casino-vip-enter' },
+  club100: { label: '100M+', name: TIERS.club100.name, gets: ['The throne room: white marble, purple felt, no max bet', 'Your name in platinum at every table'], door: 'casino-club100-enter' },
+  tenm: { label: '10M+', name: TIERS.tenm.name, gets: ['Your name on a gold plate at every table', 'Dealers who know your name, and black and gold cards', 'Its own prize window, with the best things in the building', 'No max bet. You play with diamonds and gold bars'], door: 'casino-tenm-enter' },
+  vegas: { label: '100K+', name: "Picky's Casino Las Vegas", gets: ['A ride to Las Vegas and its bigger tables: 5,000 is the smallest bet', 'A brass plate around your name'], door: 'casino-vip-enter' },
   main: { label: 'Street', name: 'The main floor', gets: ["Every game, and a shot at what's in the street window"] },
-  evil: { label: 'Down', name: "Evil Picky's Casino", gets: ['He sends for you. You don\'t ask'] },
+  evil: { label: 'Evil', name: "Evil Picky's Casino", gets: ['He sends for you. You don\'t ask'] },
 };
 /** Pure: how far this many Picky Bucks are from a floor (0 = there). */
 export const short = (k, total) => Math.max(0, (TIERS[k]?.at || 0) - Number(total || 0));
@@ -72,6 +72,7 @@ const CSS = `
 .pt-mt{position:absolute;left:10.4cqw;right:12cqw;top:50%;transform:translateY(-50%);text-align:center;font:500 3.2cqw/1.3 'Oswald',sans-serif;letter-spacing:.04em;color:#dfe4f2;text-shadow:0 1px 3px #000}
 .pt-w{position:absolute;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:translate(-50%,-100%)}
 .pt-w canvas{display:block;width:100%;height:100%;filter:drop-shadow(0 .6cqw .8cqw rgba(0,0,0,.6))}
+.pt-win{position:absolute;left:50%;top:-1cqw;transform:translateX(-50%);padding:.4cqw 1.2cqw;border-radius:.6cqw;background:#101013;color:#f4ead0;font:600 2.5cqw/1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .pt-shut{position:absolute;display:grid;place-items:center;background:#101013;color:#b9b2a2;font:500 2.8cqw/1 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase}
 .pt-car{position:absolute;display:grid;place-items:center;border-radius:.8cqw;border:.35cqw solid #d9b25a;background:linear-gradient(90deg,transparent 47%,#6d5520 47% 53%,transparent 53%),linear-gradient(180deg,#e9cf86,#a47a2c);box-shadow:0 0 0 .3cqw rgba(0,0,0,.4)}
 .pt-car .lv-face{width:5cqw;height:5cqw;font-size:2cqw}
@@ -140,7 +141,7 @@ function draw() {
     ${v.tower ? UP.map(k => floorHtml(k, fl[k], v)).join('') : ''}
     ${lord && v.tower ? `<span class="pt-flag" data-testid="tower-lord" style="left:${pc(AT.pole[0] + 0.004)};top:${pc(AT.pole[1])}"><small>The Lord</small>${esc(lord.name)}</span>` : ''}
     ${me && v.tower ? `<span class="pt-car" data-testid="tower-car" style="left:${pc(sh.x0 + 0.006)};width:${pc(sh.x1 - sh.x0 - 0.012)};height:7%;${carAt(me.floor)}"></span>` : ''}
-    ${['street', 'club'].map(w => (win ? `<button type="button" class="pt-w" data-win="${w}" data-item="${win[w]}" data-testid="tower-window-${w}" aria-label="${esc(`In the window: ${v.shelf.find(s => s.item === win[w]).name}`)}" style="left:${pc(AT.stands[w][0])};top:${pc(AT.stands[w][1] + 0.018)};width:${pc(STAND_W[w])};aspect-ratio:1"><canvas aria-hidden="true"></canvas></button>`
+    ${['street', 'club'].map(w => (win ? `<button type="button" class="pt-w" data-win="${w}" data-item="${win[w]}" data-testid="tower-window-${w}" aria-label="${esc(`In the window: ${v.shelf.find(s => s.item === win[w]).name}`)}" style="left:${pc(AT.stands[w][0])};top:${pc(AT.stands[w][1] + 0.018)};width:${pc(STAND_W[w])};aspect-ratio:1"><canvas aria-hidden="true"></canvas>${w === 'club' ? '<b class="pt-win">Win me</b>' : ''}</button>`
       : w === 'street' ? `<span class="pt-shut" style="left:${pc(AT.stands.street[0] - 0.15)};width:30%;top:${pc(AT.floors.main.tl[1])};height:3.6%">Closed</span>` : '')).join('')}</div>
     ${street ? `<button type="button" class="pt-line" data-testid="tower-line" data-item="${street.item}"><span><b>${esc(title(street.name))}</b><br>${v.today ? "You've won your prize for today. The next shot is tomorrow." : `Any hand, spin or roll ${club ? 'in here' : `of ${fmt(v.min)} or more`} has a 1 in ${fmt(v.odds)} shot at it.`}</span></button>` : ''}`;
   st.spins = [...el.querySelectorAll('.pt-w')].map(w => turntable(w.querySelector('canvas'), w.dataset.item, { small: true }));

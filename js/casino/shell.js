@@ -74,8 +74,7 @@ export const IDLE_LINES = {
   any: ['Welcome back. The house always wins, and today the house is me.',
     'Playoff team or not, in here everybody loses. Feels like home, right?'],
   out: ['Every chip you lose here is one less excuse you can make next season.',
-    'Picky Bucks are worth exactly what your picks were worth: nothing.',
-    'Bet big. You have nothing left to lose. Literally, standings-wise.'],
+    'Picky Bucks are worth exactly what your picks were worth: nothing.'],
   in: ['A playoff team in the Losers Casino. Save some of that luck for the playoffs.',
     'Shouldn\'t you be studying lines? {rival} is.'],
 };

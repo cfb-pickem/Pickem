@@ -147,8 +147,11 @@ begin
   end if;
 end $$;
 
--- As before, and a tax isn't something the house won.
-create or replace function public.casino_house() returns jsonb language sql stable security definer set search_path = public as $$
+-- As 20261229005000, and a tax isn't something the house won.
+create or replace function public.casino_house()
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
   with g as (
     select c.game, -sum(c.delta) as net
       from public.casino_ledger c
@@ -165,7 +168,7 @@ create or replace function public.casino_house() returns jsonb language sql stab
          + (select chips from sports) as chips)
   select jsonb_build_object(
     'net', coalesce((select sum(net) from g), 0) - (select chips from out),
-    'by_game', coalesce((select jsonb_object_agg(game, net - case when game = 'sportsbook' then (select chips from sports) else 0 end) from g), '{}'::jsonb));
+    'by_game', coalesce((select jsonb_object_agg(game, net - case when game = 'sportsbook' then (select chips from sports) else 0 end) from g where game not in ('plinko', 'rocket') or casino_lounge_open()), '{}'::jsonb));
 $$;
 
 do $$ declare f record; begin

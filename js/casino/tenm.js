@@ -124,8 +124,10 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
       lit = true;
       bar.innerHTML = `<div class="tm-pent${first && !reduced() ? ' is-dark' : ''}" data-testid="casino-tenm-inside"><div class="tm-pic"><img src="${PENTHOUSE}" width="1170" height="702" alt="The penthouse: a crystal chandelier, gold bars, champagne and the skyline">
           <b class="tm-name" data-testid="casino-tenm-plate" style="--fs:${Math.min(6.4, 41 / Math.max(4, name.length)).toFixed(2)}cqw">${esc(name)}</b></div>
-        <div class="tm-foot"><div><h2 class="tm-h">The $10 Million Club</h2><small>Your table, your name on it. No max bet. The smallest is one diamond (100,000).<span class="tm-rule"></span></small></div>
-        <button type="button" class="chh-out" data-testid="casino-tenm-leave">Main floor</button></div></div>`;
+        <div class="tm-foot"><div><h2 class="tm-h">The $10 Million Club</h2><small>No max bet. Smallest bet 100,000.<span class="tm-rule"></span></small></div>
+        <button type="button" class="chh-out" data-testid="casino-tenm-leave">Main floor</button></div>
+        <button type="button" class="tm-sit" data-testid="casino-tenm-sit">Sit at your table</button></div>`;
+      bar.querySelector('.tm-sit').addEventListener('click', () => document.querySelector('[data-tab="blackjack"]')?.click());
       if (first && !reduced()) setTimeout(() => bar.querySelector('.tm-pent')?.classList.remove('is-dark'), 350);
       warm('tenm');
       const out = bar.querySelector('.chh-out');
@@ -173,7 +175,7 @@ function listen() {
 }
 function ruleLine() {
   const el = document.querySelector('.tm-rule');
-  if (el) el.textContent = ranks()?.ladder ? ` At your own blackjack table the ${LADDER.tenm.rule.toLowerCase()}.` : '';
+  if (el) el.textContent = ranks()?.ladder ? ` The ${LADDER.tenm.rule.toLowerCase()} here.` : '';
 }
 function onBalance(e) {
   const n = Number(e.detail);
@@ -231,6 +233,8 @@ const CSS = `
 .tm-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;padding:.7rem .85rem .8rem}
 .tm-foot .tm-h{margin:0;font-size:1.25rem;color:#f0cf7f}
 .tm-foot small{display:block;margin:.25rem 0 0;color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35}
+.tm-sit{display:block;width:calc(100% - 1.7rem);min-height:50px;margin:0 .85rem .85rem;border:0;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:linear-gradient(180deg,#f0cf7f,#c08f35);color:#17130a;font:600 1.05rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.tm-sit:active{background:#b98a34}
 .tm-terms{font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e);font-variant-numeric:tabular-nums}
 .tm-foot .tm-terms{margin-top:.35rem;font-size:.8rem;color:#f0cf7f}
 body.cz-tenm{background:radial-gradient(120% 60% at 50% 0%,#1a2230,#05070b 65%) fixed,#05070b}

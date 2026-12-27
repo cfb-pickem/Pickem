@@ -31,8 +31,8 @@ export function words(n, v = {}) {
     rows: [['You today', `Under ${at}. Nothing is being taken`], ['Get back over it', 'And you see this again first, then it starts'], ['Who gets it', 'Nobody. That\'s the equality']], ok: 'Good to know' };
   return {
     kicker: `${n.back ? 'Back in' : n.new ? 'New in' : 'Welcome to'} the ${CLUB[n.tier]}`, rate,
-    body: `As long as you're worth ${at} or more, I'm taking ${rate} out of your balance every day, whether you show up or not. For income equality.${top ? ` It replaces the ${fmt(t.tenm)} you were paying downstairs.` : ''}`,
-    rows: [['First bill', `${dayName(n.first)}, 5 AM Central`], ['It stops', `When you're under ${at}`], ['I won\'t touch', `A live bet, or your last ${fmt(t.keep)}`], ['Who gets it', 'Nobody. That\'s the equality']],
+    body: `As long as you're worth ${at} or more, I'm taking ${rate} Picky Bucks out of your balance every day, whether you show up or not. For income equality.${top ? ` It replaces the ${fmt(t.tenm)} you were paying downstairs.` : ''}`,
+    rows: [['First bill', `${dayName(n.first)}, 5 AM Central`], top ? [`Under ${at}`, `Back to ${fmt(t.tenm)} a day`] : ['It stops', `Under ${at}, bets included`], ['I won\'t touch', `A live bet, or the last ${fmt(t.keep)} in your wallet`], ['Who gets it', 'Nobody. That\'s the equality']],
     level: level(n.tier, v), ok: 'Fine. Take it' };
 }
 /** Pure: the note afterwards. */

@@ -34,14 +34,14 @@ sw(true, 'tax'); sql(`insert into casino_tax_notices (user_id, tier, show_once) 
 await Promise.all([open(pa), open(pb), open(pc)]);
 ok(await paper(pa), 'exactly 10,000,000: the pop-up'); await pa.waitForTimeout(1100); await shot(pa, 't1-tax');
 let t = await pa.T('tax-paper').innerText();
-ok(/500,000/.test(t) && /worth 10,000,000 or more, I'm taking 500,000 out of your balance every day/i.test(t) && /income equality/i.test(t) && /First bill/i.test(t) && /5 AM Central/.test(t) && /smallest bet is 100,000/i.test(t), 'the amount, every day, until when, from when');
+ok(/500,000/.test(t) && /worth 10,000,000 or more, I'm taking 500,000 Picky Bucks out of your balance every day/i.test(t) && /income equality/i.test(t) && /First bill/i.test(t) && /5 AM Central/.test(t) && /smallest bet is 100,000/i.test(t), 'the amount, every day, until when, from when');
 ok(await pa.evaluate(() => { const r = document.querySelector('[data-testid="tax-ok"]').getBoundingClientRect(); return r.bottom <= innerHeight; }), 'the button is on the screen');
 await pa.waitForTimeout(400); ok(sql(`select count(*) from casino_tax_notices where user_id = '${A.id}' and seen_at is not null`) === '1', 'the server knows it was shown'); ok(bal(A) === 10000000, 'and took nothing');
 await pa.T('tax-ok').tap(); ok(!(await pa.T('tax-paper').count()), 'it goes away'); await open(pa); await none(pa, 'once');
 ok(await paper(pb), 'under the line, once'); await pb.waitForTimeout(1100); await shot(pb, 't2-under'); t = await pb.T('tax-paper').innerText();
 ok(/Nothing is being taken/.test(t) && !/First bill/i.test(t) && !/taking/.test(t), 'and it says so'); await pb.T('tax-ok').tap(); await open(pb); await none(pb, 'once for them too');
 ok(await paper(pc), '100 million'); await pc.waitForTimeout(1100); await shot(pc, 't3-club100'); t = await pc.T('tax-paper').innerText();
-ok(/1,000,000 out of your balance every day/i.test(t) && /replaces the 500,000/.test(t), 'its own rate, not on top'); await pc.T('tax-ok').tap();
+ok(/1,000,000 Picky Bucks out of your balance every day/i.test(t) && /replaces the 500,000/.test(t), 'its own rate, not on top'); await pc.T('tax-ok').tap();
 
 // ---- the bill
 const five = (d = 0) => sql(`select casino_tax_run((casino_chicago_day() + ${d} + time '05:00') at time zone 'America/Chicago')`);
