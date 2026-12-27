@@ -205,6 +205,6 @@ export const MORE = {
   'Back again? I never even dusted your plaque.': ['You are my best customer. I made a punch card.', 'Shall we skip the speech? No. I love the speech.', 'I moved your plaque closer to the window.'],
   'Sit! We are not savages. Well. One of us.': ['I hope you like soup. It is all soup.', 'You look thin. Eat. I like a slow one.'],
   'Nobody has ever made it to the stairs.': ['Wipe your FEET.', 'I am in my good robe, you monster.'],
-  'That is his house. The door is open. Suspicious? Yes.': ['There he is! He looks taller when he is mad!', 'Shh. SHH. That was me. Sorry.'],
+  'That is his house. The door is open. Suspicious? Yes.': ['Every light is on. That is ONE man. In EIGHT bathrooms.', 'Shh. SHH. That was me. Sorry.'],
   'Mind the gap!': ['Left foot is fine. Right foot is a waiver.', 'It passed inspection! I am the inspector!'],
 };
