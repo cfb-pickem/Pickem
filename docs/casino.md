@@ -594,7 +594,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
 `gen_random_bytes`, rejection sampled, no modulo bias). The page only sends the bet and the player's choices.
 
 - **Progressive jackpots** (`160000`): one casino-wide pool, `casino_jackpots`, four tiers.
-  Mini seed 1,000, must hit by 2,500 (0.30% of every bet); Minor seed 10,000, must hit by 25,000 (0.25%);
+  Mini seed 1,000, must hit by 2,500 (0.30% of every bet); Minor seed 10,000, must hit by 25,000 (0.25%): for bets
+  up to 1,000, bigger bets have their own pair (next point);
   Major seed 100,000 (0.20%); Grand seed 500,000 (0.25%). 1.0% of every slot and video poker bet feeds them.
   Mini and Minor drop at a hidden, random `hit_at` drawn at each reset (seed + 1 to must-hit-by), so a must-hit
   meter can't be timed. Major: a line of 4 Picky Crowns on Tailgate Inferno / Prospector's Gold (3 on Neon 7s),
@@ -605,6 +606,30 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   the reset meter). The lobby and machines show `casino_jackpots_view()` (polled every 12 s). Minor / Major / Grand
   hits become Picky group posts (`casino_jackpot_unposted`, key `casino-jackpot:<id>`), only with
   `PICKY_CASINO_GROUP_POSTS=1` (OFF).
+- **Mini and Minor by size of bet** (`20261227020000`, `casino_jackpots_big`): one pair for everybody meant a 600,000
+  bet put 1,800 in a Mini that must hit by 2,500, so it "hit" on every pull. Now a bet over 1,000 plays for a pair of
+  its own size, picked by the bet and nothing else (`casino_jp_scale`), in every room:
+
+  | Bet | Mini, from / must hit by | Minor, from / must hit by | Mini, about 1 pull in | Minor, about 1 pull in |
+  |---|---|---|---|---|
+  | up to 1,000 | 1,000 / 2,500 | 10,000 / 25,000 | 250 at 1,000; 2,500 at 100 | 3,000 at 1,000 |
+  | up to 10,000 | 10,000 / 25,000 | 100,000 / 250,000 | 500 at 5,000 | 6,000 at 5,000 |
+  | up to 100,000 | 100,000 / 250,000 | 1M / 2.5M | 1,000 at 25,000; 250 at 100,000 | 3,000 at 100,000 |
+  | up to 1M | 1M / 2.5M | 10M / 25M | 417 at 600,000 | 5,000 at 600,000 |
+  | up to 10M | 10M / 25M | 100M / 250M | 833 at 3M | 10,000 at 3M |
+  | up to 100M | 100M / 250M | 1B / 2.5B | 500 at 50M | 6,000 at 50M |
+  | up to 1B and over | 1B / 2.5B | 10B / 25B | 250 at 1B | 3,000 at 1B |
+
+  - So a Mini always pays at least the bet, a Minor at least ten bets (up to a billion a bet), and never more often than
+    about 1 pull in 250. The $100 Million Club needs nothing: its bets already have their sizes. One more size is one
+    more pair of rows.
+  - Return: a slice of 0.55% plus the seeds = 1.28% of the bet at every size (`rtp/jackpot-sizes.mjs`). Before, a small bet got the
+    same 1.28%, but the seeds stopped counting on big ones: 1.21% at 100,000, 1.02% at 600,000, 0.81% at 3M.
+  - One Major and one Grand for the whole house, as before.
+  - Undo at once, on the casino's database: `update public.casino_jackpots_big set is_open = false where scale > 1;`. Every bet
+    is back on the small pair, the page follows within a minute, and the big meters keep what's in them until it's `true` again.
+  - A machine's strip shows the pair the bet in the box plays for (`metersFor`), the lobby the one the room's minimum plays for.
+  - Tests: `run.sh jackpot_sizes`, `ui.test.mjs`, `e2e/jackpot-sizes.mjs local`.
 - **History**: `casino_results` + `casino_history(game)` (the caller's last 20); the page adds a session tally
   (sessionStorage) under each game. Classic and Video Slots share one. A spin whose answer is lost is looked up there
   until it is found (`lost()` in history.js) and the player is told "That spin went through: bet X, paid Y".

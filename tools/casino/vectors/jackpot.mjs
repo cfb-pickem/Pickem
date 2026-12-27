@@ -147,17 +147,18 @@ do $$
 declare uid uuid := '11111111-1111-1111-1111-111111111111'; bet bigint; w jsonb; i int; x jsonb; mini int := 0; minor int := 0;
 begin
   for i in 1 .. 4000 loop
-    bet := (array[1, 5, 25, 100, 500, 2500, 10000, 50000])[1 + public.casino_rand_int(8)];
+    bet := (array[5, 100, 1000, 1000, 10000, 10000, 100000, 100000])[1 + public.casino_rand_int(8)];
     w := public.casino_jp_contribute(uid, case when i % 2 = 0 then 'slots' else 'poker' end, bet);
     for x in select y from jsonb_array_elements(w) y loop
       perform pg_temp.check(x->>'how' = 'mystery' and x->>'tier' in ('mini', 'minor'), 'only mystery tiers fire on a plain bet');
       -- never past the cap: the rest of this bet's slice starts the next meter
-      perform pg_temp.check((x->>'amount')::bigint <= (select j.must_hit_by from public.casino_jackpots j where j.tier = x->>'tier'),
+      perform pg_temp.check((x->>'amount')::bigint <= (select j.must_hit_by * public.casino_jp_scale(bet) from public.casino_jackpots j where j.tier = x->>'tier'),
         format('%s paid %s, past must-hit-by', x->>'tier', x->>'amount'));
       if x->>'tier' = 'mini' then mini := mini + 1; else minor := minor + 1; end if;
     end loop;
     perform pg_temp.check(not exists (select 1 from public.casino_jackpots where must_hit_by is not null
-                            and not (amount < hit_at and hit_at <= must_hit_by and hit_at > seed)),
+                            and not (amount < hit_at and hit_at <= must_hit_by and hit_at > seed))
+      and not exists (select 1 from public.casino_jackpots_big where not (amount < hit_at and hit_at <= must_hit_by and hit_at > seed)),
       format('bet %s: a mystery meter is past its hit point', i));
   end loop;
   perform pg_temp.check(mini >= 5, format('minis hit: %s', mini));
