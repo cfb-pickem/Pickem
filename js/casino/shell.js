@@ -17,6 +17,7 @@ import { startPresence } from './presence.js';
 import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
+import { startWall } from './wall.js';
 import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
@@ -61,6 +62,7 @@ const GAMES = {
   racing: () => import('./racing.js'),
   sportsbook: () => import('./sportsbook.js'),
   leaderboard: () => import('./leaderboard.js'),
+  ten: () => import('./ten.js'),
 };
 
 export const IDLE_LINES = {
@@ -574,7 +576,7 @@ function feedLine(r) {
   if (r.game === 'promo') return `${who} cashed one of Picky's offers: ${fmt(r.delta)}. Picky wants it back.`;
   if (r.game === 'daily') return `${who} opened Picky's daily chest: ${fmt(r.delta)}. Same time tomorrow.`;
   if (r.game === 'bowl') return `${who} cashed a Bowl Night bonus: ${fmt(r.delta)}.`;
-  return `${who} cashed ${fmt(r.delta)} at ${GAME_NAMES[r.game] || r.game}.`;
+  return `${who} ${r.net ? `won ${fmt(r.net)}` : `cashed ${fmt(r.delta)}`} at ${GAME_NAMES[r.game] || r.game}.`;   // net: without the stake that came back
 }
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -677,6 +679,7 @@ export async function startCasino() {
   import('./escape.js').then(m => m.default($('cz-escape'), casinoApi)).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
   startBowls(casinoApi);
+  startWall(casinoApi, { openTab });
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
   startJackpots(casinoApi);
   refreshFeed();

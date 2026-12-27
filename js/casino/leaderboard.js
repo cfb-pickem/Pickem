@@ -29,10 +29,16 @@ const CSS = `
 .clb-title{font:600 1.05rem/1.1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
 .clb-updated{font-size:.75rem;color:var(--cz-muted,#a29d8e);white-space:nowrap}
 .clb-rule{margin-bottom:.75rem;font-size:.875rem;color:var(--cz-ivory,#efe8d6)}
-.clb-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.5rem}
-.clb-row,.clb-house{display:grid;grid-template-columns:2.25rem 1fr auto;column-gap:.5rem;row-gap:.25rem;align-items:center;padding:.5rem .75rem;
+.clb-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem}
+.clb-row,.clb-house{display:grid;grid-template-columns:2.25rem 1fr auto;column-gap:.5rem;row-gap:.25rem;align-items:center;min-height:46px;padding:.5rem .75rem;
   border-radius:var(--cz-r-sm,6px);background:var(--cz-panel-2,#1a201c);border:1px solid var(--cz-line,rgba(233,222,193,.14))}
 .clb-row.is-me{border-color:var(--cz-line-strong,rgba(201,162,74,.6))}
+.clb-row{position:relative;padding-right:1.9rem}
+.clb-row:not(.is-open)>:is(.clb-stats,.clb-plays,.clb-prog){display:none}
+.clb-more{position:absolute;inset:0;border:0;border-radius:inherit;background:none;cursor:pointer}
+.clb-more::after{content:'';position:absolute;right:.8rem;top:1.15rem;width:7px;height:7px;border:solid var(--cz-muted,#a29d8e);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.clb-row.is-open .clb-more::after{transform:rotate(-135deg);top:1.35rem}
+button.clb-tag{position:relative}
 .clb-rank{font:600 1.1rem/1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-ivory,#efe8d6);text-align:center}
 .clb-lord{font:500 .62rem/1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
 .clb-who{min-width:0}
@@ -65,7 +71,7 @@ button.clb-tag::after{content:'›';margin-left:.25rem}
 .clb-club-h{font:500 .62rem/1 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
 .clb-club-n{font:500 .875rem/1.2 'Oswald',sans-serif;color:var(--cz-ivory,#efe8d6)}
 .clb-club-sep{color:var(--cz-muted,#a29d8e)}
-@media (max-width:480px){.clb{padding:.75rem}.clb-row,.clb-house{grid-template-columns:2rem 1fr auto;padding:.5rem}.clb-bal{font-size:1.15rem}.clb-house-face{width:2rem}}
+@media (max-width:480px){.clb{padding:.75rem}.clb-row,.clb-house{grid-template-columns:2rem 1fr auto;padding:.5rem}.clb-row{padding-right:1.9rem}.clb-bal{font-size:1.15rem}.clb-house-face{width:2rem}}
 `;
 
 function injectOnce() {
@@ -148,12 +154,15 @@ function tagHtml(p) {
   return b ? `<span class="clb-tag" data-testid="${b[1]}">${esc(b[2])}</span>` : '';
 }
 
-export function rowHtml(p) {
+// One line a player; tap it for the rest (open: his stats are out). Over 1,000,000 without the crown, what's left is the Lord's balance.
+export function rowHtml(p, { lord = null, open = false } = {}) {
+  const gap = !p.is_lord && lord && Number(p.progress) >= 100 ? Number(lord.balance) + 1 - Number(p.balance) : 0;
   const prog = p.is_lord
     ? '<span class="clb-pct">Crowned</span>'
-    : `<span class="clb-pct">${pct(p.progress)} to the crown</span>`;
+    : `<span class="clb-pct">${gap > 0 ? `${fmt(gap)} more takes the crown` : `${pct(p.progress)} to the crown`}</span>`;
   const fill = Math.min(100, Number(p.progress) || 0);
-  return `<li class="clb-row${p.is_me ? ' is-me' : ''}${p.is_lord ? ' is-lord' : ''}${p.diamond ? ' is-diamond' : ''}${p.tier === 'black' ? ' is-black' : ''}" data-testid="leaderboard-row" data-team-id="${esc(p.team_id)}">
+  return `<li class="clb-row${p.is_me ? ' is-me' : ''}${p.is_lord ? ' is-lord' : ''}${p.diamond ? ' is-diamond' : ''}${p.tier === 'black' ? ' is-black' : ''}${open ? ' is-open' : ''}" data-testid="leaderboard-row" data-team-id="${esc(p.team_id)}">
+    <button type="button" class="clb-more" data-more aria-expanded="${open}" aria-label="${esc(p.name)}'s stats" data-testid="leaderboard-more"></button>
     <div class="clb-rank" data-testid="leaderboard-rank">${p.is_lord ? '<span class="clb-lord" data-testid="leaderboard-lord-mark" title="The Lord">Lord</span>' : esc(p.rank)}</div>
     <div class="clb-who"><span class="clb-name" data-testid="leaderboard-name">${esc(p.name)}</span>${tagHtml(p)}</div>
     <div class="clb-bal" data-testid="leaderboard-balance">${fmt(p.balance)}</div>
@@ -204,6 +213,7 @@ export default function mount(el, casino) {
     }
   });
   let busy = false;
+  const open = new Set();   // whose stats are out, kept across the minute's repaint
 
   async function refresh() {
     if (busy || document.hidden || el.closest('[hidden]')) return;
@@ -222,7 +232,7 @@ export default function mount(el, casino) {
     const byTeam = new Map((badges || []).map(x => [String(x.team_id), x]));
     const ps = ordered(b && b.players).map(p => ({ ...p, badges: byTeam.get(String(p.team_id)) }));
     house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
-    list.innerHTML = ps.length ? ps.map(p => rowHtml(p)).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
+    list.innerHTML = ps.length ? ps.map(p => rowHtml(p, { lord: b.lord, open: open.has(String(p.team_id)) })).join('') : '<li class="clb-empty">Nobody has walked in yet.</li>';
     rule.textContent = b && b.lord
       ? `${b.lord.name} is the Lord with ${fmt(b.lord.balance)}. Hit 1,000,000 and pass the Lord to take the crown.`
       : RULE;
@@ -235,6 +245,14 @@ export default function mount(el, casino) {
   refresh();
   every(POLL_MS, refresh);
   document.querySelector('[data-tab="leaderboard"]')?.addEventListener('click', () => setTimeout(refresh, 0));
-  el.addEventListener('click', e => { if (e.target.closest('[data-benefits]')) openBenefits(); });
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-benefits]')) { openBenefits(); return; }
+    const more = e.target.closest('[data-more]');
+    if (!more) return;
+    const li = more.closest('.clb-row'), id = li.dataset.teamId, on = !open.has(id);
+    if (on) open.add(id); else open.delete(id);
+    li.classList.toggle('is-open', on);
+    more.setAttribute('aria-expanded', String(on));
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }

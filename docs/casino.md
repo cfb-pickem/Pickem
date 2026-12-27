@@ -84,7 +84,7 @@ Public rule (Charlie, 2026-12-10): the first player whose wallet reaches
 
 Casino balances are public (Charlie, 2026-12-10). The first tab on casino.html (and the default when it opens)
 lists every wallet ranked by balance, ties in a stable order (higher peak, then name), progress as one decimal ("<0.1%" tiny, "0%" none) (`js/casino/leaderboard.js`, polls every
-10 s while open). `casino_leaderboard()` (security definer, read-only, EXECUTE
+minute while open; a row is one line, tapped open for the stats). `casino_leaderboard()` (security definer, read-only, EXECUTE
 for anon + authenticated) returns `{lord_at, lord, players: [{rank, team_id,
 name, balance, peak, broke, biggest_win, progress, is_lord, commissioner,
 is_me}]}` and nothing else: no user ids, notes or seats. Wallet / ledger RLS is
@@ -795,8 +795,8 @@ spin"). Every casino message goes through ONE line that never covers the game.
 ### The lobby, the rooms and the game tabs, at every width (2026-12-23, `casino.html`)
 
 - One order on phone and desktop, set with flex `order` in `casino.html`: room bar, tabs, the room I'm in, offers, Bowl
-  Night, the holiday card, "Other rooms" with one row per door, then the Diamond banner, the Lord, jackpots, who's here
-  and the board. Before this the doors sat in three places and looked like three different things.
+  Night, the holiday card, "Other rooms" with one row per door, then the Diamond banner, the Lord, jackpots, the House
+  Records, who's here, the floor feed and the board (Picky's Ten sits with the offers). Before this the doors sat in three places and looked like three different things.
 - A game tab shows only the room bar, the tabs and the game. On a wide screen every tab used to open on the same lobby,
   with its game below the fold.
 - A room door is a compact row (`.is-door`): its painted plate, its name, one line, "Go in". The room I'm in is a painted
@@ -1287,6 +1287,35 @@ an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`)
 - Tests: `tools/casino/sql/home.test.sql`, `tools/casino/home.test.sh` (moves there and back, a broken copy), `tools/casinoHome.test.mjs`, `server/test_casino_db.py`.
 - Watchdog: uptime service `casino-disk`. At zero the casino gets slow and football doesn't notice.
 
+## Picky's Ten and the House Records (2026-12-26, migration 20261227000000, `js/casino/ten.js`, `wall.js`)
+
+Charlie: study real casinos and make this one as hard to put down. Four agents read up on floors, slots, tables and clubs; what got built is the part that's
+fun (a daily event, rivalry, names on a wall, wins that sound like their size), not the part that's a trick. **House rules for anything added later:** no faked or
+steered near-misses, no party for a payout under the bet, the same published odds for everybody, no made-up countdowns, no "come back" guilt, nothing aimed at
+somebody on a losing run, every sound mutable.
+
+**Picky's Ten.** One blackjack contest a day, 5 AM to 5 AM Chicago. Everybody starts with 1,000 points and gets the same ten hands; bets 50 to 500 points, hit, stand,
+double, split, the table's rules without insurance and surrender. Most points takes the day.
+- **Points, not Picky Bucks, and no chip prize.** No wallet or ledger row moves. The cards are the same for everybody, so a prize could be farmed: a second login looks
+  first. The title is the prize. Don't add one without solving that.
+- Fair by design: my cards and the dealer's come off two piles of one six-deck shuffle, so what I do never changes what the dealer gets. `casino_ten_days.shoes` never leaves the server.
+- Nobody sees anybody's score or cards before their own ten are played (`casino_ten_view`): the lobby only says how many have finished. After that the board opens, with everybody's
+  hands next to mine. A run that isn't finished doesn't count, and nobody is reminded of it.
+- Opens as `#ten` from its lobby row (not an eighth tab). A reload, or a lost answer, lands back on the same hand.
+- RPCs: `casino_wall()` (both halves, one read), `casino_ten_bet(points)`, `casino_ten_act('hit'|'stand'|'double'|'split')`; all through `casino_require_loser()`.
+
+**House Records.** Who holds what, this week (Monday to Sunday, Chicago) and ever: the Ten's best score, blackjack wins in a row (a push keeps the run), biggest slot hit as a multiple of the
+bet (what the machine paid, no jackpots or bonuses), biggest single win, most cards in a winning hand. Rounds of 100 and up. Multiples and runs, so a balance of 5,000 can hold one.
+- A trigger on `casino_results` (`casino_record_trg`): one small write a blackjack hand (`casino_streaks`), one more when a mark falls. It never waits for a lock and swallows its own errors,
+  so it can't hold up or break a payout; `casino_records_rebuild()` picks up anything it skipped. Test players (`casino_human.how = 'test'`) hold nothing.
+- The page says a new mark once, after the reveal, to whoever set it (an all-time one, or a week's one taken from somebody). Nobody is told they lost one.
+
+**The lobby** opens with the Ten, the floor feed comes before the board, a player is one line (tap for the rest), and the feed says what was won without the stake
+(`net` in `casino_feed()`). Over a million without the crown, the row says what's really left: the Lord's balance.
+
+Off: `tools/casino/fun.sh off ten`, `off records` (scores are kept); `fun.sh status`, `fun.sh rebuild`.
+Tests: `tools/casino/run.sh ten records`, `node tools/casino/e2e/fun.mjs local`, `fun-smoke.mjs prod`.
+
 ## What a call costs
 
 The database is Supabase's free size: 407 MB of memory, already full, so the box swaps to disk and its disk budget is
@@ -1332,6 +1361,7 @@ Charlie wanted it back at once: don't close all of it again without his word. Ea
 | Texas Hold'em | `games.sh close holdem` | `games.sh open holdem` |
 | Playing together: shared blackjack and race tables, who's here, joining a friend, table chat | `games.sh close floor` | `games.sh open floor` |
 | Races, blackjack | `games.sh close race`, `blackjack` | `games.sh open ...` |
+| Picky's Ten, the House Records | `fun.sh off ten`, `off records` | `fun.sh on ...` |
 
 - The house (`casino_house(true|false)`): `casino_require_loser()` refuses everybody with nothing out. Somebody with a hand, a table or an open bet gets in, to that only. The page is one line
   and asks for nothing after it; a page that was open reloads into it. Open offers and running bonus clocks stand still (moved a year ahead, moved back on opening), and a daily streak that was
