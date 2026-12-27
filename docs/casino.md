@@ -1513,6 +1513,11 @@ A small program on the Mac (com.pickem.casino-security, every five minutes, no C
 request log. What counts as cheating and where the lines are is NOT in this repo, because the repo is public: the rules, their tests and
 the dry run over all of real play are in `~/cfb-pickem-private/casino-security/` (README there). In general terms:
 
+**Where it stands:** live since 12-27, watching from 12:46 AM CT and punishing by itself from 1:14 AM. By itself: self-declared bots, late sports bets, card counting.
+On real play (14,729 rounds, 24,713 ledger rows, 13,497 signed-in requests, 10 players) those three flagged nobody; late bets had only 3 real tickets to be
+tried on. Waiting for Charlie's yes, or only written down: everything else in the table. In its first minutes the "overpaid" rule was wrong about Clam (five slot jackpots
+paid correctly, older than the desk's first read). Nothing was shown, taken or texted; it's fixed, tested, and case 4 is closed as a no.
+
 | What | What happens |
 |---|---|
 | A program that says it's a bot trying to bet on somebody's login | by itself: the back room |
@@ -1544,7 +1549,9 @@ again; some players do it dozens of times a day. The posted rules allow it, so n
 invitation then comes without the gift and says so); `security.sh gift off` is how it is now.
 
 **Tests:** `tools/casino/run.sh security`, `e2e/backroom.mjs` (local), and in the private folder `test_rules.py` (a staged cheat and an honest lookalike per rule),
-`test_desk.sh <stack port>` (the whole round on a local copy), `dryrun.py` (all of history).
+`test_desk.sh <stack port>` (the whole round on a local copy), `dryrun.py` (all of history, and the desk started cold at 59 moments of it), `replay_live.py` (the live
+feed, reads only). On production: `e2e/backroom-smoke.mjs prod` (one zz player, cleans up). The first two and the smoke flip the same switch: one at a time per stack.
+The uptime watchdog restarts the desk if it goes quiet (`casino-security`).
 
 ## What a call costs
 
