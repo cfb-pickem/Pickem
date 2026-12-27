@@ -183,7 +183,8 @@ const CSS = `
   /* the race on one screen: picture, cameras, call, your bets, all six horses */
   .chr-wrap .chr-lead.is-order{height:calc(6 * 1.72rem)}.chr-wrap .is-order .chr-lp{height:1.6rem;font-size:.78rem;gap:.35rem;padding:0 .45rem;transform:translateY(calc(var(--r) * 1.72rem))}
   .chr-wrap .is-order .chr-sw{width:19px;height:19px;font-size:.74rem;line-height:17px}
-  .chr-wrap .is-order .chr-lp em{width:1.6rem}.chr-wrap .is-order .g{width:3.75rem;font-size:.72rem}
+  .chr-wrap .is-order .chr-lp em{width:1.6rem}.chr-wrap .is-order .g{width:4rem;font-size:.72rem}
+  .is-order .y{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}   /* no room beside the odds: the brass row says it, and a screen reader still does */
   .chr-ride{margin:.25rem 0;padding:.25rem .5rem}.chr-ride-t{min-height:1.45rem}.chr-camb{min-height:40px}
   .chr-wrap{padding-bottom:.3rem}.chr-credit{margin:.7rem 0 .2rem}
 }
@@ -830,7 +831,7 @@ export default function mount(el, casino) {
       leadKey = key; gapAt = 0;
       leadEl.className = 'chr-lead is-order';
       const fav = favoriteOf(v.horses);
-      leadEl.innerHTML = v.horses.map(h => `<div class="chr-lp${mineSet.has(h.n) ? ' chr-me' : ''}" data-n="${h.n}"><em></em>${sw(h)}${silksSvg(looksOf(h, h.n), 20)}<span class="n">${mineSet.has(h.n) ? 'YOU: ' : ''}${esc(h.name)}</span><span class="o${h.n === fav ? ' is-fav' : ''}">${h.n === fav ? '<i>FAV</i>' : ''}${oddsText(h.num, h.den)}</span><span class="g"></span></div>`).join('');
+      leadEl.innerHTML = v.horses.map(h => `<div class="chr-lp${mineSet.has(h.n) ? ' chr-me' : ''}" data-n="${h.n}"><em></em>${sw(h)}${silksSvg(looksOf(h, h.n), 20)}<span class="n">${mineSet.has(h.n) ? '<span class="y">YOU: </span>' : ''}${esc(h.name)}</span><span class="o${h.n === fav ? ' is-fav' : ''}">${h.n === fav ? '<i>FAV</i>' : ''}${oddsText(h.num, h.den)}</span><span class="g"></span></div>`).join('');
     }
     const now = Date.now(), gaps = !gate && (official || now - gapAt > 600 || st[0] !== gapLead);
     if (gaps) { gapAt = now; gapLead = st[0]; }
