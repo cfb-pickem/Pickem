@@ -1407,7 +1407,7 @@ Not a goal: more minutes from anybody who's losing. If the Punishment is closed 
 Tests: `tools/casino/run.sh punish margin margin_holes club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
 
 
-## The Members' Lounge and Picky's Store (2026-12-26, migration 20261228000000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
+## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
 
 Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
 
@@ -1430,7 +1430,7 @@ change (never counting a rocket in the air as "riding") waits for his next relea
 
 **An order becomes a pass** by itself. The shop's message goes to the edge function `merch-order`, which hands it byte for byte to `casino_merch_hook()`: signature (HMAC, key in Vault), is it our shop, then the order is
 read back from the shop's own API, because a message is only a hint. Paid means it went to print. The buyer's email matches a login: pass given. It doesn't: the order waits for its number and email at the lounge door
-(`casino_lounge_claim`, ten tries a day). One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
+(`casino_lounge_claim`, through the casino's own door, ten tries a day). If the shop names no buyer email at all, its own 24-character order id is enough by itself: once, league members only, and `lounge.sh gift`/`end` settles a mix-up. One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
 Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_hook`.
 
 **The store** is a Printify Pop-Up Store: no monthly fee, takes the cards at its own checkout, prints, ships, answers support, pays out monthly. `store.html` lists what `casino_store()` says, and goes home when it says nothing;
