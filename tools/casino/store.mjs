@@ -56,6 +56,9 @@ export function place(a, [fw, fh, x, y], W, H) {
 /** Left for the seller, in dollars, counting everything against us: 10.25% tax on making and mailing it, 2.9% + 30c for the card. */
 export const profit = (price, cost, ship) => price - cost - 0.1025 * (cost + ship) - 0.029 * (price + ship) - 0.3;
 
+/** The picture on our page: the shop's own first one, but for art on two sides (a mug) that one is the blank middle, so its left side. */
+export const pic = (it, images) => ([it.fit[2]].flat().length > 1 && images.find(i => /camera_label=left/.test(i.src)) || images.find(i => i.is_default) || images[0]).src;
+
 async function product(shop, it, have, draft) {
   const cat = await api('GET', `/catalog/blueprints/${it.blueprint}/print_providers/${it.provider}/variants.json`);
   const vs = cat.variants.filter(v => Object.entries(it.only).every(([k, re]) => v.options[k] == null || new RegExp(re).test(v.options[k].replace(/[″”]/g, '"'))));
@@ -92,7 +95,7 @@ async function product(shop, it, have, draft) {
     if (!live()) return { it, stuck: true };
   }
   const max = Math.max(...variants.map(v => v.price)) / 100;
-  return { it, url: p.external.handle, variant: variants[0].id, product: p.id, img: (p.images.find(i => i.is_default) || p.images[0]).src, price: max > it.price ? `$${it.price} to $${max}` : `$${it.price}` };
+  return { it, url: p.external.handle, variant: variants[0].id, product: p.id, img: pic(it, p.images), price: max > it.price ? `$${it.price} to $${max}` : `$${it.price}` };
 }
 
 /** A buyer's own steps on a phone, up to the card form, for each item. Types nothing and pays nothing. What's wrong, or null. */

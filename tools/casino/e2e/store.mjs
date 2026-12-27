@@ -46,7 +46,7 @@ const answer = async (q, path, b) => {
   if (path === '/v1/uploads/images.json') return { id: `img${++n}` };
   if (p.startsWith('/products.json')) {
     if (m === 'GET') return { data: shop.products };
-    const o = { id: `prod${++n}`, title: b.title, description: b.description, blueprint_id: b.blueprint_id, print_areas: b.print_areas, images: [{ src: 'https://img.example.test/pic.png', is_default: true }],
+    const o = { id: `prod${++n}`, title: b.title, description: b.description, blueprint_id: b.blueprint_id, print_areas: b.print_areas, images: ['front', 'left'].map(c => ({ src: `https://img.example.test/pic.png?camera_label=${c}`, is_default: c === 'front' })),
       variants: b.variants.map(v => ({ ...v, title: variants.find(z => z.id === v.id).title, cost: cost(b.blueprint_id) + (/[23]XL/.test(variants.find(z => z.id === v.id).title) ? 240 : 0), is_available: true })) };
     shop.products.push(o); return o;
   }
@@ -117,6 +117,7 @@ try {
   ok(shop.products.length === many && shop.hooks.length === 4, `after every run: ${shop.products.length} products, ${shop.hooks.length} connections, nothing twice`);
   r = await run(['go']); ok(r.code === 0 && isOpen() && shop.products.length === many && shop.hooks.length === 4, 'go: open, still nothing twice');
   if (!process.env.STORE_ITEMS) { r = await run(['go'], list.map(i => i.id === 'mug' ? { ...i, price: 16 } : i)); items(); ok(r.code === 0 && sql("select price from casino_store_items where id = 'mug'") === '$16' && shop.products.length === many, `a new price: on the shop's page and ours ${r.code ? r.t : ''}`); }
+  ok(sql("select string_agg(id || ' ' || split_part(img, '=', 2), ', ' order by id) from casino_store_items where id in ('mug', 'shirt')") === 'mug left, shirt front', 'the mug shows the side with the art on it');
   const tee = shop.products[0], p = t => tee.variants.find(v => t.test(v.title)).price; ok(p(/ S$/) === 2200 && p(/ 3XL$/) === 2500, 'the big sizes carry what they cost');
   ok(tee.print_areas.length === 1 && tee.print_areas[0].variant_ids.length === 6 && shop.products[1].print_areas[0].placeholders[0].images.length === 2, 'six shirts share a print, the mug has it on both sides');
   ok(!/secret|token/i.test(r.t) && !r.t.includes(shop.hooks[0].secret), 'and no key in what it says');
