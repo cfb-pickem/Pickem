@@ -220,6 +220,18 @@ export function dealerAt(tableId, serverMs) {
   return (((slot * 2 + Number(tableId || 0)) % n) + n) % n;   // 2 and 5 are coprime: every shift is someone new
 }
 
+// Any dealer, to a $10 Million Club member (rank.js): they know the name. Everybody at the table hears it.
+export const CLUB_LINES = {
+  hello: ['Good evening, {you}. Your chair is warm.', '{you}. We kept your seat for you.', 'Sit up straight, everybody. {you} is here.'],
+  turn: ['Whenever you like, {you}.', 'No rush, {you}. We can wait.', 'Your move, {you}. Take your time.'],
+  player_bj: ['Blackjack, {you}. Naturally.', 'Blackjack. Of course it is, {you}.'],
+};
+export function clubLine(ev, seed, you) {
+  const ls = CLUB_LINES[ev];
+  let h = 0;
+  for (const c of `${seed}:${ev}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return ls[h % ls.length].replace('{you}', you);
+}
 export function line(i, ev, seed, vars = {}) {
   const ls = (DEALERS[i] && DEALERS[i].lines[ev]) || [];
   if (!ls.length) return '';

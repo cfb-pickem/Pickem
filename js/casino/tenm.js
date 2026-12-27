@@ -263,6 +263,9 @@ body.cz-tenm .cz-panel{border-radius:var(--cz-r,10px);padding:.5rem;
   background:radial-gradient(ellipse at 50% 20%,#7a5c16,#4a370c 60%,#2a1f07);border:2px solid rgba(207,239,255,.7);
   box-shadow:inset 0 0 40px rgba(0,0,0,.45)}   /* gold-leaf felt with a crystal rim (the table, not chrome) */
 body.cz-tenm .cbj{--felt:#5c4510}
+body.cz-tenm :is(.cbj-card,.che-card,.cpk-card){box-shadow:0 0 0 1.5px #d9b25a,0 4px 8px rgba(0,0,0,.5)}   /* gilt edges */
+body.cz-tenm :is(.cbj-back,.che-card.back,.che-card .bk){background:radial-gradient(circle at 50% 50%,#f3d68a 0 9%,#0d0d10 10% 17%,#c79b3b 18% 20%,transparent 21%),repeating-linear-gradient(45deg,transparent 0 6px,rgba(217,178,90,.75) 6px 7px),repeating-linear-gradient(-45deg,transparent 0 6px,rgba(217,178,90,.75) 6px 7px),#0d0d10;border-color:#d9b25a}
+body.cz-tenm .cbj-back::after{border-color:#d9b25a}
 .tm-chandelier{position:absolute;top:-.6rem;left:50%;width:clamp(150px,44vw,240px);aspect-ratio:240/150;transform:translateX(-50%);pointer-events:none;
   filter:drop-shadow(0 0 14px rgba(207,239,255,.55))}   /* the chandelier's own light (art) */
 .tm-tower{position:fixed;bottom:2vh;width:clamp(34px,9vw,90px);aspect-ratio:1/2;z-index:2;pointer-events:none}

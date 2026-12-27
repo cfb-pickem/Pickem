@@ -18,6 +18,7 @@ import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
 import { startWall } from './wall.js';
+import { startTower } from './tower.js';
 import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
@@ -679,6 +680,7 @@ export async function startCasino() {
   import('./escape.js').then(m => m.default($('cz-escape'), casinoApi)).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
   startBowls(casinoApi);
+  startTower(casinoApi);
   startWall(casinoApi, { openTab });
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
   startJackpots(casinoApi);

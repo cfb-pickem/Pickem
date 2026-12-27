@@ -30,6 +30,8 @@ begin
   -- 3
   update zz_rand set n = 0; perform pg_temp.play(A, 100);
   perform pg_temp.check(pg_temp.owner('toilet') = na and pg_temp.win('street') = 'duck' and pg_temp.win('club') = 'diamond', 'A has the toilet, the duck is up');
+  v := casino_prizes();
+  perform pg_temp.check((select count(*) = 8 and count(*) filter (where s->>'owner' is not null) = 1 and count(*) filter (where (s->>'me')::boolean) = 1 from jsonb_array_elements(v->'shelf') s), 'the shelf: one owned, seven nobody''s');
   -- 4
   perform pg_temp.play(A, 100); perform pg_temp.check((select count(*) from casino_prize_wins) = 1, 'one a day');
   perform pg_temp.play(B, 100); perform pg_temp.check(pg_temp.owner('duck') = nb and pg_temp.win('street') = 'truck', 'B has the duck');
@@ -41,6 +43,8 @@ begin
   -- his own thing comes up again: it stays his
   update casino_prize_wins set at = at - interval '1 day'; perform pg_temp.play(B, 100);
   perform pg_temp.check(pg_temp.owner('duck') = nb and (select from_user from casino_prize_wins order by id desc limit 1) is null, 'won it twice');
+  perform casino_test.as_user(B); update casino_prize_wins set seen_at = now() where id < (select max(id) from casino_prize_wins);
+  perform pg_temp.check((casino_prizes()#>>'{mine,again}')::boolean, 'and it says so'); perform casino_test.as_user(A); update casino_prize_wins set seen_at = null;
   -- the club's window: only from the Club
   update casino_wallets set balance = 10000000, room = 'tenm' where user_id = A; select sum(balance) into chips from casino_wallets;
   update casino_prize_wins set at = at - interval '1 day'; perform pg_temp.play(A, 100000);

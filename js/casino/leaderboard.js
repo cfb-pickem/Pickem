@@ -20,6 +20,7 @@ import { freshShell } from './fresh.js';
 import { openBenefits } from './diamond.js';
 import { PICKY_SVG } from './shell.js';
 import { afterReveal } from './hold.js';
+import { plate } from './rank.js';
 
 const RULE = "Everybody's Picky Bucks, live. Hit 1,000,000 to take the crown.";
 const POLL_MS = BACKGROUND_MS;   // casino_leaderboard is the priciest RPC; the tab click + tab focus refresh right away
@@ -164,7 +165,7 @@ export function rowHtml(p, { lord = null, open = false } = {}) {
   return `<li class="clb-row${p.is_me ? ' is-me' : ''}${p.is_lord ? ' is-lord' : ''}${p.diamond ? ' is-diamond' : ''}${p.tier === 'black' ? ' is-black' : ''}${open ? ' is-open' : ''}" data-testid="leaderboard-row" data-team-id="${esc(p.team_id)}">
     <button type="button" class="clb-more" data-more aria-expanded="${open}" aria-label="${esc(p.name)}'s stats" data-testid="leaderboard-more"></button>
     <div class="clb-rank" data-testid="leaderboard-rank">${p.is_lord ? '<span class="clb-lord" data-testid="leaderboard-lord-mark" title="The Lord">Lord</span>' : esc(p.rank)}</div>
-    <div class="clb-who"><span class="clb-name" data-testid="leaderboard-name">${esc(p.name)}</span>${tagHtml(p)}</div>
+    <div class="clb-who"><span class="clb-name" data-testid="leaderboard-name">${plate(p.name)}</span>${tagHtml(p)}</div>
     <div class="clb-bal" data-testid="leaderboard-balance">${fmt(p.balance)}</div>
     <div class="clb-stats">
       <span>Peak <b data-testid="leaderboard-peak">${fmt(p.peak)}</b></span>
@@ -212,7 +213,7 @@ export default function mount(el, casino) {
       adminOut.textContent = err.message;
     }
   });
-  let busy = false;
+  let busy = false, last = null;
   const open = new Set();   // whose stats are out, kept across the minute's repaint
 
   async function refresh() {
@@ -229,6 +230,7 @@ export default function mount(el, casino) {
     }
   }
   function paint(b, badges) {
+    last = [b, badges];
     const byTeam = new Map((badges || []).map(x => [String(x.team_id), x]));
     const ps = ordered(b && b.players).map(p => ({ ...p, badges: byTeam.get(String(p.team_id)) }));
     house.innerHTML = (b && b.house ? houseHtml(b.house) : '') + clubHtml(ps);
@@ -244,6 +246,7 @@ export default function mount(el, casino) {
 
   refresh();
   every(POLL_MS, refresh);
+  document.addEventListener('casino:ranks', () => { if (last) afterReveal('leaderboard', () => paint(...last)); });   // name plates (rank.js)
   document.querySelector('[data-tab="leaderboard"]')?.addEventListener('click', () => setTimeout(refresh, 0));
   el.addEventListener('click', e => {
     if (e.target.closest('[data-benefits]')) { openBenefits(); return; }

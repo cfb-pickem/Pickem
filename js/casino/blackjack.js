@@ -13,7 +13,8 @@ import { cardRank, cardSuit, handTotal, isRed, RANKS, SUITS } from './blackjackL
 import { freshShell } from './fresh.js';
 import { mark } from './pulse.js';
 import { tableLink, chips, anim, RING, ringTick, injectLiveCss, face, rollNums, delta } from './live.js';
-import { dealerStage, dealerAt, line, handoffText } from './dealer.js';
+import { dealerStage, dealerAt, line, clubLine, handoffText } from './dealer.js';
+import { plate, tierOf } from './rank.js';
 import { getStanding, linesFor } from './standing.js';
 import { PACE, balanceAfterResult, reducedMotion } from './pace.js';
 import { EASE } from './fx.js';
@@ -747,7 +748,7 @@ export default function mount(el, casino) {
   // the dealer (dealer.js): who's dealing, what they say, the arm that deals
   const stage = dealerStage($('[data-testid="bj-dealer"]'), $('[data-testid="bj-dealer-says"]'));
   const said = new Set();     // dealer lines already said (one per event per hand)
-  let lastSay = 0;
+  let lastSay = 0, greeted = null;
   let tally = null;           // my hands out of this shoe (shoeFor, countHand)
   let shoeDone = null;        // { hk, text }: what the last shoe came to, said while the new one is shuffled
   let runCall = null;         // { hk, n }: a winning run the dealer remarks on
@@ -1340,7 +1341,7 @@ export default function mount(el, casino) {
         + ` data-locked="${s.locked ? 1 : 0}" data-turn="${s.turn ? 1 : 0}" style="--arc:${Math.round((1 - k * k) * 10)}px">`
         + `<div class="cbj-shands">${body}</div>`
         + spot(s, hk, `<div class="cbj-sst ${status(s).cls}" data-testid="bj-seat-status">${status(s).html}</div>`)
-        + `<div class="cbj-shead">${avatar(s)}<div class="cbj-who"><b>${esc(s.name)}</b>`
+        + `<div class="cbj-shead">${avatar(s)}<div class="cbj-who"><b>${plate(s.name)}</b>`
         + `<span class="cbj-stk" data-testid="bj-seat-stack" data-roll="s${s.seat}:${esc(s.name)}" data-v="${stacks.get(s.name)}">${fmt(stacks.get(s.name))}</span></div></div>`
         + `${bubble(s, hk)}${seatDelta(s, hk)}</div>`;
     }).join(''));
@@ -1348,7 +1349,7 @@ export default function mount(el, casino) {
     // my hands
     const myTurn = !!(me && view.phase === 'playing' && me.turn && !view.solo);
     const myStack = me ? (landing ? casino.balance() : me.stack) : 0;
-    setHTML(myLabel, me ? `${avatar(me)}<div class="cbj-who"><b>${esc(me.name)} (you)</b>`
+    setHTML(myLabel, me ? `${avatar(me)}<div class="cbj-who"><b>${tierOf(me.name) ? plate(me.name) : `${esc(me.name)} (you)`}</b>`
       + `<span class="cbj-stk" data-testid="bj-my-stack" data-roll="me" data-v="${myStack}">${fmt(myStack)}</span></div>${spot(me, hk)}${bubble(me, hk)}${seatDelta(me, hk)}` : 'You');
     myLabel.classList.toggle('cbj-myturn', myTurn);
     const split = me && me.hands.length > 1;
@@ -1520,6 +1521,8 @@ export default function mount(el, casino) {
   // the shift changes only between hands. Lines are one per event per hand,
   // picked from the table + hand so everybody hears the same thing.
   function dealer(me, hk, first, landing, dc) {
+    // somebody from the $10 Million Club (or up) at the table: the dealer knows who they are, and says so to everybody
+    const vip = view.seats.map(s => s.name).filter(n => ['tenm', 'club100'].includes(tierOf(n))).sort((a, b) => a.localeCompare(b))[0];
     const want = dealerAt(view.table_id, Date.now() - clockOffset);
     const d = () => stage.id;
     if (d() < 0) {
@@ -1531,9 +1534,11 @@ export default function mount(el, casino) {
       talk(`shift:${hk}:${want}`, handoffText(from, want));
     }
     const seed = `${view.table_id}:${view.hand_no}`;
+    if (vip && vip !== greeted) { greeted = vip; talk(`vip:${view.table_id}:${vip}`, clubLine('hello', `${view.table_id}:${vip}`, firstName(vip))); }
+    if (!vip) greeted = null;
     if (first) return;   // a reload mid-hand: no stale lines
     if (view.phase === 'insurance' && !landing) talk(`ins:${hk}`, line(d(), 'insurance', seed));
-    if (!view.solo && me && view.can.hit && me.turn && !landing) talk(`turn:${hk}:${me.active}`, line(d(), 'turn', seed + me.active, { you: firstName(me.name) }));
+    if (!view.solo && me && view.can.hit && me.turn && !landing) talk(`turn:${hk}:${me.active}`, vip === me.name ? clubLine('turn', seed + me.active, firstName(me.name)) : line(d(), 'turn', seed + me.active, { you: firstName(me.name) }));
     const shown = dc.length >= 2 && !dc.includes(null) && !landing && view.seats.some(x => x.hands.length);
     if (shown && (view.phase === 'done' || view.phase === 'betting')) {
       const t = view.dealer.total;
@@ -1542,7 +1547,7 @@ export default function mount(el, casino) {
       if (runCall && runCall.hk === hk) talk(`res:${hk}`, line(d(), 'run', seed, RUN_CALLS[runCall.n]));
       else if (dbj) talk(`res:${hk}`, line(d(), 'dealer_bj', seed), 'smug');
       else if (t > 21) talk(`res:${hk}`, line(d(), 'bust', seed, { N: OVER[t] || t }), 'oops');
-      else if (mine) talk(`res:${hk}`, line(d(), 'player_bj', seed));
+      else if (mine) talk(`res:${hk}`, vip === me.name ? clubLine('player_bj', seed, firstName(me.name)) : line(d(), 'player_bj', seed));
       else talk(`res:${hk}`, line(d(), 'total', seed, { n: t }));
     }
     if (!view.solo && view.phase === 'betting' && view.can.bet && Date.now() - lastSay > 3500) talk(`bets:${view.hand_no}`, line(d(), 'bets', seed));

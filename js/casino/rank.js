@@ -21,7 +21,7 @@ const CSS = `
 .rk-plate[data-tier="tenm"]{border-color:var(--tier-lo);background:linear-gradient(178deg,var(--tier-hi) 0 6%,var(--tier) 34%,#c79b3b 62%,#e9cf86 100%);box-shadow:inset 0 0 0 1px rgba(255,246,214,.55),0 1px 2px rgba(0,0,0,.5);text-shadow:0 1px 0 rgba(255,246,214,.55)}
 .rk-plate[data-tier="club100"]{border-color:#fff;background:linear-gradient(178deg,#fff 0 8%,var(--tier) 40%,#93a0ac 66%,#e9eef2 100%);box-shadow:inset 0 0 0 1px #0c0f12,inset 0 0 0 2px #fff,0 1px 3px rgba(0,0,0,.6);padding:.2em .6em .18em;text-shadow:0 1px 0 rgba(255,255,255,.7)}
 .rk-own{display:inline-flex;vertical-align:middle;margin-left:.2em}
-.rk-own img{width:1.7em;height:1.7em;margin:-.3em 0;object-fit:contain}
+.rk-own img{max-width:none;width:1.7em;height:1.7em;margin:-.3em 0;object-fit:contain}
 `;
 function css() {
   if (typeof document === 'undefined' || document.getElementById('casino-rank-css')) return;

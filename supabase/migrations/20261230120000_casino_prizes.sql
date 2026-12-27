@@ -98,17 +98,18 @@ create or replace function public.casino_prizes() returns jsonb language plpgsql
 declare u uuid := casino_require_loser(); c jsonb := casino_prize_cfg(); pz boolean := casino_tier_on('prizes'); tw boolean := casino_tier_on('tower');
 begin
   if not pz and not tw then return '{"tower": false, "prizes": false}'; end if;
-  return jsonb_build_object('tower', tw, 'prizes', pz, 'odds', (c->>'odds')::int, 'min', (c->>'min')::int,
+  return jsonb_build_object('tower', tw, 'prizes', pz, 'total', casino_total(u), 'odds', (c->>'odds')::int, 'min', (c->>'min')::int,
     'people', (select coalesce(jsonb_agg(jsonb_build_object('name', casino_name(w.user_id), 'floor', casino_floor_of(w.user_id), 'me', w.user_id = u,
                  'lord', exists (select 1 from casino_lord l where l.user_id = w.user_id and l.active)) order by casino_total(w.user_id) desc, w.user_id), '[]')
                  from casino_wallets w where exists (select 1 from teams t where t.user_id = w.user_id and not coalesce(t.is_exhibition, false))
                   and not exists (select 1 from casino_human x where x.user_id = w.user_id and x.how = 'test' and w.user_id <> u)),
     'windows', case when pz then (select jsonb_object_agg(w.win, w.item) from casino_prize_windows w) end,
-    'shelf', case when pz then (select coalesce(jsonb_agg(jsonb_build_object('item', i.item, 'win', i.win, 'name', i.name, 'owner', casino_name(p.user_id), 'me', p.user_id = u, 'at', p.at,
+    'shelf', case when pz then (select coalesce(jsonb_agg(jsonb_build_object('item', i.item, 'win', i.win, 'name', i.name, 'owner', case when p.user_id is not null then casino_name(p.user_id) end, 'me', coalesce(p.user_id = u, false), 'at', p.at,
                  'was', case when p.from_user is not null then casino_name(p.from_user) end, 'id', p.id) order by i.win, i.sort), '[]')
                  from casino_prize_items i left join lateral (select * from casino_prize_wins x where x.item = i.item order by x.id desc limit 1) p on true) end,
     'today', pz and exists (select 1 from casino_prize_wins p where p.user_id = u and (p.at at time zone 'America/Chicago')::date = casino_chicago_day()),
-    'mine', case when pz then (select jsonb_build_object('id', p.id, 'item', p.item, 'game', p.game, 'was', case when p.from_user is not null then casino_name(p.from_user) end)
+    'mine', case when pz then (select jsonb_build_object('id', p.id, 'item', p.item, 'game', p.game, 'was', case when p.from_user is not null then casino_name(p.from_user) end,
+                 'again', p.from_user is null and exists (select 1 from casino_prize_wins o where o.item = p.item and o.id < p.id))
                  from casino_prize_wins p where p.user_id = u and p.seen_at is null order by p.id limit 1) end);
 end $$;
 create or replace function public.casino_prize_seen(p_id bigint) returns void language plpgsql volatile security definer set search_path = public as $$
