@@ -19,8 +19,9 @@ import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { balanceAfterResult, reducedMotion, sleep } from './pace.js';
 import { historyPanel } from './history.js';
-import { scheduleClick, fanfare, soundEnabled, unlock, sfx } from '../slotsound.js';
+import { scheduleClick, winStop, soundEnabled, unlock, sfx } from '../slotsound.js';
 import { pop } from './fx.js';
+import { ladder, ring } from './reelfx.js';
 
 const CSS = `
 .crl{position:relative;isolation:isolate;max-width:640px;margin:0 auto;color:var(--cz-ivory,#efe8d6)}
@@ -50,7 +51,7 @@ const CSS = `
 .crl-num:empty{visibility:hidden}
 .crl-num.red{background:#b91c1c}.crl-num.green{background:#15803d}.crl-num.black{background:#111}
 .crl-msg{min-height:2.6em;margin-top:.3rem;font:500 1rem/1.3 'Oswald',sans-serif;letter-spacing:.02em;color:var(--cz-ivory,#efe8d6);font-variant-numeric:tabular-nums}
-.crl-msg.won{color:var(--cz-win,#7cc48a)}
+.crl-msg.won{color:var(--cz-win,#7cc48a)}.crl-msg.lost{color:var(--cz-loss,#e07b6e)}
 .crl-board{display:flex;gap:.15rem;justify-content:center;align-items:center;flex-wrap:wrap;margin:.2rem auto 0;min-height:1.7rem;max-width:22rem;padding:2px 5px;
   background:var(--cz-input,#0a0c0b);border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r-sm,6px)}
 .crl-board:empty,.crl-split:empty{visibility:hidden}
@@ -184,6 +185,9 @@ export function betName(b) {
 export const againBets = (wheel, last, times = 1) => last
   .filter(b => { try { coverage(wheel, b); return true; } catch { return false; } })
   .map(b => ({ ...b, amount: b.amount * times }));
+
+/** Pure: the result line's color: green only when more came back than was staked, red under it. */
+export const msgClass = (paid, staked) => `crl-msg${paid > staked ? ' won' : paid < staked ? ' lost' : ''}`;
 
 /** Pure: the history row of a spin whose answer got lost, or null if it never went in.
  *  spin: {wheel, total, after: the newest row id before it (null = unknown)}. rows: casino_history, newest first. */
@@ -519,7 +523,7 @@ export default function mount(el, casino) {
     const p = Number(r.summary.pocket), pay = Number(r.payout);
     showLast({ pocket: p });
     view.rest(WHEELS[wheel].order.indexOf(p));
-    msg.className = pay > 0 ? 'crl-msg won' : 'crl-msg';
+    msg.className = msgClass(pay, total);
     msg.textContent = `That spin went in: ${label(p)} ${color(p)}. ${pay > 0 ? `Paid ${fmt(pay)}` : 'No winners'}.`;
     last = sent; bets = [];
     chipsEl.innerHTML = ''; resultUp = true;   // stays up until the next bet
@@ -545,6 +549,7 @@ export default function mount(el, casino) {
     picked = []; paintSel();   // a half picked split or corner goes back
     msg.className = 'crl-msg'; msg.textContent = 'No more bets';
     unlock();
+    winStop();
     const sent = bets.map(b => ({ ...b }));
     if (!reduce) { view.push(); call(''); camOn(); }
     if (soundEnabled()) scheduleClick(0, 0.5, 0.7);
@@ -598,13 +603,12 @@ export default function mount(el, casino) {
     await settleFelt(sent, res);
     const pay = Number(res.payout); const total = Number(res.total);
     const paid = Number(res.paid ?? pay);   // what reached the balance: the winners and the room's bonus
+    msg.className = msgClass(paid, total);
     if (pay > 0) {
-      msg.className = 'crl-msg won';
-      msg.textContent = `${res.label} ${res.color}. Paid ${fmt(paid)} (${paid > total ? '+' : ''}${fmt(paid - total)})`;
-      if (pay >= total * 10 && soundEnabled()) fanfare();
+      msg.textContent = `${res.label} ${res.color}. Paid ${fmt(paid)} (${paid === total ? 'even' : `${paid > total ? '+' : ''}${fmt(paid - total)}`})`;
+      ring(ladder(paid, total));   // the slots' ladder: a few notes for a win, longer from 10x; the stake or less is silent
       if (pay >= total * 20) casino.say(`${res.label}! Straight up. Somebody check the wheel.`);
     } else {
-      msg.className = 'crl-msg';
       msg.textContent = `${res.label} ${res.color}. The house thanks you.`;
     }
     last = sent;

@@ -14,9 +14,10 @@
 //     not the last reel hits (no near-miss logic)     anticipate
 //   * LED CREDIT / BET / WIN meters, the win counting up tick by tick with a
 //     rising ping                                      meters, rollup
-//   * the win presentation scaled to the win: a small win just counts up; 10x a
-//     BIG WIN takeover over the cabinet, 75x JACKPOT, each longer, louder and
-//     with more coins. Tap to collect skips it         winTier, bigWin
+//   * the result at its real size, by what came back against the TOTAL bet: the bet
+//     or less is said plainly, with no coins, ticks or win colors; over it a win
+//     counts up with a few notes; 10x, 25x and 75x take over the cabinet, each
+//     longer, louder and with more coins. Tap to collect skips it    ladder, bigWin
 //   * the free-spin feature: an intro card, the cabinet in bonus lights, a
 //     closing total                                    banner
 //   * chrome, glass and a lit marquee                  CSS (.crx-*)
@@ -25,7 +26,7 @@
 // gets the result at once.
 
 import { FX, EASE } from './fx.js';
-import { soundEnabled, strainStart, strainStop, rollTick, fanfare } from '../slotsound.js';
+import { soundEnabled, strainStart, strainStop, rollTick, winNotes, winStop } from '../slotsound.js';
 
 export const reduced = () => !!(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 export const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -75,6 +76,7 @@ const CSS = `
 .crx-m b{display:block;font:700 1rem/1.05 'Oswald',ui-monospace,monospace;color:#ff6a3d;letter-spacing:.05em;
   font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip;height:1.05em;contain:strict}
 .crx-m-win b{color:#ffcf40}
+.crx-m-paid b{color:#cbbf9f}
 .crx-m.is-rolling{border-color:#b8860b}
 /* the win takeover */
 /* contain: the count changing inside never re-lays out the page around it */
@@ -202,7 +204,7 @@ export function meters(host, casino, { testid = 'slot-meters' } = {}) {
   host.innerHTML = `<div class="crx-meters" data-testid="${testid}" aria-hidden="true">
     <div class="crx-m"><span>Credit</span><b data-m="credit">0</b></div>
     <div class="crx-m"><span>Bet</span><b data-m="bet">0</b></div>
-    <div class="crx-m crx-m-win"><span>Win</span><b data-m="win">0</b></div></div>`;
+    <div class="crx-m crx-m-win crx-m-paid"><span>Paid</span><b data-m="win">0</b></div></div>`;
   const b = k => host.querySelector(`[data-m="${k}"]`);
   let rolling = null;
   const credit = n => { if (!rolling) b('credit').textContent = fmt(n); };
@@ -215,12 +217,18 @@ export function meters(host, casino, { testid = 'slot-meters' } = {}) {
     /** The small word over a meter (the video machines put "Bet 5 x 20" there). */
     label: (k, text) => { b(k).previousElementSibling.textContent = text; },
     win: n => { b('win').textContent = fmt(n); },
+    /** The last meter reads Win, in gold, only when the round came out ahead; otherwise Paid. */
+    ahead(on) {
+      b('win').parentElement.classList.toggle('crx-m-paid', !on);
+      b('win').previousElementSibling.textContent = on ? 'Win' : 'Paid';
+    },
     /** Roll the win up (and the credits with it). Returns { done, skip }. */
-    roll(winFrom, winTo, creditFrom, creditTo, ms) {
+    roll(winFrom, winTo, creditFrom, creditTo, ms, { ticks = true } = {}) {
       const box = b('win').parentElement;
-      box.classList.add('is-rolling');
+      box.classList.toggle('is-rolling', ticks);
       const c = b('credit');
       const r = rollup(b('win'), winFrom, winTo, ms, {
+        ticks,
         onStep: e => { c.textContent = fmt(creditFrom + (creditTo - creditFrom) * e); },
       });
       rolling = r;
@@ -234,14 +242,38 @@ export function meters(host, casino, { testid = 'slot-meters' } = {}) {
 
 // ---------- the win presentation ----------
 
-/** How big a win is, by how many times the bet it returned. */
-export function winTier(mult) {
-  if (mult >= 75) return { key: 'epic', label: 'Big Win', ms: 5200, takeover: true };
-  if (mult >= 25) return { key: 'mega', label: 'Big Win', ms: 3900, takeover: true };
-  if (mult >= 10) return { key: 'big', label: 'Big Win', ms: 2700, takeover: true };
-  if (mult >= 3) return { key: 'nice', label: 'Win', ms: 1300, takeover: false };
-  return { key: 'small', label: 'Win', ms: 700, takeover: false };
+// The bells for each rung ([semitones, at, level]; slotsound.js winNotes). A takeover's
+// phrase climbs while its card counts and lands its chord as the count does.
+const climb = (steps, end) => steps.map((semi, i) => [semi, (end * i) / steps.length, 0.42]);
+const chord = (semis, at) => semis.map(semi => [semi, at, 0.32]);
+const COUNT = 0.72;   // how much of a takeover's time the count takes
+const RUNGS = [
+  { from: 75, key: 'epic', ms: 5200, coins: 1.7, takeover: true,
+    notes: end => [...climb([0, 4, 7, 12, 7, 12, 16, 19, 12, 16, 19, 24], end), ...chord([0, 12, 16, 19, 24], end)] },
+  { from: 25, key: 'mega', ms: 3900, coins: 1.35, takeover: true,
+    notes: end => [...climb([0, 4, 7, 12, 9, 12, 16, 19], end), ...chord([0, 12, 16, 19], end)] },
+  { from: 10, key: 'big', ms: 2700, coins: 1, takeover: true,
+    notes: end => [...climb([0, 4, 7, 9, 12], end), ...chord([4, 7, 12], end)] },
+  { from: 3, key: 'nice', ms: 1300, coins: 1, takeover: false, notes: () => [[0, 0, 0.42], [4, 0.13, 0.42], [7, 0.26, 0.42], [12, 0.42, 0.46]] },
+  { from: 0, key: 'small', ms: 700, coins: 1, takeover: false, notes: () => [[4, 0, 0.4], [7, 0.14, 0.4]] },
+];
+
+/**
+ * Pure: how a result plays, by what came back against the TOTAL bet. One ladder for
+ * every slot, a free-spin feature's total and roulette. The bet or less is never a
+ * win: no coins, no ticks, no notes, and `text` says it plainly.
+ */
+export function ladder(paid, bet) {
+  const quiet = { win: false, text: '', ms: 0, coins: 0, ticks: false, takeover: false, notes: [] };
+  if (!(paid > 0)) return { ...quiet, key: 'none', text: 'No win' };
+  if (paid < bet) return { ...quiet, key: 'part', text: `Paid ${fmt(paid)} of ${fmt(bet)}` };
+  if (paid === bet) return { ...quiet, key: 'push', text: 'Bet back' };
+  const { from, notes, ...r } = RUNGS.find(x => paid >= bet * x.from);
+  return { ...r, win: true, text: `Win ${fmt(paid)}`, ticks: true, notes: notes((r.ms * COUNT) / 1000) };
 }
+
+/** Play a rung's notes, if it has any and sound is on. */
+export const ring = rung => { if (rung.notes.length && soundEnabled()) winNotes(rung.notes); };
 
 /**
  * The takeover for a big win over `host` (the cabinet): a plain gold-rimmed
@@ -254,14 +286,14 @@ export function bigWin(host, { amount, tier, sub = '', y = null }) {
   box.className = `crx-bw crx-bw-${tier.key}`;
   box.setAttribute('role', 'status');
   box.dataset.testid = 'slot-bigwin';
-  box.innerHTML = `<div class="crx-bw-at"><div class="crx-bw-card"><div class="crx-bw-t">${tier.label}</div>
+  box.innerHTML = `<div class="crx-bw-at"><div class="crx-bw-card"><div class="crx-bw-t">Big Win</div>
     <div class="crx-bw-n">0</div>${sub ? `<div class="crx-bw-s">${sub}</div>` : ''}<div class="crx-bw-tap">Tap to collect</div></div></div>`;
   if (y != null) box.style.setProperty('--crx-y', `${Math.round(y)}px`);
   host.appendChild(box);
   const card = box.querySelector('.crx-bw-card');
   const fx = new FX(box, { z: 1, max: 420 });
   const w = fx.w, h = fx.h;
-  const level = { big: 1, mega: 1.35, epic: 1.7 }[tier.key];
+  const level = tier.coins;
   box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   card.animate([{ transform: 'scale(.35)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 700, easing: EASE.spring, fill: 'backwards' });
   const cy = y != null ? y : h * 0.45;
@@ -270,8 +302,8 @@ export function bigWin(host, { amount, tier, sub = '', y = null }) {
     fx.emit('coin', { x: w * 0.08, y: h - 4, w: w * 0.2, h: 1 }, { rate: 6 * level, ms: tier.ms * 0.7, angle: -Math.PI / 2 + 0.25, spread: 0.5, speed: 1050, ground: h - 10 }),
     fx.emit('coin', { x: w * 0.72, y: h - 4, w: w * 0.2, h: 1 }, { rate: 6 * level, ms: tier.ms * 0.7, angle: -Math.PI / 2 - 0.25, spread: 0.5, speed: 1050, ground: h - 10 }),
   ];
-  if (tier.key !== 'big') fanfare();
-  const roll = rollup(box.querySelector('.crx-bw-n'), 0, amount, tier.ms * 0.72);
+  ring(tier);
+  const roll = rollup(box.querySelector('.crx-bw-n'), 0, amount, tier.ms * COUNT);
   return new Promise(resolve => {
     let closed = false;
     const close = () => {
@@ -284,7 +316,7 @@ export function bigWin(host, { amount, tier, sub = '', y = null }) {
     };
     let tapped = false;
     box.addEventListener('click', () => {
-      if (!tapped) { tapped = true; roll.skip(); setTimeout(close, 450); }   // first tap: show the total, then go
+      if (!tapped) { tapped = true; winStop(); roll.skip(); setTimeout(close, 450); }   // first tap: show the total, then go
     });
     roll.done.then(() => setTimeout(close, 900));
   });
@@ -331,7 +363,7 @@ export const windowY = (host, windowEl) => {
   return b.top - a.top + b.height / 2;
 };
 
-/** A small win: a coin pop at a point inside fx's host (no takeover). */
+/** A small win (ladder().coins, never the bet or less): a coin pop at a point inside fx's host. */
 export function smallWin(fx, x, y, mult) {
   if (!fx || fx.off) return;
   const k = Math.min(2, 0.5 + mult / 6);

@@ -3,9 +3,11 @@
 // the window changes; paylines after leaving mid-spin; the free-spin count keeps a retrigger secret;
 // the WIN in Evil Picky's is what was paid; the crown line lights; Classic and Video share the sound
 // switch and the history; chips add whole steps; Space keeps spinning; Esc closes the paytable.
+// Every result plays at its real size (reelfx.js ladder): the bet or less gets no coins, ticks or win
+// colors on the machines, and roulette is green only above the stake.
 // The rare results are made by the real evaluator (machines.js) and handed to the page: display only.
 //
-//   node tools/casino/e2e/slots-ui.mjs [--base URL] [--only lost,video,free] [--shots DIR]
+//   node tools/casino/e2e/slots-ui.mjs [--base URL] [--only lost,video,free,size] [--shots DIR]
 import { execFileSync } from 'node:child_process';
 import { config, makeUser, cleanup, rpcAs, signInFast, newContext, launch, log } from './lib.mjs';
 import { MACHINES, FS_CAP, randomStops, evalSpin, playSpin } from '../../../js/casino/machines.js';
@@ -13,7 +15,7 @@ import { MACHINES, FS_CAP, randomStops, evalSpin, playSpin } from '../../../js/c
 const argv = process.argv.slice(2);
 const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const cfg = config('local', arg('--base', process.env.BASE));
-const ONLY = arg('--only', 'lost,video,free').split(',');
+const ONLY = arg('--only', 'lost,video,free,size').split(',');
 const SHOTS = arg('--shots');
 const DB = process.env.CASINO_PG || 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
 const psql = sql => execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-tAq', '-c', sql], { encoding: 'utf8' }).trim();
@@ -201,9 +203,68 @@ async function free(browser) {
   await ctx.close();
 }
 
+async function size(browser) {
+  const { ctx, page, st, T, click, idle, meter, shot } = await player(browser, 4, 'slots/video', 50000);
+  // what was heard and seen since the last ask: bells (sines from 390 Hz up), ticks and coins (bright squares), coins drawn
+  await page.evaluate(() => {
+    const seen = window.__heard = { bells: 0, ticks: 0, coins: 0 };
+    const set = AudioParam.prototype.setValueAtTime;   // .value still reads the default until the time comes
+    AudioParam.prototype.setValueAtTime = function (v, t) { this.__first ??= v; return set.call(this, v, t); };
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (t) { const f = this.frequency.__first ?? this.frequency.value; if (this.type === 'sine' && f > 390) seen.bells++; if (this.type === 'square' && f > 900) seen.ticks++; return start.call(this, t); };
+    const img = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (this.canvas.closest('.cvs-cab')) seen.coins++; return img.apply(this, a); };
+  });
+  await page.getByTestId('vslot-sound').click();
+  const play = async spin => {
+    st.next = answer(spin, 50000);
+    await page.evaluate(() => Object.assign(window.__heard, { bells: 0, ticks: 0, coins: 0 }));
+    await click('vslot-spin');
+    await page.waitForTimeout(400);
+    await page.waitForFunction(() => !/Good luck/.test(document.querySelector('[data-testid="vslot-result"]').textContent), null, { timeout: 40000 });
+    await page.waitForTimeout(150);
+    const at = await page.evaluate(() => ({ quiet: !!document.querySelector('.cvs-win.cvs-quiet .cvs-ln'), loud: !!document.querySelector('.cvs-showing'), won: !!document.querySelector('.cvs-msg.won') }));
+    await shot(`slots-ui-size-${spin.p.payout}`);
+    await idle('vslot-spin', 90000);
+    await page.waitForTimeout(2000);
+    return { ...at, ...await page.evaluate(() => ({ ...window.__heard, label: document.querySelector('.crx-m-win span').textContent, left: document.querySelectorAll('.cvs-ln').length })), text: await T('vslot-result'), win: num(await meter('vslot-meters', 'win')) };
+  };
+  const pays = (lo, hi) => find(b => !b.spins && !b.scatters && !b.jackpot && b.credits * 5 >= lo && b.credits * 5 <= hi);
+  for (const [lo, hi, text] of [[20, 80, /^Paid \d+ of 100/], [100, 100, /^Bet back/]]) {
+    const g = await play(pays(lo, hi));
+    rec(text.test(g.text) && g.win > 0 && g.label === 'Paid' && !g.won && !g.loud && !g.bells && !g.ticks && !g.coins, `${lo === hi ? 'the bet' : 'under the bet'} back is not a win: no coins, ticks, notes or gold`, JSON.stringify(g));
+    rec(g.quiet && !g.left, 'the lines that paid show once, then clear');
+  }
+  const small = await play(pays(150, 250));
+  rec(/^Win /.test(small.text) && small.label === 'Win' && small.won && small.loud && small.bells > 0 && small.ticks > 0 && small.coins > 0, 'over the bet: a win, seen and heard', JSON.stringify(small));
+  rec(small.bells === 6, 'a small win is two notes', String(small.bells / 3));
+
+  // roulette: the stake back is neutral, less is the loss color, more is green
+  await page.goto(`${cfg.base}casino.html#tables/roulette`);
+  await page.reload();
+  await page.locator('.crl-c[data-kind="red"]').waitFor({ timeout: 20000 });
+  let ret = 0;
+  await page.route('**/rest/v1/rpc/casino_roulette_spin', r => {
+    const { p_wheel, p_bets } = r.request().postDataJSON(), total = p_bets.reduce((a, b) => a + b.amount, 0);
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pocket: 1, label: '1', color: 'red', wheel: p_wheel, total, payout: total * ret, paid: total * ret, wins: [], balance: 50000 }) });
+  });
+  for (const [back, cls] of [[0.4, 'crl-msg lost'], [1, 'crl-msg'], [2, 'crl-msg won'], [0, 'crl-msg lost']]) {
+    ret = back;
+    await page.evaluate(() => document.querySelector('.crl-c[data-kind="red"]').click());
+    await click('roulette-spin');
+    await page.waitForTimeout(400);
+    await idle('roulette-spin');
+    const got = await page.evaluate(() => { const m = document.querySelector('.crl-msg'); return [m.className, m.textContent, getComputedStyle(m).color]; });
+    rec(got[0] === cls, `roulette: ${back} of the stake back`, got.join(' | '));
+    await shot(`slots-ui-roulette-${back}`);
+  }
+  rec(!page._errors.filter(e => !/404/.test(e)).length, 'no page errors', page._errors.filter(e => !/404/.test(e)).slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
 const browser = await launch();
 try {
-  for (const [name, run] of Object.entries({ lost, video, free })) if (ONLY.includes(name)) await run(browser).catch(e => rec(false, name, String(e.stack || e).slice(0, 500)));
+  for (const [name, run] of Object.entries({ lost, video, free, size })) if (ONLY.includes(name)) await run(browser).catch(e => rec(false, name, String(e.stack || e).slice(0, 500)));
 } finally {
   log(await cleanup(cfg).catch(e => String(e)));
   await browser.close();
