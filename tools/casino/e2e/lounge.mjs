@@ -147,9 +147,11 @@ await toStore(pb); await pb.waitForURL(/index\.html/); await pb.waitForTimeout(2
 const pa = await phone(A); await pa.context().route('https://127.0.0.1:*/x.png', r => r.fulfill({ contentType: 'image/svg+xml', body: pic }));
 await toStore(pa); await pa.T('store-preview').waitFor(); ok(true, 'a preview sees it early, and that nobody else does'); await pa.context().close();
 sql('update casino_lounge_cfg set open = true, store = true');
+sql(`select casino_store_put('${JSON.stringify(['shirt', 'cap-01', 'mug', 'hat', 'sticker', 'cap-02', 'cap-03'].map(item))}'::jsonb, false)`);
 pb.errors.length = 0;   // the lite stack's leaderboard has no season to load
 await toStore(pb); await pb.T('store-mug').waitFor(); await pb.waitForTimeout(800); await pb.shot('17-store', true);
-ok(await pb.locator('.st-item').count() === 4 && await pb.T('store-mug').locator('a').getAttribute('href') === 'https://shop.example.test/mug' && await pb.T('store-preview').count() === 0 && /Members' Lounge/.test(await pb.textContent('main')) && await fits(pb), 'open: four things, each with its own way to buy it');
+ok(await pb.locator('.st-caps .st-item').count() === 3 && await pb.T('store-to-caps').getAttribute('href') === '#caps', 'the caps have their own shelf, with a way straight to it');
+ok(await pb.locator('.st-grid:not(.st-caps) .st-item').count() === 4 && await pb.T('store-mug').locator('a').getAttribute('href') === 'https://shop.example.test/mug' && await pb.T('store-preview').count() === 0 && /Members' Lounge/.test(await pb.textContent('main')) && await fits(pb), 'open: four things, each with its own way to buy it');
 ok(!/\u2014/.test(await pb.textContent('main')) && !pb.errors.length, `no em dash, no page errors ${pb.errors.join(' | ')}`);
 await link(pb).first().waitFor({ state: 'attached' }); ok(true, 'and a link in the menu');
 await pb.open('leaderboard'); await pb.T('lounge-door').waitFor(); await pb.T('lounge-go').tap(); await pb.T('lounge-locked').waitFor(); await pb.waitForTimeout(500); await pb.shot('15-locked', true);

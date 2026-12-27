@@ -1510,6 +1510,9 @@ the menu link shows only when `casino_status()` has `store`. Names, words and pr
    It checks the art against Printify's print areas, makes the products, refuses anything that would leave under $1, connects the orders, sends one unpaid order and cancels it, walks every item to the card form, and only then opens
    the store and the lounge. Any step fails: it says which and everything stays shut. Run it again after fixing; nothing is made twice.
    Before there's a Pop-Up Store, `store.mjs load [ID ...]` makes the products and stops (Printify won't connect a Pop-Up Store until the account has one product). `go` finds them by name and makes no second one.
+   **The caps** (ids `cap-...`, 48 of them on 12-27) are many and alike, so none of them can hold up the store: one that can't be made, priced or bought is left out by name, `check` takes a broken one out instead
+   of closing, and `store.html` gives them their own shelf at the end, two across on a phone. An item with a `pic` shows that photo on our page (put on the shop's public uploads by itself); Printify's own page shows its
+   drawing of the cap, front view only. New words in `items.json` reach products already made on the next `load` or `go`; new art doesn't.
 3. `node tools/casino/store.mjs check` any time: closes the store if something can't be bought. The key lasts a year.
 
 **The rules question.** Printify's terms don't mention games, but its card processor is Stripe, whose restricted list includes casino games and contests "with a monetary or material prize". These games have no prize, and whether the wording
