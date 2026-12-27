@@ -58,6 +58,7 @@ set statement_timeout = '2s';
 select public.casino_result_log('11111111-1111-1111-1111-111111111111', 'slots', 'classic', 100, 9900000, '{"pay": 9900000}');
 select pg_temp.check((select count(*) from public.casino_results where payout = 9900000) = 1 and pg_temp.mark('all', 'slot_x') not like '%99000', 'the round counts, the mark waits for the rebuild');
 select dblink_exec('a', 'rollback');
+insert into public.casino_results (user_id, game, kind, bet, payout, summary) values ('99999999-9999-9999-9999-999999999999', 'blackjack', 'hand', 100, 200, '{"hands": []}');   -- a player who is gone
 select public.casino_records_rebuild(); select pg_temp.check(pg_temp.mark('all', 'slot_x') like '% 99000', 'found again');
 -- 5
 insert into public.casino_human (user_id, session_id, agent, how) values ('44444444-4444-4444-4444-444444444444', '*', '', 'test');
