@@ -1513,8 +1513,8 @@ Four switches, `tools/casino/tiers.sh status | on|off tax|prizes|tower|ladder`: 
 
 **Where it stands (12-27, 2:00 AM Central): all four are live and on.** Migrations on both databases, checked on the live site with one throwaway player (`e2e/tiers-smoke.mjs prod`).
 - Finished: Tax the Rich, both clubs' new rooms (penthouse, throne room), the ladder, Picky Tower, the prize windows.
-- The tax pop-up is waiting for Chuck P and Ackbar (both over 10,000,000 when it went on, neither had seen it at 5:03 AM). **Nobody has been billed**: the 5 AM run on 12-27 went through and took nothing, as it should. The first real charge is the first 5 AM Central
-  at least 24 hours after each one's pop-up: seen on Sunday 12-27 after 5 AM means **Tuesday 12-29, 5 AM**, 500,000 each. Ackbar has 49,655 to spare: under 10,000,000 at that moment and he isn't billed.
+- **The tax started on 12-27 at 8:16 AM Central**, by hand, the day before it would have by itself (Charlie: "Tax the rich should start today rn"): `tiers.sh tax-start`, 500,000 each from Chuck P (14,638,327 left) and
+  Ackbar (9,549,655 left, so he's out of the club and pays nothing more until he's back). The next one is the normal run, Monday 12-28, 5 AM. Chuck P had seen the old pop-up ("first bill Tuesday") six minutes before, so the corrected one was queued for him.
 - Not proven on production, only on test copies: a real 5 AM charge, a real prize win, and being inside the clubs (that would take somebody's real money or login).
 - Known and small: on a short phone (Safari's bars showing) Deal in the two club rooms is about 45 px under the screen, as it was before this; `adv-money.mjs` hasn't been told about newer functions and fails on that list everywhere.
 
@@ -1527,6 +1527,8 @@ Four switches, `tools/casino/tiers.sh status | on|off tax|prizes|tower|ladder`: 
 - Under the line at 5 AM: nothing, and coming back into the club starts over with the pop-up and its free day.
 - The ledger row is game `tax`. It isn't a gambling loss (big losses, records, Diamond, the Punishment and Grudge Match read bets and results), not the house's winnings (`casino_house()`), and never opens a margin
   call or a bailout (`casino_taxed_out`). "Picky collected 500,000 this morning" shows once, on the next visit.
+- `tiers.sh tax-start` (`casino_tax_start()`, 20261231050000) skips the free day for everybody who's in a club that minute: today's bill now (still one a day), then every 5 AM. The pop-up still shows once and says what was
+  already taken and when the next bill is. It ends when they fall out of the club; anybody who joins later has the pop-up and the free day.
 - `tiers.sh on tax` puts everybody who's in a club right then on the pop-up list; `tiers.sh tax-show "TEAM NAME"` shows it once to somebody who may be under the line, in words that are true for them ("nothing is being taken").
 
 **The ladder** (`ladder.js`, `casino_ladder_rules`). One tougher rule a club, at your own blackjack table only, the same for everybody who plays there. On the felt before the bet, with the edge:
