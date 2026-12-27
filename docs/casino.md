@@ -207,6 +207,9 @@ in its section below) so the Playwright run can drive it.
 
 ### The picture and the sound (12-24)
 
+> 12-26, 10:50 PM: a second look at the racing picture is being worked on (branch `casino-fun-race`). Until this line is gone, leave `js/casino/downs*.js`,
+> `racing.js`, `racingLogic.js`, `raceSound.js`, `raceVoice.js`, `img/downs/` and `tools/casino/{cine,downsart,voice}` alone. Everything else in the casino is free to change and deploy.
+
 - Everything on screen comes from the paid (order, seed) once the race is on: `racePlan` (running styles, trips, a pack
   that stays bunched), `slowFinish` (the last 20 m in slow motion), then the photo or the winner. INTRO + the longest
   plan must fit the server's 64 s; `tools/casino/downs.test.mjs` checks that, and that every race lands on its order.
