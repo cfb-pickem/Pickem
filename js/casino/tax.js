@@ -18,7 +18,7 @@ export function level(tier, { ladder = false, prizes = false } = {}) {
   const top = tier === 'club100';
   const harder = [`The smallest bet is ${top ? '1,000,000' : '100,000'}`];
   if (ladder) harder.push(`Your own blackjack table: ${top ? 'the dealer hits soft 17 and nobody surrenders' : 'the dealer hits soft 17'}. House edge ${LADDER[tier].edge}%, not ${LADDER.main.edge}%`);
-  const yours = top ? ['Your number on the wall, for good', 'Castles, moons and countries for chips', 'Your name in purple everywhere']
+  const yours = top ? ['Your number on the wall, for good', 'Castles, moons and countries for chips', 'Your name in platinum everywhere']
     : ['The penthouse, with your name on the desk', 'Your name in gold everywhere', prizes ? 'A shot at the prizes in the Club\'s own window' : 'Diamonds and superyachts for chips'];
   return { harder, yours };
 }
@@ -44,7 +44,7 @@ const TAXMAN = `<svg viewBox="0 -6 120 82" aria-hidden="true"><ellipse cx="60" c
   <path d="M54.500 35h11" stroke="#2b1709" stroke-width="2.200"/><circle cx="47" cy="39" r="3.200" fill="#111"/><circle cx="73" cy="39" r="3.200" fill="#111"/><path d="M50 52q10 5 21-3" stroke="#2b1709" stroke-width="2.800" fill="none" stroke-linecap="round"/>
   <path d="M20 22Q60-6 100 22L108 31Q60 12 12 31z" fill="#2f7d4f" stroke="#14371f" stroke-width="2.200" stroke-linejoin="round"/><path d="M20 22Q60 4 100 22" fill="none" stroke="#7fc79a" stroke-width="1.600" opacity=".7"/><path d="M92 14l20-14 3 4-20 14-5 1z" fill="#e3b04b" stroke="#2b1709" stroke-width="1.600" stroke-linejoin="round"/></svg>`;
 const CSS = `
-.tx-bg{position:fixed;inset:0;z-index:412;display:grid;place-items:center;overflow:auto;padding:1rem .75rem;background:rgba(5,6,8,.88)}
+.tx-bg{position:fixed;inset:0;z-index:412;display:grid;place-items:safe center center;overflow:auto;padding:1rem .75rem;background:rgba(5,6,8,.88)}
 .tx-p{position:relative;width:min(100%,24rem);padding:1rem 1.1rem 1.1rem;background:linear-gradient(180deg,#f7f0dc,#efe5c9);color:#1c1a15;border-radius:3px;box-shadow:0 18px 40px rgba(0,0,0,.6),0 1px 0 #fffaf0 inset}
 .tx-p::before{content:"";position:absolute;left:0;right:0;top:-5px;height:6px;background:radial-gradient(circle at 5px 0,transparent 3.500px,#f7f0dc 4px) repeat-x;background-size:10px 6px}
 .tx-h{display:flex;align-items:center;gap:.6rem;border-bottom:3px solid #1c1a15;padding-bottom:.5rem}

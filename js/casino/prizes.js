@@ -65,9 +65,9 @@ export function turntable(cv, item, { small = false, drag = false } = {}) {
 }
 
 const CSS = `
-.pz-bg{position:fixed;inset:0;z-index:410;display:grid;place-items:center;overflow:auto;padding:.75rem;background:rgba(5,6,8,.88)}
+.pz-bg{position:fixed;inset:0;z-index:410;display:grid;place-items:safe center center;overflow:auto;padding:.75rem;background:rgba(5,6,8,.88)}
 .pz-card{width:min(100%,25rem);border-radius:var(--cz-r,10px);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:#0d0f0e;color:var(--cz-ivory,#efe8d6);overflow:hidden}
-.pz-show{position:relative;height:min(15rem,40vh);background:radial-gradient(60% 45% at 50% 82%,rgba(255,226,160,.28),transparent),${FOLDS}}
+.pz-show{position:relative;height:min(15rem,30vh);background:radial-gradient(60% 45% at 50% 82%,rgba(255,226,160,.28),transparent),${FOLDS}}
 .pz-show canvas{position:absolute;left:50%;bottom:1.1rem;height:88%;aspect-ratio:1;transform:translateX(-50%);filter:drop-shadow(0 10px 8px rgba(0,0,0,.55))}
 .pz-show::before{content:"";position:absolute;left:50%;bottom:.45rem;width:62%;height:1.8rem;transform:translateX(-50%);border-radius:50%;background:radial-gradient(#2c2620,#0b0a09 70%);border:1px solid var(--cz-brass,#c9a24a)}
 .pz-b{padding:.75rem 1rem 1rem}

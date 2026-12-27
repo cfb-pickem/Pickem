@@ -1416,7 +1416,7 @@ moment. It never holds up a refill, and it costs and pays nothing. `casino_broke
 - Closed the first night, after an attack review (20261229020000, `margin_holes.test.sql`): an open prediction ticket means not broke, even one marked at zero; hold'em is friends' money, so it
   never makes a run and a million lost there is no margin call; an arrest ends the hand; `casino_vip_sync` locks the wallet before it reads it. A 'tax' row never opens one either.
 
-**The $100 Million Club** (`palace.js`, `palaceLines.js`, bets in `clubs.js`; room key `club100`). Open at 100,000,000 (wallet and felt), checked by Postgres: no max, 1,000,000 minimum, the odds everybody
+**The $100 Million Club** (`palace.js`, `palaceLines.js`, bets in `clubs.js`; room key `club100`). Open at 100,000,000 (wallet and felt), checked by Postgres: no max, 1,000,000 minimum, one tougher rule at your own blackjack table ("The ladder"), everything else the odds everybody
 has, no chips for getting in. Castles, stadiums, space programs, small countries, football conferences and moons; every one is just a number to the server.
 - A member number the first time, for good (`casino_club100`; test players get none). Under 100,000,000 at the end of a hand: down to the $10 Million Club, or the main floor.
 - From ten million up you can look past the rope. In the $10 Million Club Picky ribs them: 28 lines from a shuffled bag, never one twice in a row, three to five minutes apart, never with
@@ -1511,7 +1511,12 @@ live `e2e/lounge-smoke.mjs prod`.
 Charlie, 12-26: "his prizes and shit make people watch", "the upper tiers really need to feel special", "tax the rich", "slightly harder as you get more money".
 Four switches, `tools/casino/tiers.sh status | on|off tax|prizes|tower|ladder`: at once, no deploy, on whichever database the casino lives on. Off takes nothing away from anybody.
 
-@@STATUS@@
+**Where it stands (12-27, 2:00 AM Central): all four are live and on.** Migrations on both databases, checked on the live site with one throwaway player (`e2e/tiers-smoke.mjs prod`).
+- Finished: Tax the Rich, both clubs' new rooms (penthouse, throne room), the ladder, Picky Tower, the prize windows.
+- The tax pop-up is waiting for Chuck P and Ackbar (both over 10,000,000 when it went on, neither had seen it at 2:00 AM). **Nobody has been billed.** The first real charge is the first 5 AM Central
+  at least 24 hours after each one's pop-up: seen on Sunday 12-27 after 5 AM means **Tuesday 12-29, 5 AM**, 500,000 each. Ackbar has 49,655 to spare: under 10,000,000 at that moment and he isn't billed.
+- Not proven on production, only on test copies: a real 5 AM charge, a real prize win, and being inside the clubs (that would take somebody's real money or login).
+- Known and small: on a short phone (Safari's bars showing) Deal in the two club rooms is about 45 px under the screen, as it was before this; `adv-money.mjs` hasn't been told about newer functions and fails on that list everywhere.
 
 **Tax the Rich** (`tax.js`, `casino_tax_*`). Worth 10,000,000 or more (wallet and felt, as the crown counts it): 500,000 a day. 100,000,000 or more, while that club is open: 1,000,000 instead. It leaves the game.
 - The pop-up comes first. It says the amount, every day, until when, and the day of the first bill, and it's also the "you moved up" note (what's harder, what you got). **Nobody is billed until a whole
@@ -1533,7 +1538,7 @@ Four switches, `tools/casino/tiers.sh status | on|off tax|prizes|tower|ladder`: 
 - `ladder_odds.py` works the edges out (six decks, every first deal weighed exactly); 3.7 million hands through our own engine agree on the steps (0.20 and 0.28, give or take 0.02). `--check` holds the page to them.
 - It's the room the bet came from, written on the deal (`state.rules`) and settled by that: changing rooms, tabs or the switch mid-hand changes nothing. Cards, reels, wheels, horses, Margin Call and Too Big to Fail are the same for everybody.
 
-**The clubs from the inside.** `tenm.js`: the penthouse with the member's name on the brass plate on the desk, black tables with a gold rail, black and gold cards, the same room behind every game. `rank.js`: a metal plate around the name of
+**The clubs from the inside.** `palace.js`: the $100 Million Club's throne room (`tools/casino/prizes/throne.py`), the member's name on the silver plate, the same hall behind every game. `tenm.js`: the penthouse with the member's name on the brass plate on the desk, black tables with a gold rail, black and gold cards, the same room behind every game. `rank.js`: a metal plate around the name of
 everybody with 100,000 or more, wherever names show (tables, the board, who's here), and the thing they own next to it. A walk-in by somebody from the clubs is announced in gold. The dealer greets them by name (`dealer.js` CLUB_LINES).
 
 **Picky Tower** (`tower.js`, top of the lobby). A building with its front off, one floor a casino, everybody standing on the floor their money puts them on, lit up when they're in here. Tap a floor: who's there, what you get, what's harder, how far away you are.
@@ -1542,10 +1547,10 @@ everybody with 100,000 or more, wherever names show (tables, the board, who's he
 window of the floor you're playing on: the same for every bet size, said on the window. Win it and it's yours until somebody else wins it: by your name everywhere and on your floor. One a player a day. A thing to show off: no chips, no odds, no resale.
 Hold'em, races and the sportsbook don't count (nobody can trade them back and forth).
 - The draw is a trigger on `casino_results`, after the round has paid; anything wrong in it can't touch the round. The hand-over locks the window. The page only believes `casino_prizes()`, not the "somebody won" message.
-- One read, `casino_prizes()`: at the start and once a minute in the lobby. It carries the tax pop-up and the ladder switch too.
+- One read, `casino_prizes()`: at the start and once a minute (on the page's shared beat). It carries the tax pop-up and the ladder switch too.
 - Pictures: `tools/casino/prizes/*.py` (Blender, on the PC), a 72-frame turntable each.
 
-Tests: `tools/casino/run.sh tax ladder prizes`; `tax.test.mjs`; on a lite stack `tax.mjs`, `prizes.mjs`, `tenm.mjs`. Local only.
+Tests: `tools/casino/run.sh tax ladder prizes`; `tax.test.mjs`; on a lite stack `tax.mjs`, `prizes.mjs` (run it without `--shots`: a screenshot hides the other page, which then misses the shout), `tenm.mjs`, `club100.mjs`. Live: `tiers-smoke.mjs prod`.
 
 ## Picky's security desk (2026-12-27, migration 20261231000000, `js/casino/backroom.js`, `tools/casino/security.sh`)
 

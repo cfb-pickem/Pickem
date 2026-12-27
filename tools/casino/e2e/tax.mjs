@@ -31,12 +31,13 @@ const [pa, pb, pc] = await Promise.all([who(A), who(B), who(C)]);
 await open(pa); await none(pa, 'off: nothing pops up');
 
 // ---- the pop-up
-sw(true, 'tax'); sql(`insert into casino_tax_notices (user_id, tier, show_once) values ('${B.id}', 'tenm', true)`);
+sw(true, 'tax', 'ladder', 'prizes', 'tower'); sql(`insert into casino_tax_notices (user_id, tier, show_once) values ('${B.id}', 'tenm', true)`);
 await Promise.all([open(pa), open(pb), open(pc)]);
 ok(await paper(pa), 'exactly 10,000,000: the pop-up'); await pa.waitForTimeout(1100); await shot(pa, 't1-tax');
 let t = await pa.T('tax-paper').innerText();
 ok(/500,000/.test(t) && /worth 10,000,000 or more, I'm taking 500,000 Picky Bucks out of your balance every day/i.test(t) && /income equality/i.test(t) && /First bill/i.test(t) && /5 AM Central/.test(t) && /smallest bet is 100,000/i.test(t), 'the amount, every day, until when, from when');
 ok(await pa.evaluate(() => { const r = document.querySelector('[data-testid="tax-ok"]').getBoundingClientRect(); return r.bottom <= innerHeight; }), 'the button is on the screen');
+await pa.setViewportSize({ width: 390, height: 664 }); await pa.waitForTimeout(300); await shot(pa, 't1-tax-short'); ok(await pa.evaluate(() => document.querySelector('.tx-p').getBoundingClientRect().top >= 0 && /House edge 0\.54%, not 0\.34%/.test(document.querySelector('.tx-p').textContent)), 'a short phone: from the top, and the dealer rule is on it'); await pa.setViewportSize({ width: 390, height: 740 });
 await pa.waitForTimeout(400); ok(sql(`select count(*) from casino_tax_notices where user_id = '${A.id}' and seen_at is not null`) === '1', 'the server knows it was shown'); ok(bal(A) === 10000000, 'and took nothing');
 await pa.T('tax-ok').tap(); ok(!(await pa.T('tax-paper').count()), 'it goes away'); await open(pa); await none(pa, 'once');
 ok(await paper(pb), 'under the line, once'); await pb.waitForTimeout(1100); await shot(pb, 't2-under'); t = await pb.T('tax-paper').innerText();
