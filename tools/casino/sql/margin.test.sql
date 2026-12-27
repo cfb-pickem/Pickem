@@ -42,6 +42,12 @@ begin
   perform pg_temp.check(pg_temp.offer(B) is null, '1: five chips: not broke');
   perform public.casino_apply(B, 'slots', -5, null);
   perform pg_temp.check(pg_temp.offer(B) = 10000000, '1: broke again on the same run: still there');
+  perform public.casino_apply(B, 'slots', 500000, null);
+  perform public.casino_apply(B, 'tax', -500000, null);
+  perform pg_temp.check(pg_temp.offer(B) is null and not public.casino_margin_waits(B) and not public.casino_bailout_offer(B), '1: a tax is not going broke');
+  perform public.casino_apply(B, 'promo', 5, null);
+  perform public.casino_apply(B, 'slots', -5, null);
+  perform pg_temp.check(pg_temp.offer(B) = 10000000, '1: lost at a table after that: it is');
 
   -- 2: hit to a win. A: 10 + 3, dealer 9 up / 10 under; hit 7 = 20 beats 19
   perform pg_temp.check((select pg_temp.as(A, 'public.casino_margin_state()')->'hand') is null, 'no hand yet');

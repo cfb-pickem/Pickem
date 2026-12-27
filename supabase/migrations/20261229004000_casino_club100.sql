@@ -218,7 +218,7 @@ create or replace function public.casino_bailout_run(p_uid uuid) returns boolean
 $$;
 create or replace function public.casino_bailout_offer(p_uid uuid) returns boolean language sql stable security definer set search_path = public as $$
   select casino_bailout_run(p_uid) and coalesce((select balance = 0 from casino_wallets where user_id = p_uid), false)
-     and casino_riding(p_uid) = 0 and not casino_in_custody(p_uid) and not casino_margin_waits(p_uid)
+     and casino_riding(p_uid) = 0 and not casino_in_custody(p_uid) and not casino_margin_waits(p_uid) and not casino_taxed_out(p_uid)
 $$;
 create or replace function public.casino_bailout_roll() returns boolean language sql volatile security definer set search_path = public as $$
   select casino_rand_int(100) < (casino_club100_cfg()->>'bail_pct')::int $$;

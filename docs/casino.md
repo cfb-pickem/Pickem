@@ -1333,6 +1333,51 @@ bet (what the machine paid, no jackpots or bonuses), biggest single win, most ca
 Off: `tools/casino/fun.sh off ten`, `off records` (scores are kept); `fun.sh status`, `fun.sh rebuild`.
 Tests: `tools/casino/run.sh ten records`, `node tools/casino/e2e/fun.mjs local`, `fun-smoke.mjs prod`.
 
+## Going broke, going big (2026-12-26, migrations 20261229000000, 002000, 004000)
+
+Why these four: what the ledger says about the group (Dec 10 to 26; the numbers are the baseline below). They start with blackjack, stop when they're broke and
+come back when somebody else is on: a visit with a friend playing runs half again as long, and a visit starts within a friend's twice as often as chance would
+have it. Going broke is the most common thing that happens in here and it was the dullest (a refill every 7 seconds, 98 in 100 bet all of it at once), and there was
+nothing above ten million. So: something happens when you're broke a lot, something happens when you fall from the top, and there's a top to fall from.
+Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout`. Off = the page never mentions it; nothing anybody has is touched.
+
+**Picky Punishment** (`punish.js`). The 6th refill of a night (noon to noon Chicago): Picky, full screen, once a player a night. "Nah I'm good" works from the first
+moment. It never holds up a refill, and it costs and pays nothing. `casino_broke_nights`: one row a player a night.
+
+**Margin Call** (`margin.js` decides when, `marginTable.js` is the screen). Had 10,000,000 or more on this run, now at true zero (nothing riding): one hand of blackjack.
+- Win: exactly 10,000,000, whatever the high was. Push: dealt again. Lose or no thanks: zero, nothing owed. After a lost hand every refill is 5,000 for good, "your rich
+  friends bailed you out" (`casino_refill(uid)`; the clubs' own reload too, which waits for the hand).
+- Hit or stand only, six fresh decks, dealer stands on 17. **47 in 100**, said before the tap (`margin_odds.py`: 47.4 exact, 600,000 hands agree).
+- One a run. Being put back by the win isn't a new run: `casino_runs.after` wants them above ten million again by playing. The hand is a row (`casino_margin`), so a reload, a lost answer or
+  a second phone is the same hand; `casino_margin_act(move, step)` ignores an old tap.
+
+**The $100 Million Club** (`palace.js`, `palaceLines.js`, bets in `clubs.js`; room key `club100`). Open at 100,000,000 (wallet and felt), checked by Postgres: no max, 1,000,000 minimum, the odds everybody
+has, no chips for getting in. Castles, stadiums, space programs, small countries, football conferences and moons; every one is just a number to the server.
+- A member number the first time, for good (`casino_club100`; test players get none). Under 100,000,000 at the end of a hand: down to the $10 Million Club, or the main floor.
+- From ten million up you can look past the rope. In the $10 Million Club Picky ribs them: 28 lines from a shuffled bag, never one twice in a row, three to five minutes apart, never with
+  a round on screen, never in the ten minutes after losing a tenth of what they had. "Enough, Picky" turns it off on that phone.
+- `#cz-club100-games` in the room is hidden and empty: the place for games only this room has.
+- Sir Picky deals every blackjack hand in there (`dealer.js`, not on the shift roster).
+
+**Too Big to Fail** (`bailout.js`). Had 100,000,000 or more on this run, at zero, margin hand lost, passed or used: one pick of five, each exactly 20 in 100
+(`casino_bailout_roll`), for exactly 1,000,000. All said on the screen first. Then the refills as usual. Once a run; the robbery is off for those players only.
+
+**What it does to the economy.** Next to nothing at the bottom, a cushion at the top. Of about 4,240 refills, two ever climbed to ten million, so a margin hand is rare, and it pays exactly what the
+climb already had. The one that lasts is the 5,000 refill: about five times the chance per refill of reaching any given height, for whoever has lost a margin hand. A bailout is worth 200,000 on average, once per
+hundred million. Refills are counted, not summed, everywhere (leaderboard, Diamond at 225, Black Diamond at 500), so 5,000 is still one. Known leftover: Picky's own bot text says "for 1,000 more" to everybody.
+
+**The baseline (Dec 10 to 26), and what to look for on January 10.** 11 players, 209 visits, 13,758 bets. Same query then, casino closed days left out:
+| | before | it worked if |
+|---|---|---|
+| visits that end broke and are followed by another within 24 h | 78 in 100 (93 with chips left) | the gap closes |
+| refills followed by one all-in bet | 98 in 100 | lower |
+| margin hands dealt when offered (`friends.sh status`) | none yet | more dealt than passed |
+| players who ever held 1,000,000 / 10,000,000 | 9 runs / 2 people | more people, not longer visits for the same two |
+| visits that start while a friend is playing | 54 of 209 | up |
+Not a goal: more minutes from anybody who's losing. If the Punishment is closed in under two seconds nearly every time, turn it off.
+
+Tests: `tools/casino/run.sh punish margin club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+
 ## What a call costs
 
 The database is Supabase's free size: 407 MB of memory, already full, so the box swaps to disk and its disk budget is

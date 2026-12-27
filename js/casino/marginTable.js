@@ -59,7 +59,7 @@ const CSS = `
 .cmg-line{min-height:1.4em;font:600 1.05rem/1.35 'Oswald',sans-serif!important;letter-spacing:.02em}
 .cmg-sum{font:700 clamp(2rem,11vw,3rem)/1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-win,#7cc48a)}
 @keyframes cmg-tape{to{transform:translateX(-50%)}}@keyframes cmg-deal{from{opacity:0;transform:translate(60px,-50px) rotate(8deg)}}
-@media (max-height:600px){.cmg-art svg{max-height:17vh}.cmg-in{gap:.45rem}.cmg dt,.cmg dd{padding:.35rem .7rem}}
+@media (max-height:600px){.cmg-art svg{max-height:17vh}.cmg-in{gap:.45rem}.cmg dt,.cmg dd{padding:.3rem .7rem;font-size:.88rem}.cmg p{font-size:.92rem}.cmg p.cmg-fine{font-size:.78rem}.cmg-odds{font-size:.95rem!important}}
 @media (orientation:landscape) and (max-height:480px){.cmg-art{display:none}}
 @media (prefers-reduced-motion:reduce){.cmg *{animation:none!important}}`;
 
@@ -103,7 +103,7 @@ export async function marginTable(v, casino) {
           <p>You were a $10 Million Club member. You have zero. One hand of blackjack puts you back at <b>${fmt(v.offer)}</b>.</p>
           <dl data-testid="casino-margin-terms"><dt>Win</dt><dd>${fmt(v.offer)}, back in the club</dd><dt>Push</dt><dd>Deal again</dd>
             <dt>Lose</dt><dd>${now > 1000 ? 'Still zero, nothing owed. Your refills stay 5,000' : 'Still zero, nothing owed. Your refills go from 1,000 to 5,000 for good'}</dd></dl>
-          <p class="cmg-odds" data-testid="casino-margin-odds">You win it about ${Number(v.odds)} times in 100, played right</p>
+          <p class="cmg-odds" data-testid="casino-margin-odds">Played right, you win ${Number(v.odds)} times in 100</p>
           <p class="cmg-fine">Regular deck, regular dealer. Hit or stand only, no doubles or splits. One hand per climb to ten million, no clock on it, and it's all play money.</p>
           <div class="cmg-btns"><button type="button" class="is-main" data-do="deal" data-testid="casino-margin-deal">Deal the hand</button>
           <button type="button" data-do="pass" data-testid="casino-margin-pass">No thanks, take the ${fmt(now)}</button></div>`);

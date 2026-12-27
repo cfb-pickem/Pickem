@@ -147,7 +147,7 @@ export async function bailout(v, casino) {
     casino.rpc('casino_bailout_seen').catch(() => { /* shows once more */ });
     draw(v.won
       ? `${art}<h2 id="cbo-h">Too big to fail</h2><div class="cbo-sum" data-testid="casino-bailout-sum">${fmt(v.amount)}</div><p>${says[2]} Nobody learned a thing.</p><button type="button" class="is-main" data-do="ok" data-testid="casino-bailout-ok">Back to business</button>`
-      : `${art}<h2 id="cbo-h">Just small enough to fail</h2><p>${says.slice(1).join(' ')}</p><p data-testid="casino-bailout-lost">You're at zero, nothing owed. ${refillLine(Number(v.refill))} whenever you go broke.</p><button type="button" class="is-main" data-do="ok" data-testid="casino-bailout-ok">Fair enough</button>`);
+      : `${art}<h2 id="cbo-h">Small enough to fail</h2><p>${says.slice(1).join(' ')}</p><p data-testid="casino-bailout-lost">You're at zero, nothing owed. ${refillLine(Number(v.refill))} whenever you go broke.</p><button type="button" class="is-main" data-do="ok" data-testid="casino-bailout-ok">Fair enough</button>`);
     casino.say(v.won ? 'Bailed out. I love this country, whichever one it is.' : 'It was a good plan. It was a terrible plan.');
     await tapped();
   } finally { h.release(); el.remove(); }

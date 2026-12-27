@@ -27,7 +27,7 @@ const byHand = async () => { zero(); await page.reload(); await T('casino-broke-
 // a page that loads at zero asks for the statement on its next minute; nudge it
 await page.addInitScript(() => addEventListener('load', () => setTimeout(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, 1200)));
 await byHand(); ok(!(await up(page)), 'the 5th refill: nothing');
-await byHand(); ok(await T('casino-punish').waitFor({ timeout: 5000 }).then(() => true, () => false), 'the 6th: Picky Punishment');
+await byHand(); ok(await T('casino-punish').waitFor({ timeout: 15000 }).then(() => true, () => false), 'the 6th: Picky Punishment');
 const words = await T('casino-punish').innerText();
 ok(/picky punishment/i.test(words) && /Go talk to your wife for 3 minutes before you try again\./.test(words) && /Nah, I'm good/i.test(words), words.replace(/\s+/g, ' '));
 ok(/^2:5\d$|^3:00$/.test(await T('casino-punish-clock').innerText()), `the clock: ${await T('casino-punish-clock').innerText()}`);

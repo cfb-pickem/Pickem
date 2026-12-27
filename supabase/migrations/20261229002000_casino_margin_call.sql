@@ -78,12 +78,16 @@ insert into public.casino_runs (user_id, ten, hundred)
    where greatest(m.high, public.casino_total(w.user_id)) >= 10000000
   on conflict (user_id) do nothing;
 
+-- A tax ('tax' in the ledger, casino-tiers) is not going broke: it never opens a margin call or a bailout, whatever it leaves.
+create or replace function public.casino_taxed_out(p_uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select game = 'tax' from casino_ledger where user_id = p_uid order by id desc limit 1), false)
+$$;
 -- What a win would make the balance, or null: no offer. The one place that decides.
 create or replace function public.casino_margin_offer(p_uid uuid) returns bigint language plpgsql stable security definer set search_path = public as $$
 begin
   if not casino_extra_on('margin') or coalesce((select balance from casino_wallets where user_id = p_uid), -1) <> 0
      or not coalesce((select ten from casino_runs where user_id = p_uid), false)
-     or casino_riding(p_uid) <> 0 or casino_in_custody(p_uid) then return null; end if;
+     or casino_riding(p_uid) <> 0 or casino_in_custody(p_uid) or casino_taxed_out(p_uid) then return null; end if;
   return (casino_vip_cfg()->>'tenm_at')::bigint;
 end $$;
 create or replace function public.casino_margin_waits(p_uid uuid) returns boolean language sql stable security definer set search_path = public as $$
@@ -309,7 +313,7 @@ $$;
 
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
-      and (p.proname like 'casino\_margin\_%' or p.proname like 'casino\_runs\_%' or p.proname in ('casino_refill', 'casino_extras_view')) loop
+      and (p.proname like 'casino\_margin\_%' or p.proname like 'casino\_runs\_%' or p.proname in ('casino_refill', 'casino_taxed_out', 'casino_extras_view')) loop
     execute format('revoke execute on function %s from public, anon, authenticated', f.sig);
     if f.proname in ('casino_margin_state', 'casino_margin_deal', 'casino_margin_act', 'casino_margin_pass', 'casino_margin_seen') then
       execute format('grant execute on function %s to authenticated', f.sig);
