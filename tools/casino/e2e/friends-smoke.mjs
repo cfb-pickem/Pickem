@@ -2,18 +2,19 @@
 // one throwaway player (removed at the end).   node tools/casino/e2e/friends-smoke.mjs prod [--shots DIR]
 // The player never holds a million: the margin hand is dealt from a losing shoe and the bailout is one that didn't work, so nobody is crowned.
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, launch } from './lib.mjs';
 const argv = process.argv.slice(2), target = argv[0] || 'local', cfg = config(target); cfg.teamBase = 9800;
 const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;
 let bad = 0;
 const ok = (c, m) => { if (!c) bad++; console.log(c ? 'PASS' : 'FAIL', m); };
-const sql = q => {
+const sql = async q => {   // straight to the API: the CLI takes a minute a call on a busy Mac
   if (target === 'local') return execFileSync('psql', [process.env.CASINO_PG, '-Atc', q], { encoding: 'utf8' });
-  const f = `/tmp/friends-smoke-${process.pid}.sql`, ref = JSON.parse(readFileSync(`${homedir()}/cfb-pickem-private/casino_home.json`, 'utf8')).ref; writeFileSync(f, q);
+  const ref = JSON.parse(readFileSync(`${homedir()}/cfb-pickem-private/casino_home.json`, 'utf8')).ref;
   const token = execFileSync('security', ['find-generic-password', '-s', 'CFB_PICKEM__SUPABASE_ACCESS_TOKEN', '-w'], { encoding: 'utf8' }).trim();
-  return execFileSync('supabase', ['db', 'query', `--remote=${ref}`, '--yes', '-o', 'json', '-f', f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, SUPABASE_ACCESS_TOKEN: token }, cwd: import.meta.dirname + '/../../..' });
+  const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) });
+  if (!r.ok) throw new Error(await r.text());
 };
 const b = await launch();
 try {
@@ -22,24 +23,28 @@ try {
   const zero = `perform casino_apply('${id}', 'slots', -(select balance from casino_wallets where user_id = '${id}'), '{"bet":1}');`;
   const st = async () => (await call('casino_status')).diamond;
   const refused = await call('casino_room', { p_room: 'club100' }).then(() => null, e => String(e)); ok(/opens at 100,000,000/.test(refused) && !(await st()).club100, 'the gates are shut, and ten thousand hears nothing about them');
+  // the other side of the gates, in a transaction that never lands
+  const inside = await sql(`do $$ declare r jsonb; begin perform casino_apply('${id}', 'slots', 100000000, '{"bet":1}'); perform set_config('request.jwt.claims', '${JSON.stringify({ sub: id, role: 'authenticated' })}', true);
+    r := casino_room('club100'); raise exception 'inside: % % % %', r->>'room', r->'diamond'->>'min_bet', coalesce(r->'diamond'->>'max_bet', 'no max'), coalesce(r->'diamond'->'club100'->>'no', 'no number'); end $$`).then(() => '', e => String(e));
+  ok(/inside: club100 1000000 no max no number/.test(inside) && (await call('casino_status')).balance === 10000, 'at 100,000,000 they open: ' + (inside.match(/inside: [^\\"\n]*/) || [inside.slice(0, 300)])[0]);
   // six refills on one night
-  sql(`do $$ begin ${zero} end $$`); const phrase = (await call('casino_status')).phrase;
-  for (let i = 0; i < 5; i++) { await call('casino_broke', { p_phrase: phrase }); sql(`do $$ begin ${zero} end $$`); }
+  await sql(`do $$ begin ${zero} end $$`); const phrase = (await call('casino_status')).phrase;
+  for (let i = 0; i < 5; i++) { await call('casino_broke', { p_phrase: phrase }); await sql(`do $$ begin ${zero} end $$`); }
   ok(!(await st()).punish, 'five refills: nothing'); await call('casino_broke', { p_phrase: phrase });
   const { page } = await newContext(b, 'iphone'); await page.addInitScript(() => { try { localStorage.setItem('cz-welcomed', '1'); } catch (e) { /* no storage */ } }); await signInFast(cfg, page, u);
   const T = x => page.getByTestId(`casino-${x}`), shot = async n => { if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${n}.png` }); } };
   const go = async () => { await page.goto(`${cfg.base}casino.html?n=${Date.now()}`); await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 30000 }); };
   await go(); await T('punish').waitFor({ timeout: 20000 }); await shot('live-punish'); ok(/3 minutes/.test(await T('punish').innerText()), 'the sixth: Picky Punishment'); await page.getByText(/Nah, I'm good/i).click(); await T('punish').waitFor({ state: 'detached', timeout: 8000 }); ok((await call('casino_status')).balance === 1000, 'and the 1,000 is there');
   // a margin hand that loses: 10 + 9 against 10 + ace turns up as a dealer blackjack
-  sql(`do $$ begin ${zero} insert into casino_runs (user_id, ten, hundred) values ('${id}', true, false) on conflict (user_id) do update set ten = true; end $$`);
+  await sql(`do $$ begin ${zero} insert into casino_runs (user_id, ten, hundred) values ('${id}', true, false) on conflict (user_id) do update set ten = true; end $$`);
   await go(); await T('margin-deal').waitFor({ timeout: 20000 }); await shot('live-margin'); ok(/47 times in 100/.test(await T('margin').innerText()), 'the margin call and its odds');
-  sql(`select casino_margin_start('${id}', array[9, 9, 8, 10, 4, 4, 4, 4])`); await go();   // 19 against 20
+  await sql(`select casino_margin_start('${id}', array[9, 9, 8, 10, 4, 4, 4, 4])`); await go();   // 19 against 20
   await page.waitForFunction(() => { const x = document.querySelector('[data-testid="casino-margin-stand"]'); return x && !x.disabled; }, null, { timeout: 30000 }); await T('margin-stand').click(); await T('margin-ok').waitFor({ timeout: 15000 }); await shot('live-margin-lost');
   ok(/rich friends bailed you out/i.test(await T('margin').innerText()), 'lost: the rich friends'); await T('margin-ok').click(); await call('casino_broke', { p_phrase: phrase }); ok((await call('casino_status')).balance === 5000, 'and 5,000 from now on');
   // a bailout that didn't work
-  sql(`do $$ begin ${zero} update casino_runs set hundred = true, ten = false where user_id = '${id}'; end $$`);
+  await sql(`do $$ begin ${zero} update casino_runs set hundred = true, ten = false where user_id = '${id}'; end $$`);
   await go(); await T('bailout-president').waitFor({ timeout: 20000 }); await shot('live-bailout'); ok((((await T('bailout').innerText()).match(/20%/g)) || []).length === 5, 'Too Big to Fail: five picks, 20% each');
-  sql(`select casino_bailout_take('${id}', 'president', false)`); await go(); await T('bailout-ok').waitFor({ timeout: 25000 }); await shot('live-bailout-lost'); await T('bailout-ok').click(); ok((await call('casino_status')).balance === 0, 'it did not work: still zero');
+  await sql(`select casino_bailout_take('${id}', 'president', false)`); await go(); await T('bailout-ok').waitFor({ timeout: 25000 }); await shot('live-bailout-lost'); await T('bailout-ok').click(); ok((await call('casino_status')).balance === 0, 'it did not work: still zero');
   ok(!page._errors.length, `page errors: ${page._errors.join(' | ')}`);
 } catch (e) { ok(false, String(e?.message || e)); } finally { console.log(await cleanup(cfg)); await b.close(); }
 process.exit(bad ? 1 : 0);

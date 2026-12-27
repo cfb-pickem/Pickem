@@ -1373,8 +1373,11 @@ moment. It never holds up a refill, and it costs and pays nothing. `casino_broke
 - Win: exactly 10,000,000, whatever the high was. Push: dealt again. Lose or no thanks: zero, nothing owed. After a lost hand every refill is 5,000 for good, "your rich
   friends bailed you out" (`casino_refill(uid)`; the clubs' own reload too, which waits for the hand).
 - Hit or stand only, six fresh decks, dealer stands on 17. **47 in 100**, said before the tap (`margin_odds.py`: 47.4 exact, 600,000 hands agree).
-- One a run. Being put back by the win isn't a new run: `casino_runs.after` wants them above ten million again by playing. The hand is a row (`casino_margin`), so a reload, a lost answer or
+- One a run. Being put back by the win isn't a new run: after one, the next takes a million won at the tables (`casino_runs.after`). The hand is a row (`casino_margin`), so a reload, a lost answer or
   a second phone is the same hand; `casino_margin_act(move, step)` ignores an old tap.
+
+- Closed the first night, after an attack review (20261229020000, `margin_holes.test.sql`): an open prediction ticket means not broke, even one marked at zero; hold'em is friends' money, so it
+  never makes a run and a million lost there is no margin call; an arrest ends the hand; `casino_vip_sync` locks the wallet before it reads it. A 'tax' row never opens one either.
 
 **The $100 Million Club** (`palace.js`, `palaceLines.js`, bets in `clubs.js`; room key `club100`). Open at 100,000,000 (wallet and felt), checked by Postgres: no max, 1,000,000 minimum, the odds everybody
 has, no chips for getting in. Castles, stadiums, space programs, small countries, football conferences and moons; every one is just a number to the server.
@@ -1385,7 +1388,7 @@ has, no chips for getting in. Castles, stadiums, space programs, small countries
 - Sir Picky deals every blackjack hand in there (`dealer.js`, not on the shift roster).
 
 **Too Big to Fail** (`bailout.js`). Had 100,000,000 or more on this run, at zero, margin hand lost, passed or used: one pick of five, each exactly 20 in 100
-(`casino_bailout_roll`), for exactly 1,000,000. All said on the screen first. Then the refills as usual. Once a run; the robbery is off for those players only.
+(`casino_bailout_roll`), for exactly 1,000,000. All said on the screen first. Then the refills as usual. Once a run, and it's instead of the robbery, for those players only.
 
 **What it does to the economy.** Next to nothing at the bottom, a cushion at the top. Of about 4,240 refills, two ever climbed to ten million, so a margin hand is rare, and it pays exactly what the
 climb already had. The one that lasts is the 5,000 refill: about five times the chance per refill of reaching any given height, for whoever has lost a margin hand. A bailout is worth 200,000 on average, once per
@@ -1401,7 +1404,10 @@ hundred million. Refills are counted, not summed, everywhere (leaderboard, Diamo
 | visits that start while a friend is playing | 54 of 209 | up |
 Not a goal: more minutes from anybody who's losing. If the Punishment is closed in under two seconds nearly every time, turn it off.
 
-Tests: `tools/casino/run.sh punish margin club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+<<<<<<< HEAD
+Tests: `tools/casino/run.sh punish margin margin_holes club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+=======
+
 ## The Members' Lounge and Picky's Store (2026-12-26, migration 20261228000000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
 
 Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
