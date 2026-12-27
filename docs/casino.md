@@ -1557,7 +1557,7 @@ Tests: `tools/casino/run.sh tax ladder prizes`; `tax.test.mjs`; on a lite stack 
 Bet, then live through a story and choose your way out: a manhunt on an island (the $10 Million Club and up) and a white-collar caper (the $100 Million Club).
 Everybody else sees the cards locked, with a preview. How they work, the odds, the switches and the tests: **docs/story-games.md**. Off: `tools/casino/story.sh off hunt|caper`.
 
-**Where it stands (12-27, early morning):** @@STATUS@@
+**Where it stands (12-27, early morning):** on the site, about to be switched on.
 - **Finished:** both games, every scene and all 127 endings; the odds (every plan gives back exactly 96%, worked out over every state of both games); resume after a reload, a lost signal or a second tab; the locked cards with a preview; the board; sound, skip, reduced motion and a flat version for phones without 3D.
 - **Checked:** the odds and repeat/tamper tests in SQL, every ending in a browser, three phone sizes, well over ten hunt runs played start to finish, several blind reviews, and a live run of both with a throwaway player.
 - **Not checked:** a real iPhone (only phone-size browsers), and nobody has listened to the sounds.
