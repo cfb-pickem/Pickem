@@ -86,11 +86,11 @@ const CSS = `
 /* the win: the whole screen is the stage */
 .pz-win{position:fixed;inset:0;z-index:420;overflow:hidden;background:#060505;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 1rem calc(env(safe-area-inset-bottom) + 1.25rem);text-align:center}
 .pz-back{position:absolute;inset:0;background:radial-gradient(75% 38% at 50% 58%,rgba(255,220,150,.42),transparent 72%),repeating-linear-gradient(90deg,#1b0306 0,#3d0810 14px,#560d18 24px,#3d0810 34px,#1b0306 48px)}
-.pz-floor{position:absolute;left:0;right:0;bottom:0;height:37%;background:linear-gradient(180deg,#3a2a14,#120c07 55%);border-top:2px solid #b98a34}
+.pz-floor{position:absolute;left:0;right:0;bottom:0;height:41%;background:linear-gradient(180deg,#3a2a14,#120c07 55%);border-top:2px solid #b98a34}
 .pz-beam{position:absolute;top:-6%;left:50%;width:62vmin;height:72%;transform-origin:50% 0;background:linear-gradient(180deg,rgba(255,240,205,.34),rgba(255,240,205,.03));clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);mix-blend-mode:screen}
-.pz-item{position:absolute;left:50%;bottom:31%;width:min(88vw,46vh,30rem);aspect-ratio:1;transform:translateX(-50%)}
+.pz-item{position:absolute;left:50%;bottom:35%;width:min(88vw,46vh,30rem);aspect-ratio:1;transform:translateX(-50%)}
 .pz-item canvas{width:100%;height:100%;filter:drop-shadow(0 18px 14px rgba(0,0,0,.6))}
-.pz-ped{position:absolute;left:50%;bottom:28.5%;width:min(80vw,42vh);height:3.6rem;transform:translateX(-50%);border-radius:50%;background:radial-gradient(#3a3128,#0e0b09 72%);border:2px solid #d9b25a}
+.pz-ped{position:absolute;left:50%;bottom:32.5%;width:min(80vw,42vh);height:3.6rem;transform:translateX(-50%);border-radius:50%;background:radial-gradient(#3a3128,#0e0b09 72%);border:2px solid #d9b25a}
 .pz-c{position:absolute;top:0;bottom:0;width:52%;background:${FOLDS};box-shadow:0 0 30px rgba(0,0,0,.7);will-change:transform}
 .pz-c.l{left:0}.pz-c.r{right:0}
 .pz-top{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 7vh);padding:0 1rem;font:600 clamp(1.7rem,8.4vw,3rem)/1.05 'Oswald',sans-serif;letter-spacing:.02em;text-transform:uppercase;text-shadow:0 2px 0 #000,0 0 26px rgba(0,0,0,.9)}
@@ -131,7 +131,7 @@ export function openPrize(item) {
     <p><b>Only one exists. Win it and it's yours until somebody wins it off you.</b></p>
     ${up ? `<div class="pz-odds" data-testid="prize-odds"><b>1 in ${fmt(v.odds)}</b><span>every hand, spin or roll of ${fmt(v.min)} or more${club ? ' inside the $10 Million Club' : ''}. A bigger bet doesn't help.</span></div>`
       : `<p class="pz-dim">It goes back in the window when its turn comes around.</p>`}
-    <p class="pz-dim">It sits by your name, everywhere. One prize a day each. It can't be sold for Picky Bucks. Hold'em, the races and the sportsbook don't count.</p>
+    <p class="pz-dim">It sits by your name, everywhere. You can win one prize a day. It can't be sold for Picky Bucks. Hold'em, the races and the sportsbook don't count.</p>
     <ul class="pz-shelf" aria-label="All the prizes">${v.shelf.map(s => `<li class="${s.owner ? '' : 'is-free'}${Object.values(v.windows).includes(s.item) ? ' is-up' : ''}"><img src="${itemImg(s.item, true)}" alt="${esc(title(s.name))}" loading="lazy">${s.owner ? `<b>${s.me ? 'You' : esc(s.owner)}</b>` : Object.values(v.windows).includes(s.item) ? 'In the window' : 'Not out yet'}</li>`).join('')}</ul>
     <button type="button" class="pz-ok" data-testid="prize-close">Got it</button></div></div>`;
   const t = turntable(w.querySelector('canvas'), item, { drag: true }), shut = modal(w, w.querySelector('.pz-ok'));

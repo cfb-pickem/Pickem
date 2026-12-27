@@ -44,7 +44,7 @@ function teaseHtml() {
 
 let teased = false;
 export function showTenmTease(casino) {
-  if (teased || document.querySelector('[data-testid="casino-tenm-tease"]')) return;
+  if (teased || document.querySelector('[data-testid="casino-tenm-tease"]') || document.querySelector('[data-testid="casino-tenm-enter"],[data-testid="casino-tenm-inside"]')) return;   // already past the door
   teased = true;
   injectOnce();
   const w = document.createElement('div');
@@ -175,7 +175,7 @@ function listen() {
 }
 function ruleLine() {
   const el = document.querySelector('.tm-rule');
-  if (el) el.textContent = ranks()?.ladder ? ` The ${LADDER.tenm.rule.toLowerCase()} here.` : '';
+  if (el) el.textContent = ranks()?.ladder ? ` The ${LADDER.tenm.rule.toLowerCase()} in here, so your odds are a touch worse.` : '';
 }
 function onBalance(e) {
   const n = Number(e.detail);

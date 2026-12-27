@@ -95,7 +95,7 @@ export function palaceUpdate(d, casino, { settled = false } = {}) {
       const me = d.vip?.name || 'Moneybags';
       bar.innerHTML = `<div class="cpl-in" data-testid="casino-club100-inside"><div class="cpl-throne"><img src="${THRONE}" width="1170" height="702" alt="A marble hall under the moon. At the end of it, a throne">
           <b data-testid="casino-club100-plate" style="--fs:${Math.min(5.2, 38 / Math.max(4, me.length)).toFixed(2)}cqw">${esc(me)}</b></div>
-        <div class="cpl-bar"><div><h2>${NAME}</h2><small>${c?.no ? `Member No. ${fmt(c.no)}. ` : ''}No max bet. Smallest bet 1,000,000.${ranks()?.ladder ? ' The dealer hits soft 17 here, and nobody surrenders.' : ''}</small></div>
+        <div class="cpl-bar"><div><h2>${NAME}</h2><small>${c?.no ? `Member No. ${fmt(c.no)}. ` : ''}No max bet. Smallest bet 1,000,000.${ranks()?.ladder ? ' The dealer hits soft 17 and nobody surrenders, so your odds are a touch worse.' : ''}</small></div>
         <button type="button" class="chh-out" data-testid="casino-club100-leave">Main floor</button></div><button type="button" class="cpl-sit" data-testid="casino-club100-sit">Sit at your table</button><div id="cz-club100-games" hidden></div></div>`;
       bar.querySelector('.cpl-sit').addEventListener('click', () => document.querySelector('[data-tab="blackjack"]')?.click());
       const out = bar.querySelector('.chh-out');
@@ -186,6 +186,8 @@ body.cz-club100 .cbj-table::after{border-bottom-color:#d9d6e3;box-shadow:0 2px 0
 @media (min-width:481px){#cz-club-terms.is-100{max-height:2.4em;overflow:hidden}}
 @media (max-width:430px){body.cz-club100 .cz-panel{border-width:5px;padding:0!important}}
 body.cz-club100 .cz-tab[aria-selected="true"]{border-bottom-color:#e6e4ec}
+body.cz-club100 .cz-panel :is(.cbj-ctrl .cbj-gold,.csl-spin){background:linear-gradient(180deg,#fff,#c9c4d8);color:#2a1a4a;border-color:#fff}
+body.cz-club100 .cbj-dealer svg{filter:drop-shadow(0 0 1px #f4f2f7) drop-shadow(0 0 1px #f4f2f7)}   /* a purple coat on purple felt */
 .cpl-up{position:fixed;bottom:-70px;z-index:300;width:46px;height:46px;pointer-events:none;animation:cplUp 2.700s cubic-bezier(.5,0,.8,.5) both}
 .cpl-arr{position:fixed;inset:0;z-index:400;display:block;overflow:hidden;background:#0e0b1a;color:#f1eff6;cursor:pointer}
 .cpl-arr .cpl-hall{position:absolute;inset:0;animation:cplPush 6s ease-out both}.cpl-dark{position:absolute;inset:0;background:#0e0b1a;animation:cplOut 1.4s ease-out 2.200s both}
