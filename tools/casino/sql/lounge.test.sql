@@ -229,6 +229,11 @@ begin
   r := pg_temp.as(D, 'public.casino_lounge_claim(''S-order0005'', ''eves.wife@example.test'')'); perform pg_temp.check(r->>'why' ~ 'already' and pg_temp.passes(D) = 1, 'one order, one player');
   r := pg_temp.as(E, 'public.casino_lounge_claim(''S-order0005'', ''eves.wife@example.test'')'); perform pg_temp.check((r->>'ok')::boolean and pg_temp.passes(E) = 1, 'asked twice by its owner: still one');
   perform pg_temp.check(pg_temp.as(N, 'public.casino_lounge_claim(''S-order0005'', ''eves.wife@example.test'')')->>'err' ~ 'league', 'league only');
+  -- the claim goes through the casino's own door, like a bet
+  update public.casino_door_cfg set enabled = true where id;
+  perform set_config('request.path', '/rpc/casino_lounge_claim', true); perform set_config('request.headers', '{"user-agent": "python-requests/2.32"}', true);
+  perform pg_temp.check(pg_temp.as(D, 'public.casino_lounge_claim(''x'', ''y'')')->>'err' ~ 'No bots', 'a robot claims nothing');
+  perform set_config('request.path', '', true); perform set_config('request.headers', '', true); update public.casino_door_cfg set enabled = false where id;
   -- refunded: over, for good, however the messages come
   perform pg_temp.check(pg_temp.hook('order0005', 'order:refunded') = 'refunded' and pg_temp.passes(E) = 0, 'refunded: the pass is off');
   perform pg_temp.check(pg_temp.as(E, 'public.casino_plinko_bet(10, 1, ''low'')')->>'err' ~ 'Members', 'and the door is shut');

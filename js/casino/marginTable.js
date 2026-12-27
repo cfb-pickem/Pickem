@@ -165,7 +165,7 @@ async function play(v, casino, fresh) {
   casino.say(won ? 'Ten million on one hand. I need to sit down.' : `${BAILED}. Must be nice.`);
   await ask(won
     ? `<div class="cmg-art">${DESK.replace('M232 62l12-9 10 5 13-22 11 7 12-19 8 9 9 46 9-3 18 3', 'M232 78l12-3 10 2 13-3 11 2 12-2 8 1 9-50 9 3 18-6').replace('stroke="#e07b6e"', 'stroke="#7cc48a"')}</div><h2 id="cmg-h" class="is-long">You're back in the club</h2>
-       <div class="cmg-sum" data-testid="casino-margin-back">${fmt(v.hand.back)}</div><p>That was your one hand. Get ahead of ten million again and you've earned another.</p>
+       <div class="cmg-sum" data-testid="casino-margin-back">${fmt(v.hand.back)}</div><p>That was your one hand. Win another million at the tables and you've earned the next one.</p>
        <div class="cmg-btns"><button type="button" class="is-main" data-do="ok" data-testid="casino-margin-ok">Back to the floor</button></div>`
     : `<div class="cmg-art">${RICH}</div><h2 id="cmg-h" class="is-long">${BAILED}</h2>
        <p>The hand's gone and you're at zero, but nobody's asking for anything back. From now on, every time you go broke they cover <b>${fmt(v.refill)}</b> instead of 1,000.</p>

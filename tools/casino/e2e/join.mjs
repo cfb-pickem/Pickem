@@ -116,7 +116,11 @@ try {
     must(/is at Blackjack table \d+, \d of 6 seats/.test(await row.textContent()), `row: ${await row.textContent()}`);
     await shot(pc.page, 'join-here-list');
     const t0 = Date.now();
-    await row.getByTestId('casino-join').click();
+    // closing the daily bonus is a tap outside the list, which closes the list: open it again
+    await row.getByTestId('casino-join').click({ timeout: 5000 }).catch(async () => {
+      if (!(await row.isVisible())) await pc.page.getByTestId('casino-here').click();
+      await row.getByTestId('casino-join').click();
+    });
     await pc.page.waitForFunction(id => document.querySelector('[data-testid="bj-table-id"]')?.textContent.trim() === String(id)
       && !!document.querySelector('[data-testid="bj-me"]'), shared, { timeout: 8000 });
     const ms = Date.now() - t0;

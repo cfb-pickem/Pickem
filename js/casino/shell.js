@@ -7,13 +7,13 @@
 
 import { supabase } from '../supabaseClient.js';
 import { trail } from '../bugTrail.js';
-import { betInput, fmt } from './ui.js';
+import { betInput, fmt, ridingHtml } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
 import { vipUpdate, vipHolding } from './vegas.js';
 import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
-import { startPresence } from './presence.js';
+import { startPresence, isTest } from './presence.js';
 import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
@@ -155,6 +155,9 @@ async function rpc(fn, args, again = false) {
     await backRoom();
     return rpc(fn, args, 'scene');
   }
+  // Sitting one out (backroom.js): the scene or the rest of the clock; when time's up the same move goes in.
+  if (error && error.hint === 'backroom' && again !== 'scene'
+    && await security().catch(() => false)) return rpc(fn, args, 'scene');
   if (error) {
     trail(`${fn}: ${error.message || error}`);   // goes with a bug report
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
@@ -174,6 +177,18 @@ let inBackRoom = null;
 function backRoom() {
   inBackRoom = inBackRoom || rpc('casino_arrest').then(a => playArrest(a, casinoApi)).finally(() => { inBackRoom = null; });
   return inBackRoom;
+}
+
+// Picky's security desk (backroom.js): what the server has to say to me, if anything, and who wears the small tag today.
+async function security(quiet = false) {
+  const r = await rpc('casino_backroom');
+  if (!r?.on && !document.getElementById('casino-watched-css')) return true;
+  if (r?.on && !r.case && !r.watched?.length && !document.getElementById('casino-watched-css')) return true;
+  const m = await import('./backroom.js');
+  m.paintWatched(r?.on ? r.watched : []);
+  // by itself only once, and never over a hand or another scene; a bet he tries during the time brings it back
+  if (!r?.case || (quiet && (r.case.seen || till.busy() || till.revealing() || document.querySelector('.cv-cine')))) return !r?.case;
+  return m.playBackroom(r, casinoApi);
 }
 
 // Every message is the one thin banner at the bottom (js/casino/notice.js).
@@ -205,7 +220,7 @@ function showBalance(n) {
   }
   const was = state.balance;
   state.balance = n;
-  if (el) { el.textContent = fmt(n); rollBalance(el, state.balShown ? was : n, n); state.balShown = true; }
+  if (el) { el.textContent = fmt(n); el.classList.toggle('is-long', n >= 1e8); rollBalance(el, state.balShown ? was : n, n); state.balShown = true; }
   const mini = $('cz-tabbal');
   if (mini) mini.textContent = fmt(n);
   lordText();
@@ -267,7 +282,8 @@ function showRiding(r) {
   const bets = state.riding > 0 && state.tickets >= state.riding;
   el.classList.toggle('is-short', bets || !where.length);
   if (bets) { state.rideGames.clear(); el.textContent = `+${fmt(state.riding)} in bets`; return; }
-  el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} riding`;
+  if (state.riding && where.length) el.innerHTML = ridingHtml(state.riding, where);
+  else el.textContent = state.riding ? `+${fmt(state.riding)} riding` : '';
 }
 
 // THE BROKE CHECK. Only at exactly zero with nothing riding on a table or an
@@ -443,6 +459,7 @@ function wireBroke() {
 // <i> is the part that goes when there's one short line for it (a phone with somebody else here).
 const ROOM_TITLES = { main: "<i>Picky's </i>Losers Casino", high: 'High Roller Room', vegas: "<i>Picky's Casino </i><span>Las Vegas</span>",
   evil: "Evil Picky's<i> Casino</i>", tenm: '<i>The </i>$10 Million Club', club100: '<i>The </i>$100 Million Club' };
+let grudge = null;   // grudge.js: loads only while Grudge Match is on
 let palace = null;   // palace.js: loads for ten million or more, nobody else
 function tierUpdate(d, opts) {
   if (!d) return;
@@ -458,6 +475,7 @@ function tierUpdate(d, opts) {
   vipUpdate(d, casinoApi, opts);
   tenmUpdate(d, casinoApi, opts);
   if (d.club100 || d.room === 'club100' || palace) (palace ||= import('./palace.js')).then(m => m.palaceUpdate(d, casinoApi, opts)).catch(() => { palace = null; });
+  if (d.grudge != null || grudge) (grudge ||= import('./grudge.js')).then(m => m.grudgeUpdate(d, casinoApi)).catch(() => { grudge = null; });
   punishUpdate(d, casinoApi);
   marginUpdate(d, casinoApi);
 }
@@ -473,6 +491,7 @@ const casinoApi = {
   hold: (stake, opts) => till.hold(stake, opts),   // hold.js: a round is playing out on screen
   afterReveal,
   room: () => state.room,
+  test: () => !!state.test,   // I'm a test player (presence.js isTest)
   closed: key => isClosed(key),
   maxBet: () => state.maxBet ?? 50000,
   minBet: () => state.minBet ?? 1,
@@ -602,7 +621,7 @@ async function refreshFeed() {
   try {
     const rows = await rpc('casino_feed');
     afterReveal('feed', () => {   // my own win is in it
-      $('cz-feed').innerHTML = (rows || []).slice(0, 8).map(r =>
+      $('cz-feed').innerHTML = (rows || []).filter(r => state.test || !isTest(r.name)).slice(0, 8).map(r =>
         `<li>${feedLine(r)} <span class="cz-ago">${relTime(r.at)}</span></li>`).join('')
         || '<li>Quiet in here. Go lose something.</li>';
     }, { hand: true });
@@ -660,6 +679,7 @@ export async function startCasino() {
   $('cz-casino').hidden = false;
   watchHeroBalance();
   setBalance(entered.balance);
+  state.test = isTest(entered.name);
   const trip = arriving();   // the other end of a room change (travel.js): its scene is still up
   const caught = entered.first_visit ? null : await arrest;
   if (caught && !caught.seen) arrive({ now: true });
@@ -697,7 +717,7 @@ export async function startCasino() {
   startBowls(casinoApi);
   startWall(casinoApi, { openTab });
   startStories(casinoApi, $('cz-stories'));
-  jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
+  jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots', bet: () => state.minBet || 1 });   // the pair the room's smallest bet plays for
   startJackpots(casinoApi);
   refreshFeed();
   every(BACKGROUND_MS, refreshFeed);
@@ -708,6 +728,7 @@ export async function startCasino() {
   const look = async () => {
     if (document.hidden || state.brokeChecking || till.revealing()) return;
     if (state.owed && !till.busy()) { roundOver(true, true); return; }   // the rounds since the last minute, all at once
+    security(true).catch(() => { /* decoration */ });
     try {
       const epoch = till.epoch();
       const st = await rpc('casino_status');

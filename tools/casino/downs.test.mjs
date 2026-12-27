@@ -203,3 +203,12 @@ test('a phone that falls behind is helped within a second, and the parade at 30 
   o = phone(); o.big = true; run(o, 1 / 30, 20); assert.equal(o.step, 0, 'Low Power Mode holds it to 30: not a slow phone');
   o = phone(); o.big = true; run(o, 0.060, 30); assert.ok(o.step <= 5);
 });
+
+test('a hiccup costs the picture nothing for long, and a gear that fails twice is left alone', async () => {
+  globalThis.localStorage ||= { getItem: () => null, setItem() {} };
+  const { Downs } = await import('../../js/casino/downs3d.js');
+  const o = Object.assign(Object.create(Downs.prototype), { step: 0, level: 3, q: 1, big: true }), run = (dt, s) => { for (let t = 0; t < s; t += dt) o.pace(dt); };
+  run(0.026, 1); assert.ok(o.step > 0); run(1 / 60, 40); assert.equal(o.step, 0, 'back to the best');
+  // a phone that only manages from gear 2 on: it settles there and stops trying
+  o.step = 2; let ups = 0, was = 2; for (let t = 0; t < 180; t += 1 / 60) { o.pace(o.step < 2 ? 0.024 : 1 / 60); if (o.step < was) ups++; was = o.step; } assert.equal(o.step, 2); assert.ok(ups <= 2, `${ups} tries`);
+});

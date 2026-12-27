@@ -1059,8 +1059,9 @@ VIP_FACTS = (
     f"robs the casino joins Evil Picky's Players Club for life (the same automatic {_n(REFILL)} (1k) reload, 'loaned', "
     "he'll be collecting); holding both clubs still pays only once per bankruptcy.",
     f"The $10 Million Club: a members-only penthouse for anyone holding {_n(TENM_AT)} (10M) Picky Bucks. No chips: "
-    "you bet diamonds (100,000 / 100k), gold bars (250k), gold watches (500k), supercar keys (1M), private island "
-    "deeds (5M) and superyachts (10M); the smallest bet is one diamond, there's no max bet and no extra odds. Fall "
+    "you bet diamonds (100,000 / 100k), gold bars (250k), gold watches (500k), supercar keys (1M), AMC shares (2.5M each, "
+    "a joke with a fixed value, not the real stock), private island deeds (5M) and superyachts (10M); the smallest "
+    "bet is one diamond, there's no max bet and no extra odds. Fall "
     "under 10M and the Club quietly shows you out. The first million-crossing coronation ends with a tease of it.",
     "Leaderboard badges: Vegas VIP, Players Club, Evil Picky's, Evil Club, $10M Club.",
 )
@@ -1120,7 +1121,10 @@ GAME_FACTS = (
     "PROGRESSIVE JACKPOTS: one casino-wide pot with four tiers fed by a small slice of every slots and video poker "
     "bet, with a live ticker in the lobby and on the machines. Mini starts at 1,000 (1k) and must hit by 2,500 "
     "(2.5k); Minor starts at 10,000 (10k) and must hit by 25,000 (25k); both drop on a random spin or deal before "
-    "their must-hit number. Major starts at 100,000 (100k), Grand at 500,000 (500k): a line of 4 Picky Crowns on "
+    "their must-hit number. That pair is for bets up to 1,000 (1k). Bigger bets play for their own Mini and Minor: ten "
+    "times bigger for bets over 1,000 (1k), a hundred times over 10,000 (10k), a thousand times over 100,000 (100k) and "
+    "so on, and a pair ten times bigger takes ten times the play to hit, so the odds per chip are the same for everybody. "
+    "There is one Major and one Grand for all bets. Major starts at 100,000 (100k), Grand at 500,000 (500k): a line of 4 Picky Crowns on "
     "Tailgate Inferno or Prospector's Gold wins the Major and 5 crowns the Grand, 3 crowns on Neon 7s win the Major "
     "(the Grand on the middle line), all on bets of 100 or more, and a royal flush on 5 coins of 1,000 "
     "(1k) or more wins the Grand. A won tier resets to its starting amount, and only one player can ever take a pot.",

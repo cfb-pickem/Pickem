@@ -7,7 +7,7 @@
 //   * the room: a marble hall, Picky in a powdered wig as host and dealer, purple velvet, space programs lifting off on a win,
 //   * Picky's lines: royalty up here, lunch money down in the $10 Million Club (palaceLines.js). "Enough, Picky" turns those off.
 // Reduced motion: still pictures. Off: tools/casino/friends.sh off club100.
-import { CLUBS, worth } from './clubs.js';
+import { CLUBS, worth, showTerms } from './clubs.js';
 import { TEASE, ROYAL, draw } from './palaceLines.js';
 import { travel, land } from './travel.js';
 import { till } from './hold.js';
@@ -124,8 +124,8 @@ export function palaceUpdate(d, casino, { settled = false } = {}) {
   }
   let t = document.getElementById('cz-club-terms');
   if (inside) {
-    if (!t) { t = document.createElement('div'); t.id = 'cz-club-terms'; t.className = 'tm-terms is-100'; t.dataset.testid = 'casino-club100-terms'; document.getElementById('cz-balance')?.after(t); }
-    t.textContent = worth('club100', casino.balance(), 2);
+    if (!t) { t = document.createElement('div'); t.id = 'cz-club-terms'; t.className = 'tm-terms is-100'; t.dataset.testid = 'casino-club100-terms'; }
+    showTerms(t, most => worth('club100', casino.balance(), Math.min(most, 2)));
   }
   talk();
 }
@@ -151,7 +151,7 @@ function listen(casino) {
   document.addEventListener('casino:balance', e => {
     const n = Number(e.detail), t = document.getElementById('cz-club-terms');
     if (stung(lastBal, n)) sting = Date.now();
-    if (document.body.classList.contains('cz-club100')) { if (t) t.textContent = worth('club100', n, 2); if (n > lastBal && !still()) liftoff(); }
+    if (document.body.classList.contains('cz-club100')) { if (t) showTerms(t, most => worth('club100', n, Math.min(most, 2))); if (n > lastBal && !still()) liftoff(); }
     lastBal = n;
   });
 }
@@ -189,7 +189,7 @@ body.cz-club100 .cz-panel>:first-child{background:radial-gradient(ellipse at 50%
 body.cz-club100 .cbj{--felt:#3f2270}
 body.cz-club100 :is(.cbj-table,.crl-felt,.ccr-felt){background:radial-gradient(ellipse 58% 42% at 50% 0%,rgba(255,255,255,.2),rgba(255,255,255,0) 72%),radial-gradient(ellipse at 50% 30%,#6b3fae 0%,#472579 45%,#2a1350 100%)}
 body.cz-club100 .cbj-table::after{border-bottom-color:#d9d6e3;box-shadow:0 2px 0 #8d879c,0 6px 10px rgba(0,0,0,.45)}
-#cz-club-terms.is-100{max-height:2.4em;overflow:hidden}
+@media (min-width:481px){#cz-club-terms.is-100{max-height:2.4em;overflow:hidden}}
 @media (max-width:430px){body.cz-club100 .cz-panel{border-width:6px;padding:0}}
 body.cz-club100 .cz-tab[aria-selected="true"]{border-bottom-color:#e6e4ec}
 @media (min-width:900px){body.cz-club100::before,body.cz-club100::after{content:"";position:fixed;top:0;bottom:0;width:54px;background:linear-gradient(90deg,rgba(60,54,84,.75),transparent 40%,transparent 60%,rgba(60,54,84,.8)),repeating-linear-gradient(90deg,#f1eff6 0 9px,#c3bed2 9px 12px)}body.cz-club100::before{left:10px}body.cz-club100::after{right:10px}}

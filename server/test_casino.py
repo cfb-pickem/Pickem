@@ -443,7 +443,7 @@ def test_lord_lore():
     assert "1,000,000" in pre and "the Lord keeps it, even dead broke" in pre
     for must in ("Picky's Casino Las Vegas", "50,000 (50k)", "100,000 (100k)", "Picky's Players Club", "odds are a house secret",
                  "150,000 (150k)", "Evil Picky's Casino", "The house always wins. Here it wins a little more.",
-                 "Evil Picky's Players Club", "The $10 Million Club", "10,000,000 (10M)", "superyachts (10M)"):
+                 "Evil Picky's Players Club", "The $10 Million Club", "10,000,000 (10M)", "superyachts (10M)", "AMC shares (2.5M"):
         assert must in pre, (must, pre)
     assert "\u2014" not in pre
     for leak in ("1 in 5", "20%", "one in five", "0.2"):
@@ -585,7 +585,7 @@ def test_new_games_and_jackpots_in_lore():
                  "hardways", "Tailgate Inferno", "Prospector's Gold", "Neon 7s", "Deuces Wild", "Double Double Bonus",
                  "double up", "Perfect Pairs", "21+3", "re-split up to 4 hands", "surrender", "insurance",
                  "PROGRESSIVE JACKPOTS", "Mini starts at 1,000 (1k) and must hit by 2,500 (2.5k)",
-                 "Minor starts at 10,000 (10k) and must hit by 25,000 (25k)", "Major starts at 100,000 (100k)",
+                 "Minor starts at 10,000 (10k) and must hit by 25,000 (25k)", "Bigger bets play for their own Mini and Minor", "Major starts at 100,000 (100k)",
                  "Grand at 500,000 (500k)", "royal flush", "roulette 2.7%", "5.26%", "craps 1.41%",
                  "blackjack, slots, video poker, roulette, craps and the races pays"):
         assert must in f, (must, f)

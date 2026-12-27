@@ -78,6 +78,8 @@ const CSS = `
 .czn.in-head{position:absolute;left:var(--czn-l,.4rem);width:var(--czn-w,calc(100% - .8rem));top:var(--czn-t,auto);bottom:auto;transform:none;
   z-index:5;box-shadow:none;border-radius:.5rem}
 .czn.in-head .czn-row{height:var(--czn-h,30px);border-radius:.5rem}
+.czn.in-head :is(.czn-act,.czn-more,.czn-clock){max-height:calc(var(--czn-h,30px) - 4px);line-height:1}
+.czn.in-head .czn-x{height:100%}
 .czn.in-head.is-in{animation:czn-fade .2s ease-out}
 .czn.in-head.is-out,.czn.in-head.is-gone-l,.czn.in-head.is-gone-r{opacity:0;transform:none}
 @keyframes czn-fade{from{opacity:0}to{opacity:1}}
@@ -448,7 +450,8 @@ export function dockInHead(el) {
     hero.appendChild(el);
   }
   el.classList.add('in-head');
-  const h = Math.round(Math.max(28, Math.min(34, sr.height + 4)));
+  // a short phone's bar has one low row for Picky: the line gets that row and no more, never the balance above it
+  const h = Math.round(Math.min(Math.max(28, Math.min(34, sr.height + 4)), r.bottom - sr.top));
   const top = Math.min(sr.top + (sr.height - h) / 2, r.bottom - h - 2);   // with "who's here" up the row sits low
   const bl = hero.clientLeft || 0, bt = hero.clientTop || 0;
   el.style.setProperty('--czn-l', `${Math.round(sr.left - r.left - bl - 4)}px`);

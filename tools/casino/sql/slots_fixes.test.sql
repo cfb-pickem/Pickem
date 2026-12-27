@@ -14,6 +14,8 @@ insert into public.casino_wallets (user_id, balance) values ('44444444-4444-4444
 select public.casino_apply('44444444-4444-4444-4444-444444444444', 'test', 30000, null);
 
 -- ---------- SLOTS-5 ----------
+-- (one size for everybody, the way jackpot_sizes' off switch leaves it; the big sizes' own caps are in jackpot_sizes.test.sql)
+update public.casino_jackpots_big set is_open = false where scale > 1;
 create or replace function pg_temp.at(p_mini numeric, p_minor numeric) returns void language sql as $$
   update public.casino_jackpots set contributed = contributed + v - amount, amount = v, hit_at = must_hit_by
     from (values ('mini', p_mini), ('minor', p_minor)) x(t, v) where tier = t
@@ -53,6 +55,7 @@ begin
 end $$;
 
 -- ---------- SLOTS-4 ----------
+update public.casino_jackpots_big set is_open = true where scale > 1;
 do $$
 declare uid uuid := '44444444-4444-4444-4444-444444444444'; r jsonb; h record; i int;
 begin
