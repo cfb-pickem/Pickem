@@ -33,17 +33,17 @@ const P = (s, w, h) => { const a = at(s, w); return [a[0], h, a[1]]; };
 const SKIES = {
   day: { img: 'day', g: 3.2, az: 214.2, sun: [.60, .70, -.42], sunC: [3.35, 3.14, 2.78], ambT: [.40, .49, .68], ambH: [.48, .53, .61], fog: [.66, .73, .80], glow: [.30, .27, .22], E: 1.24, toe: .05, knee: .62, cloud: 1, fogD: .00020, soft: .011, night: 0, grade: { sat: .97, gain: [1, 1, 1], lift: [.008, .010, .014], glow: .21, vig: .05, grain: .020, sharp: .5 }, dof: .72 },
   gold: { img: 'gold', g: 1.9, az: 220.3, sun: [-.80, .30, -.50], sunC: [4.30, 3.20, 2.20], ambT: [.50, .56, .70], ambH: [.72, .67, .63], fog: [.78, .68, .58], glow: [.70, .45, .22], E: 1.62, toe: .04, knee: .60, cloud: .5, fogD: .00014, soft: .018, night: 0, grade: { sat: .90, gain: [1.01, 1, .975], lift: [.012, .010, .013], glow: .34, vig: .06, grain: .020, sharp: .45 }, dof: .72 },
-  gray: { img: 'gray', g: 2.3, az: 168, sun: [.35, .85, -.30], sunC: [.20, .20, .20], ambT: [1.10, 1.14, 1.20], ambH: [.72, .74, .77], fog: [.80, .82, .84], glow: [0, 0, 0], E: 1.08, toe: .05, knee: .68, fogD: .0010, soft: .06, night: 0, grade: { sat: .96, gain: [.99, 1, 1.015], lift: [0, .001, .003], glow: .15, vig: .05, grain: .018, sharp: .5 }, dof: .68 },
-  night: { img: 'gray', g: .016, az: 168, sun: [.34, .62, -.62], sunC: [1.5, 1.5, 1.54], ambT: [.034, .040, .064], ambH: [.028, .030, .042], fog: [.011, .011, .014], glow: [0, 0, 0], E: 1.30, toe: .05, knee: .58, lamp: 2.75, fogD: .0010, soft: .035, night: 1, grade: { sat: 1.04, gain: [.99, 1, 1.02], lift: [0, 0, .003], glow: .37, vig: .10, grain: .030, sharp: .4 }, dof: .68 },
+  gray: { img: 'gray', g: 2.3, az: 168, sun: [.35, .85, -.30], sunC: [.20, .20, .20], ambT: [1.15, 1.14, 1.12], ambH: [.75, .74, .73], fog: [.80, .82, .84], glow: [0, 0, 0], E: 1.66, toe: .05, knee: .66, fogD: .00045, soft: .06, night: 0, grade: { sat: .96, gain: [.99, 1, 1.015], lift: [0, .001, .003], glow: .15, vig: .05, grain: .018, sharp: .5 }, dof: .68 },
+  night: { img: 'gray', g: .016, az: 168, sun: [.34, .62, -.62], sunC: [1.5, 1.5, 1.54], ambT: [.034, .040, .064], ambH: [.028, .030, .042], fog: [.011, .011, .014], glow: [0, 0, 0], E: 1.48, toe: .05, knee: .58, lamp: 2.75, fogD: .0010, soft: .035, night: 1, grade: { sat: 1.04, gain: [.99, 1, 1.02], lift: [0, 0, .003], glow: .37, vig: .10, grain: .030, sharp: .4 }, dof: .68 },
   snow: { img: 'snow', g: 2.6, az: 209.5, sun: [.55, .52, -.40], sunC: [.50, .47, .43], ambT: [.80, .86, .97], ambH: [.74, .78, .84], fog: [.76, .79, .84], glow: [0, 0, 0], E: .98, toe: .05, knee: .68, fogD: .0017, soft: .06, night: 0, snow: 1, grade: { sat: .94, gain: [.985, 1, 1.02], lift: [0, .001, .005], glow: .15, vig: .05, grain: .018, sharp: .45 }, dof: .68 },
   snownight: { img: 'gray', g: .030, az: 168, sun: [.34, .62, -.62], sunC: [1.2, 1.2, 1.24], ambT: [.11, .12, .16], ambH: [.10, .105, .13], fog: [.020, .022, .030], glow: [0, 0, 0], E: .86, toe: .05, knee: .58, lamp: 2.4, fogD: .0022, soft: .035, night: 1, snow: 1, grade: { sat: .94, gain: [.98, 1, 1.03], lift: [0, .001, .004], glow: .37, vig: .09, grain: .028, sharp: .4 }, dof: .68 },
 };
 for (const s of Object.values(SKIES)) {   // what the ground sends back up: the dirt (or the snow) lit by that sun and sky, less the horse's own shade
-  const G = s.snow ? [.44, .43, .43] : [.27, .185, .115], y = s.sun[1] / Math.hypot(...s.sun); s.ambB = G.map((g, i) => g * ((s.lamp || s.sunC[i] * y) * .6 + s.ambT[i]));
+  const G = s.snow ? [.44, .43, .43] : [.165, .112, .070], y = s.sun[1] / Math.hypot(...s.sun); s.ambB = G.map((g, i) => g * ((s.lamp || s.sunC[i] * y) * .6 + s.ambT[i]));
 }
 export function skyFor(table, race, date = new Date()) {
   const k = hashStr(`sky${table}:${race}`) % 100, mo = date.getMonth(), winter = mo === 11 || mo < 2;
-  if (winter) return k < 24 ? 'snow' : k < 42 ? 'snownight' : k < 62 ? 'gold' : k < 80 ? 'day' : 'night';
+  if (winter) return k < 10 ? 'snow' : k < 18 ? 'snownight' : k < 38 ? 'gold' : k < 60 ? 'gray' : k < 82 ? 'day' : 'night';
   return k < 36 ? 'day' : k < 62 ? 'gold' : k < 84 ? 'night' : 'gray';
 }
 // Night: the four lamps that light the pack, two from each row, fading from one mast to the next as it runs, so nothing pops.
@@ -220,7 +220,7 @@ export class Downs extends Broadcast {
     if (this._fv === v.horses) return this._lk;
     this._fv = v.horses; const lk = this._lk = v.horses.map((h, i) => looksOf(h, i + 1)); this.silks(lk);
     this.coats = lk.concat([null]).map((L, i) => {   // the seventh is the outrider's grey pony
-      const out = !L, K = out ? COATS[3] : L.coat === 2 ? chestnut(hashStr(`${v.horses[i].name}red`) % 100 / 100) : COATS[L.coat], c = new Float32Array(24), shade = L ? .80 + (hashStr(`${v.horses[i].name}coat`) % 100) / 100 * .45 : 1; [K.body.map(x => x * shade), K.belly.map(x => x * shade), K.points, K.mane, out ? [.1, .1, .1] : lin(L.c1), this.sky.snow ? [.20, .155, .115] : [.21, .15, .10]].forEach((x, j) => c.set(x, j * 3));
+      const out = !L, K = out ? COATS[3] : L.coat === 2 ? chestnut(hashStr(`${v.horses[i].name}red`) % 100 / 100) : COATS[L.coat], c = new Float32Array(24), shade = L ? .62 + (hashStr(`${v.horses[i].name}coat`) % 100) / 100 * .30 : 1; [K.body.map(x => x * shade), K.belly.map(x => x * shade), K.points, K.mane, out ? [.1, .1, .1] : lin(L.c1), this.sky.snow ? [.20, .155, .115] : [.21, .15, .10]].forEach((x, j) => c.set(x, j * 3));
       const pal = new Float32Array(15); [out ? [.42, .02, .02] : lin(['hoops', 'stars', 'dots'].includes(L.pat) ? L.c2 : L.c1), out ? [.012, .012, .014] : lin(L.cap ? L.c2 : L.c1), i % 3 === 1 ? [.20, .10, .055] : [.46, .26, .18], [[.55, .54, .50], [.03, .04, .09], [.40, .38, .34]][i % 3], [[.045, .022, .012], [.020, .016, .014], [.50, .48, .44]][i % 3]].forEach((x, j) => pal.set(x, j * 3));
       c.set(out ? [.5, .5, .5] : kitOf(v.horses[i].name, L).wrap, 18); c.set(out ? [0, 0, 0] : lin(L.c2), 21); const kit = out ? {} : kitOf(v.horses[i].name, L);
       return { c, pal, roll: kit.roll || null, legs: kit.legs || [0, 0, 0, 0], sock: [0, 1, 2, 3].map(j => (L && (L.socks >> j) & 1 ? [.34, .27, .42, .30][(i + j) % 4] : 0)), blaze: L && L.blaze ? 1 : 0, dapple: K.dapple || 0, body: bodyOf(out ? 'pony' : v.horses[i].name, out), hood: L && L.blinkers ? kit.hood : 0 };
@@ -408,12 +408,12 @@ export class Downs extends Broadcast {
     const [, , dx, dz] = at(h.s, h.w), sp = h.sp || 18, snow = this.sky.snow ? 1 : 0, r = Math.random, K = this.kp || (this.kp = []), was = K[h.i] == null ? h.p : K[h.i], G = GAIT.gallop, thin = this.level > 1 ? 1 : 0.5; K[h.i] = h.p; let go = h.p - was; go -= Math.floor(go); if (go > 0.4) return;
     for (const n of ['hl', 'hr', 'fl', 'fr']) {
       const hind = n[0] === 'h', S = hind ? G.Sh : G.Sf, on = mix(G.at[n], G.left[n], h.lead || 0), hit = x => { let q = h.p - x; q -= Math.floor(q); return q < go; }, toe = () => { const f = toeOf(h.B, n); return this.on(h, f[0], Math.max(.03, f[1]), n[1] === 'l' ? -.11 : .11); };
-      if (hit(on + S * .96)) for (let k = (hind ? 9 + r() * 9 : 3 + r() * 3) * h.dust * thin; k > r(); k--) { const back = -1 + r() * 6, side = (r() - .5) * 2.2, big = r() ** 3; this.add(toe(), [dx * back - dz * side, 2.2 + r() * (hind ? 4.6 : 2.6), dz * back + dx * side], 1.2, .006 + big * .034, 0, r() < .5 ? [.12, .08, .05] : [.20, .14, .09], 1, 9.8); }
-      if (hit(on + S * .9)) this.add(toe().map((x, j) => x + (j === 1 ? .10 : 0)), [dx * sp * .10, 1.1 + r() * .9, dz * sp * .10], .46 + r() * .2, hind ? .26 : .16, hind ? 2.7 : 1.7, snow ? [.50, .50, .52] : [.19, .14, .10], 3, 5.5);
+      if (hit(on + S * .96)) for (let k = (hind ? 5 + r() * 6 : 1 + r() * 2) * h.dust * thin; k > r(); k--) { const back = -1 + r() * 6, side = (r() - .5) * 2.2, big = r() ** 3; this.add(toe(), [dx * back - dz * side, 2.2 + r() * (hind ? 4.6 : 2.6), dz * back + dx * side], 1.2, .005 + big * .026, 0, r() < .5 ? [.050, .034, .021] : [.085, .059, .037], 1, 9.8); }
+      if (hit(on + S * .9)) this.add(toe().map((x, j) => x + (j === 1 ? .10 : 0)), [dx * sp * .10, 1.1 + r() * .9, dz * sp * .10], .46 + r() * .2, hind ? .26 : .16, hind ? 2.7 : 1.7, snow ? [.50, .50, .52] : [.095, .067, .043], 3, 5.5);
       if (hit(on + S * .5)) { const q = toe(); this.prints.add(q[0] - dx * .06, q[2] - dz * .06, dx, dz, (hind ? .94 : 1) * (.94 + .12 * r()), .75 + .25 * r()); }
-      if (hit(on) || hit(on + S)) this.add(toe(), [dx * sp * .16 + (r() - .5) * .8, .35 + r() * .5, dz * sp * .16 + (r() - .5) * .8], .9 + r() * .5, .16, 1.15, snow ? [.50, .50, .52] : [.36, .27, .185], (snow ? .34 : .34) * h.dust, -.05);
+      if (hit(on) || hit(on + S)) this.add(toe(), [dx * sp * .16 + (r() - .5) * .8, .35 + r() * .5, dz * sp * .16 + (r() - .5) * .8], .9 + r() * .5, .16, 1.15, snow ? [.50, .50, .52] : [.200, .145, .098], (snow ? .34 : .40) * h.dust, -.05);
       // the haze that stays behind the field: one slow plume a stride, off a dry track only
-      if (n === 'hl' && hit(on) && !snow && (thin === 1 || h.i % 2)) this.add(toe(), [dx * sp * .25 + .5, .5 + r() * .4, dz * sp * .25 + .25], 2.6 + r() * 1.2, .30, .38, [.36, .27, .185], (this.sky.night ? .10 : .17) * h.dust, -.02);
+      if (n === 'hl' && hit(on) && !snow && (thin === 1 || h.i % 2)) this.add(toe(), [dx * sp * .25 + .5, .5 + r() * .4, dz * sp * .25 + .25], 2.6 + r() * 1.2, .30, .42, [.200, .145, .098], (this.sky.night ? .12 : .22) * h.dust, -.02);
       if (hit(on)) { const q = this.on(h, .5, 0, 0), d = Math.hypot(q[0] - this.eye[0], this.eye[1], q[2] - this.eye[2]); this.jolt = Math.min(1, (this.jolt || 0) + .06 / (1 + (d / 3) ** 2)); }
     }
   }
@@ -545,8 +545,9 @@ export class Downs extends Broadcast {
     // quick ones, and the last of them runs from the turn to the wire without a cut.
     const L = lead, all = n => st.filter(x => L - m[x - 1] < n).flatMap(x => [[m[x - 1] - 2.6, W(x)], [m[x - 1] + (x === st[0] ? .8 : 0), W(x)]]);
     if (L < 1183) return this.wideShot(L < 212 ? 'break' : L < 505 ? 'back' : L < 828 ? 'turn' : 'drive', [pts[0], ...(L < 1040 ? all(L < 60 ? 40 : 15) : []), ...pts.slice(1)], L, c);
-    if (L > FINISH_S + 8.5 && t > t0 + 0.2) {   // he's won it: ride out with the winner
-      const h = hs[st[0] - 1]; return this.aim(P(h.s + 4.6, h.w - 6.6, 2.2), P(h.s - 1.2, h.w + 0.2, 1.85), this.fit(4.4, 8.6), 'hand', this.cut('out'));
+    if (L > FINISH_S + 6 && t > t0 + 0.2) {   // he's won it: ride out with the winner
+      // from a stand in the infield, on a long lens: it swings with him, so the rail and the whole grandstand go by in streaks
+      const h = hs[st[0] - 1]; return this.aim(P(FINISH_S + 34, -21, 3.6), P(h.s - 1.2, h.w, 1.75), this.fit(6.4, Math.hypot(h.s - 1.2 - FINISH_S - 34, h.w + 21), 5, 40), 'tower', this.cut('out'));
     }
     this.shot = 'wire'; const past = Math.max(0, L - FINISH_S); return this.frame(P(FINISH_S + 0.02, -17, 4.2), mix(L - 3.4, FINISH_S - 3.6, smooth((L - 1183) / 17)) * (past ? 0 : 1) + (past ? FINISH_S - 3.6 + Math.min(6, past * 0.55) : 0), 5, this.fit(12.6, 22.2, 16, 54), 7, 0.18);
   }
@@ -561,10 +562,10 @@ export class Downs extends Broadcast {
   // drive: planted on the finish line and up a crane, three hundred meters of stretch in one swing, coming down as they get there.
   wideShot(name, pts, L = 0, c = 0) {
     const cut = this.cut(name);
-    if (name === 'break') return this.hold(P(228, -12, 8), pts, 11, 'tower', cut, 0.24);
+    if (name === 'break') return this.hold(P(228, -12, 5.5), pts, 11, 'tower', cut, 0.27);
     if (name === 'back') return this.hold(P(c + 13, -15, 6.2), pts, 11, 'drone', cut, 0.22);
-    if (name === 'turn') return this.hold(P(700, -13, 9.5), pts, 12, 'tower', cut, 0.33);
-    return this.hold(P(FINISH_S + 0.02, -17, mix(12.5, 4.2, smooth((L - 960) / 223))), pts, 9, 'tower', cut, mix(0.24, 0.18, smooth((L - 1000) / 183)));
+    if (name === 'turn') return this.hold(P(700, -13, 7), pts, 11, 'tower', cut, 0.33);
+    return this.hold(P(FINISH_S + 0.02, -17, mix(7.5, 4.2, smooth((L - 960) / 223))), pts, 9, 'tower', cut, mix(0.27, 0.18, smooth((L - 1000) / 183)));
   }
   // the camera on his helmet: his hands, the reins and the ears ahead of him, a wide lens, and now and then he looks across
   helmet(me) {
@@ -635,7 +636,7 @@ function feel(h, u, gl, gal, t) {
 // what he wears besides the silks: bandages (fronts, or all four, long behind), a fleece noseband, the pattern of his hood
 function kitOf(name, L) {
   const r = k => hashStr(`${name}${k}`) % 100, W = [[.60, .58, .54], lin(L.c1).map(x => .03 + x * .58), [.018, .040, .16], [.022, .022, .024], lin(L.c2).map(x => .02 + x * .75)], w = r('wrap');
-  return { legs: w < 34 ? [1, 1, 2, 2] : w < 72 ? [0, 0, 2, 2] : [0, 0, 0, 0], wrap: W[r('dye') % 5], roll: r('roll') < 45 ? [[.62, .59, .52], lin(L.c1).map(x => x * .85)][r('fl') % 2] : null, hood: 1 + r('hood') % 3 };
+  return { legs: w < 34 ? [1, 1, 2, 2] : w < 72 ? [0, 0, 2, 2] : [0, 0, 0, 0], wrap: W[r('dye') % 5], roll: r('roll') < 45 ? [[.62, .59, .52], lin(L.c1).map(x => x * .85)][r('fl') % 2] : null, hood: 1 };
 }
 // the men who load the gate: one on the ledge beside each horse's head, a hand on the bridle until the doors go
 // Coats, in linear light: read off race photos against white cloth (docs/race-realism.md). Same order as COAT in downs2d.js.

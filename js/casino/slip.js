@@ -11,7 +11,7 @@
 // Singles go to the server one at a time, each with its own key: one that fails neither undoes nor repeats another.
 // A better price is taken as it comes, a worse one is asked about. Nothing is ever bet at a price that wasn't on the screen.
 import { fmt } from './ui.js';
-import { TENM_MIN } from './tenmItems.js';
+import { CLUBS } from './clubs.js';
 import { payout, mostStake, priceText, combine, worse } from './sportsLogic.js';
 
 export const MAX_PICKS = 6;
@@ -129,7 +129,7 @@ export function mountSlip(host, casino, { steady, parlay, onChange, after, toBet
   const stakeOf = p => (picks.length > 1 && p.own != null ? p.own : bet.value);
   const tickets = () => (!picks.length ? [] : !single() ? [{ picks, stake: bet.value }] : picks.filter(p => picks.length < 2 || (!p.closed && stakeOf(p) > 0)).map(p => ({ picks: [p], stake: stakeOf(p) })))
     .map(t => { const prices = t.picks.map(p => p.price), max = Math.min(cap, ...t.picks.map(p => p.max || cap)), top = Math.min(...t.picks.map(p => p.top || Infinity)); return { ...t, max, top, most: Math.min(top, mostStake(max, prices)), pays: payout(t.stake, prices) }; });
-  const least = () => Math.min(Math.max(casino.minBet(), casino.room() === 'tenm' ? TENM_MIN : 1), casino.balance() || Infinity);   // all in is always fine
+  const least = () => Math.min(Math.max(casino.minBet(), CLUBS[casino.room()]?.min || 1), casino.balance() || Infinity);   // all in is always fine
   const total = ts => ts.reduce((n, t) => n + t.stake, 0);
   const state = () => JSON.stringify([picks.map(p => [p.id, p.line, p.waits ? 0 : p.price, !!p.closed]), tickets().map(t => t.stake)]);
 

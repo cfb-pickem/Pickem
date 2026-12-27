@@ -1529,7 +1529,7 @@ export default function mount(el, casino) {
   // the shift changes only between hands. Lines are one per event per hand,
   // picked from the table + hand so everybody hears the same thing.
   function dealer(me, hk, first, landing, dc) {
-    const want = dealerAt(view.table_id, Date.now() - clockOffset);
+    const want = dealerAt(view.table_id, Date.now() - clockOffset, casino.room());
     const d = () => stage.id;
     if (d() < 0) {
       stage.set(want);

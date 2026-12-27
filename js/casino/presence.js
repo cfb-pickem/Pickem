@@ -41,7 +41,7 @@ const SLOW_MS = BACKGROUND_MS;   // check-in while Realtime is up, on the page's
 const FAST_MS = 4000;    // check-in without Realtime (the old cadence)
 const ASK_MS = 3000;     // while my join request is open
 const PANEL = { blackjack: 'blackjack', race: 'racing', holdem: 'holdem' };   // game -> its data-cz-game (shell.js)
-const ROOM = { high: 'High Roller Room', vegas: 'Vegas', evil: "Evil Picky's", tenm: '$10M Club' };
+const ROOM = { high: 'High Roller Room', vegas: 'Vegas', evil: "Evil Picky's", tenm: '$10M Club', club100: '$100M Club' };
 const INVITE_MS = 60000;   // one invite per person a minute, both ways
 const TAB_OF = { blackjack: 'blackjack', race: 'racing', holdem: 'poker', poker: 'poker', slots: 'slots', tables: 'tables' };
 
