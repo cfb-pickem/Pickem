@@ -85,6 +85,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1' });
     const page = await ctx.newPage();
+    await ctx.route('**/fonts.gstatic.com/**', async r => { await wait(3000); await r.continue().catch(() => {}); });   // a slow phone: the words are measured before their font is in
     await signInFast(cfg, page, u);
     await page.goto(cfg.base + 'casino.html#leaderboard');
     await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 45000 });
@@ -103,6 +104,10 @@ try {
     for (const [w, h] of SIZES) {
       const { ctx, page, clean } = await open(A, w, h);
       const seen = new Set();
+      if (room === 'tenm') {
+        const full = '1 superyacht + 1 AMC share + 1 supercar key and change', t = page.locator('#cz-club-terms');
+        rec(await page.waitForFunction(x => document.getElementById('cz-club-terms')?.textContent === x, full, { timeout: 8000 }).then(() => true, () => false), `[${w}] the whole balance in Club terms on a slow load`, await t.textContent());
+      }
       for (const tab of TABS) {
         await page.getByTestId(`casino-tab-${tab}`).evaluate(x => x.click());   // the old bar covered the tabs
         await wait(500);
