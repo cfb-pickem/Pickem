@@ -33,6 +33,8 @@ try {
   await page.getByText(/Nah, I'm good/i).click(); await P.waitFor({ state: 'detached', timeout: 8000 });
   ok(!(await due()) && (await call('casino_status')).balance === 9999, 'gone in one tap, not due again, no chips moved');
   await go(); await page.waitForTimeout(3000); ok(!(await P.isVisible()), 'a reload: not again');
+  await began(31); ok(!(await due()) && (await call('casino_punish_take')) === null, 'another half hour the same day: nothing');
+  await sql(`update casino_play_streaks set shown_at = shown_at - interval '1 day' where user_id = '${u.id}'`); ok(await due(), 'the next day: due again');
   ok(!page._errors.length, `page errors: ${page._errors.join(' | ')}`);
 } catch (e) { ok(false, String(e?.message || e)); } finally { console.log(await cleanup(cfg)); await b.close(); }
 process.exit(bad ? 1 : 0);

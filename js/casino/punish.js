@@ -2,7 +2,7 @@
 // door. "Go talk to your wife for 3 minutes before you try again." A joke, not a lock: "Nah, I'm good" is there from the first
 // second, the refill is already in the wallet, and the server lets it show once a night (casino_punish_take), whatever phone
 // or tab asks. It waits for the hand, and for any other full-screen scene, to be over. Off: tools/casino/friends.sh off punish.
-// Also after 30 minutes of play without a 5 minute break (Charlie, 2026-12-27), every time: the server times it from the bets.
+// Also after 30 minutes of play without a 5 minute break (Charlie, 2026-12-27), once a day: the server times it from the bets.
 import { till } from './hold.js';
 
 export const SECONDS = 180;

@@ -38,7 +38,9 @@ const other = await phone('#slots/classic'); await other.waitForTimeout(2000); o
 const bal = (await rpcAs(cfg, s, 'casino_status')).balance;
 await T('casino-punish-skip').click(); await page.waitForTimeout(300); ok(!(await up(page)) && Number((await page.locator('#cz-balance').textContent()).replace(/\D/g, '')) === bal, 'gone in one tap, the balance is the same');
 await spin(); await rest(); await page.waitForTimeout(1500); ok(!(await up(page)) && !(await due()), 'the next spin works and is quiet');
+began(31); await spin(); await rest(); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForTimeout(3000); ok(!(await up(page)) && !(await due()), 'another half hour the same day: nothing');
 await page.goto('about:blank');
+sql(`update casino_play_streaks set shown_at = shown_at - interval '1 day', started_at = now() where user_id = '${u.id}'`);   // the next day, from zero
 // a hand that's open is played out first
 const bj = await phone('#blackjack'), B = id => bj.getByTestId(id);
 await B('bj-solo').click(); await B('bj-deal').waitFor({ timeout: 20000 });
