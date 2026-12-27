@@ -95,6 +95,27 @@ select pg_temp.eq((pg_temp.feed('nfl', pg_temp.day(t))).error, 'every line vanis
 select pg_temp.eq((select count(*)::int from public.casino_sports_games g where league = 'nfl' and public.casino_sports_open(g, now()) and lines_at < now() - interval '15 minutes'), 3, 'the good lines stay, with their real age');
 do $$ begin for i in 1..5 loop perform pg_temp.pass(15); perform public.casino_sports_feed_tick(); end loop; end $$;
 select pg_temp.eq((select count(*)::int from public.casino_sports_games g where league = 'nfl' and public.casino_sports_open(g, now())), 0, 'and run out like any old line');
+-- the sportsbook behind ESPN takes the whole day down (12-27: every NFL game of the next week said OFF during the Sunday games).
+-- The page is fine: no error, the lines are hidden at once (never put back), and they return by themselves
+create or replace function pg_temp.off(e jsonb, sp text default '{"home": {"close": {"line": "-3.5", "odds": "OFF"}}, "away": {"close": {"line": "+3.5", "odds": "OFF"}}}', k text default 'pointSpread') returns jsonb language sql as $$
+  select jsonb_set(e, '{competitions,0,odds}', jsonb_build_array(jsonb_build_object(k, sp::jsonb, 'moneyline', '{"home": {"close": {"odds": "OFF"}}, "away": {"close": {"odds": "OFF"}}}'::jsonb))) $$;
+select pg_temp.serve('nfl', pg_temp.day(t), jsonb_build_array(pg_temp.ev(1, t), pg_temp.ev(2, t), pg_temp.ev(3, t))) from v where k = 'ko';
+select pg_temp.pass(16); select public.casino_sports_feed_tick();
+select pg_temp.eq((select count(*)::int from public.casino_sports_games g where league = 'nfl' and public.casino_sports_open(g, now()) and spread_home is not null), 3, 'three lines before the book pulls them');
+select pg_temp.serve('nfl', pg_temp.day(t), jsonb_build_array(pg_temp.off(pg_temp.ev(1, t)), pg_temp.off(pg_temp.ev(2, t)),
+  pg_temp.off(pg_temp.ev(3, t), '{"home": {"close": {"line": "-3.5", "odds": "OFF"}}, "away": {"close": {"line": "+3.5", "odds": "-114"}}}'))) from v where k = 'ko';
+do $$ begin for i in 1..11 loop perform pg_temp.pass(16); perform public.casino_sports_feed_tick(); end loop; end $$;
+select pg_temp.eq(coalesce(f.error, 'ok') || ' ' || f.fails || ' ' || f.lined, 'ok 0 0', 'a day the book took down is a good read') from v, lateral pg_temp.feed('nfl', pg_temp.day(t)) f where k = 'ko';
+select pg_temp.eq((select count(*)::int from public.casino_sports_games g where league = 'nfl' and (spread_home is not null or total is not null or ml_home is not null)), 0, 'and not one pulled line stays');
+select pg_temp.eq(public.casino_sports_health()->'problems', '[]'::jsonb, 'nothing to tell anybody, the games are days away');
+select pg_temp.check(public.casino_sports_health(t - interval '3 hours')->>'problems' like '%NFL: 3 games in the next 4 hours and no lines%', 'still no lines close to the start: that is a problem') from v where k = 'ko';
+select pg_temp.serve('nfl', pg_temp.day(t), jsonb_build_array(pg_temp.ev(1, t), pg_temp.ev(2, t), pg_temp.ev(3, t))) from v where k = 'ko';
+select pg_temp.pass(16); select public.casino_sports_feed_tick();
+select pg_temp.eq((select count(*)::int from public.casino_sports_games g where league = 'nfl' and public.casino_sports_open(g, now()) and spread_home = -3.5), 3, 'the book posts again: back by themselves');
+-- the spread moves to another field while the moneyline says OFF: that is still a changed page
+select pg_temp.serve('nfl', pg_temp.day(t), jsonb_build_array(pg_temp.off(pg_temp.ev(1, t), k => 'spreadLine'), pg_temp.off(pg_temp.ev(2, t), k => 'spreadLine'), pg_temp.off(pg_temp.ev(3, t), k => 'spreadLine'))) from v where k = 'ko';
+select pg_temp.pass(16); select public.casino_sports_feed_tick();
+select pg_temp.eq((pg_temp.feed('nfl', pg_temp.day(t))).error, 'every line vanished at once', 'an OFF on another market explains nothing') from v where k = 'ko';
 -- one pulled line is news, not a broken page
 select pg_temp.serve('nfl', pg_temp.day(t), jsonb_build_array(pg_temp.ev(1, t, line => false), pg_temp.ev(2, t), pg_temp.ev(3, t))) from v where k = 'ko';
 select pg_temp.pass(16); select public.casino_sports_feed_tick();

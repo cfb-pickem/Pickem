@@ -1051,7 +1051,10 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   "Needs 12 more" and so on (`standing()`; the server still decides). An empty league says when its next game is.
 - **It mends itself, in SQL, no model anywhere**: a failed read is retried after 1, 2, 4, 8, 15 minutes, every other time
   on ESPN's second host (`site.web.api.espn.com`, same JSON). A board whose games or lines all vanish at once is treated
-  as a changed page: last good lines stay with their own age and run out; one pulled line is hidden at once. One bad game,
+  as a changed page: last good lines stay with their own age and run out; one pulled line is hidden at once. A price that says OFF
+  was taken down by the book: hidden at once and never put back, a whole day of them too, and the read counts as good (20261231080000;
+  12-27 at noon the book took down every NFL game of the next week, and the guard called it a changed page). They return by
+  themselves; with none 4 hours before the games, that's a problem as always. One bad game,
   board or ticket never stops the others. A game with money on it that left its day is asked for by id (`/scoreboard/<id>`).
   `casino_sports_heal()` (service role, idempotent) ends a read hung on its lock for 5+ minutes, puts back missing job
   rows, re-reads days with overdue bets, and does the minute tick's work when that has stopped. The Mac's uptime watchdog
