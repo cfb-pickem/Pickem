@@ -113,7 +113,7 @@ export function sfx() {
  * driven by setTimeout drifts audibly - and drift is the exact thing that stops
  * it sounding mechanical.
  */
-export function scheduleClick(at, gain = 1, fatness = 0) {
+export function scheduleClick(at, gain = 1, fatness = 0, pitch = 1) {
   const c = live(); if (!c) return;
   try {
     const t = c.currentTime + at;
@@ -126,7 +126,7 @@ export function scheduleClick(at, gain = 1, fatness = 0) {
     // detents of a real one are lower, rounder and take longer to die away. One
     // parameter carries all three, and it is the crawl that makes it audible -
     // six clicks a second apart, each heavier than the one before.
-    bp.frequency.value = 2400 - fatness * 1500;
+    bp.frequency.value = (2400 - fatness * 1500) * pitch;
     bp.Q.value = 7 - fatness * 3;
     const g = env(c, t, (0.5 + fatness * 0.45) * gain, 0.001, 0.028 + fatness * 0.09);
     src.connect(bp).connect(g).connect(master);
@@ -145,19 +145,19 @@ export function scheduleClick(at, gain = 1, fatness = 0) {
   } catch {}
 }
 
-/** The reel coming to rest: a low wooden thud with a click on top of it. */
-export function scheduleStop(at) {
+/** The reel coming to rest: a low wooden thud with a click on top of it. pitch 1 = as is. */
+export function scheduleStop(at, pitch = 1) {
   const c = live(); if (!c) return;
   try {
     const t = c.currentTime + at;
     const o = c.createOscillator();
     o.type = 'sine';
-    o.frequency.setValueAtTime(180, t);
-    o.frequency.exponentialRampToValueAtTime(52, t + 0.16);
+    o.frequency.setValueAtTime(180 * pitch, t);
+    o.frequency.exponentialRampToValueAtTime(52 * pitch, t + 0.16);
     const g = env(c, t, 0.85, 0.004, 0.2);
     o.connect(g).connect(master);
     o.start(t); o.stop(t + 0.3);
-    scheduleClick(at, 1.3);
+    scheduleClick(at, 1.3, 0, pitch);
   } catch {}
 }
 
@@ -285,25 +285,59 @@ export function fanfare() {
   const c = live(); if (!c) return;
   try {
     const t = c.currentTime;
-    const root = 523.25;
+    const root = 523.25, out = winBus(c);
 
     // A rising run into a held chord, twice.
     const run = [0, 2, 4, 5, 7, 9, 11, 12];
-    run.forEach((semi, i) => bell(c, t + i * 0.075, root * Math.pow(2, semi / 12), 0.45));
-    [0, 4, 7, 12].forEach(semi => bell(c, t + 0.66, root * Math.pow(2, semi / 12), 0.6));
+    run.forEach((semi, i) => bell(c, t + i * 0.075, root * Math.pow(2, semi / 12), 0.45, out));
+    [0, 4, 7, 12].forEach(semi => bell(c, t + 0.66, root * Math.pow(2, semi / 12), 0.6, out));
 
-    run.forEach((semi, i) => bell(c, t + 1.5 + i * 0.07, root * 2 * Math.pow(2, semi / 12), 0.34));
-    [0, 4, 7, 12, 16].forEach(semi => bell(c, t + 2.15, root * Math.pow(2, semi / 12), 0.55));
+    run.forEach((semi, i) => bell(c, t + 1.5 + i * 0.07, root * 2 * Math.pow(2, semi / 12), 0.34, out));
+    [0, 4, 7, 12, 16].forEach(semi => bell(c, t + 2.15, root * Math.pow(2, semi / 12), 0.55, out));
 
     // Coins for the whole six seconds, thinning out.
     for (let i = 0; i < 90; i++) {
       const when = t + 0.1 + Math.pow(i / 90, 1.5) * 5.2 + Math.random() * 0.08;
-      coin(c, when, 1300 + Math.random() * 3000, 0.16 + Math.random() * 0.16);
+      coin(c, when, 1300 + Math.random() * 3000, 0.16 + Math.random() * 0.16, out);
     }
 
     // One last chord to land on.
-    [0, 4, 7, 12, 19].forEach(semi => bell(c, t + 4.4, root * Math.pow(2, semi / 12), 0.5));
+    [0, 4, 7, 12, 19].forEach(semi => bell(c, t + 4.4, root * Math.pow(2, semi / 12), 0.5, out));
   } catch {}
+}
+
+// Everything a win plays goes through one tap, so it can be turned down as one: a
+// phrase already scheduled seconds ahead must not ring over the next spin.
+let wins = null;
+function winBus(c) {
+  if (!wins) { wins = c.createGain(); wins.gain.value = 1; wins.connect(master); }
+  return wins;
+}
+
+/** Fade out whatever a win is still playing (collected, or the next spin started). */
+export function winStop() {
+  if (!wins || !ctx) return;
+  const g = wins.gain, t = ctx.currentTime;
+  wins = null;   // the next win gets a fresh one
+  try { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.15); } catch {}
+}
+
+const NOTE = 392;   // G: every note a slot plays is a step from here, so they sit together
+
+/** A win's phrase on bells: notes = [[semitones, at seconds, level], ...] (ladder() in js/casino/reelfx.js). */
+export function winNotes(notes) {
+  const c = live(); if (!c) return;
+  try {
+    const t = c.currentTime + 0.02, out = winBus(c);
+    for (const [semi, at, level] of notes) bell(c, t + at, NOTE * Math.pow(2, semi / 12), level, out, 0.8);
+  } catch {}
+}
+
+/** A scatter has landed: the n-th on the glass (from 0), each a step above the last. */
+export function scatterNote(n, at = 0) {
+  const c = live(); if (!c) return;
+  const semi = [0, 2, 4, 7, 9][n % 5] + 12 * Math.floor(n / 5);
+  bell(c, c.currentTime + 0.04 + at, NOTE * Math.pow(2, semi / 12), 0.4);
 }
 
 /**
@@ -317,7 +351,7 @@ export function rollTick(k = 0) {
 }
 
 /** One coin: a short bright ping with a noise transient on the front of it. */
-function coin(c, t, freq, peak) {
+function coin(c, t, freq, peak, out = master) {
   try {
     const o = c.createOscillator();
     o.type = 'square';
@@ -325,16 +359,16 @@ function coin(c, t, freq, peak) {
     o.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.09);
     const bp = c.createBiquadFilter();
     bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 4;
-    o.connect(bp).connect(env(c, t, peak, 0.002, 0.1)).connect(master);
+    o.connect(bp).connect(env(c, t, peak, 0.002, 0.1)).connect(out);
     o.start(t); o.stop(t + 0.16);
   } catch {}
 }
 
 /** One bell: two detuned sines and a fast decay, which is most of a chime. */
-function bell(c, t, freq, peak) {
+function bell(c, t, freq, peak, out = master, decay = 0.55) {
   try {
-    const g = env(c, t, peak, 0.004, 0.55);
-    g.connect(master);
+    const g = env(c, t, peak, 0.004, decay);
+    g.connect(out);
     for (const [mult, level] of [[1, 1], [2.01, 0.32], [3.02, 0.12]]) {
       const o = c.createOscillator();
       o.type = 'sine';
@@ -342,7 +376,7 @@ function bell(c, t, freq, peak) {
       const gg = c.createGain();
       gg.gain.value = level;
       o.connect(gg).connect(g);
-      o.start(t); o.stop(t + 0.6);
+      o.start(t); o.stop(t + decay + 0.05);
     }
   } catch {}
 }

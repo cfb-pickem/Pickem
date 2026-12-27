@@ -11,7 +11,7 @@
 import { fmt } from './ui.js';
 import { every, BACKGROUND_MS } from './pulse.js';
 import { afterReveal } from './hold.js';
-import { fanfare, soundEnabled } from '../slotsound.js';
+import { fanfare, winStop, soundEnabled } from '../slotsound.js';
 import { FX, celebrate as fxCelebrate, shake as fxShake, countUp } from './fx.js';
 
 const CSS = `
@@ -30,6 +30,7 @@ const CSS = `
 .cjp.cjp-mini .cjp-m{padding:.25rem .2rem}
 .cjp.cjp-mini .cjp-v{font-size:.95rem}.cjp.cjp-mini .cjp-m[data-tier="grand"] .cjp-v{font-size:1rem}
 .cjp.cjp-mini .cjp-s{display:none}
+.cjp-by{text-transform:none;letter-spacing:.02em}.cjp.cjp-mini .cjp-n{white-space:nowrap}
 .cjp-recent{grid-column:1/-1;font:400 .72rem/1.3 'Roboto',sans-serif;color:var(--cz-muted,#a29d8e);text-align:center;min-height:1.3em}
 @media (max-width:420px){.cjp-v{font-size:.95rem}.cjp-m[data-tier="grand"] .cjp-v{font-size:1.02rem}.cjp-n{letter-spacing:.08em}}
 .cjw{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;padding:1rem;overflow:hidden;
@@ -77,6 +78,9 @@ export function meterNote(t) {
   return t.tier === 'grand' ? '5 crowns or a max-coin royal' : '4 crowns on a line';
 }
 
+/** Pure: the same, short enough to sit beside the name on a machine's narrow strip: " by 2.5K". */
+export const byNote = cap => ` by ${cap >= 1000 && cap % 100 === 0 ? `${cap / 1000}K` : fmt(cap)}`;
+
 /** Pure: one line about the latest jackpot winner, or ''. */
 export function recentLine(recent) {
   const w = Array.isArray(recent) && recent[0];
@@ -90,6 +94,7 @@ function paint(board) {
     const m = board.el.querySelector(`[data-tier="${t.tier}"]`);
     if (!m) continue;
     m.querySelector('.cjp-s').textContent = meterNote(t);
+    if (board.compact && t.must_hit_by) m.querySelector('.cjp-by').textContent = byNote(t.must_hit_by);
   }
   const rec = board.el.querySelector('.cjp-recent');
   if (rec) rec.textContent = recentLine(latest.recent);
@@ -151,10 +156,10 @@ export function jackpotBoard(el, { compact = false, testid = 'jackpots' } = {}) 
   injectCss();
   el.innerHTML = `<div class="cjp${compact ? ' cjp-mini' : ''}" data-testid="${testid}" aria-label="Progressive jackpots">
     ${TIERS.map(t => `<div class="cjp-m" data-tier="${t}" data-testid="${testid}-${t}">
-      <div class="cjp-n">${NAMES[t]}</div><div class="cjp-v">${shown[t] != null ? fmt(shown[t]) : '...'}</div><div class="cjp-s"></div></div>`).join('')}
+      <div class="cjp-n">${NAMES[t]}<span class="cjp-by"></span></div><div class="cjp-v">${shown[t] != null ? fmt(shown[t]) : '...'}</div><div class="cjp-s"></div></div>`).join('')}
     ${compact ? '' : '<div class="cjp-recent" aria-live="polite"></div>'}
   </div>`;
-  const b = { el };
+  const b = { el, compact };
   boards.add(b);
   paint(b);
   return b;
@@ -219,9 +224,10 @@ export function celebrate(wins, casino) {
       fxCelebrate(fx, r.left + r.width / 2, r.top + r.height * 0.6, { coins: 30, confetti: 60, sparks: 50 });
     }, 2300);
   }
-  if (soundEnabled()) { fanfare(); setTimeout(fanfare, 900); }
+  let again = 0;
+  if (soundEnabled()) { fanfare(); again = setTimeout(fanfare, 900); }
   casino?.say?.(QUIPS[top.tier] || QUIPS.mini);
-  const close = () => { fx?.destroy(); box.remove(); counted(); refreshJackpots(); };
+  const close = () => { clearTimeout(again); winStop(); fx?.destroy(); box.remove(); counted(); refreshJackpots(); };
   box.querySelector('.cjw-ok').addEventListener('click', close);
   box.querySelector('.cjw-ok').focus();
   for (const b of boards) {

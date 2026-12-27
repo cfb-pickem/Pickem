@@ -14,13 +14,13 @@
 
 import { STRIPS, SYMBOLS, PAYTABLE, gridFor, resultText, rtp } from './slotsLogic.js';
 import { freshShell } from './fresh.js';
-import { scheduleClick, scheduleStop, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
+import { scheduleClick, scheduleStop, lever, winStop, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { quip } from './standing.js';
 import { balanceAfterResult } from './pace.js';
 import { FX } from './fx.js';
-import { injectReelCss, spinColumn, smear, anticipate, meters as makeMeters, winTier, bigWin, smallWin, windowY, paidOut } from './reelfx.js';
+import { injectReelCss, spinColumn, smear, anticipate, meters as makeMeters, ladder, ring, bigWin, smallWin, windowY, paidOut } from './reelfx.js';
 
 // --- symbols ---------------------------------------------------------------
 
@@ -129,8 +129,8 @@ export const QUIPS = {
 };
 const pick1 = quip;
 
-function quipFor(win, losses) {
-  if (!win) return Math.random() < (losses >= 3 ? 0.35 : 0.15) ? pick1(QUIPS.loss) : null;
+export function quipFor(win) {
+  if (!win) return Math.random() < 0.15 ? pick1(QUIPS.loss) : null;   // the same odds every time, never more on a losing run
   if (win.name === 'Picky Jackpot') return pick1(QUIPS.jackpot);
   if (win.name === 'Two Pickys') return pick1(QUIPS.twoPicky);
   if (win.multiplier >= 25) return pick1(QUIPS.big);
@@ -430,7 +430,6 @@ export default function mount(el, casino) {
   }
 
   let spinning = false;
-  let losses = 0;
   let keys = false;
 
   // Same guard for the button and the lever: not while the reels run, not
@@ -465,6 +464,7 @@ export default function mount(el, casino) {
     resultEl.className = 'csl-result';
     resultEl.textContent = 'Spinning...';
     unlock();
+    winStop();
     lever();
     setChase(true);
 
@@ -502,6 +502,7 @@ export default function mount(el, casino) {
     if (close) plan[2] = { turns: plan[2].turns + 30, ms: plan[2].ms + 1600 };
     meter.bet(amount);
     meter.win(0);
+    meter.ahead(false);
     plan.forEach(p => scheduleReelSound(p.turns, p.ms, 0));
     let unAntic = null;
     const anticT = close ? setTimeout(() => { unAntic = anticipate(reels[2], plan[2].ms - plan[1].ms); }, plan[1].ms + 120) : 0;
@@ -513,36 +514,34 @@ export default function mount(el, casino) {
     const jackpotParty = !!(res.jackpots && res.jackpots.length);
     const party = jackpotParty ? celebrate(res.jackpots, casino) : null;
     hist?.refresh(true, res.history);
-    resultEl.textContent = resultText({ ...res, payout: paidOut(res) });
-    const q = quipFor(res.win, losses + (res.win ? 0 : 1));
-    if (res.win) {
-      losses = 0;
+    // Everything about the result plays at its real size: what the reels paid against the bet (reelfx.js ladder)
+    const pay = paidOut(res);
+    const rung = ladder(pay, amount);
+    resultEl.textContent = jackpotParty && !res.win ? 'Jackpot!' : rung.win || !res.win ? resultText({ ...res, payout: pay }) : `${res.win.name}. ${rung.text}`;
+    const q = quipFor(res.win);
+    if (q && !(jackpotParty && !res.win)) casino.say(q);
+    if (rung.win) {
       resultEl.classList.add('is-win');
       root.classList.add('csl-win');
       highlight(res.line, res.win);
-      // The win plays at its size: the WIN meter counts it up, the credits
-      // with it; 10x and up takes over the cabinet (BIG / MEGA / EPIC).
-      const tier = winTier(res.win.multiplier);
-      const pay = paidOut(res);
-      const credTo = casino.balance() + pay;
+      meter.ahead(true);
       setChase(true);
       if (res.win.name === 'Picky Jackpot') root.classList.add('csl-jackpot');
-      if (q) casino.say(q);
-      if (tier.takeover && !jackpotParty && !quick) {
-        const roll = meter.roll(0, pay, credTo - pay, credTo, tier.ms * 0.72);
-        if (tier.key === 'big' && res.win.multiplier >= 5) fanfare();
-        await bigWin(cab, { amount: pay, tier, sub: res.win.name, y: windowY(cab, root.querySelector('.csl-window')) });
+    } else if (jackpotParty) resultEl.classList.add('is-win');
+    else if (pay < amount) resultEl.classList.add('is-loss');
+    if (pay > 0) {
+      const credTo = casino.balance() + pay;
+      const count = (ms, ticks) => meter.roll(0, pay, credTo - pay, credTo, ms, { ticks });
+      if (rung.takeover && !jackpotParty && !quick) {
+        const roll = count(rung.ms * 0.72, false);   // the card's own count ticks
+        await bigWin(cab, { amount: pay, tier: rung, sub: res.win.name, y: windowY(cab, root.querySelector('.csl-window')) });
         roll.skip();
         await roll.done;
       } else {
-        burstCoins(res.win.multiplier);
-        if (res.win.multiplier >= 5) fanfare();
-        await meter.roll(0, pay, credTo - pay, credTo, quick ? 0 : tier.ms).done;
+        if (rung.coins) burstCoins(pay / amount);
+        if (!jackpotParty) ring(rung);   // a progressive has its own fanfare
+        await count(quick ? 0 : rung.ms, rung.ticks).done;
       }
-    } else {
-      losses++;
-      resultEl.classList.add('is-loss');
-      if (q) casino.say(q);
     }
     await party;
     await balanceAfterResult(held);   // the header moves after the result is up

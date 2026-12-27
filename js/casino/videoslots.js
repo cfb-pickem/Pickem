@@ -14,10 +14,10 @@ import { fmt } from './ui.js';
 import { balanceAfterResult } from './pace.js';
 import { jackpotBoard, celebrate } from './jackpot.js';
 import { historyPanel } from './history.js';
-import { scheduleStop, fanfare, lever, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
+import { scheduleStop, scatterNote, lever, winStop, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 import { FX } from './fx.js';
 import { reelArt } from './reelart.js';
-import { injectReelCss, fastArt, spinColumn, smear, anticipate, meters as makeMeters, winTier, bigWin, banner, smallWin, windowY, paidOut } from './reelfx.js';
+import { injectReelCss, fastArt, spinColumn, smear, anticipate, meters as makeMeters, ladder, ring, bigWin, banner, smallWin, windowY, paidOut } from './reelfx.js';
 
 const CSS = `
 .cvs{max-width:600px;margin:0 auto;color:var(--cfp-ivory,#f5f0e0)}
@@ -60,6 +60,9 @@ const CSS = `
 .cvs-cell>span{display:flex;width:100%;height:100%;align-items:center;justify-content:center}
 .cvs-pt-i{display:inline-block;width:1.5em;height:1.5em;vertical-align:middle}.cvs-pt-i svg,.cvs-pt-card td:first-child svg{width:1.5em;height:1.5em;vertical-align:middle}
 .cvs-showing .cvs-cell:not(.crx-hit){opacity:.38}
+/* a payout that isn't a win: which symbols paid, and nothing more */
+.cvs-quiet .crx-hit{animation:none}.cvs-quiet .crx-hit::before{border:2px solid rgba(17,17,17,.3);background:none}
+.cvs-quiet .cvs-lines{opacity:.55}
 .cvs-lines{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible}
 .cvs-lines polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .cvs-msg{min-height:2.6em;margin-top:.3rem;text-align:center;font:700 1.05rem/1.25 'Oswald',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#d1d5db}
@@ -144,6 +147,16 @@ export function closeAt(m, win, r) {
     for (const rows of m.lines) if (rows.slice(0, r).every((row, i) => win[i][row] === m.crown.sym)) return true;
   }
   return false;
+}
+
+/** Pure: which scatter each one on reel r is (0 = the first on the glass), counting only the
+ *  reels already landed and this one. */
+export function scatterSteps(m, win, r) {
+  if (!m.scatter) return [];
+  const on = i => win[i].filter(s => s === m.scatter.sym).length;
+  let before = 0;
+  for (let i = 0; i < r; i++) before += on(i);
+  return Array.from({ length: on(r) }, (_, k) => before + k);
 }
 
 /** Pure: cells [reel, row] a line win lights up. */
@@ -279,7 +292,7 @@ export default function mount(el, casino) {
     return spinColumn(node, h, -dist * h, ms, {
       easing: easing || 'cubic-bezier(.2,.6,.25,1)',
       bounce: 0.11,
-      onLand: () => { if (soundEnabled()) scheduleStop(0); onLand?.(); },
+      onLand: () => { if (soundEnabled()) scheduleStop(0, Math.pow(2, r / 12)); onLand?.(); },   // each reel stops a touch higher
     }).then(() => { shown[r] = finalCol.slice(); setReel(r, finalCol); });
   }
 
@@ -303,7 +316,10 @@ export default function mount(el, casino) {
       : 0));
     await Promise.all(window.map((col, r) => spinReel(r, stops ? stops[r] : 0, plan[r].turns, plan[r].ms, col, {
       easing: plan[r].close ? 'cubic-bezier(.25,.5,.2,1)' : undefined,
-      onLand: () => { stopsAnt[r]?.(); },
+      onLand: () => {
+        stopsAnt[r]?.();
+        if (soundEnabled()) scatterSteps(m, window, r).forEach((n, k) => scatterNote(n, k * 0.1));
+      },
     })));
     timers.forEach(clearTimeout);
     stopsAnt.forEach(f => f?.());
@@ -312,8 +328,8 @@ export default function mount(el, casino) {
   // ---- wins on the glass ----
 
   function clearShow() {
-    clearInterval(litTimer);
-    win.classList.remove('cvs-showing');
+    clearInterval(litTimer); clearTimeout(litTimer);
+    win.classList.remove('cvs-showing', 'cvs-quiet');
     win.querySelectorAll('.crx-hit').forEach(c => c.classList.remove('crx-hit'));
     const svg = win.querySelector('.cvs-lines');
     if (svg) svg.innerHTML = '';
@@ -329,7 +345,7 @@ export default function mount(el, casino) {
 
   // light the cells and draw the lines (lines: [{line, count}], cells: [[r,row]])
   // Returns false when the machine is out of sight (another tab): no size, so no lines yet.
-  function show(groups) {
+  function show(groups, quiet = false) {
     const geo = geometry();
     win.querySelectorAll('.crx-hit').forEach(c => c.classList.remove('crx-hit'));
     const svg = win.querySelector('.cvs-lines');
@@ -347,8 +363,8 @@ export default function mount(el, casino) {
       html += `<polyline points="${d}" stroke="${c}" stroke-width="9" opacity=".28"/><polyline class="cvs-ln" points="${d}" stroke="${c}" stroke-width="3.5"/>`;
     }
     svg.innerHTML = html;
-    win.classList.add('cvs-showing');
-    if (reduced() || !geo.w) return geo.w > 0;
+    win.classList.add(quiet ? 'cvs-quiet' : 'cvs-showing');
+    if (quiet || reduced() || !geo.w) return geo.w > 0;
     svg.querySelectorAll('polyline').forEach(pl => {
       const len = pl.getTotalLength ? pl.getTotalLength() : 600;
       pl.style.strokeDasharray = `${len}`;
@@ -357,11 +373,13 @@ export default function mount(el, casino) {
     return true;
   }
 
-  function cycleWins(lines, scatterCells) {
+  // quiet: every line that paid, once, then the glass clears (the bet or less came back, or a free spin's running total)
+  function cycleWins(lines, scatterCells, quiet = false) {
     clearShow();
     const groups = lines.map(lw => ({ line: lw.line, cells: winCells(m, lw) }));
     if (scatterCells.length) groups.push({ line: null, cells: scatterCells });
     if (!groups.length) return;
+    if (quiet) { show(groups, true); litTimer = setTimeout(clearShow, 1800); return; }
     let drawn = show(groups);   // every win at once first, then one at a time
     let i = 0;
     litTimer = setInterval(() => {
@@ -412,8 +430,9 @@ export default function mount(el, casino) {
     fsBar.classList.remove('on');
     cab.classList.remove('cvs-bonus');
     msg.className = 'cvs-msg'; msg.textContent = 'Good luck';
-    meter.bet(amount); meter.win(0);
+    meter.bet(amount); meter.win(0); meter.ahead(false);
     unlock();
+    winStop();
     if (soundEnabled()) lever();
     let res;
     const held = casino.hold(amount);   // the bet leaves the header now; the rest waits for the reels (hold.js)
@@ -448,75 +467,73 @@ export default function mount(el, casino) {
     const nreels = m.reels.length;
     const stops = (res.stops || []).slice(0, nreels);
     await spinAll(stops, res.window);
+    const rung = ladder(pay, res.bet);   // how all of it plays: the whole spin, feature included, against the bet (reelfx.js)
+    const hasFree = !!(res.free && res.free.length);
+    const party = !!(res.jackpots && res.jackpots.length);
     let shownWin = 0;
-    const rollTo = (to, ms) => { const r = meter.roll(shownWin, to, credBase + shownWin, credBase + to, quick ? 0 : ms); shownWin = to; return r; };
+    const rollTo = (to, ms, ticks = false) => { const r = meter.roll(shownWin, to, credBase + shownWin, credBase + to, quick ? 0 : ms, { ticks }); shownWin = to; return r; };
     const jl = res.jackpot_line;
     const baseLines = (res.lines || []).filter(lw => !(jl && lw.line === jl.line && lw.sym === m.crown.sym));
     const sc = scatterCells(res.window);
     const baseCredits = baseLines.reduce((a, l) => a + Number(l.credits), 0) + (sc.length >= 3 && m.scatter && m.scatter.pays[Math.min(sc.length, 5)] ? m.scatter.pays[Math.min(sc.length, 5)] * m.lineCount : 0);
     // the crown line that took the progressive lights up with the rest
-    cycleWins(jl ? [{ line: jl.line, count: m.crown[jl.tier] }, ...baseLines] : baseLines, sc.length >= 3 ? sc : []);
+    cycleWins(jl ? [{ line: jl.line, count: m.crown[jl.tier] }, ...baseLines] : baseLines, sc.length >= 3 ? sc : [], !rung.win && !jl && !hasFree);
     const counts = m.scatter ? freeCounts(m.scatter.spins[Math.min(sc.length, 5)] || 0, res.free || []) : [];
     const parts = baseLines.slice(0, 3).map(lw => lineText(res, lw));
     if (res.jackpot_line) parts.unshift(`${res.jackpot_line.tier === 'grand' ? 'GRAND' : 'MAJOR'} PROGRESSIVE on line ${res.jackpot_line.line + 1}`);
     if (sc.length >= 3) parts.push(`${sc.length} ${m.symbols[m.scatter.sym].name}s: ${counts[0]?.of} free spins at ${res.free_mult}x`);
     if (pay < Number(res.payout)) parts.push(`Evil Picky keeps ${fmt(Number(res.payout) - pay)}`);
     const baseChips = Math.min(pay, chipsFor(m, res.bet, baseCredits));
-    if (baseCredits > 0 || parts.length) {
-      msg.className = 'cvs-msg won';
-      msg.innerHTML = `${baseCredits > 0 ? `Win ${fmt(baseChips)}` : 'Feature!'}<small>${parts.join(' &middot; ')}</small>`;
-    }
-    const hasFree = !!(res.free && res.free.length);
+    if (hasFree) msg.innerHTML = `Paid ${fmt(baseChips)}<small>${parts.join(' &middot; ')}</small>`;
     // the free-spin round, played back
     if (hasFree) {
       if (baseChips > 0) await rollTo(baseChips, 700).done;
       await wait(quick ? 300 : 1100);
       cab.classList.add('cvs-bonus');
-      await banner(cab, { title: `${counts[0].of} Free Spins`, sub: `Every win pays ${res.free_mult}x. Tap the reels to go faster.`, ms: 1700, testid: 'vslot-fs-intro', y: windowY(cab, win) });
+      await banner(cab, { title: `${counts[0].of} Free Spins`, sub: `Every win pays ${res.free_mult}x. Tap the reels to go faster.`, ms: 1700, coins: ladder(baseChips, res.bet).win, testid: 'vslot-fs-intro', y: windowY(cab, win) });
       let run = 0;
+      const soFar = () => Math.min(pay, baseChips + chipsFor(m, res.bet, run));   // the trigger's own pay is in it, as in the total
       for (let i = 0; i < res.free.length; i++) {
         const fs = res.free[i];
         fsBar.classList.add('on');
-        fsBar.textContent = `Free spin ${i + 1} of ${counts[i].of} at ${res.free_mult}x  |  ${fmt(chipsFor(m, res.bet, run))}`;
+        fsBar.textContent = `Free spin ${i + 1} of ${counts[i].of} at ${res.free_mult}x  |  ${fmt(soFar())}`;
         clearShow();
         await spinAll(null, fs.window, { free: true });
         run += Number(fs.credits);
-        fsBar.textContent = `Free spin ${i + 1} of ${counts[i].of} at ${res.free_mult}x  |  ${fmt(chipsFor(m, res.bet, run))}`;
+        fsBar.textContent = `Free spin ${i + 1} of ${counts[i].of} at ${res.free_mult}x  |  ${fmt(soFar())}`;
         const fsc = scatterCells(fs.window);
-        cycleWins(fs.lines || [], fsc.length >= 3 ? fsc : []);
-        if (fs.credits > 0) rollTo(Math.min(pay, baseChips + chipsFor(m, res.bet, run)), 450);
+        cycleWins(fs.lines || [], fsc.length >= 3 ? fsc : [], true);
+        if (fs.credits > 0) rollTo(soFar(), 450);
         if (counts[i].added) {
           fsBar.textContent += `  |  +${counts[i].added} more!`;
           if (!hurry) await banner(cab, { title: `+${counts[i].added} Free Spins`, sub: 'Retrigger', ms: 1200, coins: false, y: windowY(cab, win) });
         }
         await wait(quick || hurry ? 150 : (fs.credits > 0 ? 750 : 280));
       }
-      if (!quick) await banner(cab, { title: 'Feature Win', sub: `${fmt(chipsFor(m, res.bet, run))} in ${res.free.length} free spins`, ms: 1500, testid: 'vslot-fs-total', y: windowY(cab, win) });
+      if (!rung.takeover && !party) ring(rung);
+      if (!quick) await banner(cab, { title: rung.win ? 'Feature Win' : 'Feature total', coins: !!rung.coins, sub: `${fmt(pay)} in ${res.free.length} free spins`, ms: 1500, testid: 'vslot-fs-total', y: windowY(cab, win) });
     }
+    // a progressive on top says so itself: the line here is only what the reels paid
+    const head = party && !rung.win ? (pay > 0 ? `Jackpot, and the reels paid ${fmt(pay)}` : 'Jackpot')
+      : hasFree ? `${rung.win ? `Total win ${fmt(pay)}` : rung.text} in ${res.free.length} free spins` : rung.text;
+    const small = parts.join(' &middot; ') || (rung.win ? `${(pay / res.bet).toFixed(1)}x your bet` : '');
+    msg.className = rung.win || party ? 'cvs-msg won' : 'cvs-msg';
+    msg.innerHTML = `${head}${small ? `<small>${small}</small>` : ''}`;
+    if (rung.win) meter.ahead(true);
     if (pay > 0) {
-      msg.className = 'cvs-msg won';
-      const head = hasFree ? `Total win ${fmt(pay)} in ${res.free.length} free spins` : `Win ${fmt(pay)}`;
-      msg.innerHTML = `${head}<small>${parts.join(' &middot; ') || `${(pay / res.bet).toFixed(1)}x your bet`}</small>`;
-      // the win plays at its size: 10x a BIG WIN takeover, 25x MEGA, 75x EPIC
-      const tier = winTier(pay / res.bet);
-      const party = !!(res.jackpots && res.jackpots.length);
       if (pay >= res.bet * 25) casino.say(`${fmt(pay)} on ${m.name}. Do not get used to it.`);
-      if (tier.takeover && !party && !quick) {
-        const roll = rollTo(pay, tier.ms * 0.72);
-        if (tier.key === 'big' && soundEnabled()) fanfare();
-        await bigWin(cab, { amount: pay, tier, sub: `${Math.round(pay / res.bet)}x your bet`, y: windowY(cab, win) });
+      if (rung.takeover && !party && !quick) {
+        const roll = rollTo(pay, rung.ms * 0.72);   // the card's own count ticks
+        await bigWin(cab, { amount: pay, tier: rung, sub: `${Math.round(pay / res.bet)}x your bet`, y: windowY(cab, win) });
         roll.skip();
         await roll.done;
       } else {
-        if (shownWin < pay) coinPop(pay / res.bet);
-        if (pay >= res.bet * 10 && soundEnabled()) fanfare();
-        await rollTo(pay, tier.ms).done;
+        if (rung.coins && shownWin < pay) coinPop(pay / res.bet);
+        if (!party && (!hasFree || rung.takeover)) ring(rung);   // a feature's total has already rung; a progressive has its own fanfare
+        await rollTo(pay, rung.ms, rung.ticks).done;
       }
-    } else if (!parts.length) {
-      msg.className = 'cvs-msg';
-      msg.textContent = 'No win';
     }
-    if (res.jackpots && res.jackpots.length) await celebrate(res.jackpots, casino);
+    if (party) await celebrate(res.jackpots, casino);
     await balanceAfterResult(held);   // the header moves after the result is up
   }
 
