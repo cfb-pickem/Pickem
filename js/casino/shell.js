@@ -66,6 +66,8 @@ const GAMES = {
   sportsbook: () => import('./sportsbook.js'),
   leaderboard: () => import('./leaderboard.js'),
   ten: () => import('./ten.js'),
+  drop: () => import('./drop.js'),
+  rocket: () => import('./rocket.js'),
 };
 
 export const IDLE_LINES = {
@@ -106,7 +108,7 @@ const lordName = () => (state.lord && state.lord.name) || 'Chuck P';
 // Which games moved money since the felt was last empty, so "riding" can say
 // where to go finish ("+500 riding at Blackjack"). Learned from the moves this
 // page made; after a reload it falls back to "riding".
-const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vpx?_/, 'Video Poker'], [/^casino_craps_/, 'Craps'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing']];
+const RIDE_GAMES = [[/^casino_bj_/, 'Blackjack'], [/^casino_vpx?_/, 'Video Poker'], [/^casino_craps_/, 'Craps'], [/^casino_holdem_/, "Hold'em"], [/^casino_race_/, 'Racing'], [/^casino_rocket_/, 'Moonshot']];
 
 export const NETWORK_TEXT = 'Lost the connection. Check your signal and try again.';
 
@@ -441,6 +443,7 @@ function wireBroke() {
 // <i> is the part that goes when there's one short line for it (a phone with somebody else here).
 const ROOM_TITLES = { main: "<i>Picky's </i>Losers Casino", high: 'High Roller Room', vegas: "<i>Picky's Casino </i><span>Las Vegas</span>",
   evil: "Evil Picky's<i> Casino</i>", tenm: '<i>The </i>$10 Million Club', club100: '<i>The </i>$100 Million Club' };
+let grudge = null;   // grudge.js: loads only while Grudge Match is on
 let palace = null;   // palace.js: loads for ten million or more, nobody else
 function tierUpdate(d, opts) {
   if (!d) return;
@@ -456,6 +459,7 @@ function tierUpdate(d, opts) {
   vipUpdate(d, casinoApi, opts);
   tenmUpdate(d, casinoApi, opts);
   if (d.club100 || d.room === 'club100' || palace) (palace ||= import('./palace.js')).then(m => m.palaceUpdate(d, casinoApi, opts)).catch(() => { palace = null; });
+  if (d.grudge != null || grudge) (grudge ||= import('./grudge.js')).then(m => m.grudgeUpdate(d, casinoApi)).catch(() => { grudge = null; });
   punishUpdate(d, casinoApi);
   marginUpdate(d, casinoApi);
 }
@@ -475,6 +479,8 @@ const casinoApi = {
   maxBet: () => state.maxBet ?? 50000,
   minBet: () => state.minBet ?? 1,
   betInput: (el, opts) => betInput(el, casinoApi, opts),
+  lounge: () => state.lounge,   // the Members' Lounge as the server tells it (lounge.js); undefined while it's hidden
+  openTab: tab => openTab(tab, { scroll: true }),
 };
 
 // Switched off for now (casino_closed() in Postgres; tools/casino/games.sh): a line instead of the game, and nothing asks for it.
@@ -507,7 +513,7 @@ function setHash(h) {
 // Poker, Slots and Tables each have games behind one tab; the hash keeps which
 // one (#poker/vp, #slots/video, #tables/craps) so a reload mid-hand lands back
 // on the open hand.
-const SUBS = { poker: ['holdem', 'vp'], slots: ['classic', 'video'], tables: ['roulette', 'craps'] };
+const SUBS = { poker: ['holdem', 'vp'], slots: ['classic', 'video'], tables: ['roulette', 'craps'], lounge: ['drop', 'rocket'] };
 function setSubMode(tab, mode) {
   const wanted = mode;
   const panel = document.querySelector(`[data-panel="${tab}"]`);
@@ -553,11 +559,11 @@ function openTab(want, { scroll = false } = {}) {
   if (scroll && tab !== 'leaderboard') gameIntoView();
   document.querySelectorAll('.cz-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   document.querySelectorAll('.cz-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
-  if (SUBS[tab]) {
+  if (SUBS[tab] && document.querySelector(`[data-panel="${tab}"] [data-sub]`)) {
     setSubMode(tab, sub);
   } else {
     setHash(tab);
-    mountGame(tab, document.querySelector(`[data-panel="${tab}"]`));
+    if (GAMES[tab]) mountGame(tab, document.querySelector(`[data-panel="${tab}"]`));
   }
 }
 
@@ -575,7 +581,7 @@ function relTime(at) {
 }
 
 const GAME_NAMES = { blackjack: 'blackjack', slots: 'the slots', poker: 'video poker', holdem: "hold'em", race: 'the races',
-  roulette: 'roulette', craps: 'the craps table', sportsbook: 'the sportsbook' };
+  roulette: 'roulette', craps: 'the craps table', sportsbook: 'the sportsbook', plinko: 'The Drop', rocket: 'Moonshot' };
 function feedLine(r) {
   const who = `<b>${escapeHtml(r.name)}</b>`;
   if (r.game === 'welcome') return `${who} walked in and took Picky's 10,000. Welcome, loser.`;
@@ -660,6 +666,7 @@ export async function startCasino() {
   const caught = entered.first_visit ? null : await arrest;
   if (caught && !caught.seen) arrive({ now: true });
   await playArrest(caught, casinoApi);   // once; the crown and the bail form wait behind it
+  if (entered.lounge) { state.lounge = entered.lounge; try { (await import('./lounge.js')).default($('cz-casino'), casinoApi); } catch (e) { console.error('casino: no lounge', e); } }
   wireTabs();
   wireBroke();
   showLord(entered.lord);
@@ -692,7 +699,7 @@ export async function startCasino() {
   startBowls(casinoApi);
   startTower(casinoApi);
   startWall(casinoApi, { openTab });
-  jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots' });
+  jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots', bet: () => state.minBet || 1 });   // the pair the room's smallest bet plays for
   startJackpots(casinoApi);
   refreshFeed();
   every(BACKGROUND_MS, refreshFeed);

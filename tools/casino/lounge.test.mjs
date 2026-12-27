@@ -1,0 +1,41 @@
+// The Members' Lounge, the page's own sums (the money is in sql/lounge.test.sql, the odds in rtp/lounge.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as D from '../../js/casino/dropLogic.js';
+import * as R from '../../js/casino/rocketLogic.js';
+import { place, profit } from './store.mjs';
+
+test('The Drop: every risk gives back 96%, and the page says so', () => {
+  for (const [r] of D.RISKS) assert.ok(Math.abs(D.rtp(r) - 0.96) < 0.0002, `${r} ${D.rtp(r)}`);
+  assert.ok(Math.abs([...Array(13).keys()].reduce((a, k) => a + D.chance(k), 0) - 1) < 1e-12);
+});
+test('every ball lands in the slot the server named, one peg at a time', () => {
+  for (let p = 0; p < 4096; p += 7) {
+    const slot = D.rights(p), end = D.ballAt(p, D.BALL_MS);
+    assert.equal(end.done, true); assert.equal(end.x, 2 * slot - 12);
+    let was = D.ballAt(p, 0);
+    for (let ms = 10; ms <= D.BALL_MS; ms += 10) { const b = D.ballAt(p, ms); assert.ok(Math.abs(b.x - was.x) < 0.2, 'no jumps'); assert.ok(b.row >= was.row); was = b; }
+  }
+});
+test('Moonshot: any way out gives back 96%, and the page is never ahead of the clock', () => {
+  for (const x of [101, 150, 200, 777, 10000]) assert.ok(Math.abs(R.reach(x) * x / 100 - 0.96) < 1e-9);
+  for (const x of [150, 200, 1000, 9999]) { assert.equal(R.height(R.secsTo(x)), x); assert.ok(R.height(R.secsTo(x) - 0.02) < x); }
+  assert.equal(R.height(1e9), R.MOON); assert.equal(R.payout(7, 135), 9);
+  assert.deepEqual(['2.5', '2x', '1', '1.004', '101', 'x', ''].map(R.parseAuto), [250, 200, null, null, null, null, null]);
+});
+test('a loss reads like a loss', () => {
+  assert.equal(R.sayFlight({ bet: 100, payout: 0, crash: 100, how: 'bust' }), 'Blew up on the pad.');
+  assert.equal(R.sayFlight({ bet: 100, payout: 135, at: 135, how: 'cash' }), 'Out at 1.35x. Paid 135 on 100 (+35).');
+});
+test('the art fits its print area, and what is left counts every fee', () => {
+  const p = place({ w: 3000, h: 3420 }, [0.82, 0.8, 0.5, 0.42], 4500, 5400);
+  assert.ok(p.scale <= 0.82 && p.scale * 4500 * (3420 / 3000) <= 0.8 * 5400 + 1 && p.sharp > 0.6);
+  assert.equal(profit(15, 6.44, 6.69).toFixed(2), '6.29');
+});
+test('nothing on the public site gives the lounge or the store away', () => {
+  const page = readFileSync(new URL('../../store.html', import.meta.url), 'utf8').replace(/<style>[\s\S]*?<\/style>/, '').replace(/<!--[\s\S]*?-->/g, '');
+  assert.ok(!/merch|picky's store|lounge|\$\d/i.test(page.replace(/<script[\s\S]*?<\/script>/g, '')), 'the empty page says nothing');
+  for (const f of ['store.html', 'js/store.js', 'js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js', 'js/casino/dropLogic.js', 'js/casino/rocketLogic.js'])
+    assert.ok(!readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').includes('\u2014'), `${f}: no em dash`);
+});

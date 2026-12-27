@@ -15,7 +15,7 @@
 import { STRIPS, SYMBOLS, PAYTABLE, gridFor, resultText, rtp } from './slotsLogic.js';
 import { freshShell } from './fresh.js';
 import { scheduleClick, scheduleStop, lever, winStop, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
-import { jackpotBoard, celebrate } from './jackpot.js';
+import { jackpotBoard, celebrate, SIZES_NOTE } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { quip } from './standing.js';
 import { balanceAfterResult } from './pace.js';
@@ -331,7 +331,7 @@ export default function mount(el, casino) {
             ? `<span>${SVG[s]}</span>` : '<span class="any">any</span>').join('')}</span>
             <span class="csl-pay-name">${p.name}${p.any ? ' (any spot)' : ''}</span></td><td>${p.multiplier}x</td></tr>`).join('')}
         </tbody></table>
-        <p>Center line only. Pays are total returned, bet included. Every spin also feeds the progressive Mini and Minor, which must drop before they reach their cap. One pay per spin, the biggest. Returns ${(odds.rtp * 100).toFixed(1)}% over the long run and about 1 spin in ${(1 / odds.hitRate).toFixed(1)} pays something. The house always wins. So does Picky.</p>
+        <p>Center line only. Pays are total returned, bet included. Every spin also feeds the progressive Mini and Minor, which must drop before they reach their cap. ${SIZES_NOTE} One pay per spin, the biggest. Returns ${(odds.rtp * 100).toFixed(1)}% over the long run and about 1 spin in ${(1 / odds.hitRate).toFixed(1)} pays something. The house always wins. So does Picky.</p>
       </details>
       <div class="csl-coins" aria-hidden="true"></div>
       <div class="csl-hist"></div>
@@ -347,7 +347,7 @@ export default function mount(el, casino) {
   const coins = root.querySelector('.csl-coins');
   const bulbs = [...root.querySelectorAll('.csl-bulbs i')];
   const bet = casino.betInput(root.querySelector('.csl-bet'), { initial: 100, testid: 'slots-bet' });
-  jackpotBoard(root.querySelector('.csl-jp'), { compact: true, testid: 'slots-jackpots' });
+  jackpotBoard(root.querySelector('.csl-jp'), { compact: true, testid: 'slots-jackpots', bet: () => bet.value });
   const hist = historyPanel(root.querySelector('.csl-hist'), casino, 'slots', { testid: 'slots-history' });
   const meter = makeMeters(root.querySelector('.csl-meters'), casino, { testid: 'slots-meters' });
   meter.bet(bet.value);

@@ -370,7 +370,7 @@ export default function mount(el, casino) {
   const sndBtn = $('[data-snd]');
   const betBox = $('.cpk-bet');
   const bet = casino.betInput(betBox, { initial: 100, testid: 'vp-bet', step: () => coins });
-  jackpotBoard($('.cpk-jp'), { compact: true, testid: 'vp-jackpots' });
+  jackpotBoard($('.cpk-jp'), { compact: true, testid: 'vp-jackpots', bet: () => bet.value });
   const hist = historyPanel($('.cpk-hist'), casino, 'poker', { testid: 'vp-history' });
 
   let view = null;        // the open round's view, or null

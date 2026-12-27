@@ -46,6 +46,11 @@ test('casino.html preloads only stamped addresses, and only what the doors need'
   assert.ok(lazy.length > 20);
   assert.deepEqual(lazy.filter(m => boot.has(m)), [], 'loaded at boot, so not lazy');
   assert.deepEqual(lazy.filter(m => !listed.includes(m)), [], 'not in CASINO_MODULES');
+  // the hidden room: stamped, and neither preloaded at boot nor after
+  const lounge = list('CASINO_LOUNGE');
+  assert.deepEqual([...graph(['js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js'])].filter(m => !boot.has(m) && !lazy.includes(m)).sort(), [...lounge].sort());
+  assert.deepEqual(lounge.filter(m => !listed.includes(m)), []);
+  assert.match(html, /CASINO_LAZY\.concat\(CASINO_LOUNGE\)\.indexOf\(m\) < 0; \}\)\.forEach\(preload\)/);
 });
 
 test('casino.html loads its modules only through the stamped loader', () => {
@@ -56,7 +61,7 @@ test('casino.html loads its modules only through the stamped loader', () => {
 
 test('every lazy-loaded game checks for an old cached shell first', () => {
   const shell = read('js/casino/shell.js');
-  const games = [...new Set([...shell.matchAll(/import\('\.\/(\w+)\.js'\)/g)].map(m => m[1]))].filter(g => g !== 'palace');   // palace.js isn't a game: no mount()
+  const games = [...new Set([...shell.matchAll(/import\('\.\/(\w+)\.js'\)/g)].map(m => m[1]))].filter(g => !['palace', 'grudge'].includes(g));   // not games: no mount()
   assert.ok(games.length >= 9, games.join(','));
   for (const g of games) {
     const src = read(`js/casino/${g}.js`);

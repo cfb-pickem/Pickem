@@ -207,9 +207,6 @@ in its section below) so the Playwright run can drive it.
 
 ### The picture and the sound (12-24)
 
-> 12-26, 10:50 PM: a second look at the racing picture is being worked on (branch `casino-fun-race`). Until this line is gone, leave `js/casino/downs*.js`,
-> `racing.js`, `racingLogic.js`, `raceSound.js`, `raceVoice.js`, `img/downs/` and `tools/casino/{cine,downsart,voice}` alone. Everything else in the casino is free to change and deploy.
-
 - Everything on screen comes from the paid (order, seed) once the race is on: `racePlan` (running styles, trips, a pack
   that stays bunched), `slowFinish` (the last 20 m in slow motion), then the photo or the winner. INTRO + the longest
   plan must fit the server's 64 s; `tools/casino/downs.test.mjs` checks that, and that every race lands on its order.
@@ -218,7 +215,10 @@ in its section below) so the Playwright run can drive it.
   crowd and shaders, `downsCam.js` the camera operator's hands, `downsLens.js` the shadow map and the lens. Why it looks the way it does, what it costs, how to draw
   test frames and whose models are in it: `docs/race-realism.md`. About 2 MB, fetched only when racing opens. It extends the
   flat picture in `downs2d.js`, which shows while the 3D builds and stays on a phone without WebGL2 (or one that
-  loses its GPU). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
+  loses its GPU). Since 12-27 the flat one isn't a cartoon either: its horses are our own 3D ones photographed pose by pose
+  (`downsFlat.js`, `img/downs/flat*.webp`, 260 KB, made by `tools/casino/cine/flatsheet.mjs` + `.py`), dyed for each horse.
+- A test browser without a graphics chip shows the FLAT picture. To judge or photograph the real one, draw it on the PC (`docs/race-realism.md`, Looking at it).
+- A phone that falls behind drops a gear (antialiasing, then pixels). Since 12-27 eight smooth seconds win a gear back, and one that fails again is left alone (`pace()`). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
 - Closing odds stay up all race: in the running order (`.o`, favorite marked FAV) and along the bottom of the picture (`running()`, favorite in gold,
   your horses outlined). They are the card's own odds, the ones a win ticket pays (checked row by row against `state.odds.win`).
 - How far they win by comes from the seed alone (`MARGINS`), never from who bet or who won. "Watch the finish again" (`race-replay`) runs the
@@ -594,7 +594,8 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
 `gen_random_bytes`, rejection sampled, no modulo bias). The page only sends the bet and the player's choices.
 
 - **Progressive jackpots** (`160000`): one casino-wide pool, `casino_jackpots`, four tiers.
-  Mini seed 1,000, must hit by 2,500 (0.30% of every bet); Minor seed 10,000, must hit by 25,000 (0.25%);
+  Mini seed 1,000, must hit by 2,500 (0.30% of every bet); Minor seed 10,000, must hit by 25,000 (0.25%): for bets
+  up to 1,000, bigger bets have their own pair (next point);
   Major seed 100,000 (0.20%); Grand seed 500,000 (0.25%). 1.0% of every slot and video poker bet feeds them.
   Mini and Minor drop at a hidden, random `hit_at` drawn at each reset (seed + 1 to must-hit-by), so a must-hit
   meter can't be timed. Major: a line of 4 Picky Crowns on Tailgate Inferno / Prospector's Gold (3 on Neon 7s),
@@ -605,6 +606,30 @@ Everything below is decided and settled in Postgres with `casino_rand_int` / `ca
   the reset meter). The lobby and machines show `casino_jackpots_view()` (polled every 12 s). Minor / Major / Grand
   hits become Picky group posts (`casino_jackpot_unposted`, key `casino-jackpot:<id>`), only with
   `PICKY_CASINO_GROUP_POSTS=1` (OFF).
+- **Mini and Minor by size of bet** (`20261227020000`, `casino_jackpots_big`): one pair for everybody meant a 600,000
+  bet put 1,800 in a Mini that must hit by 2,500, so it "hit" on every pull. Now a bet over 1,000 plays for a pair of
+  its own size, picked by the bet and nothing else (`casino_jp_scale`), in every room:
+
+  | Bet | Mini, from / must hit by | Minor, from / must hit by | Mini, about 1 pull in | Minor, about 1 pull in |
+  |---|---|---|---|---|
+  | up to 1,000 | 1,000 / 2,500 | 10,000 / 25,000 | 250 at 1,000; 2,500 at 100 | 3,000 at 1,000 |
+  | up to 10,000 | 10,000 / 25,000 | 100,000 / 250,000 | 500 at 5,000 | 6,000 at 5,000 |
+  | up to 100,000 | 100,000 / 250,000 | 1M / 2.5M | 1,000 at 25,000; 250 at 100,000 | 3,000 at 100,000 |
+  | up to 1M | 1M / 2.5M | 10M / 25M | 417 at 600,000 | 5,000 at 600,000 |
+  | up to 10M | 10M / 25M | 100M / 250M | 833 at 3M | 10,000 at 3M |
+  | up to 100M | 100M / 250M | 1B / 2.5B | 500 at 50M | 6,000 at 50M |
+  | up to 1B and over | 1B / 2.5B | 10B / 25B | 250 at 1B | 3,000 at 1B |
+
+  - So a Mini always pays at least the bet, a Minor at least ten bets (up to a billion a bet), and never more often than
+    about 1 pull in 250. The $100 Million Club needs nothing: its bets already have their sizes. One more size is one
+    more pair of rows.
+  - Return: a slice of 0.55% plus the seeds = 1.28% of the bet at every size (`rtp/jackpot-sizes.mjs`). Before, a small bet got the
+    same 1.28%, but the seeds stopped counting on big ones: 1.21% at 100,000, 1.02% at 600,000, 0.81% at 3M.
+  - One Major and one Grand for the whole house, as before.
+  - Undo at once, on the casino's database: `update public.casino_jackpots_big set is_open = false where scale > 1;`. Every bet
+    is back on the small pair, the page follows within a minute, and the big meters keep what's in them until it's `true` again.
+  - A machine's strip shows the pair the bet in the box plays for (`metersFor`), the lobby the one the room's minimum plays for.
+  - Tests: `run.sh jackpot_sizes`, `ui.test.mjs`, `e2e/jackpot-sizes.mjs local`.
 - **History**: `casino_results` + `casino_history(game)` (the caller's last 20); the page adds a session tally
   (sessionStorage) under each game. Classic and Video Slots share one. A spin whose answer is lost is looked up there
   until it is found (`lost()` in history.js) and the player is told "That spin went through: bet X, paid Y".
@@ -1339,7 +1364,11 @@ Why these four: what the ledger says about the group (Dec 10 to 26; the numbers 
 come back when somebody else is on: a visit with a friend playing runs half again as long, and a visit starts within a friend's twice as often as chance would
 have it. Going broke is the most common thing that happens in here and it was the dullest (a refill every 7 seconds, 98 in 100 bet all of it at once), and there was
 nothing above ten million. So: something happens when you're broke a lot, something happens when you fall from the top, and there's a top to fall from.
-Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout`. Off = the page never mentions it; nothing anybody has is touched.
+**Where it stands (12-27, for the morning roundup).** Finished and live: Picky Punishment, Margin Call, the $100 Million Club, Too Big to Fail, the fixes from the attack review, Grudge Match (below). Not built: "Call a Game" (saying "hold'em at 9"
+inside the casino; the group text already does that). Open: the 100M club's place for its own games is there but empty until the caper game is done, and nobody has reached 100,000,000 yet, so the room has only been seen by test players. Picky's chat doesn't know about any of these
+yet, and nothing was said to the group: both wait for Charlie.
+
+Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout|grudge`. Off = the page never mentions it; nothing anybody has is touched.
 
 **Picky Punishment** (`punish.js`). The 6th refill of a night (noon to noon Chicago): Picky, full screen, once a player a night. "Nah I'm good" works from the first
 moment. It never holds up a refill, and it costs and pays nothing. `casino_broke_nights`: one row a player a night.
@@ -1348,8 +1377,11 @@ moment. It never holds up a refill, and it costs and pays nothing. `casino_broke
 - Win: exactly 10,000,000, whatever the high was. Push: dealt again. Lose or no thanks: zero, nothing owed. After a lost hand every refill is 5,000 for good, "your rich
   friends bailed you out" (`casino_refill(uid)`; the clubs' own reload too, which waits for the hand).
 - Hit or stand only, six fresh decks, dealer stands on 17. **47 in 100**, said before the tap (`margin_odds.py`: 47.4 exact, 600,000 hands agree).
-- One a run. Being put back by the win isn't a new run: `casino_runs.after` wants them above ten million again by playing. The hand is a row (`casino_margin`), so a reload, a lost answer or
+- One a run. Being put back by the win isn't a new run: after one, the next takes a million won at the tables (`casino_runs.after`). The hand is a row (`casino_margin`), so a reload, a lost answer or
   a second phone is the same hand; `casino_margin_act(move, step)` ignores an old tap.
+
+- Closed the first night, after an attack review (20261229020000, `margin_holes.test.sql`): an open prediction ticket means not broke, even one marked at zero; hold'em is friends' money, so it
+  never makes a run and a million lost there is no margin call; an arrest ends the hand; `casino_vip_sync` locks the wallet before it reads it. A 'tax' row never opens one either.
 
 **The $100 Million Club** (`palace.js`, `palaceLines.js`, bets in `clubs.js`; room key `club100`). Open at 100,000,000 (wallet and felt), checked by Postgres: no max, 1,000,000 minimum, the odds everybody
 has, no chips for getting in. Castles, stadiums, space programs, small countries, football conferences and moons; every one is just a number to the server.
@@ -1360,7 +1392,7 @@ has, no chips for getting in. Castles, stadiums, space programs, small countries
 - Sir Picky deals every blackjack hand in there (`dealer.js`, not on the shift roster).
 
 **Too Big to Fail** (`bailout.js`). Had 100,000,000 or more on this run, at zero, margin hand lost, passed or used: one pick of five, each exactly 20 in 100
-(`casino_bailout_roll`), for exactly 1,000,000. All said on the screen first. Then the refills as usual. Once a run; the robbery is off for those players only.
+(`casino_bailout_roll`), for exactly 1,000,000. All said on the screen first. Then the refills as usual. Once a run, and it's instead of the robbery, for those players only.
 
 **What it does to the economy.** Next to nothing at the bottom, a cushion at the top. Of about 4,240 refills, two ever climbed to ten million, so a margin hand is rare, and it pays exactly what the
 climb already had. The one that lasts is the 5,000 refill: about five times the chance per refill of reaching any given height, for whoever has lost a margin hand. A bailout is worth 200,000 on average, once per
@@ -1376,7 +1408,70 @@ hundred million. Refills are counted, not summed, everywhere (leaderboard, Diamo
 | visits that start while a friend is playing | 54 of 209 | up |
 Not a goal: more minutes from anybody who's losing. If the Punishment is closed in under two seconds nearly every time, turn it off.
 
-Tests: `tools/casino/run.sh punish margin club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+Tests: `tools/casino/run.sh punish margin margin_holes club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+
+
+## Grudge Match (2026-12-27, migration 20261229030000, `js/casino/grudge.js`)
+
+Why: visits run longer when a friend is on (median 9.3 minutes against 6.4) and start while somebody else is playing about twice as often as chance would have it, but nothing in the casino was *between* two of them
+unless both were at one table at one time. And a 1,000 refill can't be compared with a 15 million balance. So: you against one friend, ten rounds each (five races), any time.
+
+- **It counts bets, not chips.** Even-money win +1, loss -1, a double counts double, blackjack 1.5, a slot or a number that pays 5x is +4. So 1,000 plays 5 million even, and betting bigger does nothing. Bets of 100 and up.
+  Side bets, insurance, jackpots and anybody's room or Diamond bonus don't count (`casino_grudge_points`). Craps, hold'em, video poker and the Lounge games don't go on a card.
+- **It reads rounds people play anyway** (triggers on `casino_results` and finished races). No bet, odds, payout or balance changes, and a match that breaks never breaks a payout. No chips as a prize: a second login would farm
+  them. The prize is the all-time record between the two, which everybody sees on the sheet.
+- **The other card is face down past your own round**, so nobody chases a number the other one couldn't see. Results wait for the reels and the hand.
+- One match at a time, three out at most. Up for three days; once taken, at least a day to finish. Finished beats started-and-didn't; never started is nothing.
+- Leaving is one tap. Nobody took it, or you haven't played: it's nothing. You've played some and they're in it: they win. Calling off a card you've played on before anybody took it means no new one for 12 hours (you can still take
+  one), or you'd just redo it until it's good. No thanks: gone from your screen for good, and nobody's told.
+- News is one line, once a phone: called out by name, or the cards are in. No texts, no posts, no badge.
+- Cost: a short stamp in `casino_status`; the page asks for the rest (`casino_grudge_state`) only when it moves, after a round of a match, or when the other player's page nudges it (Realtime). No timer of its own.
+- Off: `tools/casino/friends.sh off grudge` (the page doesn't even load the file). Tests: `tools/casino/run.sh grudge`; on a lite stack `e2e/grudge.mjs local`; live `e2e/friends-smoke.mjs prod`.
+- **January 10:** `friends.sh status` lists matches by how they ended. Working: 10 or more taken, by 4 or more people, and at least one rivalry past 3 matches. Fewer than 3 taken: turn it off.
+
+## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
+
+Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
+
+**Where it stands (12-27).** Finished: both games, the pass, the store page, the order connection, the print files, the command that opens it all. Waiting on Charlie: the Printify account
+(below) and his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
+anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
+Checked 12-27 on the live site with throwaway players (`lounge-smoke.mjs prod`): an ordinary one sees and reaches nothing, one with a preview pass plays both games and the money adds up. One small Picky
+change (never counting a rocket in the air as "riding") waits for his next release; it only matters while somebody has a pass.
+
+**Charlie's call before opening:** the cheapest item, the sticker, opens the same door as the shirt and leaves about a dollar and a half. Suggested: price it higher, or sell it without the pass.
+
+**The games.** Everybody's odds, on the screen, whatever anybody bought. No Diamond, room, bowl or promo bonus applies, no record or crown help. The table limits are the casino's own (`casino_take_bet`).
+- *The Drop* (`plinko`): 1 to 10 footballs, twelve pegs, thirteen slots, three risks. Gives back 96.01%, 95.99% and 95.99% (exact, from the pay table). Top slot 100x.
+- *Moonshot* (`rocket`): the chance of getting to x is 96 in x, so every way out gives back 96%. 100x is the moon and pays by itself. The height is drawn before liftoff and never leaves the server in
+  flight. A cash out pays the height at the instant it arrives on the server's clock, and nothing if the rocket's gone: a slow phone loses the race, a tampered one can't win it. One write at launch and one
+  at the end, none in between; the page asks for the result with one call that waits (4 s at most, three at a time).
+- Checked against the database's own draws, 700,000 a bet: `node tools/casino/rtp/lounge.mjs`.
+
+**The pass** (`casino_lounge_passes`) opens the door and nothing else: no Picky Bucks, no odds. Kinds: `order`, `gift`, `preview` (works while hidden).
+
+**An order becomes a pass** by itself. The shop's message goes to the edge function `merch-order`, which hands it byte for byte to `casino_merch_hook()`: signature (HMAC, key in Vault), is it our shop, then the order is
+read back from the shop's own API, because a message is only a hint. Paid means it went to print. The buyer's email matches a login: pass given. It doesn't: the order waits for its number and email at the lounge door
+(`casino_lounge_claim`, through the casino's own door, ten tries a day). If the shop names no buyer email at all, its own 24-character order id is enough by itself: once, league members only, and `lounge.sh gift`/`end` settles a mix-up. One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
+Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_hook`.
+
+**The store** is a Printify Pop-Up Store: no monthly fee, takes the cards at its own checkout, prints, ships, answers support, pays out monthly. `store.html` lists what `casino_store()` says, and goes home when it says nothing;
+the menu link shows only when `casino_status()` has `store`. Names, words and prices are in `~/picky-merch/print/items.json` (not here: this repo is public).
+
+**Opening it:**
+1. Charlie, on his phone: printify.com, sign up, My Stores, Add new store, Pop-Up Store, Launch. Then Store settings, Verification: name, birth date, address (it shows on customers' invoices, no PO box), SSN and bank account, straight into Printify. Store settings, order
+   approval: 1 hour. Then My Profile, Connections, Generate (all scopes) and text the key.
+2. `security add-generic-password -U -a drake -s CFB_PICKEM__PRINTIFY_TOKEN -w` (it asks for the key), then `node tools/casino/store.mjs go` (`go --hold` does everything but opening).
+   It checks the art against Printify's print areas, makes the products, refuses anything that would leave under $1, connects the orders, sends one unpaid order and cancels it, walks every item to the card form, and only then opens
+   the store and the lounge. Any step fails: it says which and everything stays shut. Run it again after fixing; nothing is made twice.
+3. `node tools/casino/store.mjs check` any time: closes the store if something can't be bought. The key lasts a year.
+
+**The rules question.** Printify's terms don't mention games, but its card processor is Stripe, whose restricted list includes casino games and contests "with a monetary or material prize". These games have no prize, and whether the wording
+still covers them isn't clear. The product pages say openly what the perk is. Ask Printify support before opening; `lounge: open` without a store is also possible (gifts).
+
+Off, at once: `tools/casino/lounge.sh close`, `off plinko`, `off rocket`, `store off`; also `status`, `preview TEAM`, `gift TEAM`, `end TEAM`.
+Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop: forged, changed, repeated, refunded, and every way opening can fail);
+live `e2e/lounge-smoke.mjs prod`.
 
 ## What a call costs
 
@@ -1458,3 +1553,22 @@ noisy (one or two of Supabase's own bursts of 800 to 1,900 fall in each), so tak
 - Not the main cause: the live connection (Realtime). One player without it still averaged 450. It stays up for minutes after the last page that used it leaves, and the football pages use it too.
 - **Not tried**: a call that skips PostgREST (an edge function or the Mac talking to Postgres through the pooler), to see whether the cost sits in PostgREST waking up or in Postgres; play decided outside this
   database with chips written once in a while; a restart of the project. (A second free project: done, see "Its own database".)
+
+## Where the "make it more fun" and racing work stands (2026-12-27, for the morning roundup)
+
+**Finished and live**
+- Picky's Ten, a once-a-day blackjack contest with the same cards for everybody, and the House Records. No chips are paid for either, on purpose: a prize could be farmed with test accounts.
+- Lobby and floor feed tidied, slot wins celebrated by their real size (a win smaller than the bet is never cheered as a win), blackjack shoe as a chapter with its history.
+- Racing covered the way the big races are: four long camera shots, a still gate, one swing down the stretch, a caller who says what's happening, honest margins, winner's circle with a results board.
+- Every horse's closing odds stay up the whole race, in the running order and along the bottom of the picture, favorite marked. They're the odds the tickets pay.
+- The race picture graded against frames of real broadcasts (dirt, grass, sky, crowd, camera heights, motion blur, dust), and the backup picture redone with real-looking horses.
+- Odds, payouts and how a race is decided are unchanged: none of this touched the racing SQL.
+
+**Not finished, or worth knowing**
+- Nobody has tried the new race on a real iPhone or listened to the sounds by ear. The real page holds 55 to 60 frames a second on a PC's built-in graphics chip, and one frame takes under 2 ms to draw in Safari's engine on a Mac.
+- No footage of a post parade, the bugler, an odds board or the roses could be watched; those parts are from written descriptions.
+- Old things seen on the way and left alone: Picky Vegas's 50,000 gift comes again each time somebody climbs back over 100,000; the racing "leave" and bet type buttons are a little small for thumbs.
+- Football's database was already using its disk faster than it refills before tonight (about 2.5 million uses of its savings left at midnight, down from 4.4 at 2 PM); the uptime watchdog texts if it runs low.
+- Nothing was announced to the group.
+
+Off switches: `tools/casino/fun.sh off ten`, `off records`; racing pictures have no switch, going back is reverting the "Racing:" commits of 12-26 and 12-27.

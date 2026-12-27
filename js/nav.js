@@ -13,6 +13,8 @@ const LINKS = [
   // Picky's Losers Casino: open to every league member with a team (and the
   // commissioner). Postgres decides who that is (casino_status); see docs/casino.md.
   { href: './casino.html',       key: 'casino',       label: "Picky's Casino", authOnly: true, id: 'nav-casino', casinoOnly: true },
+  // Picky's Store: only while it's open, and Postgres says when (casino_status); docs/casino.md.
+  { href: './store.html',        key: 'store',        label: "Picky's Store", authOnly: true, id: 'nav-store', storeOnly: true },
   // Picky's Bowl Mania: opt-in bowl pick'em, readable by anyone (docs/bowlmania.md).
   { href: './bowlmania.html',    key: 'bowlmania',    label: 'Bowl Mania', id: 'nav-bowlmania' },
   { href: './commissioner.html', key: 'commissioner', label: 'Commissioner', authOnly: true, id: 'nav-commissioner', commissionerOnly: true },
@@ -40,7 +42,7 @@ export default async function initNav(){
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return false;
     const { data, error } = await supabase.rpc('casino_status');
-    return !error && !!data?.allowed;
+    return !error && !!data?.allowed && { store: data.store === true };
   })().catch(() => false);
   const [{ signedIn, isCommissioner }, casinoAllowed] = await Promise.all([sessionInfo(), casinoCheck]);
 
@@ -60,7 +62,7 @@ export default async function initNav(){
   const PAGE_LABELS = {
     leaderboard: 'Leaderboard', picks: 'Make Picks', genius: 'League Info',
     stats: 'Stats', commissioner: 'Commissioner', tiebreakers: 'Tiebreakers',
-    sandbox: 'Sandbox', casino: "Picky's Casino", bowlmania: 'Bowl Mania'
+    sandbox: 'Sandbox', casino: "Picky's Casino", store: "Picky's Store", bowlmania: 'Bowl Mania'
   };
   const currentLabel = PAGE_LABELS[current] || 'CFB Pick&rsquo;em';
 
@@ -68,6 +70,7 @@ export default async function initNav(){
   const visibleLinks = LINKS.filter(l => {
     if (l.commissionerOnly && !isCommissioner) return false;
     if (l.casinoOnly && !casinoAllowed) return false;
+    if (l.storeOnly && !casinoAllowed?.store) return false;
     return !l.authOnly || signedIn;
   });
 
