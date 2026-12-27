@@ -14,10 +14,10 @@ import { freshShell } from './fresh.js';
 import { mark } from './pulse.js';
 import { tableLink, chips, anim, RING, ringTick, injectLiveCss, face, rollNums, delta } from './live.js';
 import { dealerStage, dealerAt, line, handoffText } from './dealer.js';
-import { quip } from './standing.js';
+import { getStanding, linesFor } from './standing.js';
 import { PACE, balanceAfterResult, reducedMotion } from './pace.js';
 import { EASE } from './fx.js';
-import { soundEnabled, unlock } from '../slotsound.js';
+import { soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 
 const CSS = `
 .cbj{color:var(--cz-ivory,#efe8d6);background:var(--cz-panel,#131815);border-radius:var(--cz-r,10px);
@@ -26,7 +26,12 @@ const CSS = `
 .cbj *{box-sizing:border-box}
 .cbj-top{display:flex;align-items:center;gap:.5rem;min-height:44px;flex-wrap:wrap}
 .cbj-tinfo{flex:1;min-width:0;font:500 .78rem/1.2 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cz-muted,#a29d8e);font-variant-numeric:tabular-nums}
-.cbj-tinfo span{white-space:nowrap}
+.cbj-tinfo{display:flex;flex-wrap:wrap;column-gap:.7rem;align-items:baseline}
+.cbj-tinfo>span{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cbj-tally b{font-weight:600;color:var(--cz-ivory,#efe8d6)}.cbj-tally b.cbj-up{color:var(--cz-win,#7cc48a)}.cbj-run{color:var(--cz-brass-hi,#dfbd6e)}
+.cbj-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cbj-snd{flex:none;width:44px;height:44px;margin:-.45rem -.25rem;border:0;padding:0;background:transparent;color:var(--cz-brass-hi,#dfbd6e);cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center}
+.cbj-snd[aria-pressed="false"]{color:var(--cz-muted,#a29d8e)}
 .cbj-clock{font:500 .85rem 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-ivory,#efe8d6);border:1px solid var(--cz-line,rgba(233,222,193,.14));border-radius:var(--cz-r-sm,6px);padding:.25rem .5rem;white-space:nowrap}
 .cbj-clock:empty{display:none}
 .cbj-clock.cbj-hurry{color:var(--cz-loss,#e07b6e)}
@@ -200,8 +205,9 @@ const CSS = `
   .cbj-print{height:18px;margin-top:-.2rem}
   .cbj-shoetxt{display:none}
   .cbj-tw{display:none}.cbj-tn{display:inline}
-  .cbj-tinfo{font-size:.62rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .cbj-tinfo br{display:none}
+  /* one line: at a shared table my tally drops to a second, hidden line when it doesn't fit */
+  .cbj-tinfo{font-size:.62rem;height:1.2em;overflow:hidden}
+  .cbj-tinfo.cbj-solo{font-size:.74rem;letter-spacing:.05em;height:auto;max-height:2.4em}.cbj-solo .cbj-run{font-size:.66rem}
   .cbj-others .cbj-shands,.cbj-others .cbj-shand{min-height:28px}
   .cbj-others .cbj-spot{min-height:28px;margin-top:.1rem}
   .cbj-others .cbj-circle{width:26px;height:26px}
@@ -298,10 +304,28 @@ function burst(at, { f = 3000, q = 1, peak = 0.5, dur = 0.05, type = 'bandpass',
     src.connect(fl).connect(g).connect(sbus); src.start(t); src.stop(t + dur + 0.03);
   } catch (_) { /* silence */ }
 }
+// one soft note (the only pitched sounds at this table: a natural and a long winning run)
+function note(at, f, { peak = 0.4, dur = 0.5 } = {}) {
+  const c = audio();
+  if (!c) return;
+  try {
+    const t = c.currentTime + Math.max(0, at);
+    const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1600;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp).connect(g).connect(sbus); o.start(t); o.stop(t + dur + 0.03);
+  } catch (_) { /* silence */ }
+}
 const SFX = {
   card: at => { burst(at, { f: 2400, q: 0.7, peak: 0.3, dur: 0.1 }); burst(at + 0.36, { f: 700, q: 1.1, peak: 0.28, dur: 0.05 }); },
   flip: at => burst(at, { f: 4200, q: 1.4, peak: 0.38, dur: 0.04 }),
   chip: at => { for (const [d, f] of [[0, 3600], [0.04, 2900], [0.075, 3300], [0.12, 3100]]) burst(at + d, { f, q: 9, peak: 0.42, dur: 0.05 }); },
+  // chips paid to me: they slide over from the rack, then stack up, each a little higher
+  pay: at => { burst(at + 0.1, { f: 1500, q: 0.8, peak: 0.14, dur: 0.3 });
+    [2500, 2900, 3400, 4000, 4700].forEach((f, i) => burst(at + 0.4 + i * 0.055, { f, q: 12, peak: 0.45, dur: 0.07 })); },
+  natural: () => [392, 493.9, 587.3].forEach((f, i) => note(i * 0.15, f, { dur: 0.75 })),
+  lift: at => { note(at, 523.3, { peak: 0.26, dur: 0.3 }); note(at + 0.11, 659.3, { peak: 0.26, dur: 0.45 }); },
   tap: at => { burst(at, { f: 240, q: 1, peak: 0.6, dur: 0.06, type: 'lowpass' }); burst(at + 0.3, { f: 240, q: 1, peak: 0.5, dur: 0.06, type: 'lowpass' }); },
   riffle: (at, ms) => { for (let i = 0; i < 30; i++) burst(at + (i / 30) * ms / 1000, { f: 2800 + ((i * 397) % 1600), q: 2, peak: 0.16, dur: 0.022 }); },
 };
@@ -441,18 +465,36 @@ const CSS2 = `
 const RULES = '6-deck shoe with a cut card, new shoe when it comes out. Dealer stands on soft 17 and peeks for blackjack. ' +
   'Blackjack pays 3:2 (odd chips round down). Insurance pays 2:1, even money on a blackjack. Late surrender, half back. ' +
   'Double any first two cards, after a split too. Split a true pair (K-K, not K-J), up to three times for four hands, another bet each time. Split aces get one card each and can\'t be split again; 21 after a split pays 1:1. ' +
-  'Side bets: Perfect Pairs (6, 12, 25 to 1) and 21+3 (5 to 100 to 1).';
+  'Side bets: Perfect Pairs (6, 12, 25 to 1, house edge 6.1%) and 21+3 (5 to 100 to 1, house edge 4.6%).';
 
+// About ten each: a line isn't heard twice in one shoe (freshLine). They roast the cards
+// and the play, never how much went or how long it's been going.
 export const QUIPS = {
   blackjack: {
     any: ['Blackjack. A blind squirrel finds a natural. Do not let it go to your head.',
-      'Twenty-one off the deal. First time all year you were dealt anything good.'],
+      'Twenty-one off the deal. First time all year you were dealt anything good.',
+      'An ace and a ten. Even you could not find a way to hit that.',
+      'Blackjack. No decisions to make, which is when you play your best.',
+      'A natural. You did nothing, perfectly.',
+      'Two cards, twenty-one. Somebody at the shoe is getting a memo.',
+      'Blackjack. A clerical error by the deck, and I have to honor it.',
+      'A natural. Upon further review, the call stands. Unfortunately.',
+      'Ace, ten, done. The one hand you cannot coach badly.',
+      'Blackjack, three to two. I checked the math twice, hoping.'],
     out: ['Blackjack. Shame the pool does not take Picky Bucks, you could use the points.'],
     in: ['Blackjack. Save some of that luck for the playoffs, you are going to need it.',
       'Blackjack. {rival} just felt a chill and does not know why.'],
   },
   bust: {
-    any: ['Over 21. Greed is a choice, and you made it.', 'Bust. The house thanks you.'],
+    any: ['Over 21. Greed is a choice, and you made it.', 'Bust. The house thanks you.',
+      'Bust. You asked for a card and the card had opinions.',
+      'Over 21. You ran a draw play into a wall.',
+      'Too many. The number is twenty-one. It is on the sign.',
+      'Bust. Fourth and long, and you went for it.',
+      'Over. You tapped the felt like it owed you one.',
+      'Over 21. Standing was right there, free of charge.',
+      'Bust. Flag on the play: too many cards on the field.',
+      'Too high. I have seen better judgment from a replay booth.'],
     out: ['Busted. Most consistent thing you have done all season.',
       'Over 21. You hit like you picked: with your eyes closed.',
       'Bust. Somewhere a playoff team is laughing at you.'],
@@ -461,26 +503,79 @@ export const QUIPS = {
   dealerBust: [
     'Dealer busted. You won by doing nothing, which tracks with your whole draft strategy.',
     'Dealer went over. Even I cannot pin that one on you. Enjoy it.',
+    'Dealer bust. You stood there while history happened near you.',
+    'The dealer went over. I will be speaking to the dealer.',
+    'Dealer bust. A win by forfeit still goes in the book, apparently.',
+    'The house tripped on its own shoelaces. You may keep the chips.',
+    'Dealer over. Our fumble, your recovery, nobody\'s highlight.',
+    'Dealer went over. Take the points and do not make eye contact.',
+    'The dealer has to draw to 16. My rule. I regret it.',
+    'Dealer bust. You were standing in the right place, for once.',
   ],
   big: {
-    any: ['Look who finally won something. Frame it, it will not happen again.'],
+    any: ['Look who finally won something. Frame it, it will not happen again.',
+      'That is a real payout. I had to find the key to the good chips.',
+      'Well above your usual. Legal is reviewing the tape.',
+      'A big one. I am told I have to smile for this. I am smiling.',
+      'Big payout. The commissioner congratulates you through his teeth.',
+      'Look at that stack. Somebody get this loser a wheelbarrow.'],
     out: ['Big win. Still not a playoff team though.'],
     in: ['Big win. Save some of that luck for the playoffs.',
       'Big win. Too bad {rival} does not take Picky Bucks.'],
   },
-  dealerBj: ['Dealer blackjack. The house sends its regards.'],
-  bothBj: ['Your blackjack ran into mine. Push. Even your luck can\'t win.'],
+  dealerBj: ['Dealer blackjack. The house sends its regards.',
+    'Dealer blackjack. Nothing you could have done, and you did it well.',
+    'The dealer has the natural. No coaching fixes that one.',
+    'Dealer had the ace and the ten. Rude, but legal.',
+    'Blackjack for the dealer. The play was dead before you touched it.'],
+  bothBj: ['Your blackjack ran into mine. Push. Even your luck can\'t win.',
+    'Two blackjacks, no winner. College football used to end like that.',
+    'You had the natural. So did the dealer. Nobody gets a ring.'],
   win: [
     'You won a hand. Do not get used to it.',
     'A win. Write it down, you will want proof later.',
+    'Yours by the numbers. I ran them again. Still yours.',
+    'You win. The dealer would like it noted they were not trying.',
+    'A win. Ugly, but the scoreboard does not grade style.',
+    'Your hand was better. I hate saying that.',
+    'You win. Act like you have been here before.',
+    'Good play. Or a lucky one. I know which I am reporting.',
+    'That one is yours. Go ahead, tell everyone. Nobody asked.',
+    'Fine, you win. Try to look less surprised.',
   ],
   lose: [
-    'Dealer wins. As is tradition.',
-    'Another one for the house. You are very generous.',
+    'Dealer wins. The cards did their job.',
+    'Dealer takes it. You played that like a prevent defense.',
+    'Short of the sticks. Dealer takes it.',
+    'The dealer had the better hand. Also the better plan.',
+    'Dealer wins. I have seen punts with more ambition.',
+    'House hand. Your cards showed up, they just did not do anything.',
+    'Dealer wins that one. Blame the shoe, everybody does.',
+    'Dealer has it. A fine effort by the other side.',
+    'That hand had two left feet. Dealer wins.',
+    'Dealer wins. I would diagram the mistake, but I am out of chalk.',
+    'No good. The kick was wide and so was the thinking.',
+    'Outplayed by a stranger with a deck of cards. Dealer wins.',
   ],
-  push: ['A push. Nobody wins, which is very on brand for you.'],
+  push: ['A push. Nobody wins, which is very on brand for you.',
+    'Push. All that drama for your own chips back.',
+    'A tie. I would send it to overtime, but nobody would watch.',
+    'Push. You and the dealer were equally unimpressive.',
+    'Even. Great minds, and also you.',
+    'Push. Your chips went on a short trip and came home.',
+    'Even with somebody who does this for a living. Put it on a mug.',
+    'Push. Let the record show that nothing happened.',
+    'Dead even. The rulebook has nothing for you.',
+    'Push. Both teams leave disappointed.'],
 };
-const pick = quip;
+/** A line from the pool this player may hear (standing.js) that isn't in `used` yet, or '' when all have been. */
+export function freshLine(pool, used, st = getStanding()) {
+  const left = linesFor(pool, st).filter(l => !used.includes(l));
+  if (!left.length) return '';
+  const l = left[Math.floor(Math.random() * left.length)];
+  used.push(l);
+  return l.replace(/\{rival\}/g, st.rival || '');
+}
 const LABEL = { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrender', even_money: 'Even money' };
 const SIDE_KEY = { mixed: 'Mixed pair', colored: 'Colored pair', perfect: 'Perfect pair', flush: 'Flush', straight: 'Straight', trips: 'Three of a kind', straight_flush: 'Straight flush', suited_trips: 'Suited trips' };
 const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -512,6 +607,34 @@ export function resultLine(s) {
   else if (rs.length > 1 || rs[0] !== 'push') text += ', even';
   return { text, net };
 }
+// ---------- the shoe as a chapter: my own hands out of it ----------
+// { table, shoe, hand, n, won, lost, push, net, run, best, used }. run = hands won in a row, which carries over a
+// shuffle; best = the longest inside this shoe; hand = the last one counted; used = Picky's lines so far.
+// A loss ends a run; a push is no action and leaves it as it was. A losing run is never counted, here or anywhere.
+export function shoeFor(t, table, shoe) {
+  if (t && t.table === table && t.shoe === shoe) return t;
+  const same = t && t.table === table;
+  return { table, shoe, hand: same ? t.hand : 0, n: 0, won: 0, lost: 0, push: 0, net: 0, run: same ? t.run : 0, best: 0, used: [] };
+}
+/** One settled hand (all of a split is one hand; net = paid minus staked, every bet in). A hand already counted changes nothing. */
+export function countHand(t, hand, net) {
+  if (hand <= t.hand) return t;
+  const won = t.won + (net > 0), run = net > 0 ? t.run + 1 : net < 0 ? 0 : t.run;
+  return { ...t, hand, n: t.n + 1, net: t.net + net, won, lost: t.lost + (net < 0), push: t.push + (net === 0),
+    run, best: Math.max(t.best, Math.min(run, won)) };
+}
+export const netText = n => (n ? signed(n) : 'even');
+export const shoeLine = t => `Shoe done: ${t.n} ${t.n === 1 ? 'hand' : 'hands'}, ${netText(t.net)}.${t.best > 1 ? ` Best run ${t.best}.` : ''}`;
+/** Three times my usual bet or more (the middle one of this session's), whatever that is. */
+export function isBig(net, bets) {
+  const b = [...bets].sort((x, y) => x - y);
+  return net > 0 && net >= 3 * b[b.length >> 1];
+}
+const RUN_CALLS = { 5: { run: 'five', Run: 'Five' }, 7: { run: 'seven', Run: 'Seven' }, 10: { run: 'ten', Run: 'Ten' } };
+const OVER = { 22: 'Twenty-two', 23: 'Twenty-three', 24: 'Twenty-four', 25: 'Twenty-five', 26: 'Twenty-six' };
+const stored = k => { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch { return null; } };
+const store = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: starts over on a reload */ } };
+
 // The question under the felt when the dealer shows an ace.
 export function insuranceAsk(bet, can) {
   if (can.even_money) return 'Dealer shows an ace and you have blackjack. Take even money?';
@@ -553,6 +676,7 @@ export default function mount(el, casino) {
       <div class="cbj-top">
         <div class="cbj-tinfo"></div>
         <span class="cbj-clock"></span>
+        <button type="button" class="cbj-snd" data-testid="bj-sound"></button>
         <button type="button" class="cbj-btn cbj-ghost" data-testid="bj-leave" hidden>Leave</button>
       </div>
       <div class="cbj-lobby">
@@ -624,6 +748,21 @@ export default function mount(el, casino) {
   const stage = dealerStage($('[data-testid="bj-dealer"]'), $('[data-testid="bj-dealer-says"]'));
   const said = new Set();     // dealer lines already said (one per event per hand)
   let lastSay = 0;
+  let tally = null;           // my hands out of this shoe (shoeFor, countHand)
+  let shoeDone = null;        // { hk, text }: what the last shoe came to, said while the new one is shuffled
+  let runCall = null;         // { hk, n }: a winning run the dealer remarks on
+  const sndBtn = $('[data-testid="bj-sound"]');
+  const paintSound = () => {   // the same switch as the slots
+    const on = soundEnabled();
+    sndBtn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${on
+      ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+      : '<path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
+    sndBtn.setAttribute('aria-pressed', String(on));
+    sndBtn.setAttribute('aria-label', on ? 'Sound on, tap to mute' : 'Sound off, tap to turn on');
+  };
+  paintSound();
+  sndBtn.addEventListener('click', () => setSoundEnabled(!soundEnabled()));
+  document.addEventListener('casino:sound', paintSound);
   const nums = new Map();     // rollNums() state: stacks counting up and down
 
   // ---------- the felt's moving parts (2026-12-13, "like you're in a live casino") ----------
@@ -698,9 +837,12 @@ export default function mount(el, casino) {
         n = { key: p.key, c: p.c, box: p.box, mini: !!p.mini, el: null, at: 0, kind: first ? 'still' : 'deal' };
         // the hole card always goes out face down, even if the server already shows it (a dealer blackjack)
         if (p.box === 'd' && p.j === 1) { n.down = true; n.hole = true; }
+        if (p.dbl && !first) { n.down = true; n.dbl = true; }
         cards.set(p.key, n);
         if (first) { if (n.hole && p.c !== null) n.down = false; continue; }
         items.push({ n, kind: 'deal', t: tuple(p, true) });
+        // a double lies face down for a beat, whatever it is, and everything else waits for it
+        if (n.dbl) items.push({ n, kind: 'flip', t: [...tuple(p), 1], beat: PACE.DOUBLE_DOWN_MS });
         if (n.hole && p.c !== null) items.push({ n, kind: 'flip', t: [3, 1] });
       } else if (n.hole && n.down && p.c !== null && !n.flipping) {
         n.c = p.c;
@@ -720,6 +862,7 @@ export default function mount(el, casino) {
     items.sort((a, b) => { for (let i = 0; i < 6; i++) { const d = (a.t[i] || 0) - (b.t[i] || 0); if (d) return d; } return 0; });
     let t = Math.max(now, nextSlot);
     for (const it of items) {
+      t += it.beat || 0;
       it.at = t;
       const ms = it.kind === 'peek' ? PEEK_MS : PACE.CARD_LAND_MS;
       t += it.kind === 'peek' ? PEEK_MS : PACE.CARD_MS;
@@ -759,7 +902,7 @@ export default function mount(el, casino) {
     }
     if (!boxes.has('d')) dCards.replaceChildren();
     for (const n of cards.values()) if (n.el) n.el.classList.toggle('cbj-hole', !!(n.hole && n.down));
-    dCards.classList.toggle('cbj-many', (boxes.get('d') || []).length >= 4);
+    crowd();
     // a split card sliding over
     for (const n of cards.values()) {
       if (n.kind !== 'move' || !n.el || !n.from) continue;
@@ -814,7 +957,12 @@ export default function mount(el, casino) {
     if (upEl && upEl !== n.el) upEl.animate([{ transform: 'none' }, { transform: 'translateY(-3px) rotate(-2deg)', offset: 0.3 }, { transform: 'translateY(-3px) rotate(-2deg)', offset: 0.7 }, { transform: 'none' }], { duration: PEEK_MS - 80, easing: EASE.inOut });
     later(() => { if (n.down && view && view.phase === 'playing') talk(`clear:${seenHand}`, line(stage.id, 'clear', seenHand)); }, PEEK_MS * 0.55);
   }
-  // The reveal: out from under the up card, turned over on the way.
+  // A long dealer hand closes up, but not while the hole card is down: that would tell how many are coming.
+  function crowd() {
+    const d = [...cards.values()].filter(n => n.box === 'd');
+    dCards.classList.toggle('cbj-many', d.length >= 4 && !d.some(n => n.hole && n.down));
+  }
+  // The reveal: out from under the up card, turned over on the way. (A double's card turns where it lies.)
   function flipHole(n) {
     n.flipping = false;
     if (!n.el || !n.el.isConnected) { n.down = false; return; }
@@ -822,6 +970,7 @@ export default function mount(el, casino) {
     n.down = false;
     paintCard(n.el, n.c, false);
     n.el.classList.remove('cbj-hole');
+    crowd();
     SFX.flip(0);
     if (!before) return;
     geoRoot = null;
@@ -1079,7 +1228,7 @@ export default function mount(el, casino) {
 
   // ---------- polling + clock (one timer) ----------
   const timer = setInterval(() => {
-    if (!el.isConnected) { clearInterval(timer); view = null; tidy(); stage.close(); timers.forEach(clearTimeout); document.removeEventListener('casino:seated', onSeated); if (link) { link.close(); link = null; } return; }
+    if (!el.isConnected) { clearInterval(timer); view = null; tidy(); stage.close(); timers.forEach(clearTimeout); document.removeEventListener('casino:seated', onSeated); document.removeEventListener('casino:sound', paintSound); if (link) { link.close(); link = null; } return; }
     if (!view || document.hidden) return;
     // Over on another game's tab with nothing riding at a shared table: stop
     // polling so the seat goes idle and the 90 s sweep frees it, instead of a
@@ -1123,7 +1272,7 @@ export default function mount(el, casino) {
     felt.hidden = !view;
     leaveBtn.hidden = !view;
     if (!view) {
-      tinfo.innerHTML = '';
+      setHTML(tinfo, '');
       clock.textContent = '';
       el.querySelectorAll('[data-testid="bj-solo"],[data-testid="bj-join"]').forEach(b => { b.disabled = busy; });
       return;
@@ -1132,8 +1281,6 @@ export default function mount(el, casino) {
     const hk = `${view.table_id}:${view.hand_no}`;
     const first = firstView;
     root.dataset.hand = view.hand_no;
-    tinfo.innerHTML = `<span><span class="cbj-tw">${view.solo ? 'Solo table' : 'Table'} </span>#<span data-testid="bj-table-id">${view.table_id}</span></span>` +
-      ` &middot; <span><span data-testid="bj-seat-count">${view.seats.length}</span> <span class="cbj-tw">seated</span><span class="cbj-tn" aria-hidden="true">${view.seats.length === 1 ? 'seat' : 'seats'}</span></span>`;
     leaveBtn.disabled = busy || riding(me);
     drawClock();
 
@@ -1146,6 +1293,8 @@ export default function mount(el, casino) {
       timers.clear();
       cards.clear(); landsAt = 0;
       seenHand = hk;
+      const was = tally, now_ = shoeTally();
+      if (was && was.n && was.table === now_.table && was.shoe === now_.shoe - 1) shoeDone = { hk, text: shoeLine(was) };
       if (!first && view.shoe && view.shoe.new_shoe && view.phase !== 'betting') nextSlot = Math.max(nextSlot, now + shuffle());
       const next = `${view.table_id}:${view.hand_no + 1}:`;
       for (const k of fx.keys()) if (!k.startsWith(hk + ':') && !k.startsWith(next)) fx.delete(k);
@@ -1158,7 +1307,7 @@ export default function mount(el, casino) {
     const plan = dc.map((c, j) => ({ box: 'd', key: `${hk}:d:${j}`, c, who: 99, i: 0, j }));
     for (const s of view.seats) {
       s.hands.forEach((h, i) => h.cards.forEach((c, j) => plan.push(s.me
-        ? { box: `m:${i}`, key: `${hk}:s${s.seat}:${i}:${j}:${c}`, c, who: s.seat, i, j }   // a split puts a new card in an old slot
+        ? { box: `m:${i}`, key: `${hk}:s${s.seat}:${i}:${j}:${c}`, c, who: s.seat, i, j, dbl: view.solo && h.doubled && j === 2 }   // a split puts a new card in an old slot
         : { box: `o${s.seat}:${i}`, key: `${hk}:o${s.seat}:${i}:${j}:${c}`, c, who: s.seat, i, j, mini: true })));
     }
     geoRoot = null;
@@ -1250,7 +1399,8 @@ export default function mount(el, casino) {
       const rk = `${view.table_id}:${view.hand_no}`;
       if (reported !== rk) {
         reported = rk;
-        if (!firstView) quip(me, net);
+        const big = settled(me, net, rk);
+        if (!firstView) { quip(me, net, big); cheer(me, net); }
         const bal = rev;
         rev = null;
         (async () => {
@@ -1265,6 +1415,7 @@ export default function mount(el, casino) {
       resultEl.className = 'cbj-result';
     }
     firstView = false;
+    drawTop();
 
     // message line: whose turn it is, who the table is waiting on
     const others_ = view.seats.filter(x => !x.me);
@@ -1272,7 +1423,8 @@ export default function mount(el, casino) {
     const turnSeat = view.seats.find(x => x.turn);
     let m = '';
     const dealt = view.seats.some(x => x.hands.length && x.last_act);   // the opening deal is behind us
-    if (landing && (!dealt || view.phase === 'betting' || view.phase === 'done')) m = dealt ? "Dealer's turn." : 'Dealing.';
+    const summing = landing && !dealt && !!shoeDone && shoeDone.hk === hk;   // the shuffle: what the last shoe came to
+    if (landing && (!dealt || view.phase === 'betting' || view.phase === 'done')) m = dealt ? "Dealer's turn." : summing ? shoeDone.text : 'Dealing.';
     else if (view.phase === 'betting') {
       const inNow = view.seats.filter(x => x.locked).length;
       const still = others_.filter(x => !x.locked);
@@ -1295,7 +1447,7 @@ export default function mount(el, casino) {
     } else if (view.phase === 'done') {
       m = 'Next hand in a moment.';
     }
-    if (view.shoe && view.shoe.new_shoe && view.phase !== 'betting' && !quad) m = (m ? m + ' ' : '') + 'Fresh shoe, shuffled and cut.';
+    if (view.shoe && view.shoe.new_shoe && view.phase !== 'betting' && !quad && !summing) m = (m ? m + ' ' : '') + 'Fresh shoe, shuffled and cut.';
     setHTML(msg, m);
     // with three or four hands the result takes the message's line, until a shared table asks for bets again
     const swap = quad && !!done && (view.solo || view.phase === 'done');
@@ -1314,12 +1466,13 @@ export default function mount(el, casino) {
     if (sr && sidesUp === hk) for (const [k, nm] of [['pp', 'Perfect Pairs'], ['t3', '21+3']]) {
       const x = sr[k];
       if (!x || !Number(x.amount)) continue;
-      sideBits.push(x.key ? `${nm}: ${SIDE_KEY[x.key] || x.key}, pays ${fmt(x.payout)}` : `<span class="cbj-bad">${nm}: no</span>`);
+      sideBits.push(x.key ? `${nm}: ${SIDE_KEY[x.key] || x.key}, pays ${fmt(x.payout - x.amount)}` : `<span class="cbj-bad">${nm}: no</span>`);
     }
     setHTML(sres, sideBits.join(' &middot; '));
     const sh = view.shoe;
     shoeBox.hidden = !sh || !sh.total;
-    if (sh && sh.total) drawShoe(sh, first);
+    // (not while a double lies face down: the shoe has already lost the dealer's draw)
+    if (sh && sh.total && ![...cards.values()].some(n => n.dbl && n.down)) drawShoe(sh, first);
     el.querySelectorAll('[data-side]').forEach(x => { x.disabled = busy || !view.can.bet; });
     rollNums(felt, nums);
     if (isOver(me)) aimChips();
@@ -1327,6 +1480,39 @@ export default function mount(el, casino) {
     dealBtn.textContent = view.solo ? 'Deal' : 'Place bet';
     dealBtn.disabled = busy || landing || !view.can.bet;   // no new hand over one still being dealt
     bet.disable(busy || landing || !view.can.bet);
+  }
+
+  // ---------- my shoe ----------
+  // Kept in sessionStorage, one per table with its shoe number inside, so a reload carries on.
+  function shoeTally() {
+    const table = view.table_id;
+    const t = tally && tally.table === table ? tally : stored(`cz-bj-shoe-${table}`);
+    return (tally = shoeFor(t, table, Number(view.shoe?.shoe_no) || 0));
+  }
+  // My hand's result is on the felt: count it (once, whatever reloads). Says if it was a big one for me.
+  function settled(me, net, hk) {
+    const was = shoeTally(), bets = stored('cz-bj-bets') || [];
+    const big = isBig(net, bets.length ? bets : [me.bet]);
+    tally = countHand(was, view.hand_no, net);
+    if (tally === was) return big;
+    store(`cz-bj-shoe-${tally.table}`, tally);
+    store('cz-bj-bets', [...bets, me.bet].slice(-99));
+    if (tally.run !== was.run) {
+      if (RUN_CALLS[tally.run]) runCall = { hk, n: tally.run };
+      document.dispatchEvent(new CustomEvent('casino:bjrun', { detail: { run: tally.run, tableId: tally.table } }));
+    }
+    return big;
+  }
+  // Solo: the shoe instead of a table number nobody needs. Shared: the table, and mine if there's room.
+  function drawTop() {
+    const t = shoeTally(), n = view.seats.length;
+    const where = `<span class="${view.solo ? 'cbj-sr' : ''}">${view.solo ? 'Solo table' : '<span class="cbj-tw">Table </span>'}#<span data-testid="bj-table-id">${view.table_id}</span>`
+      + ` &middot; <span data-testid="bj-seat-count">${n}</span> <span class="cbj-tw">seated</span><span class="cbj-tn" aria-hidden="true">${n === 1 ? 'seat' : 'seats'}</span></span>`;
+    const sum = t.n ? `<b class="${t.net > 0 ? 'cbj-up' : ''}">${netText(t.net)}</b> &middot; <span title="Won ${t.won}, lost ${t.lost}, pushed ${t.push}">${t.won}-${t.lost}-${t.push}</span>` : '';
+    tinfo.classList.toggle('cbj-solo', !!view.solo);
+    setHTML(tinfo, where + (view.solo ? `<span class="cbj-tally" data-testid="bj-tally">This shoe${sum ? ` ${sum}` : ': no hands yet'}</span>`
+      + (t.run >= 3 ? `<span class="cbj-run" data-testid="bj-run">Won ${t.run} in a row</span>` : '')
+      : sum && `<span class="cbj-tally" data-testid="bj-tally">${sum}</span>`));
   }
 
   // ---------- the dealer ----------
@@ -1353,8 +1539,9 @@ export default function mount(el, casino) {
       const t = view.dealer.total;
       const dbj = dc.length === 2 && t === 21;
       const mine = me && me.hands.some(h => h.result === 'blackjack');
-      if (dbj) talk(`res:${hk}`, line(d(), 'dealer_bj', seed), 'smug');
-      else if (t > 21) talk(`res:${hk}`, line(d(), 'bust', seed), 'oops');
+      if (runCall && runCall.hk === hk) talk(`res:${hk}`, line(d(), 'run', seed, RUN_CALLS[runCall.n]));
+      else if (dbj) talk(`res:${hk}`, line(d(), 'dealer_bj', seed), 'smug');
+      else if (t > 21) talk(`res:${hk}`, line(d(), 'bust', seed, { N: OVER[t] || t }), 'oops');
       else if (mine) talk(`res:${hk}`, line(d(), 'player_bj', seed));
       else talk(`res:${hk}`, line(d(), 'total', seed, { n: t }));
     }
@@ -1424,7 +1611,7 @@ export default function mount(el, casino) {
       return chips(b, { cls: a.cls, style: a.style, testid: i ? '' : 'bj-seat-chips' });
     }).join('');
     if (won) {
-      const a = animAt(`${hk}:pay${s.seat}`, 'cbj-pay', 750, settleAt(s), '', SFX.chip);
+      const a = animAt(`${hk}:pay${s.seat}`, 'cbj-pay', 750, settleAt(s), '', s.me ? SFX.pay : SFX.chip);
       inner += chips(s.net, { cls: a.cls, style: a.style });
     }
     const xs = [];
@@ -1470,19 +1657,30 @@ export default function mount(el, casino) {
     return `<span class="${f.cls}${tone}" style="${f.style}" data-testid="bj-seat-act">${esc(actText(a))}</span>`;
   }
 
-  function quip(me, net) {
+  // A natural, or a run of 5 and up, gets a few notes. A loss gets nothing extra.
+  function cheer(me, net) {
+    if (net <= 0) return;
+    const natural = me.hands.some(h => h.result === 'blackjack' || h.result === 'even_money');
+    if (natural) SFX.natural();
+    if (tally.run >= 5) SFX.lift(natural ? 0.7 : 0);
+  }
+  function quip(me, net, big) {
     const rs = me.hands.map(h => h.result);
     const dc = view.dealer.cards;
     const dealerBj = dc.length === 2 && view.dealer.total === 21;
     // Always say something about THIS hand, so last hand's line never lingers
     // over a different result ("Dealer went over" under a dealer 17).
-    if (rs.includes('blackjack')) casino.say(pick(QUIPS.blackjack));
-    else if (net >= 1000) casino.say(pick(QUIPS.big));
-    else if (dealerBj && rs.includes('push')) casino.say(pick(QUIPS.bothBj));
-    else if (dealerBj && net <= 0) casino.say(pick(QUIPS.dealerBj));
-    else if (view.dealer.total > 21 && rs.some(r => r === 'win')) casino.say(pick(QUIPS.dealerBust));
-    else if (rs.every(r => r === 'bust')) casino.say(pick(QUIPS.bust));
-    else casino.say(pick(net > 0 ? QUIPS.win : net < 0 ? QUIPS.lose : QUIPS.push));
+    const pool = rs.includes('blackjack') ? QUIPS.blackjack
+      : big ? QUIPS.big
+      : dealerBj && rs.includes('push') ? QUIPS.bothBj
+      : dealerBj && net <= 0 ? QUIPS.dealerBj
+      : net > 0 && view.dealer.total > 21 && rs.includes('win') ? QUIPS.dealerBust
+      : rs.every(r => r === 'bust') ? QUIPS.bust
+      : net > 0 ? QUIPS.win : net < 0 ? QUIPS.lose : QUIPS.push;
+    // out of lines for this shoe: just the facts, not a joke you've heard
+    casino.say(freshLine(pool, tally.used) || (rs.length === 1 ? `You had ${me.hands[0].total}, the dealer had ${view.dealer.total}.`
+      : `${rs.length} hands against a dealer ${view.dealer.total}.`));
+    store(`cz-bj-shoe-${tally.table}`, tally);
   }
 
   // ---------- controls ----------

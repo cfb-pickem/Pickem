@@ -8,6 +8,7 @@
 export const PACE = {
   CARD_MS: 450,            // between cards dealt or flipped, one at a time (blackjack, video poker)
   CARD_LAND_MS: 450,       // one card's deal / flip animation
+  DOUBLE_DOWN_MS: 500,     // a double's card lies face down, then turns (blackjack, solo only: a shared table's clocks don't allow for it)
   DICE_MS: 1200,           // the dice tumble before they land (craps)
   RESULT_BEAT_MS: 250,     // the last card lands, then the result goes up
   BALANCE_AFTER_MS: 450,   // the result is up, then the header balance moves

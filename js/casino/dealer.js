@@ -130,7 +130,7 @@ const ART = {
 };
 
 // ---------- the roster ----------
-// {n} = a total, {you} = the player's name. Short: they sit in one line on a phone.
+// {n} = a total, {N} = a bust total in words, {run} / {Run} = hands won in a row, {you} = the player's name. Short: they sit in one line on a phone.
 export const DEALERS = [
   { id: 'vinnie', name: 'Vinnie', blurb: 'thirty years on the felt',
     lines: {
@@ -139,7 +139,8 @@ export const DEALERS = [
       turn: ['{you}, your action.', "{you}, what're we doin'?"],
       insurance: ['Ace up. Insurance, anybody?'],
       total: ["Dealer's got {n}.", '{n} for the house, pal.'],
-      bust: ['Dealer busts. Payin\' the table.', 'Twenty-two. Happens to the best of us.'],
+      bust: ['Dealer busts. Payin\' the table.', '{N}. Happens to the best of us.'],
+      run: ['{Run} in a row, pal. Not bad.', '{Run} straight. I seen worse nights.'],
       dealer_bj: ['Blackjack. Sorry, pal.'],
       player_bj: ["Blackjack! That's how ya do it."],
       shoe: ["Shufflin' up. Fresh shoe."],
@@ -155,6 +156,7 @@ export const DEALERS = [
       insurance: ['Ace showing. Insurance?'],
       total: ['Dealer has {n}.', '{n}. Next.'],
       bust: ['I bust. Lucky you.', 'Over. Paying the table.'],
+      run: ['{Run} straight, darling. I noticed.', 'That makes {run} in a row. Cute.'],
       dealer_bj: ["Blackjack. Don't take it personal."],
       player_bj: ['Blackjack! Look at you.'],
       shoe: ["Fresh shoe. Cut card's in."],
@@ -169,7 +171,8 @@ export const DEALERS = [
       turn: ["{you}, you're up.", '{you}, call the play.'],
       insurance: ['Ace up. You want insurance? Your call.'],
       total: ["Dealer has {n}. That's the call.", "{n}. We'll take the points."],
-      bust: ['Dealer busts. Fumble!', 'Twenty-two. Flag on the house.'],
+      bust: ['Dealer busts. Fumble!', '{N}. Flag on the house.'],
+      run: ["{Run} in a row. That's a drive.", '{Run} straight. Game ball.'],
       dealer_bj: ['Blackjack. Touchdown, house.'],
       player_bj: ['Blackjack. Pick six!'],
       shoe: ['New shoe. Second half.'],
@@ -184,7 +187,8 @@ export const DEALERS = [
       turn: ['{you}, your turn, hon.', 'Take your time, {you}. Not too long.'],
       insurance: ['Ace up, dear. Insurance?'],
       total: ['Dealer has {n}, hon.', '{n} for me, sweetie.'],
-      bust: ['Oh no, I went over. Paying everybody.', "Twenty-two. My eyes aren't what they were."],
+      bust: ['Oh no, I went over. Paying everybody.', "{N}. My eyes aren't what they were."],
+      run: ['{Run} in a row, hon! Good for you.', '{Run} straight. I should write that down.'],
       dealer_bj: ["Blackjack, sweetie. I'm sorry."],
       player_bj: ['Blackjack! Good for you, hon.'],
       shoe: ['New shoe. Let me shuffle these.'],
@@ -199,7 +203,8 @@ export const DEALERS = [
       turn: ['{you}, your move. Make it a bad one.', '{you}, hit or stand. Choose wrong.'],
       insurance: ["Insurance? I'd take it. I'm not you."],
       total: ['Dealer has {n}. Read it and weep.', '{n}. The house thanks you.'],
-      bust: ["I bust. Don't get used to it.", 'Twenty-two. Even I have bad days.'],
+      bust: ["I bust. Don't get used to it.", '{N}. Even I have bad days.'],
+      run: ["{Run} straight. I'm having you checked.", '{Run} in a row. Fine. I can count too.'],
       dealer_bj: ['Blackjack. The house always wins.'],
       player_bj: ['Blackjack. Fine. Pays three to two.'],
       shoe: ['New shoe. Same result.'],
