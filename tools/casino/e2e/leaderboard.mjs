@@ -142,10 +142,10 @@ try {
     await step('live refresh: a balance change shows up without a reload, and the new Lord gets the crown mark', async () => {
       const { ctx, page } = await openBoard(browser, 'desktop', B);
       setBal(A, 400000);
-      await page.waitForFunction(id => document.querySelector(`[data-testid="leaderboard-row"][data-team-id="${id}"] [data-testid="leaderboard-balance"]`)?.textContent.trim() === '400,000', A.team_id, { timeout: 40000 });   // the board polls every 30 s (1fee808)
+      await page.waitForFunction(id => document.querySelector(`[data-testid="leaderboard-row"][data-team-id="${id}"] [data-testid="leaderboard-balance"]`)?.textContent.trim() === '400,000', A.team_id, { timeout: 75000 });   // the board polls once a minute
       setBal(A, 1000000);
       crowned = true;
-      await row(page, A).getByTestId('leaderboard-lord-mark').waitFor({ state: 'visible', timeout: 40000 });
+      await row(page, A).getByTestId('leaderboard-lord-mark').waitFor({ state: 'visible', timeout: 75000 });
       must((await row(page, A).getByTestId('leaderboard-progress').textContent()).includes('Crowned'), 'Crowned');
       must((await page.getByTestId('leaderboard-rule').textContent()).includes(`${A.name} is the Lord with`), 'rule line names the lord');
       must(await row(page, B).getByTestId('leaderboard-lord-mark').count() === 0, 'only the lord is marked');
