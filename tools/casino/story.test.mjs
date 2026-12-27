@@ -1,0 +1,58 @@
+// The story games' numbers: node --test tools/casino/story.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { STORIES } from '../../js/casino/storyOdds.js';
+import { options, leads } from '../../js/casino/storyLogic.js';
+import { STORY_FILE, embedded } from './gen-story.mjs';
+
+/** What a run is worth per unit bet, for the best and the worst way to play it, over every state there is. Also the longest shot. */
+export function worth(game) {
+  const s = STORIES[game], memo = new Map(), nights = Object.keys(s.twists);
+  const go = st => {   // {scene, leg, step, gear, seen, twist} -> [best, worst, most]
+    const key = [st.scene, st.leg, st.step ? 1 : 0, [...st.gear].sort(), [...st.seen].sort(), st.twist].join('|');
+    if (memo.has(key)) return memo.get(key);
+    let best = st.step ? 1 : -1, low = st.step ? 1 : 9, most = 1;   // leaving with what's held
+    for (const o of options(game, st)) {
+      let hi = 0, lo = 0, top = 0;
+      for (const x of o.out) {
+        let v = [x.k === 'caught' ? 0 : 1, x.k === 'caught' ? 0 : 1, 1];
+        if (x.k !== 'caught' && !o.end) {
+          const gear = new Set(st.gear);
+          if (o.uses) gear.delete(o.uses);
+          if (o.gives && x.k === 'win') gear.add(o.gives);
+          const next = leads(game, o, st).map(scene => go({ scene, leg: st.leg + (s.scenes[o.way] ? 0 : 1), step: st.step + 1, gear: [...gear], seen: [...st.seen, scene], twist: st.twist }));
+          assert.ok(next.length, `${o.id} leads somewhere`);
+          v = [next.reduce((a, n) => a + n[0], 0) / next.length, next.reduce((a, n) => a + n[1], 0) / next.length, Math.max(...next.map(n => n[2]))];
+        }
+        hi += x.w / o.W * x.x * v[0]; lo += x.w / o.W * x.x * v[1]; top = Math.max(top, x.x * v[2]);
+      }
+      best = Math.max(best, hi); low = Math.min(low, lo); most = Math.max(most, top);
+    }
+    memo.set(key, [best, low, most]);
+    return memo.get(key);
+  };
+  const all = nights.map(twist => go({ scene: s.first, leg: 1, step: 0, gear: [], seen: [s.first], twist }));
+  return { best: Math.max(...all.map(a => a[0])), worst: Math.min(...all.map(a => a[1])), most: Math.max(...all.map(a => a[2])), states: memo.size };
+}
+
+for (const game of Object.keys(STORIES)) {
+  test(`${game}: the best play and the worst give back the same share, whatever the night`, () => {
+    const w = worth(game), cut = STORIES[game].cut / 100;
+    console.log(`  ${game}: ${w.states} states, best ${w.best.toFixed(6)}, worst ${w.worst.toFixed(6)}, longest shot ${Math.round(w.most)}x`);
+    assert.ok(Math.abs(w.best - cut) < 1e-5 && Math.abs(w.worst - cut) < 1e-5);
+    assert.ok(w.most < 5000);
+  });
+  test(`${game}: every scene and thing is reachable, and every choice is worth making`, () => {
+    const s = STORIES[game], pools = Object.values(s.pools).flat(), given = new Set(Object.values(s.scenes).flat().map(o => o.gives).filter(Boolean));
+    const ways = new Set([s.first, s.last, ...pools, ...Object.values(s.scenes).flat().map(o => o.way).filter(w => s.scenes[w])]);
+    assert.deepEqual([...ways].sort(), Object.keys(s.scenes).sort());
+    for (const [name, list] of Object.entries(s.scenes)) for (const o of list) {
+      assert.ok(o.end ? name === s.last : s.scenes[o.way] || s.pools[o.way], `${name}.${o.id} leads somewhere`);
+      if (o.need) assert.ok(given.has(o.need), `${o.need} can be found`);
+      for (const twist of Object.keys(s.twists)) for (const x of options(game, { scene: name, twist, gear: o.need ? [o.need] : [], step: name === s.first ? 0 : 1 }).find(y => y.id === o.id).out)
+        if (x.k === 'win') assert.ok(x.x >= 1.04, `${name}.${o.id} pays on a ${twist} night (${x.x})`);
+    }
+  });
+}
+test('the migration plays from these numbers', () => assert.deepEqual(embedded(readFileSync(STORY_FILE, 'utf8')), JSON.parse(JSON.stringify(STORIES))));

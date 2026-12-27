@@ -1,0 +1,87 @@
+// js/casino/storyOdds.js: every number in the story games (docs/story-games.md). The words are in huntBook.js, the pictures in
+// huntScenes.js. Postgres plays from its own copy: after a change here run  node tools/casino/gen-story.mjs
+//
+// HOW IT STAYS FAIR. A choice only names its chances and what a bad break leaves you with. What a win pays is never typed in: it is
+// worked out so the choice is worth exactly what you're holding (casino_story_options). The house takes `cut` once, on the first
+// choice, so every way through a story, careful or crazy, gives back the same share in the long run.
+//
+// An option:  w      chances in 100 that it works
+//             h      chances in 100 of a bad break: you keep `keep` percent, may `lose` something, and the story goes on
+//             (rest) it's over
+//             spots  instead of w: {n places, the hunter picks k of them}. You name one. Hit it = caught, or a bad break with h: true.
+//                    want: true turns it round: you need him to pick yours. k can depend on the night: {fog: 1, else: 2}
+//             tag    the night can make it easier or harder (twists)
+//             need / uses / gives   things you carry
+//             way    where it leads: a pool, or one scene by name (still the same leg)
+//             end    the story ends here, well
+export const STORIES = {
+  hunt: {
+    legs: 6, cut: 96, first: 'shore', last: 'lodge',
+    pools: { coast: ['cliffs', 'cave', 'lagoon'], jungle: ['hide', 'dogs', 'swamp', 'trap'], hills: ['bridge', 'overlook', 'camp'] },
+    twists: {
+      calm: {}, fog: { sneak: 6, climb: -6 }, moon: { sneak: -6, climb: 6 }, storm: { water: -8, scent: 8 }, cold: { sneak: 6, climb: -2 }, soup: { run: 8 },
+    },
+    scenes: {
+      shore: [
+        { id: 'trees', w: 82, tag: 'run', way: 'jungle' },
+        { id: 'swim', w: 70, h: 18, keep: 50, lose: 'shoe', tag: 'water', way: 'coast' },
+        { id: 'picnic', w: 48, tag: 'sneak', gives: 'sandwich', way: 'hills' }],
+      cliffs: [
+        { id: 'low', w: 86, tag: 'climb', way: 'jungle' },
+        { id: 'middle', w: 60, tag: 'climb', way: 'coast' },
+        { id: 'top', w: 32, tag: 'climb', way: 'hills' },
+        { id: 'rope', w: 93, need: 'rope', uses: 'rope', way: 'jungle' }],
+      cave: [
+        { id: 'tunnel', spots: { n: 4, k: 1 }, way: 'hills' },
+        { id: 'wait', w: 88, tag: 'sneak', way: 'jungle' },
+        { id: 'idol', w: 34, way: 'hills' },
+        { id: 'roll', w: 92, need: 'knife', uses: 'knife', way: 'hills' }],
+      lagoon: [
+        { id: 'reed', w: 78, tag: 'water', way: 'jungle' },
+        { id: 'turtle', w: 68, h: 32, keep: 45, lose: 'hat', way: 'coast' },
+        { id: 'breath', w: 48, tag: 'water', way: 'hills' }],
+      hide: [
+        { id: 'spot', spots: { n: 5, k: { fog: 1, moon: 3, else: 2 } }, way: 'jungle' },
+        { id: 'run', w: 82, tag: 'run', way: 'hills' },
+        { id: 'statue', w: 30, tag: 'sneak', way: 'hills' },
+        { id: 'decoy', w: 90, need: 'dog', way: 'coast' }],
+      dogs: [
+        { id: 'creek', w: 80, tag: 'scent', way: 'coast' },
+        { id: 'pet', w: 50, gives: 'dog', way: 'jungle' },
+        { id: 'fork', spots: { n: 5, k: 3 }, way: 'hills' },
+        { id: 'feed', w: 94, need: 'sandwich', uses: 'sandwich', gives: 'dog', way: 'jungle' }],
+      swamp: [
+        { id: 'logs', spots: { n: 3, k: 1, h: true }, keep: 40, lose: 'pants', way: 'jungle' },
+        { id: 'around', w: 86, tag: 'sneak', way: 'hills' },
+        { id: 'vine', w: 56, tag: 'climb', gives: 'rope', way: 'hills' },
+        { id: 'croc', w: 92, need: 'sandwich', uses: 'sandwich', way: 'coast' }],
+      trap: [
+        { id: 'pit', spots: { n: 3, k: 1, want: true, h: true }, keep: 50, way: 'hills' },
+        { id: 'net', w: 66, way: 'coast' },
+        { id: 'slip', w: 85, tag: 'run', way: 'jungle' },
+        { id: 'butter', w: 90, need: 'knife', uses: 'knife', way: 'hills' }],
+      bridge: [
+        { id: 'plank', spots: { n: 4, k: 1 }, way: 'bridge2' },
+        { id: 'hang', w: 58, h: 24, keep: 50, lose: 'shoe', tag: 'climb', way: 'coast' },
+        { id: 'wade', w: 87, tag: 'water', way: 'jungle' },
+        { id: 'tied', w: 80, h: 20, keep: 60, need: 'rope', uses: 'rope', way: 'coast' }],
+      bridge2: [
+        { id: 'plank2', spots: { n: 3, k: 1 }, way: 'hills' },
+        { id: 'leap', w: 45, tag: 'climb', way: 'jungle' },
+        { id: 'crawl', w: 82, h: 12, keep: 50, lose: 'hat', way: 'coast' }],
+      overlook: [
+        { id: 'past', w: 88, tag: 'sneak', way: 'jungle' },
+        { id: 'lantern', w: 52, way: 'coast' },
+        { id: 'bees', w: 25, way: 'hills' }],
+      camp: [
+        { id: 'glass', spots: { n: 4, k: 1 }, way: 'jungle' },
+        { id: 'cards', w: 50, way: 'coast' },
+        { id: 'silver', w: 64, tag: 'sneak', gives: 'knife', way: 'hills' }],
+      lodge: [
+        { id: 'keys', w: 76, end: 'keys' },
+        { id: 'duel', w: 50, end: 'bed' },
+        { id: 'count', w: 22, end: 'count' },
+        { id: 'pack', w: 66, need: 'dog', end: 'pack' }],
+    },
+  },
+};
