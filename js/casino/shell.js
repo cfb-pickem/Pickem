@@ -18,6 +18,8 @@ import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
 import { startWall } from './wall.js';
+import { punishUpdate } from './punish.js';
+import { marginUpdate, marginDue, refill, refillLine, BAILED } from './margin.js';
 import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
@@ -274,7 +276,7 @@ function showRiding(r) {
 // the last hold is released (hold.js).
 // A finished round asks nothing of its own: the game's answer carried the balance, and the page's next minute asks for the
 // rest (Lord, Diamond, what's riding). At once only when it can't wait: no chips left, or a total that changes rooms or crowns.
-const LINES = [100000, 1000000, 10000000];
+const LINES = [100000, 1000000, 10000000, 100000000];
 const lineOf = n => LINES.filter(x => n >= x).length;
 const canWait = () => state.line !== undefined && till.balance() > 0 && lineOf(till.balance() + state.riding) === state.line;
 async function roundOver(afterRound, now = false) {
@@ -298,7 +300,7 @@ async function roundOver(afterRound, now = false) {
     showLord(st.lord);
     applyPhrase(st.phrase);
     tierUpdate(st.diamond, { settled: true, afterRound, riding: st.riding });
-    if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
+    if (Number(st.balance) === 0 && Number(st.riding) === 0 && !marginDue()) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
     state.statusFails = (state.statusFails || 0) + 1;
@@ -368,8 +370,9 @@ function openBroke() {
   m.hidden = false;
   $('cz-broke-err').textContent = '';
   $('cz-broke-how').textContent = isDiamond()
-    ? 'Zero Picky Bucks. Impressive, even for a Diamond. No typing for you: tap the statement to certify it and Picky spots you 1,000.'
-    : 'Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:';
+    ? `Zero Picky Bucks. Impressive, even for a Diamond. ${refillLine(refill())}, no typing: tap the statement to certify it.`
+    : `Zero Picky Bucks. Impressive, even for you. ${refillLine(refill())} if you type this, word for word:`;
+  $('cz-broke-go').textContent = `Beg for ${fmt(refill())}`;
   const input = $('cz-broke-input');
   input.value = '';
   if (!isDiamond()) setTimeout(() => input.focus(), 50);
@@ -388,7 +391,7 @@ function brokeAnswer(r, err) {
     if (r.diamond && r.diamond.unlocked && !r.diamond.seen) {
       tierUpdate(r.diamond);   // the 225th: the Diamond reveal is the confetti
     } else {
-      say(`Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. ${quip(RELOAD_TAIL)}`);
+      say(Number(r.balance) > 1000 ? `${BAILED}: ${fmt(r.balance)}. ${lordName()} is still a genius.` : `Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. ${quip(RELOAD_TAIL)}`);
     }
   } else if (r.reason === 'phrase') {
     $('cz-broke-err').textContent = state.lord
@@ -436,7 +439,8 @@ function wireBroke() {
 // The header says which room you're in (the compact phone header shows only this).
 // <i> is the part that goes when there's one short line for it (a phone with somebody else here).
 const ROOM_TITLES = { main: "<i>Picky's </i>Losers Casino", high: 'High Roller Room', vegas: "<i>Picky's Casino </i><span>Las Vegas</span>",
-  evil: "Evil Picky's<i> Casino</i>", tenm: '<i>The </i>$10 Million Club' };
+  evil: "Evil Picky's<i> Casino</i>", tenm: '<i>The </i>$10 Million Club', club100: '<i>The </i>$100 Million Club' };
+let palace = null;   // palace.js: loads for ten million or more, nobody else
 function tierUpdate(d, opts) {
   if (!d) return;
   const title = document.querySelector('.cz-title');
@@ -450,12 +454,16 @@ function tierUpdate(d, opts) {
   roomUpdate(d, casinoApi);
   vipUpdate(d, casinoApi, opts);
   tenmUpdate(d, casinoApi, opts);
+  if (d.club100 || d.room === 'club100' || palace) (palace ||= import('./palace.js')).then(m => m.palaceUpdate(d, casinoApi, opts)).catch(() => { palace = null; });
+  punishUpdate(d, casinoApi);
+  marginUpdate(d, casinoApi);
 }
 
 const casinoApi = {
   fresh: true,   // the games check this: no flag = an old cached shell (fresh.js)
   rpc, setBalance, say, toast, notify,
   roundOver: () => roundOver(true),
+  sync: () => roundOver(),   // not after a round: read it all again
   intoView: node => gameIntoView(node),   // phones: a table that needs the whole screen, right under the tabs
   held: () => vipHolding(),   // a Vegas throw-out is waiting on the hand: tables keep the last view up
   balance: () => till.balance(),
@@ -574,6 +582,8 @@ function feedLine(r) {
   if (r.game === 'broke') return `${who} went broke and certified the statement. ${escapeHtml(lordName())} thanks you.`;
   if (r.kind === 'nye') return `${who} popped the bubbly at midnight in Aruba: ${fmt(r.delta)}. Happy New Year, loser.`;
   if (r.game === 'promo') return `${who} cashed one of Picky's offers: ${fmt(r.delta)}. Picky wants it back.`;
+  if (r.game === 'margin') return `${who} won a margin call. One hand, back to ${fmt(r.delta)}.`;
+  if (r.game === 'bailout') return `${who} turned out to be too big to fail: ${fmt(r.delta)}.`;
   if (r.game === 'daily') return `${who} opened Picky's daily chest: ${fmt(r.delta)}. Same time tomorrow.`;
   if (r.game === 'bowl') return `${who} cashed a Bowl Night bonus: ${fmt(r.delta)}.`;
   return `${who} ${r.net ? `won ${fmt(r.net)}` : `cashed ${fmt(r.delta)}`} at ${GAME_NAMES[r.game] || r.game}.`;   // net: without the stake that came back

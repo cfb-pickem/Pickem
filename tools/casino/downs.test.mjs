@@ -98,7 +98,7 @@ test('the live ticket pays what the server would if they finished like this', ()
 test('the weather comes from the table and the race number, nothing the draw could leak through', () => {
   assert.equal(skyFor.length, 2);
   const seen = new Set(); for (let r = 0; r < 200; r++) seen.add(skyFor(12, r, new Date(2026, 11, 24)));
-  assert.deepEqual([...seen].sort(), ['day', 'gold', 'night', 'snow', 'snownight']);
+  assert.deepEqual([...seen].sort(), ['day', 'gold', 'gray', 'night', 'snow', 'snownight']);
 });
 
 test('the caller: a clip for all he says, true to the running order that second, hardly a silence, and no winner before the wire', () => {
