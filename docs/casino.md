@@ -207,9 +207,6 @@ in its section below) so the Playwright run can drive it.
 
 ### The picture and the sound (12-24)
 
-> 12-26, 10:50 PM: a second look at the racing picture is being worked on (branch `casino-fun-race`). Until this line is gone, leave `js/casino/downs*.js`,
-> `racing.js`, `racingLogic.js`, `raceSound.js`, `raceVoice.js`, `img/downs/` and `tools/casino/{cine,downsart,voice}` alone. Everything else in the casino is free to change and deploy.
-
 - Everything on screen comes from the paid (order, seed) once the race is on: `racePlan` (running styles, trips, a pack
   that stays bunched), `slowFinish` (the last 20 m in slow motion), then the photo or the winner. INTRO + the longest
   plan must fit the server's 64 s; `tools/casino/downs.test.mjs` checks that, and that every race lands on its order.
@@ -218,7 +215,10 @@ in its section below) so the Playwright run can drive it.
   crowd and shaders, `downsCam.js` the camera operator's hands, `downsLens.js` the shadow map and the lens. Why it looks the way it does, what it costs, how to draw
   test frames and whose models are in it: `docs/race-realism.md`. About 2 MB, fetched only when racing opens. It extends the
   flat picture in `downs2d.js`, which shows while the 3D builds and stays on a phone without WebGL2 (or one that
-  loses its GPU). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
+  loses its GPU). Since 12-27 the flat one isn't a cartoon either: its horses are our own 3D ones photographed pose by pose
+  (`downsFlat.js`, `img/downs/flat*.webp`, 260 KB, made by `tools/casino/cine/flatsheet.mjs` + `.py`), dyed for each horse.
+- A test browser without a graphics chip shows the FLAT picture. To judge or photograph the real one, draw it on the PC (`docs/race-realism.md`, Looking at it).
+- A phone that falls behind drops a gear (antialiasing, then pixels). Since 12-27 eight smooth seconds win a gear back, and one that fails again is left alone (`pace()`). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
 - Closing odds stay up all race: in the running order (`.o`, favorite marked FAV) and along the bottom of the picture (`running()`, favorite in gold,
   your horses outlined). They are the card's own odds, the ones a win ticket pays (checked row by row against `state.odds.win`).
 - How far they win by comes from the seed alone (`MARGINS`), never from who bet or who won. "Watch the finish again" (`race-replay`) runs the
@@ -363,7 +363,7 @@ Charlie, 2026-12-12: see who's playing what and ask to join their table.
   `node tools/casino/e2e/join.mjs local` (two browsers, mid-hand accept, decline,
   timeout), `node tools/casino/e2e/join-smoke.mjs prod` (RPC round trip).
 
-### Ask to join any table you see (2026-12-26, migration 20261229030000)
+### Ask to join any table you see (2026-12-26, migration 20261231010000)
 
 Charlie, with a screenshot of "Brian, Solo table (Vegas)" and nothing to tap: "I should be able to ask to join Brian's".
 
@@ -1394,7 +1394,10 @@ Why these four: what the ledger says about the group (Dec 10 to 26; the numbers 
 come back when somebody else is on: a visit with a friend playing runs half again as long, and a visit starts within a friend's twice as often as chance would
 have it. Going broke is the most common thing that happens in here and it was the dullest (a refill every 7 seconds, 98 in 100 bet all of it at once), and there was
 nothing above ten million. So: something happens when you're broke a lot, something happens when you fall from the top, and there's a top to fall from.
-Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout`. Off = the page never mentions it; nothing anybody has is touched.
+**Where it stands (12-27, for the morning roundup).** Finished and live: Picky Punishment, Margin Call, the $100 Million Club, Too Big to Fail, the fixes from the attack review, Grudge Match (below). Not built: "Call a Game" (saying "hold'em at 9"
+inside the casino; the group text already does that). Open: the 100M club's place for its own games is there but empty until the caper game is done, and nobody has reached 100,000,000 yet, so the room has only been seen by test players.
+
+Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout|grudge`. Off = the page never mentions it; nothing anybody has is touched.
 
 **Picky Punishment** (`punish.js`). The 6th refill of a night (noon to noon Chicago): Picky, full screen, once a player a night. "Nah I'm good" works from the first
 moment. It never holds up a refill, and it costs and pays nothing. `casino_broke_nights`: one row a player a night.
@@ -1436,6 +1439,24 @@ Not a goal: more minutes from anybody who's losing. If the Punishment is closed 
 
 Tests: `tools/casino/run.sh punish margin margin_holes club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
 
+
+## Grudge Match (2026-12-27, migration 20261229030000, `js/casino/grudge.js`)
+
+Why: visits run longer when a friend is on (median 9.3 minutes against 6.4) and start while somebody else is playing about twice as often as chance would have it, but nothing in the casino was *between* two of them
+unless both were at one table at one time. And a 1,000 refill can't be compared with a 15 million balance. So: you against one friend, ten rounds each (five races), any time.
+
+- **It counts bets, not chips.** Even-money win +1, loss -1, a double counts double, blackjack 1.5, a slot or a number that pays 5x is +4. So 1,000 plays 5 million even, and betting bigger does nothing. Bets of 100 and up.
+  Side bets, insurance, jackpots and anybody's room or Diamond bonus don't count (`casino_grudge_points`). Craps, hold'em, video poker and the Lounge games don't go on a card.
+- **It reads rounds people play anyway** (triggers on `casino_results` and finished races). No bet, odds, payout or balance changes, and a match that breaks never breaks a payout. No chips as a prize: a second login would farm
+  them. The prize is the all-time record between the two, which everybody sees on the sheet.
+- **The other card is face down past your own round**, so nobody chases a number the other one couldn't see. Results wait for the reels and the hand.
+- One match at a time, three out at most. Up for three days; once taken, at least a day to finish. Finished beats started-and-didn't; never started is nothing.
+- Leaving is one tap. Nobody took it, or you haven't played: it's nothing. You've played some and they're in it: they win. Calling off a card you've played on before anybody took it means no new one for 12 hours (you can still take
+  one), or you'd just redo it until it's good. No thanks: gone from your screen for good, and nobody's told.
+- News is one line, once a phone: called out by name, or the cards are in. No texts, no posts, no badge.
+- Cost: a short stamp in `casino_status`; the page asks for the rest (`casino_grudge_state`) only when it moves, after a round of a match, or when the other player's page nudges it (Realtime). No timer of its own.
+- Off: `tools/casino/friends.sh off grudge` (the page doesn't even load the file). Tests: `tools/casino/run.sh grudge`; on a lite stack `e2e/grudge.mjs local`; live `e2e/friends-smoke.mjs prod`.
+- **January 10:** `friends.sh status` lists matches by how they ended. Working: 10 or more taken, by 4 or more people, and at least one rivalry past 3 matches. Fewer than 3 taken: turn it off.
 
 ## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
 
@@ -1561,3 +1582,22 @@ noisy (one or two of Supabase's own bursts of 800 to 1,900 fall in each), so tak
 - Not the main cause: the live connection (Realtime). One player without it still averaged 450. It stays up for minutes after the last page that used it leaves, and the football pages use it too.
 - **Not tried**: a call that skips PostgREST (an edge function or the Mac talking to Postgres through the pooler), to see whether the cost sits in PostgREST waking up or in Postgres; play decided outside this
   database with chips written once in a while; a restart of the project. (A second free project: done, see "Its own database".)
+
+## Where the "make it more fun" and racing work stands (2026-12-27, for the morning roundup)
+
+**Finished and live**
+- Picky's Ten, a once-a-day blackjack contest with the same cards for everybody, and the House Records. No chips are paid for either, on purpose: a prize could be farmed with test accounts.
+- Lobby and floor feed tidied, slot wins celebrated by their real size (a win smaller than the bet is never cheered as a win), blackjack shoe as a chapter with its history.
+- Racing covered the way the big races are: four long camera shots, a still gate, one swing down the stretch, a caller who says what's happening, honest margins, winner's circle with a results board.
+- Every horse's closing odds stay up the whole race, in the running order and along the bottom of the picture, favorite marked. They're the odds the tickets pay.
+- The race picture graded against frames of real broadcasts (dirt, grass, sky, crowd, camera heights, motion blur, dust), and the backup picture redone with real-looking horses.
+- Odds, payouts and how a race is decided are unchanged: none of this touched the racing SQL.
+
+**Not finished, or worth knowing**
+- Nobody has tried the new race on a real iPhone or listened to the sounds by ear. The real page holds 55 to 60 frames a second on a PC's built-in graphics chip, and one frame takes under 2 ms to draw in Safari's engine on a Mac.
+- No footage of a post parade, the bugler, an odds board or the roses could be watched; those parts are from written descriptions.
+- Old things seen on the way and left alone: Picky Vegas's 50,000 gift comes again each time somebody climbs back over 100,000; the racing "leave" and bet type buttons are a little small for thumbs.
+- Football's database was already using its disk faster than it refills before tonight (about 2.5 million uses of its savings left at midnight, down from 4.4 at 2 PM); the uptime watchdog texts if it runs low.
+- Nothing was announced to the group.
+
+Off switches: `tools/casino/fun.sh off ten`, `off records`; racing pictures have no switch, going back is reverting the "Racing:" commits of 12-26 and 12-27.

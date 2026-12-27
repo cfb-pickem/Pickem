@@ -1,4 +1,4 @@
--- Asking for a seat at a table you see, across rooms, and test players out of sight (20261229030000). Run: tools/casino/run.sh ask_join
+-- Asking for a seat at a table you see, across rooms, and test players out of sight (20261231010000). Run: tools/casino/run.sh ask_join
 create or replace function pg_temp.check(cond boolean, what text) returns void language plpgsql as $$
 begin if cond is distinct from true then raise exception 'FAIL: %', what; end if; end $$;
 create temp table who (w text primary key, u uuid);

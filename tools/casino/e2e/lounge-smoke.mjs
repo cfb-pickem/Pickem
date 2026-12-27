@@ -13,7 +13,7 @@ const ok = (c, m) => { if (!c) bad++; console.log(c ? 'PASS' : 'FAIL', m); };
 const no = (p, re) => p.then(r => r === null, e => re.test(String(e?.message || e)));
 const b = await launch();
 try {
-  const [N, P] = [await makeUser(cfg, 1), await makeUser(cfg, 2)], [n, p] = [await session(cfg, N), await session(cfg, P)];
+  const [N, P] = [await makeUser(cfg, 61), await makeUser(cfg, 62)], [n, p] = [await session(cfg, N), await session(cfg, P)];
   await rpcAs(cfg, n, 'casino_enter'); await rpcAs(cfg, p, 'casino_enter');
   const open = async (u, h = '') => { const { page } = await newContext(b, 'iphone'); page.asked = []; page.on('request', r => page.asked.push(r.url())); await signInFast(cfg, page, u);
     await page.goto(`${cfg.base}casino.html${h}`); await page.locator('#cz-casino').waitFor({ state: 'visible', timeout: 20000 }); await page.waitForTimeout(1500);
@@ -43,6 +43,7 @@ try {
   await T('lounge-mode-rocket').tap(); await T('rocket-go').waitFor();
   for (let i = 0, out = 0; i < 6 && !out; i++) {   // about 85 in 100 flights get to 1.10x
     b0 = await bal(); await T('rocket-go').tap();
+    await page.waitForFunction(() => !/^(Out at|Blew up)/.test(document.querySelector('[data-testid="rocket-msg"]').textContent), null, { timeout: 15000 });   // the last flight's line is gone
     await page.waitForFunction(() => /^1\.[1-9]/.test(document.querySelector('[data-testid="rocket-x"]').textContent) || /^Blew/.test(document.querySelector('[data-testid="rocket-msg"]').textContent), null, { timeout: 15000 });
     if (!/^Blew/.test(await text('rocket-msg'))) await T('rocket-go').tap();
     await page.waitForFunction(() => /^(Out at|Blew up)/.test(document.querySelector('[data-testid="rocket-msg"]').textContent), null, { timeout: 15000 });

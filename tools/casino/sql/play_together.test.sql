@@ -1,6 +1,6 @@
 -- Same game, same table, whatever room each player is in (20261223210000_casino_play_together.sql).
 -- Everybody keeps their own room: its limits and its odds, never the table's. A table with a host (a solo table that let
--- somebody in) goes by his room's limits: see 20261229030000_casino_ask_join.sql and ask_join.test.sql.
+-- somebody in) goes by his room's limits: see 20261231010000_casino_ask_join.sql and ask_join.test.sql.
 -- Run: tools/casino/run.sh play_together. Any raised exception = FAIL.
 create or replace function pg_temp.check(cond boolean, what text) returns void language plpgsql as $$
 begin if cond is distinct from true then raise exception 'FAIL: %', what; end if; end $$;
@@ -219,7 +219,7 @@ select pg_temp.books('hold''em');
 do $$ declare w text; begin for w in select pg_temp.who() loop perform pg_temp.me(w); perform public.casino_leave('blackjack'); end loop; end $$;
 select pg_temp.me('vegas'), public.casino_sit('blackjack', true), public.casino_here('blackjack');
 select pg_temp.check(pg_temp.err('main', format('public.casino_sit(''blackjack'', false, %s)', pg_temp.tid('vegas', 'blackjack'))) = 'casino: table full', 'no walking up to a solo table');
--- since 20261229030000 a solo table takes who the host's room takes: main can't ask Vegas, Vegas can ask main
+-- since 20261231010000 a solo table takes who the host's room takes: main can't ask Vegas, Vegas can ask main
 select pg_temp.me('main');
 select pg_temp.check((select x->>'why_not' = 'Vegas is invitation only' and x->>'room' = 'vegas' from jsonb_array_elements(public.casino_here('lobby')->'playing') x where x->>'game' = 'blackjack'), 'main can''t ask a Vegas guest');
 select pg_temp.check(pg_temp.err('main', format('public.casino_join_table(%s)', pg_temp.tid('vegas', 'blackjack'))) = 'casino: can''t join: Vegas is invitation only', 'and is told why');
