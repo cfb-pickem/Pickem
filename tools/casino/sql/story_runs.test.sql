@@ -24,11 +24,11 @@ end $$;
 do $$ declare u uuid; begin
   foreach u in array array['11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444', '22222222-2222-2222-2222-222222222222']::uuid[] loop
     perform casino_test.as_user(u); perform public.casino_enter(); end loop;
-  update public.casino_story_cfg set enabled = true where game is not null;
+  update public.casino_story_cfg set enabled = true, testers = array['11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444', '22222222-2222-2222-2222-222222222222']::uuid[] where game is not null;
   update public.casino_wallets set balance = 5000000 where user_id is not null;
 end $$;
 select format('select pg_temp.sim(%L, %L, 50)', (array['11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444', '22222222-2222-2222-2222-222222222222'])[1 + i % 3], g)
-  from generate_series(1, 12) i, jsonb_object_keys(public.casino_story_book()) g \gexec
+  from generate_series(1, 18) i, jsonb_object_keys(public.casino_story_book()) g \gexec
 do $$ declare t record; scenes int; begin
   for t in select x.game, sum(runs) runs, sum(steps) steps, sum(got) got, sum(ex) ex, sum(vr) vr, (select count(distinct q) from tally y, unnest(y.scene) q where y.game = x.game) scenes,
       (select count(distinct q) from tally y, unnest(y.ending) q where y.game = x.game) ends from tally x group by x.game loop

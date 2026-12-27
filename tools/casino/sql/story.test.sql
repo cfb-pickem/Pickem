@@ -1,7 +1,7 @@
--- The story games (20261229000000). Run: tools/casino/run.sh story
+-- The story games (20261230000000). Run: tools/casino/run.sh story
 --   1. off = nothing goes in; a tester may; only the page's four functions are callable
 --   2. EVERY choice in EVERY scene, night and set of gear is worth exactly what's held (96% of it on the first one), to the seventh decimal
---   3. a bet: the room's limits, 100 and up, one run at a time, it rides, no bonus for anybody
+--   3. a bet: the club's door and its limits, 100 and up, one run at a time, it rides, no bonus for anybody
 --   4. each outcome on a set draw: chips, gear, lost clothes, the next scene, the ending
 --   5. the same move twice, an old step, a step ahead, somebody else's run, a made-up choice or pick
 --   6. leaving pays what's held, once; not before the first choice
@@ -45,8 +45,8 @@ begin
           for st in 0 .. 1 loop
             continue when st = 0 and sc <> b->>'first';
             want := case when st = 0 then (b->>'cut')::numeric / 100 else 1 end;
-            perform pg_temp.check(jsonb_array_length(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears))) >= 3, 'three choices at least in ' || sc);
-            for o in select q from jsonb_array_elements(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears))) q loop
+            perform pg_temp.check(jsonb_array_length(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears, 'signs', '["crack", "bottle", "hatch", "door", "horse", "balloon"]'::jsonb))) >= 3, 'three choices at least in ' || sc);
+            for o in select q from jsonb_array_elements(public.casino_story_options(g, jsonb_build_object('step', st, 'scene', sc, 'twist', tw, 'gear', gears, 'signs', '["crack", "bottle", "hatch", "door", "horse", "balloon"]'::jsonb))) q loop
               ev := 0; ways := 0;
               for x in select q from jsonb_array_elements(o->'out') q loop
                 ev := ev + (x->>'w')::int * (x->>'x')::numeric; ways := ways + (x->>'w')::int;
@@ -76,6 +76,29 @@ begin
   update public.casino_story_cfg set testers = array[P2] where game = 'hunt';
   perform pg_temp.check(pg_temp.as(P2, 'public.casino_story_state()')->'hunt'->>'on' = 'true' and pg_temp.as(P1, 'public.casino_story_state()') = '{}', 'a tester sees it, nobody else');
   update public.casino_story_cfg set enabled = true where game = 'hunt';
+  -- the club's door: not from the main floor, not with ten million on the main floor, yes in the room
+  v := pg_temp.as(P1, 'public.casino_story_state()')->'hunt';
+  perform pg_temp.check(v->>'in' = 'false' and v->'can' = 'null' and v->'rooms' = '["tenm", "club100"]' and v->'board' = '[]', 'locked, and it says so: ' || v::text);
+  perform pg_temp.check(pg_temp.aserr(P1, 'public.casino_story_bet(''hunt'', 1000)') like '%$10 Million Club%', 'not from the main floor');
+  update public.casino_wallets set balance = 30000000 where user_id = P1;
+  perform pg_temp.check(pg_temp.aserr(P1, 'public.casino_story_bet(''hunt'', 1000)') like '%$10 Million Club%' and pg_temp.as(P1, 'public.casino_story_state()')->'hunt'->>'can' = 'tenm', 'rich, but still outside: the page offers the door');
+  perform pg_temp.as(P1, 'public.casino_room(''tenm'')');
+  perform pg_temp.check(pg_temp.as(P1, 'public.casino_story_state()')->'hunt'->>'in' = 'true' and pg_temp.as(P1, 'public.casino_story_state()')->'hunt'->>'min' = '100000', 'in');
+  perform pg_temp.check(pg_temp.aserr(P1, 'public.casino_story_bet(''hunt'', 99999)') like '%100,000%', 'the club''s smallest bet');
+  perform pg_temp.check(pg_temp.aserr(P1, 'public.casino_story_bet(''hunt'', 1000000000001)') like '%trillion%', 'the most');
+  perform pg_temp.check(pg_temp.aserr(P1, 'public.casino_story_bet(''hunt'', 30000001)') like '%not enough%', 'more than there is');
+  v := pg_temp.as(P1, 'public.casino_story_bet(''hunt'', 25000000)'); id := (v->'run'->>'id')::bigint;
+  -- dropping out of the club in the middle: the run goes on to its end, the next one doesn't start
+  update public.casino_wallets set room = 'main' where user_id = P1;
+  v := pg_temp.force(P1, id, 'trees', 'win');
+  perform pg_temp.check(v->'last'->>'k' = 'win' and (v->'run'->>'holds')::bigint > 25000000, 'still running, outside the club');
+  v := pg_temp.as(P1, format('public.casino_story_leave(%s, 1)', id));
+  perform pg_temp.check((v->'done'->>'payout')::bigint > 25000000 and pg_temp.aserr(P1, 'public.casino_story_bet(''hunt'', 100000)') like '%$10 Million Club%', 'paid; and no new one from out here');
+  -- the longest shot on the biggest bet is still a safe number, for Postgres and for the page (2^53)
+  perform pg_temp.check(public.casino_story_chips(1000000000000, 9000) < 9007199254740992, 'no overflow');
+  delete from public.casino_ledger where user_id = P1 and game = 'hunt'; delete from public.casino_results where user_id = P1; delete from public.casino_story_best where user_id = P1; delete from public.casino_rounds where casino_rounds.id = (v->'last'->>'none')::bigint or user_id = P1;
+  update public.casino_wallets set balance = 10000 where user_id = P1;
+  update public.casino_story_cfg set testers = array[P1, P2] where game = 'hunt';     -- the rest is about the story: small bets, no door
   perform pg_temp.check(pg_temp.aserr(P3, 'public.casino_story_bet(''hunt'', 100)') like '%league members only%', 'the usual door');
   perform pg_temp.check((select count(*) = 4 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'casino_story_%' and has_function_privilege('authenticated', p.oid, 'execute')), 'four callable, no more');
   perform pg_temp.check((select count(*) = 0 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'casino_story_%' and has_function_privilege('anon', p.oid, 'execute')), 'none for anon');
@@ -121,7 +144,7 @@ begin
   -- the last leg is the lodge, and a win there ends it
   update public.casino_rounds set state = state || '{"scene": "overlook"}' where casino_rounds.id = (v->'run'->>'id')::bigint;
   v := pg_temp.force(P1, id, 'past', 'win');
-  perform pg_temp.check(v->'run'->>'scene' = 'lodge' and v->'run'->>'leg' = '6' and jsonb_array_length(v->'run'->'options') = 4, 'the lodge, with the dog');
+  perform pg_temp.check(v->'run'->>'scene' = 'lodge' and v->'run'->>'leg' = '6' and jsonb_array_length(v->'run'->'options') = 4 and v->'run'->'options'->3->>'id' = 'pack', 'the lodge, with the dog');
   b1 := (v->'run'->'options'->3->'out'->0->>'holds')::bigint;
   v := pg_temp.force(P1, id, 'pack', 'win');
   perform pg_temp.check(v->'run' = 'null' and v->'done'->>'ending' = 'pack' and (v->'done'->>'payout')::bigint = b1 and (v->>'balance')::bigint = b0 - 1000 + b1 and public.casino_riding(P1) = 0
@@ -146,6 +169,21 @@ begin
   v := pg_temp.as(P1, format('public.casino_story_leave(%s, 1)', id));
   perform pg_temp.check((v->>'balance')::bigint = b1 + n0, 'once');
   perform pg_temp.check(jsonb_path_exists(pg_temp.as(P1, 'public.casino_feed()'), '$[*] ? (@.game == "hunt" && @.net > 0)'), 'the feed says what was won over the bet');
+  -- the board and the shelf
+  v := pg_temp.as(P1, 'public.casino_story_state()')->'hunt';
+  perform pg_temp.check(jsonb_array_length(v->'board') = 1 and v->'board'->0->>'me' = 'true' and v->'mine'->>'runs' = '3' and v->'mine'->>'escapes' = '2' and v->'mine'->>'finales' = '1' and v->'mine'->>'streak' = '1' and v->'mine'->>'best_streak' = '1'
+    and v->'mine'->>'legs' = '6' and (select count(*) from jsonb_object_keys(v->'endings')) = 3, 'three runs, two of them out alive: ' || (v - 'run')::text);
+  -- secrets: only there when the server says so
+  v := pg_temp.as(P1, 'public.casino_story_bet(''hunt'', 100)'); id := (v->'run'->>'id')::bigint;
+  update public.casino_rounds set state = state || '{"scene": "overlook", "signs": [], "step": 3, "leg": 3}' where casino_rounds.id = (v->'run'->>'id')::bigint;
+  perform pg_temp.check(pg_temp.aserr(P1, format('public.casino_story_act(%s, 3, ''horse'')', id)) like '%can''t do that%', 'no horse today');
+  update public.casino_rounds set state = state || '{"signs": ["horse"]}' where casino_rounds.id = (v->'run'->>'id')::bigint;
+  v := pg_temp.force(P1, id, 'horse', 'win');
+  perform pg_temp.check(v->'run'->>'scene' = 'ride' and v->'run'->>'leg' = '3', 'in the saddle, the same leg');
+  v := pg_temp.force(P1, id, 'charge', 'win');
+  perform pg_temp.check(v->'run'->>'scene' = 'lodge' and v->'run'->>'leg' = '6', 'straight to the last leg');
+  v := pg_temp.force(P1, id, 'keys', 'caught');
+  perform pg_temp.check((select count(*) from generate_series(1, 3000) where public.casino_story_signs('hunt', 'overlook') ? 'horse') between 630 and 870, 'a quarter of the time');
   -- off in the middle: finish it, no new one
   v := pg_temp.as(P1, 'public.casino_story_bet(''hunt'', 100)'); id := (v->'run'->>'id')::bigint;
   update public.casino_story_cfg set enabled = false, testers = '{}' where game = 'hunt';
@@ -153,7 +191,7 @@ begin
   v := pg_temp.force(P1, id, 'trees', 'win'); v := pg_temp.as(P1, format('public.casino_story_leave(%s, 1)', id));
   perform pg_temp.check(v->'done'->>'ending' = 'left' and pg_temp.aserr(P1, 'public.casino_story_bet(''hunt'', 100)') like '%closed for now%', 'and can be finished');
   -- no boosts: a Diamond in Vegas gets the same pay
-  update public.casino_story_cfg set enabled = true where game = 'hunt';
+  update public.casino_story_cfg set enabled = true, testers = array[P1, P2] where game = 'hunt';
   perform pg_temp.check(public.casino_diamond_bonus(P1, 'hunt', 100000, '{"bet": 100}') = 0, 'no per-player odds');
 end $$;
 

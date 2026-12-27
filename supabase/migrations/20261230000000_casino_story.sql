@@ -6,25 +6,51 @@
 -- SAFE. One row in casino_rounds a run (so the bet counts as riding), one write a choice. Every move names the step it belongs to: a second
 -- tab, a retry or a lost answer gets the outcome already drawn, never a second draw. Money moves twice: the bet, and the pay at the end.
 -- The same odds for everybody: Diamond, room and club boosts don't apply.
+-- WHO: hunt is for the $10 Million Club and the $100 Million Club, caper for the $100 Million Club alone. Checked when a run starts and never
+-- again: a run already going always finishes. Bets follow the room (100,000 or 1,000,000 and up); MAX_BET keeps the longest shot a safe number.
 
 create table if not exists public.casino_story_cfg (
   game    text primary key check (game in ('hunt', 'caper')),
   enabled boolean not null default false,
   testers uuid[] not null default '{}');      -- plays while it's off: the live check's throwaway player
 insert into public.casino_story_cfg (game) values ('hunt'), ('caper') on conflict (game) do nothing;
-alter table public.casino_story_cfg enable row level security;
-revoke all on public.casino_story_cfg from public, anon, authenticated;
-grant all on public.casino_story_cfg to service_role;
+-- one row a player a story, written once when a run ends: the survival board and the endings shelf
+create table if not exists public.casino_story_best (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  game       text not null check (game in ('hunt', 'caper')),
+  runs       int not null default 0,
+  escapes    int not null default 0,          -- got away with chips, any way at all
+  finales    int not null default 0,          -- saw it through to an ending that isn't leaving or being caught
+  streak     int not null default 0,          -- got away this many times running
+  best_streak int not null default 0,
+  legs       int not null default 0,          -- the furthest leg reached
+  x          numeric not null default 0,      -- the most a bet has been turned into, as a multiple of it
+  endings    jsonb not null default '{}',     -- {ending: {n, best}}
+  updated_at timestamptz not null default now(),
+  primary key (user_id, game));
+do $$ declare t text; begin
+  foreach t in array array['casino_story_cfg', 'casino_story_best'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from public, anon, authenticated', t);
+    execute format('grant all on public.%I to service_role', t);
+  end loop;
+end $$;
 
 -- js/casino/storyOdds.js, written here by tools/casino/gen-story.mjs
 create or replace function public.casino_story_book() returns jsonb language sql immutable as $$
 -- STORY-JSON
-  select $story${"hunt":{"legs":6,"cut":96,"first":"shore","last":"lodge","pools":{"coast":["cliffs","cave","lagoon"],"jungle":["hide","dogs","swamp","trap"],"hills":["bridge","overlook","camp"]},"twists":{"calm":{},"fog":{"sneak":6,"climb":-6},"moon":{"sneak":-6,"climb":6},"storm":{"water":-8,"scent":8},"cold":{"sneak":6,"climb":-2},"soup":{"run":8}},"scenes":{"shore":[{"id":"trees","w":82,"tag":"run","way":"jungle"},{"id":"swim","w":70,"h":18,"keep":50,"lose":"shoe","tag":"water","way":"coast"},{"id":"picnic","w":48,"tag":"sneak","gives":"sandwich","way":"hills"}],"cliffs":[{"id":"low","w":86,"tag":"climb","way":"jungle"},{"id":"middle","w":60,"tag":"climb","way":"coast"},{"id":"top","w":32,"tag":"climb","way":"hills"},{"id":"rope","w":93,"need":"rope","uses":"rope","way":"jungle"}],"cave":[{"id":"tunnel","spots":{"n":4,"k":1},"way":"hills"},{"id":"wait","w":88,"tag":"sneak","way":"jungle"},{"id":"idol","w":34,"way":"hills"},{"id":"roll","w":92,"need":"knife","uses":"knife","way":"hills"}],"lagoon":[{"id":"reed","w":78,"tag":"water","way":"jungle"},{"id":"turtle","w":68,"h":32,"keep":45,"lose":"hat","way":"coast"},{"id":"breath","w":48,"tag":"water","way":"hills"}],"hide":[{"id":"spot","spots":{"n":5,"k":{"fog":1,"moon":3,"else":2}},"way":"jungle"},{"id":"run","w":82,"tag":"run","way":"hills"},{"id":"statue","w":30,"tag":"sneak","way":"hills"},{"id":"decoy","w":90,"need":"dog","way":"coast"}],"dogs":[{"id":"creek","w":80,"tag":"scent","way":"coast"},{"id":"pet","w":50,"gives":"dog","way":"jungle"},{"id":"fork","spots":{"n":5,"k":3},"way":"hills"},{"id":"feed","w":94,"need":"sandwich","uses":"sandwich","gives":"dog","way":"jungle"}],"swamp":[{"id":"logs","spots":{"n":3,"k":1,"h":true},"keep":40,"lose":"pants","way":"jungle"},{"id":"around","w":86,"tag":"sneak","way":"hills"},{"id":"vine","w":56,"tag":"climb","gives":"rope","way":"hills"},{"id":"croc","w":92,"need":"sandwich","uses":"sandwich","way":"coast"}],"trap":[{"id":"pit","spots":{"n":3,"k":1,"want":true,"h":true},"keep":50,"way":"hills"},{"id":"net","w":66,"way":"coast"},{"id":"slip","w":85,"tag":"run","way":"jungle"},{"id":"butter","w":90,"need":"knife","uses":"knife","way":"hills"}],"bridge":[{"id":"plank","spots":{"n":4,"k":1},"way":"bridge2"},{"id":"hang","w":58,"h":24,"keep":50,"lose":"shoe","tag":"climb","way":"coast"},{"id":"wade","w":87,"tag":"water","way":"jungle"},{"id":"tied","w":80,"h":20,"keep":60,"need":"rope","uses":"rope","way":"coast"}],"bridge2":[{"id":"plank2","spots":{"n":3,"k":1},"way":"hills"},{"id":"leap","w":45,"tag":"climb","way":"jungle"},{"id":"crawl","w":82,"h":12,"keep":50,"lose":"hat","way":"coast"}],"overlook":[{"id":"past","w":88,"tag":"sneak","way":"jungle"},{"id":"lantern","w":52,"way":"coast"},{"id":"bees","w":25,"way":"hills"}],"camp":[{"id":"glass","spots":{"n":4,"k":1},"way":"jungle"},{"id":"cards","w":50,"way":"coast"},{"id":"silver","w":64,"tag":"sneak","gives":"knife","way":"hills"}],"lodge":[{"id":"keys","w":76,"end":"keys"},{"id":"duel","w":50,"end":"bed"},{"id":"count","w":22,"end":"count"},{"id":"pack","w":66,"need":"dog","end":"pack"}]}}}$story$::jsonb
+  select $story${"hunt":{"legs":6,"cut":96,"first":"shore","last":"lodge","pools":{"coast":["cliffs","cave","lagoon"],"jungle":["hide","dogs","swamp","trap"],"hills":["bridge","overlook","camp"]},"twists":{"calm":{},"fog":{"sneak":6,"climb":-6},"moon":{"sneak":-6,"climb":6},"storm":{"water":-8,"scent":8},"cold":{"sneak":6,"climb":-2},"soup":{"run":8}},"scenes":{"shore":[{"id":"trees","w":82,"tag":"run","way":"jungle"},{"id":"swim","w":70,"h":18,"keep":50,"lose":"shoe","tag":"water","way":"coast"},{"id":"picnic","w":48,"tag":"sneak","gives":"sandwich","way":"hills"}],"cliffs":[{"id":"low","w":86,"tag":"climb","way":"jungle"},{"id":"middle","w":60,"tag":"climb","way":"coast"},{"id":"top","w":32,"tag":"climb","way":"hills"},{"id":"rope","w":93,"need":"rope","uses":"rope","way":"jungle"}],"cave":[{"id":"tunnel","spots":{"n":4,"k":1},"way":"hills"},{"id":"wait","w":88,"tag":"sneak","way":"jungle"},{"id":"idol","w":34,"way":"hills"},{"id":"roll","w":92,"need":"knife","uses":"knife","way":"hills"},{"id":"crack","rare":25,"w":90,"tag":"climb","way":"wreck"}],"lagoon":[{"id":"reed","w":78,"tag":"water","way":"jungle"},{"id":"turtle","w":68,"h":32,"keep":45,"lose":"hat","way":"coast"},{"id":"breath","w":48,"tag":"water","way":"hills"},{"id":"bottle","rare":25,"w":88,"tag":"water","way":"wreck"}],"hide":[{"id":"spot","spots":{"n":5,"k":{"fog":1,"moon":3,"else":2}},"way":"jungle"},{"id":"run","w":82,"tag":"run","way":"hills"},{"id":"statue","w":30,"tag":"sneak","way":"hills"},{"id":"decoy","w":90,"need":"dog","way":"coast"},{"id":"hatch","rare":20,"w":86,"tag":"sneak","way":"cellar"}],"dogs":[{"id":"creek","w":80,"tag":"scent","way":"coast"},{"id":"pet","w":50,"gives":"dog","way":"jungle"},{"id":"fork","spots":{"n":5,"k":3},"way":"hills"},{"id":"feed","w":94,"need":"sandwich","uses":"sandwich","gives":"dog","way":"jungle"}],"swamp":[{"id":"logs","spots":{"n":3,"k":1,"h":true},"keep":40,"lose":"pants","way":"jungle"},{"id":"around","w":86,"tag":"sneak","way":"hills"},{"id":"vine","w":56,"tag":"climb","gives":"rope","way":"hills"},{"id":"croc","w":92,"need":"sandwich","uses":"sandwich","way":"coast"},{"id":"door","rare":20,"w":86,"tag":"sneak","way":"cellar"}],"trap":[{"id":"pit","spots":{"n":3,"k":1,"want":true,"h":true},"keep":50,"way":"hills"},{"id":"net","w":66,"way":"coast"},{"id":"slip","w":85,"tag":"run","way":"jungle"},{"id":"butter","w":90,"need":"knife","uses":"knife","way":"hills"}],"bridge":[{"id":"plank","spots":{"n":4,"k":1},"way":"bridge2"},{"id":"hang","w":58,"h":24,"keep":50,"lose":"shoe","tag":"climb","way":"coast"},{"id":"wade","w":87,"tag":"water","way":"jungle"},{"id":"tied","w":80,"h":20,"keep":60,"need":"rope","uses":"rope","way":"coast"}],"bridge2":[{"id":"plank2","spots":{"n":3,"k":1},"way":"hills"},{"id":"leap","w":45,"tag":"climb","way":"jungle"},{"id":"crawl","w":82,"h":12,"keep":50,"lose":"hat","way":"coast"}],"overlook":[{"id":"past","w":88,"tag":"sneak","way":"jungle"},{"id":"lantern","w":52,"way":"coast"},{"id":"bees","w":25,"way":"hills"},{"id":"horse","rare":25,"w":72,"way":"ride"},{"id":"balloon","rare":8,"w":12,"end":"balloon"}],"camp":[{"id":"glass","spots":{"n":4,"k":1},"way":"jungle"},{"id":"cards","w":50,"gives":"iou","way":"coast"},{"id":"silver","w":64,"tag":"sneak","gives":"knife","way":"hills"},{"id":"horse","rare":25,"w":72,"way":"ride"}],"lodge":[{"id":"keys","w":76,"end":"keys"},{"id":"duel","w":50,"end":"bed"},{"id":"count","w":22,"end":"count"},{"id":"pack","w":66,"need":"dog","end":"pack"},{"id":"iou","w":40,"need":"iou","end":"iou"},{"id":"mob","w":57,"need":"guest","end":"mob"}],"wreck":[{"id":"shortcut","w":84,"tag":"run","way":"hills"},{"id":"trade","w":58,"gives":"rope","way":"jungle"},{"id":"raft","w":35,"end":"raft"}],"cellar":[{"id":"ask","spots":{"n":5,"k":2},"way":"hills"},{"id":"free","w":52,"tag":"sneak","gives":"guest","way":"jungle"},{"id":"barrel","w":87,"tag":"sneak","way":"coast"}],"ride":[{"id":"path","w":85,"tag":"run","way":"jungle"},{"id":"surf","w":60,"h":26,"keep":50,"lose":"hat","tag":"water","way":"coast"},{"id":"gorge","w":38,"way":"hills"},{"id":"charge","w":24,"way":"lodge"}]}}}$story$::jsonb
 -- /STORY-JSON
 $$;
 
 create or replace function public.casino_story_on(p_game text, p_uid uuid) returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select enabled or p_uid = any (testers) from casino_story_cfg where game = p_game), false)
+$$;
+-- the rooms a story can be started in, the one it's named for first
+create or replace function public.casino_story_rooms(p_game text) returns text[] language sql immutable as $$
+  select case p_game when 'hunt' then array['tenm', 'club100'] else array['club100'] end $$;
+create or replace function public.casino_story_in(p_game text, p_uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select casino_my_room(p_uid) = any (casino_story_rooms(p_game)) or coalesce((select p_uid = any (testers) from casino_story_cfg where game = p_game), false)
 $$;
 
 -- What can be done in this scene, with its chances and what each outcome makes of the chips held. The page shows this and the draw uses it.
@@ -35,6 +61,7 @@ begin
   worth := case when (p_state->>'step')::int = 0 then (b->>'cut')::numeric / 100 else 1 end;
   for o in select x from jsonb_array_elements(b->'scenes'->(p_state->>'scene')) with ordinality q(x, i) order by i loop
     continue when o ? 'need' and not coalesce(p_state->'gear', '[]') ? (o->>'need');
+    continue when o ? 'rare' and not coalesce(p_state->'signs', '[]') ? (o->>'id');
     keep := coalesce((o->>'keep')::numeric, 0) / 100; sp := null;
     if o ? 'spots' then
       kj := o->'spots'->'k'; n := (o->'spots'->>'n')::int;
@@ -49,7 +76,7 @@ begin
     outs := jsonb_build_array(jsonb_build_object('k', 'win', 'w', w, 'x', trunc((worth * ways - h * keep) / w, 8)));
     if h > 0 then outs := outs || jsonb_build_object('k', 'hurt', 'w', h, 'x', keep); end if;
     if ways - w - h > 0 then outs := outs || jsonb_build_object('k', 'caught', 'w', ways - w - h, 'x', 0); end if;
-    r := r || jsonb_strip_nulls(jsonb_build_object('id', o->'id', 'way', o->'way', 'end', o->'end', 'need', o->'need', 'uses', o->'uses', 'gives', o->'gives', 'lose', o->'lose',
+    r := r || jsonb_strip_nulls(jsonb_build_object('id', o->'id', 'way', o->'way', 'end', o->'end', 'need', o->'need', 'uses', o->'uses', 'gives', o->'gives', 'lose', o->'lose', 'rare', o->'rare',
       'spots', sp, 'W', ways, 'out', outs));
   end loop;
   return r;
@@ -71,6 +98,11 @@ begin
   return c[1 + public.casino_rand_int(cardinality(c))];
 end $$;
 
+-- What's hidden here this time: each secret on its own roll, when you arrive.
+create or replace function public.casino_story_signs(p_game text, p_scene text) returns jsonb language sql volatile set search_path = public as $$
+  select coalesce(jsonb_agg(o->'id'), '[]') from jsonb_array_elements(public.casino_story_book()->p_game->'scenes'->p_scene) o where o ? 'rare' and public.casino_rand_int(100) < (o->>'rare')::int
+$$;
+
 -- A run as its player may see it. Nothing in here is a secret: every draw is made at the moment of the choice, so there is no future to leak.
 create or replace function public.casino_story_view(p_r casino_rounds) returns jsonb language sql stable security definer set search_path = public as $$
   select case when p_r.id is null then null else jsonb_build_object('id', p_r.id, 'bet', p_r.bet, 'step', p_r.state->'step', 'leg', p_r.state->'leg', 'legs', casino_story_book()->p_r.game->'legs',
@@ -81,18 +113,30 @@ create or replace function public.casino_story_view(p_r casino_rounds) returns j
       from jsonb_array_elements(casino_story_options(p_r.game, p_r.state)) with ordinality q(o, i))) end
 $$;
 
--- Which endings this player has seen, how often, and the best pay in each.
+-- The endings this player has found, how often, and the best pay in each.
 create or replace function public.casino_story_endings(p_uid uuid, p_game text) returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_object_agg(e, jsonb_build_object('n', n, 'best', best)), '{}') from (
-    select summary->>'ending' as e, count(*) as n, max(payout) as best from casino_results where user_id = p_uid and game = p_game and summary ? 'ending' group by 1) x
+  select coalesce((select endings from casino_story_best where user_id = p_uid and game = p_game), '{}')
+$$;
+-- The survival board: the biggest escape first. Everybody can read it; only the club can get on it. Test players stay off.
+create or replace function public.casino_story_board(p_game text) returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('name', casino_name(b.user_id), 'x', round(b.x, 2), 'legs', b.legs, 'runs', b.runs, 'escapes', b.escapes, 'finales', b.finales, 'streak', b.best_streak,
+    'endings', (select count(*) from jsonb_object_keys(b.endings)), 'me', b.user_id = auth.uid()) order by b.x desc, b.legs desc, b.updated_at), '[]')
+  from (select * from casino_story_best z where z.game = p_game and z.runs > 0 and not exists (select 1 from casino_human h where h.user_id = z.user_id and h.how = 'test')
+    and coalesce(casino_name(z.user_id), '') not ilike 'zz %' order by z.x desc, z.legs desc, z.updated_at limit 12) b
 $$;
 
 -- The run is over: pay what's held (0 when caught), log it, close the row.
 create or replace function public.casino_story_finish(p_r casino_rounds, p_state jsonb, p_ending text) returns jsonb language plpgsql volatile security definer set search_path = public as $$
-declare pay bigint := casino_story_chips(p_r.bet, (p_state->>'m')::numeric); fresh boolean; bal bigint;
+declare pay bigint := casino_story_chips(p_r.bet, (p_state->>'m')::numeric); fresh boolean; bal bigint; was casino_story_best; out_ int := (pay > 0)::int; mult numeric := trunc((p_state->>'m')::numeric, 4);
 begin
-  fresh := not exists (select 1 from casino_results where user_id = p_r.user_id and game = p_r.game and summary->>'ending' = p_ending);
-  p_state := p_state || jsonb_build_object('done', jsonb_build_object('ending', p_ending, 'payout', pay, 'bet', p_r.bet, 'first', fresh, 'legs', p_state->'leg'));
+  insert into casino_story_best (user_id, game) values (p_r.user_id, p_r.game) on conflict do nothing;
+  select * into was from casino_story_best where user_id = p_r.user_id and game = p_r.game for update;
+  fresh := not was.endings ? p_ending;
+  update casino_story_best set runs = runs + 1, escapes = escapes + out_, finales = finales + case when out_ = 1 and p_ending <> 'left' then 1 else 0 end, streak = case when out_ = 1 then streak + 1 else 0 end,
+      best_streak = greatest(best_streak, case when out_ = 1 then streak + 1 else 0 end), legs = greatest(legs, (p_state->>'leg')::int), x = greatest(x, mult),
+      endings = endings || jsonb_build_object(p_ending, jsonb_build_object('n', coalesce((was.endings->p_ending->>'n')::int, 0) + 1, 'best', greatest(coalesce((was.endings->p_ending->>'best')::bigint, 0), pay))), updated_at = now()
+    where user_id = p_r.user_id and game = p_r.game;
+  p_state := p_state || jsonb_build_object('done', jsonb_build_object('ending', p_ending, 'payout', pay, 'bet', p_r.bet, 'first', fresh, 'legs', p_state->'leg', 'x', mult, 'streak', case when out_ = 1 then was.streak + 1 else 0 end, 'record', out_ = 1 and mult > was.x and was.runs > 0));
   update casino_rounds set status = 'done', payout = pay, state = p_state, updated_at = now() where id = p_r.id;
   if pay > 0 then perform casino_apply(p_r.user_id, p_r.game, pay, jsonb_build_object('round_id', p_r.id, 'bet', p_r.bet, 'ending', p_ending)); end if;
   perform casino_result_log(p_r.user_id, p_r.game, p_state->>'twist', p_r.bet, pay, jsonb_build_object('ending', p_ending, 'legs', p_state->'leg', 'path', p_state->'path'));
@@ -146,7 +190,8 @@ begin
     perform casino_story_finish(r, s, ending);
   else
     nxt := casino_story_next(r.game, s, o->>'way');
-    s := s || jsonb_build_object('scene', nxt, 'seen', s->'seen' || to_jsonb(nxt), 'leg', (s->>'leg')::int + case when casino_story_book()->r.game->'scenes' ? (o->>'way') then 0 else 1 end);
+    s := s || jsonb_build_object('scene', nxt, 'seen', s->'seen' || to_jsonb(nxt), 'signs', casino_story_signs(r.game, nxt), 'leg', case when nxt = casino_story_book()->r.game->>'last' then (casino_story_book()->r.game->>'legs')::int
+      else (s->>'leg')::int + case when casino_story_book()->r.game->'scenes' ? (o->>'way') then 0 else 1 end end);
     update casino_rounds set state = s, updated_at = now() where id = r.id;
   end if;
   select * into r from casino_rounds where id = r.id;
@@ -154,11 +199,14 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- the page's four
--- Where am I: what's open, the run in progress, my endings. Costs nothing to ask.
+-- Where am I: what's open, the run in progress, my endings, the board. Costs nothing to ask. Outside the club: locked, with the board to envy.
 create or replace function public.casino_story_state() returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare u uuid := public.casino_require_loser();
+declare u uuid := public.casino_require_loser(); rm text := casino_my_room(u);
 begin
-  return coalesce((select jsonb_object_agg(c.game, jsonb_build_object('on', casino_story_on(c.game, u), 'endings', casino_story_endings(u, c.game),
+  return coalesce((select jsonb_object_agg(c.game, jsonb_build_object('on', casino_story_on(c.game, u), 'in', casino_story_in(c.game, u), 'rooms', to_jsonb(casino_story_rooms(c.game)),
+    'can', (select rs from unnest(casino_story_rooms(c.game)) with ordinality q(rs, i) where casino_room_ok(u, rs) order by i desc limit 1),
+    'min', case rm when 'tenm' then 100000 when 'club100' then 1000000 else 100 end, 'max', 1000000000000,
+    'endings', casino_story_endings(u, c.game), 'board', casino_story_board(c.game), 'mine', (select to_jsonb(m) - 'user_id' - 'game' - 'endings' - 'updated_at' from casino_story_best m where m.user_id = u and m.game = c.game),
     'run', (select casino_story_view(r) from casino_rounds r where r.user_id = u and r.game = c.game and r.status = 'open')))
     from casino_story_cfg c where casino_story_on(c.game, u) or exists (select 1 from casino_rounds r where r.user_id = u and r.game = c.game and r.status = 'open')), '{}');
 end $$;
@@ -166,15 +214,20 @@ end $$;
 create or replace function public.casino_story_bet(p_game text, p_bet bigint) returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare u uuid := public.casino_require_loser(); b jsonb := casino_story_book()->p_game; r casino_rounds; tw text[]; bal bigint;
 begin
-  if b is null or not casino_story_on(p_game, u) then raise exception 'casino: That story is closed for now.' using errcode = 'P0001'; end if;
+  if b is null then raise exception 'casino: That story is closed for now.' using errcode = 'P0001'; end if;
   perform 1 from casino_wallets where user_id = u for update;     -- two tabs at once: the second one waits here, then finds the first one's run
   select * into r from casino_rounds where user_id = u and game = p_game and status = 'open';
   if r.id is not null then return casino_story_answer(r) || '{"again": true}'; end if;
+  if not casino_story_on(p_game, u) then raise exception 'casino: That story is closed for now.' using errcode = 'P0001'; end if;
+  if not casino_story_in(p_game, u) then
+    raise exception 'casino: This one is for the %.', case p_game when 'hunt' then '$10 Million Club' else '$100 Million Club' end using errcode = 'P0001';
+  end if;
   if p_bet is null or p_bet < 100 then raise exception 'casino: This one starts at 100 Picky Bucks.' using errcode = 'P0001'; end if;
+  if p_bet > 1000000000000 then raise exception 'casino: A trillion is the most the island can hold.' using errcode = 'P0001'; end if;
   bal := casino_take_bet(u, p_game, p_bet, jsonb_build_object('kind', 'bet', 'bet', p_bet));
   tw := array(select x from jsonb_object_keys(b->'twists') x order by x);
   insert into casino_rounds (user_id, game, bet, state) values (u, p_game, p_bet, jsonb_build_object('step', 0, 'leg', 1, 'scene', b->'first', 'm', '1', 'gear', '[]'::jsonb, 'lost', '[]'::jsonb,
-    'seen', jsonb_build_array(b->'first'), 'path', '[]'::jsonb, 'twist', tw[1 + casino_rand_int(cardinality(tw))])) returning * into r;
+    'seen', jsonb_build_array(b->'first'), 'signs', '[]'::jsonb, 'path', '[]'::jsonb, 'twist', tw[1 + casino_rand_int(cardinality(tw))])) returning * into r;
   return casino_story_answer(r);
 end $$;
 

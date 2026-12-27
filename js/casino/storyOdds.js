@@ -1,5 +1,5 @@
 // js/casino/storyOdds.js: every number in the story games (docs/story-games.md). The words are in huntBook.js, the pictures in
-// huntScenes.js. Postgres plays from its own copy: after a change here run  node tools/casino/gen-story.mjs
+// huntSets.js. Postgres plays from its own copy: after a change here run  node tools/casino/gen-story.mjs
 //
 // HOW IT STAYS FAIR. A choice only names its chances and what a bad break leaves you with. What a win pays is never typed in: it is
 // worked out so the choice is worth exactly what you're holding (casino_story_options). The house takes `cut` once, on the first
@@ -14,6 +14,8 @@
 //             need / uses / gives   things you carry
 //             way    where it leads: a pool, or one scene by name (still the same leg)
 //             end    the story ends here, well
+//             rare   a secret: it is only there on this many arrivals in 100 (the server rolls when you get there). The page doesn't list
+//                    it, it shows a clue in the picture. Worth what every other choice is worth, so missing one costs nothing but the story
 export const STORIES = {
   hunt: {
     legs: 6, cut: 96, first: 'shore', last: 'lodge',
@@ -35,16 +37,19 @@ export const STORIES = {
         { id: 'tunnel', spots: { n: 4, k: 1 }, way: 'hills' },
         { id: 'wait', w: 88, tag: 'sneak', way: 'jungle' },
         { id: 'idol', w: 34, way: 'hills' },
-        { id: 'roll', w: 92, need: 'knife', uses: 'knife', way: 'hills' }],
+        { id: 'roll', w: 92, need: 'knife', uses: 'knife', way: 'hills' },
+        { id: 'crack', rare: 25, w: 90, tag: 'climb', way: 'wreck' }],
       lagoon: [
         { id: 'reed', w: 78, tag: 'water', way: 'jungle' },
         { id: 'turtle', w: 68, h: 32, keep: 45, lose: 'hat', way: 'coast' },
-        { id: 'breath', w: 48, tag: 'water', way: 'hills' }],
+        { id: 'breath', w: 48, tag: 'water', way: 'hills' },
+        { id: 'bottle', rare: 25, w: 88, tag: 'water', way: 'wreck' }],
       hide: [
         { id: 'spot', spots: { n: 5, k: { fog: 1, moon: 3, else: 2 } }, way: 'jungle' },
         { id: 'run', w: 82, tag: 'run', way: 'hills' },
         { id: 'statue', w: 30, tag: 'sneak', way: 'hills' },
-        { id: 'decoy', w: 90, need: 'dog', way: 'coast' }],
+        { id: 'decoy', w: 90, need: 'dog', way: 'coast' },
+        { id: 'hatch', rare: 20, w: 86, tag: 'sneak', way: 'cellar' }],
       dogs: [
         { id: 'creek', w: 80, tag: 'scent', way: 'coast' },
         { id: 'pet', w: 50, gives: 'dog', way: 'jungle' },
@@ -54,7 +59,8 @@ export const STORIES = {
         { id: 'logs', spots: { n: 3, k: 1, h: true }, keep: 40, lose: 'pants', way: 'jungle' },
         { id: 'around', w: 86, tag: 'sneak', way: 'hills' },
         { id: 'vine', w: 56, tag: 'climb', gives: 'rope', way: 'hills' },
-        { id: 'croc', w: 92, need: 'sandwich', uses: 'sandwich', way: 'coast' }],
+        { id: 'croc', w: 92, need: 'sandwich', uses: 'sandwich', way: 'coast' },
+        { id: 'door', rare: 20, w: 86, tag: 'sneak', way: 'cellar' }],
       trap: [
         { id: 'pit', spots: { n: 3, k: 1, want: true, h: true }, keep: 50, way: 'hills' },
         { id: 'net', w: 66, way: 'coast' },
@@ -72,16 +78,35 @@ export const STORIES = {
       overlook: [
         { id: 'past', w: 88, tag: 'sneak', way: 'jungle' },
         { id: 'lantern', w: 52, way: 'coast' },
-        { id: 'bees', w: 25, way: 'hills' }],
+        { id: 'bees', w: 25, way: 'hills' },
+        { id: 'horse', rare: 25, w: 72, way: 'ride' },
+        { id: 'balloon', rare: 8, w: 12, end: 'balloon' }],
       camp: [
         { id: 'glass', spots: { n: 4, k: 1 }, way: 'jungle' },
-        { id: 'cards', w: 50, way: 'coast' },
-        { id: 'silver', w: 64, tag: 'sneak', gives: 'knife', way: 'hills' }],
+        { id: 'cards', w: 50, gives: 'iou', way: 'coast' },
+        { id: 'silver', w: 64, tag: 'sneak', gives: 'knife', way: 'hills' },
+        { id: 'horse', rare: 25, w: 72, way: 'ride' }],
       lodge: [
         { id: 'keys', w: 76, end: 'keys' },
         { id: 'duel', w: 50, end: 'bed' },
         { id: 'count', w: 22, end: 'count' },
-        { id: 'pack', w: 66, need: 'dog', end: 'pack' }],
+        { id: 'pack', w: 66, need: 'dog', end: 'pack' },
+        { id: 'iou', w: 40, need: 'iou', end: 'iou' },
+        { id: 'mob', w: 57, need: 'guest', end: 'mob' }],
+      // ---- secrets: only a rare choice leads here
+      wreck: [
+        { id: 'shortcut', w: 84, tag: 'run', way: 'hills' },
+        { id: 'trade', w: 58, gives: 'rope', way: 'jungle' },
+        { id: 'raft', w: 35, end: 'raft' }],
+      cellar: [
+        { id: 'ask', spots: { n: 5, k: 2 }, way: 'hills' },
+        { id: 'free', w: 52, tag: 'sneak', gives: 'guest', way: 'jungle' },
+        { id: 'barrel', w: 87, tag: 'sneak', way: 'coast' }],
+      ride: [
+        { id: 'path', w: 85, tag: 'run', way: 'jungle' },
+        { id: 'surf', w: 60, h: 26, keep: 50, lose: 'hat', tag: 'water', way: 'coast' },
+        { id: 'gorge', w: 38, way: 'hills' },
+        { id: 'charge', w: 24, way: 'lodge' }],
     },
   },
 };
