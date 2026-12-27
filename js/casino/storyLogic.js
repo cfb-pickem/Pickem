@@ -7,7 +7,7 @@ const cut8 = x => Math.floor(x * 1e8 + 1e-6) / 1e8;
 /** What can be done in this scene: [{id, way, end, need, uses, gives, lose, spots, W, out: [{k, w, x}]}]. x = what each unit held becomes. */
 export function options(game, { scene, twist = 'calm', gear = [], signs = [], step = 0 }) {
   const s = STORIES[game], night = s.twists[twist] || {};
-  return s.scenes[scene].filter(o => (!o.need || gear.includes(o.need)) && (!o.rare || signs.includes(o.id))).map(o => {
+  return s.scenes[scene].filter(o => (!o.need || gear.includes(o.need)) && (!o.when || o.when.includes(twist)) && (!o.rare || signs.includes(o.id))).map(o => {
     let W = 100, w, h = o.h || 0, spots;
     if (o.spots) {
       const k = typeof o.spots.k === 'object' ? o.spots.k[twist] ?? o.spots.k.else : o.spots.k;
@@ -37,3 +37,6 @@ export function leads(game, o, { leg, seen }) {
 export function rolls(game, scene) {
   return STORIES[game].scenes[scene].filter(o => o.rare).reduce((all, o) => all.flatMap(([ids, p]) => [[[...ids, o.id], p * o.rare / 100], [ids, p * (1 - o.rare / 100)]]), [[[], 1]]);
 }
+
+/** Odds of a way through, as the player would say it: "1 in 7". */
+export const oneIn = p => (p >= .995 ? 'every time' : `1 in ${p > .28 ? (1 / p).toFixed(1).replace(/\.0$/, '') : Math.round(1 / p).toLocaleString('en-US')}`);

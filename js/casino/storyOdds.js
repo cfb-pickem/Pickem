@@ -14,6 +14,7 @@
 //             need / uses / gives   things you carry
 //             way    where it leads: a pool, or one scene by name (still the same leg)
 //             end    the story ends here, well
+//             when   only on these nights
 //             rare   a secret: it is only there on this many arrivals in 100 (the server rolls when you get there). The page doesn't list
 //                    it, it shows a clue in the picture. Worth what every other choice is worth, so missing one costs nothing but the story
 export const STORIES = {
@@ -26,8 +27,10 @@ export const STORIES = {
     scenes: {
       shore: [
         { id: 'trees', w: 82, tag: 'run', way: 'jungle' },
-        { id: 'swim', w: 70, h: 18, keep: 50, lose: 'shoe', tag: 'water', way: 'coast' },
-        { id: 'picnic', w: 48, tag: 'sneak', gives: 'sandwich', way: 'hills' }],
+        { id: 'swim', w: 70, h: 18, keep: 50, lose: 'shoe', tag: 'water', way: 'coast', when: ['calm', 'moon', 'soup'] },
+        { id: 'picnic', w: 48, tag: 'sneak', gives: 'sandwich', way: 'hills', when: ['calm', 'fog', 'storm'] },
+        { id: 'sand', w: 60, tag: 'sneak', way: 'coast', when: ['fog', 'moon', 'cold'] },
+        { id: 'napkin', w: 36, way: 'hills', when: ['storm', 'cold', 'soup'] }],
       cliffs: [
         { id: 'low', w: 86, tag: 'climb', way: 'jungle' },
         { id: 'middle', w: 60, tag: 'climb', way: 'coast' },

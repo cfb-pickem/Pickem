@@ -7,7 +7,7 @@ export const sql = q => execFileSync('psql', [process.env.CASINO_PG, '-Atc', q],
 export const T = (p, id) => p.getByTestId(`story-${id}`);
 /** GPU=1 with PW_WS: the browser on another computer, with its real graphics card. */
 export const browser = () => (process.env.PW_WS && process.env.GPU ? chromium.connect(process.env.PW_WS, { headers: { 'x-playwright-launch-options': JSON.stringify({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }) } }) : launch());
-let n0 = 1000 + Math.floor(Math.random() * 7000);
+let n0 = 10000 + Math.floor(Math.random() * 800000);
 /** A player with this much, standing in this room. */
 export async function player(have = 50000000, room = 'tenm') {
   const u = await makeUser(cfg, n0++), s = await session(cfg, u); await rpcAs(cfg, s, 'casino_enter'); sql(`select casino_apply('${u.id}', 'slots', ${have} - balance, '{"bet":1}') from casino_wallets where user_id = '${u.id}'; update casino_wallets set room = '${room}' where user_id = '${u.id}'; insert into casino_vip (user_id, status, invite_no, paid_invite, trips, club_at) values ('${u.id}', 'vegas', 1, 1, 1, now()) on conflict (user_id) do update set status = 'vegas', invite_no = 1, paid_invite = 1`);

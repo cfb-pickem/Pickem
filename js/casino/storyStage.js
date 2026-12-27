@@ -8,6 +8,12 @@ export const SKIP = Symbol('skip');
 const EASE = { io: t => t * t * (3 - 2 * t), out: t => 1 - (1 - t) ** 3, in: t => t * t, lin: t => t };
 const q3 = (f, d) => (typeof f === 'function' ? f(d) : f);
 
+/** any([...]): one of the lines, and never the same one twice until they've all been said. `more` adds to a list by its first line. Remembered on this phone. */
+export function teller(more = {}, key = 'cz-story-told') {
+  const got = () => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } };
+  return list => { const L = [...list, ...(more[list[0]] || [])], k = L[0].slice(0, 28), m = got(); let left = L.map((_, i) => i).filter(i => !(m[k] || []).includes(i)); if (!left.length) { left = L.map((_, i) => i).filter(i => i !== m[k][m[k].length - 1] || L.length < 2); m[k] = []; } const i = left[Math.floor(Math.random() * left.length)]; m[k] = [...(m[k] || []), i]; try { localStorage.setItem(key, JSON.stringify(m)); } catch { /* private mode */ } return L[i]; };
+}
+
 // ---------------------------------------------------------------- one night, six parts. az: set by the scene (where the light hangs)
 const K = (h, k) => V.mul(rgb(h), k);
 export const HOURS = [
@@ -19,7 +25,7 @@ export const HOURS = [
   { name: 'Sunrise', el: .15, key: K(0xffc070, 3.0), top: K(0x3f74bc, .9), hor: K(0xffc088, .8), gnd: K(0x7a6450, .45), fog: K(0xe8a478, .6), sun: K(0xffc070, 1.4), rim: K(0xffd8a0, .8), fogp: [.014, .10, .84, 0], cloud: .7, stars: 0, disc: .9986, shaft: .5, grade: { gain: [1.04, 1.01, .95], lift: [.012, .008, .010], glow: .5, con: .26 } }];
 const NIGHTS = {
   calm: L => L, fog: L => { L.fogp = [L.fogp[0] * 2.5, .09, .93, 0]; L.cloud = 1; L.stars *= .2; L.key = V.mul(L.key, .8); L.shaft *= .8; }, moon: L => { L.key = V.mul(L.key, 1.45); L.disc = 1 - (1 - L.disc) * 2.4; L.stars *= .6; L.fogp[0] *= .75; },
-  storm: L => { L.cloud = 1.5; L.stars = 0; L.wet = 1; L.wind = 2.6; L.rain = 1; L.key = V.mul(L.key, .72); L.fogp[0] *= 1.5; L.top = V.mul(L.top, .75); L.chop = 2.2; }, cold: L => { L.breath = 1; L.gnd = V.mix(L.gnd, K(0x8ab0d8, .6), .4); L.fog = V.mix(L.fog, K(0x9cc0e0, .7), .25); L.motes = 'frost'; }, soup: L => { L.fogp[0] *= .9; } };
+  storm: L => { L.cloud = 1.5; L.stars = 0; L.wet = 1; L.wind = 2.6; L.rain = 1; L.key = V.mul(L.key, .72); L.fogp[0] *= 1.5; L.top = V.mul(L.top, .75); L.chop = 2.2; }, cold: L => { L.breath = 1; L.gnd = V.mix(L.gnd, K(0x8ab0d8, .6), .4); L.fog = V.mix(L.fog, K(0x9cc0e0, .7), .25); L.motes = 'frost'; L.snow = 1; L.hor = V.mix(L.hor, K(0x86a8d8, .8), .55); L.top = V.mix(L.top, K(0x3a5a98, .9), .4); L.key = V.mix(L.key, K(0xb8d0f4, 2.4), .5); }, soup: L => { L.fogp[0] *= .9; } };
 
 export class Theater {
   constructor(canvas, { sound = null, calm = false } = {}) { this.s = new Stage(canvas); this.cv = canvas; this.sound = sound; this.calm = calm; this.t = 0; this.waits = []; this.bits = []; this.fx = []; this.c = { eye: [0, 1.5, 6], at: [0, 1, 0], fov: .75, roll: 0, shift: 0, dof: .8 }; this.to = null; this.pan = [0, 0]; this.panV = [0, 0]; this.trauma = 0; this.hand = .4; this.actors = []; this.extra = []; this.dim = 1; this.dimTo = 1; this.dimRate = 3; this.flash = 0; this.slow = 1; this.cache = new Map(); this.kin = {}; this.hour = HOURS[0]; this.L = this.light(0, 'calm'); this.times = []; this.push = []; this.every = []; }
@@ -47,6 +53,7 @@ export class Theater {
   leaves(p, n = 10, k = 1) { this.burst(n, () => ({ p: V.add(p, [(Math.random() - .5) * k, Math.random() * .4, (Math.random() - .5) * k]), v: [(Math.random() - .5) * 2.4 * k, 1 + Math.random() * 2 * k, (Math.random() - .5) * 2.4 * k], g: 2.6, drag: 1.6, life: 1.4 + Math.random(), r0: .05, r1: .045, c: Math.random() < .5 ? [.10, .30, .12] : [.25, .38, .10], a: .95, spin: 1 })); }
   weather(dt) {
     const L = this.L, c = this.now?.eyeV || [0, 1, 5], f = this.s.look?.f || [0, 0, -1], n = this.s.gear > 1 ? 1 : .5, R = (a) => (Math.random() - .5) * a, ahead = (d, w, h) => [c[0] + f[0] * d + R(w), c[1] + R(h), c[2] + f[2] * d + R(w)];
+    if (L.snow) for (let k = 0; k < 2 * n; k++) if (this.fx.length < 260) { const p = ahead(1 + Math.random() * 8, 8, 1); p[1] = c[1] + 1.5 + Math.random() * 2; this.puff({ p, v: [-.35 + R(.3), -.85, R(.3)], life: 4, r0: .018 + Math.random() * .016, r1: .02, c: [.92, .96, 1.05], a: .85, wander: .9 }); }
     if (L.rain) { for (let k = 0; k < 5 * n; k++) { const p = ahead(1 + Math.random() * 9, 9, 1); p[1] = c[1] + 3 + Math.random() * 2; this.fx.length < 300 && this.puff({ p, v: [-1.6, -13, .4], life: .5, r0: .008, r1: .008, c: V.add(V.mul(L.hor, .9), V.mul(L.key, .12)), a: .5, stretch: .035, rain: 1 }); } if (!this.nextBolt) this.nextBolt = this.t + 3 + Math.random() * 6; if (this.t > this.nextBolt && !this.calm) { this.nextBolt = this.t + 6 + Math.random() * 9; this.flash = 1; this.sound?.thunder(); } }
     const kind = L.motes; if (Math.random() < dt * (kind === 'fireflies' ? 5 : 9) * n && this.fx.length < 220) { const p = ahead(1.5 + Math.random() * 7, 7, 2.6); if (kind === 'fireflies') this.puff({ p, v: [R(.5), R(.3), R(.5)], life: 4 + Math.random() * 2, r0: .030, r1: .030, c: [.9, 1.3, .35], a: 1, add: 1, wander: 1, pulse: 1 }); else if (kind === 'frost') this.puff({ p, v: [R(.2), -.18, R(.2)], life: 5, r0: .012, r1: .012, c: [1, 1.1, 1.3], a: .8, add: 1, wander: .6, pulse: 1 }); else this.puff({ p, v: [R(.16), R(.08), R(.16)], life: 5, r0: .011, r1: .011, c: V.mul(L.sun, .7), a: .5, add: 1, wander: .5, pulse: 1 }); }
     if (L.breath) for (const a of this.actors) { if (a.hidden || a.def.kind !== 'biped') continue; a.br = (a.br ?? Math.random() * 2) - dt; if (a.br < 0) { a.br = 1.7 + Math.random(); const h = a.point(14, a.def.J[14]), d = [Math.sin(a.yaw), 0, Math.cos(a.yaw)]; for (let k = 0; k < 4; k++) this.puff({ p: V.add(h, V.mul(d, .05)), v: V.add(V.mul(d, .5 + k * .08), [0, .06, 0]), drag: 2, life: 1.1, r0: .03, r1: .16, c: [.7, .8, .95], a: .16 }); } }

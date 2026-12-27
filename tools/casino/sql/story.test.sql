@@ -156,10 +156,12 @@ begin
   perform pg_temp.check((select count(*) from public.casino_ledger l where l.user_id = P1 and l.game = 'hunt') = 2, 'two rows: the bet and the pay');
   -- caught: nothing comes back
   v := pg_temp.as(P1, 'public.casino_story_bet(''hunt'', 100)'); id := (v->'run'->>'id')::bigint; b1 := (v->>'balance')::bigint;
+  update public.casino_rounds set state = state || '{"twist": "calm"}' where casino_rounds.id = (v->'run'->>'id')::bigint;
   v := pg_temp.force(P1, id, 'picnic', 'caught');
-  perform pg_temp.check(v->'done'->>'ending' = 'x-shore' and v->'done'->>'payout' = '0' and (v->>'balance')::bigint = b1 and v->'done'->'endings' ? 'x-shore', 'caught: ' || v::text);
+  perform pg_temp.check(v->'done'->>'ending' = 'x-shore-picnic' and v->'done'->>'payout' = '0' and (v->>'balance')::bigint = b1 and v->'done'->'endings' ? 'x-shore-picnic', 'caught: ' || v::text);
   -- 6: leaving
   v := pg_temp.as(P1, 'public.casino_story_bet(''hunt'', 1000)'); id := (v->'run'->>'id')::bigint; b1 := (v->>'balance')::bigint;
+  update public.casino_rounds set state = state || '{"twist": "calm"}' where casino_rounds.id = (v->'run'->>'id')::bigint;
   v := pg_temp.force(P1, id, 'picnic', 'win');
   perform pg_temp.check(v->'run'->'gear' = '["sandwich"]' and v->'run'->>'can_leave' = 'true', 'a sandwich');
   n0 := (v->'run'->>'holds')::bigint;
@@ -169,9 +171,11 @@ begin
   v := pg_temp.as(P1, format('public.casino_story_leave(%s, 1)', id));
   perform pg_temp.check((v->>'balance')::bigint = b1 + n0, 'once');
   perform pg_temp.check(jsonb_path_exists(pg_temp.as(P1, 'public.casino_feed()'), '$[*] ? (@.game == "hunt" && @.net > 0)'), 'the feed says what was won over the bet');
+  -- a choice for some nights only
+  perform pg_temp.check((select count(*) = 1 and not bool_or(q->>'id' = 'picnic') from (select q from jsonb_array_elements(public.casino_story_options('hunt', '{"step": 0, "scene": "shore", "twist": "moon"}')) q where q->>'id' in ('sand', 'picnic')) z(q)), 'sand under a full moon, no picnic');
   -- the board and the shelf
   v := pg_temp.as(P1, 'public.casino_story_state()')->'hunt';
-  perform pg_temp.check(jsonb_array_length(v->'board') = 1 and v->'board'->0->>'me' = 'true' and v->'mine'->>'runs' = '3' and v->'mine'->>'escapes' = '2' and v->'mine'->>'finales' = '1' and v->'mine'->>'streak' = '1' and v->'mine'->>'best_streak' = '1'
+  perform pg_temp.check(jsonb_array_length(v->'board') = 1 and v->'board'->0->>'me' = 'true' and v->'board'->0->'last'->>'ending' = 'left' and v->>'name' is not null and v->'mine'->>'runs' = '3' and v->'mine'->>'escapes' = '2' and v->'mine'->>'finales' = '1' and v->'mine'->>'streak' = '1' and v->'mine'->>'best_streak' = '1'
     and v->'mine'->>'legs' = '6' and (select count(*) from jsonb_object_keys(v->'endings')) = 3, 'three runs, two of them out alive: ' || (v - 'run')::text);
   -- secrets: only there when the server says so
   v := pg_temp.as(P1, 'public.casino_story_bet(''hunt'', 100)'); id := (v->'run'->>'id')::bigint;

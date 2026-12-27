@@ -55,9 +55,14 @@ for (const game of Object.keys(STORIES)) {
     for (const [name, list] of Object.entries(s.scenes)) for (const o of list) {
       assert.ok(o.end || s.scenes[o.way] || s.pools[o.way], `${name}.${o.id} leads somewhere`);
       if (o.need) assert.ok(given.has(o.need), `${o.need} can be found`);
-      for (const twist of Object.keys(s.twists)) for (const x of options(game, { scene: name, twist, gear: o.need ? [o.need] : [], signs: [o.id], step: name === s.first ? 0 : 1 }).find(y => y.id === o.id).out)
+      for (const twist of o.when || Object.keys(s.twists)) for (const x of options(game, { scene: name, twist, gear: o.need ? [o.need] : [], signs: [o.id], step: name === s.first ? 0 : 1 }).find(y => y.id === o.id).out)
         if (x.k === 'win') assert.ok(x.x >= 1.04, `${name}.${o.id} pays on a ${twist} night (${x.x})`);
     }
   });
 }
+test('every way a story can end has a name and a line of its own', async () => {
+  const books = { hunt: (await import('../../js/casino/huntBook.js')).BOOK };
+  for (const [game, s] of Object.entries(STORIES)) { const want = new Set(['left']), B = books[game]; for (const [scene, list] of Object.entries(s.scenes)) for (const o of list) { assert.ok(B.scenes[scene].o[o.id], `${scene}.${o.id} has words`); if (o.end) want.add(o.end); if (Object.keys(s.twists).some(twist => options(game, { scene, twist, gear: o.need ? [o.need] : [], signs: [o.id], step: 1 }).find(y => y.id === o.id)?.out.some(x => x.k === 'caught'))) want.add(`x-${scene}-${o.id}`); }
+    assert.deepEqual(Object.keys(B.ends).sort(), [...want].sort()); assert.ok(!/\u2014|\u2013/.test(JSON.stringify(B)), 'no long dashes'); }
+});
 test('the migration plays from these numbers', () => assert.deepEqual(embedded(readFileSync(STORY_FILE, 'utf8')), JSON.parse(JSON.stringify(STORIES))));
