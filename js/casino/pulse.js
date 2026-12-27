@@ -11,7 +11,7 @@ const PAST = 3000;
 export const toMark = (step, now = Date.now()) => step - (((now - PAST) % step) + step) % step;
 /** Which mark we're past: a different number than last time means it's time again. */
 export const mark = (step, now = Date.now()) => Math.floor((now - PAST) / step);
-export const TOGETHER = new Set(['casino_status', 'casino_history', 'casino_jackpots_view', 'casino_feed', 'casino_table_diamonds', 'casino_bowls', 'casino_offers', 'casino_here']);
+export const TOGETHER = new Set(['casino_status', 'casino_history', 'casino_jackpots_view', 'casino_feed', 'casino_table_diamonds', 'casino_bowls', 'casino_offers', 'casino_backroom', 'casino_here']);
 
 /** send(fn, args) -> {data, error}, one request. Returns the same call, where reads asked for in the same moment share one. */
 export function together(send) {

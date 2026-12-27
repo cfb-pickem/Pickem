@@ -154,6 +154,9 @@ async function rpc(fn, args, again = false) {
     await backRoom();
     return rpc(fn, args, 'scene');
   }
+  // Sitting one out (backroom.js): the scene or the rest of the clock; when time's up the same move goes in.
+  if (error && error.hint === 'backroom' && again !== 'scene'
+    && await security().catch(() => false)) return rpc(fn, args, 'scene');
   if (error) {
     trail(`${fn}: ${error.message || error}`);   // goes with a bug report
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
@@ -173,6 +176,18 @@ let inBackRoom = null;
 function backRoom() {
   inBackRoom = inBackRoom || rpc('casino_arrest').then(a => playArrest(a, casinoApi)).finally(() => { inBackRoom = null; });
   return inBackRoom;
+}
+
+// Picky's security desk (backroom.js): what the server has to say to me, if anything, and who wears the small tag today.
+async function security(quiet = false) {
+  const r = await rpc('casino_backroom');
+  if (!r?.on && !document.getElementById('casino-watched-css')) return true;
+  if (r?.on && !r.case && !r.watched?.length && !document.getElementById('casino-watched-css')) return true;
+  const m = await import('./backroom.js');
+  m.paintWatched(r?.on ? r.watched : []);
+  // by itself only once, and never over a hand or another scene; a bet he tries during the time brings it back
+  if (!r?.case || (quiet && (r.case.seen || till.busy() || till.revealing() || document.querySelector('.cv-cine')))) return !r?.case;
+  return m.playBackroom(r, casinoApi);
 }
 
 // Every message is the one thin banner at the bottom (js/casino/notice.js).
@@ -706,6 +721,7 @@ export async function startCasino() {
   const look = async () => {
     if (document.hidden || state.brokeChecking || till.revealing()) return;
     if (state.owed && !till.busy()) { roundOver(true, true); return; }   // the rounds since the last minute, all at once
+    security(true).catch(() => { /* decoration */ });
     try {
       const epoch = till.epoch();
       const st = await rpc('casino_status');

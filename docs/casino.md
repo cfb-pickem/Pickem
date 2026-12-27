@@ -1451,6 +1451,46 @@ Off, at once: `tools/casino/lounge.sh close`, `off plinko`, `off rocket`, `store
 Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop: forged, changed, repeated, refunded, and every way opening can fail);
 live `e2e/lounge-smoke.mjs prod`.
 
+## Picky's security desk (2026-12-27, migration 20261231000000, `js/casino/backroom.js`, `tools/casino/security.sh`)
+
+Charlie: "make sure picky is catching and punishing if anyone tries to do something that would get them kicked out of a real casino."
+A small program on the Mac (com.pickem.casino-security, every five minutes, no Claude) reads the new part of the play log and the
+request log. What counts as cheating and where the lines are is NOT in this repo, because the repo is public: the rules, their tests and
+the dry run over all of real play are in `~/cfb-pickem-private/casino-security/` (README there). In general terms:
+
+| What | What happens |
+|---|---|
+| A program that says it's a bot trying to bet on somebody's login | by itself: the back room |
+| Bets that never came from the casino page; poking at the casino's locked parts | Charlie's yes until Jan 3 (only one day of request logs to try them on), then by itself if no case was turned down |
+| A sports bet that got in after kickoff or the result | by itself: called off, stake back. Already paid out: Charlie's yes |
+| Counting cards with the bets | by itself: one joke and a new shoe for the whole table. Never the odds, never a time-out |
+| Being overpaid by a bug again and again without reporting it | Charlie's yes: exactly the extra, nothing else |
+| Records that don't add up, chips passed between two players at hold'em | Charlie is told, nobody is punished |
+| Inhumanly fast rounds, the Vegas gift over and over | written down only |
+
+Never a reason: the heist, broke refills, long sessions, big bets, hot streaks, two devices, shared wifi, an even rhythm (somebody here
+really clicks like that by hand). An AI in an ordinary browser that passes the human check looks like a person, and the desk says nothing about it.
+
+**The back room** (`backroom.js`): Picky points at a screen, the fellas walk him out, and he sits on the little stool in the tall hat while
+the board fills with his line. Ten minutes on the server's clock from the moment he's in the chair, then the bet he was making goes in. He
+can walk out and look around; only new chips wait. A hand already dealt is finished, a running bonus clock is played out first, picks are never
+touched. For a day a small "Supervised" tag is by his name on the Leaderboard: everybody sees the tag, only he sees why. The words come from the server.
+
+**How it's held** (`casino_cases`, closed to players): one case per thing that happened, with what set it off. By itself only if punishing is
+on, only for things after it was switched on, one time-out per 12 hours, 30 minutes and 24 hours at the very most, and never chips. Chips are only
+ever taken on Charlie's yes, at most the case's amount, never below zero, and an undo returns exactly that. A rule Charlie says no to, or undoes, never acts by itself
+again; a rule that sees three players in a day stops itself. Test players ("zz") are left out. Texts to Charlie 8 AM to 10 PM: he answers "case 3 yes", "case 3 no" or "case 3 undo".
+
+**Switches:** `tools/casino/security.sh detect-off` (nothing is looked at, and nothing from meanwhile is judged later), `punish-off` (cases are only written
+down, every time-out and tag ends at once), `status`, `show <case>`.
+
+**The Vegas gift, waiting on Charlie.** The trip's 50,000 is paid on every new trip, so going broke in Vegas and climbing back over 100,000 collects it
+again; some players do it dozens of times a day. The posted rules allow it, so nobody is in trouble. `security.sh gift 7` makes it once a week (the
+invitation then comes without the gift and says so); `security.sh gift off` is how it is now.
+
+**Tests:** `tools/casino/run.sh security`, `e2e/backroom.mjs` (local), and in the private folder `test_rules.py` (a staged cheat and an honest lookalike per rule),
+`test_desk.sh <stack port>` (the whole round on a local copy), `dryrun.py` (all of history).
+
 ## What a call costs
 
 The database is Supabase's free size: 407 MB of memory, already full, so the box swaps to disk and its disk budget is
