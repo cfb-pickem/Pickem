@@ -29,9 +29,10 @@ revoke all on public.casino_jackpots_big from public, anon, authenticated;
 -- Internal: a hidden hit point, anywhere over p_from up to the cap (casino_rand_int takes an int, the biggest caps don't fit one).
 create or replace function public.casino_jp_hit_at(p_from numeric, p_cap bigint)
 returns numeric language plpgsql volatile set search_path = public as $$
-declare lo bigint := floor(p_from); n int := least(p_cap - lo, 2000000000)::int;
+declare lo bigint := floor(p_from); n int;
 begin
-  if lo >= p_cap then return p_cap; end if;
+  if lo >= p_cap then return p_cap; end if;   -- a bet so big that what's left over is a whole meter: due on the next one
+  n := least(p_cap - lo, 2000000000)::int;
   return lo + ceil((p_cap - lo)::numeric * (1 + public.casino_rand_int(n)) / n);
 end $$;
 revoke execute on function public.casino_jp_hit_at(numeric, bigint) from public, anon, authenticated;

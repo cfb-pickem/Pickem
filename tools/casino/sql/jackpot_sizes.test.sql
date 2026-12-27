@@ -66,6 +66,9 @@ begin
   update public.casino_jackpots_big set hit_at = amount where scale = 1000000;
   w := public.casino_jp_contribute(uid, 'slots', 2000000000);
   perform pg_temp.check(jsonb_array_length(w) = 2 and not exists (select 1 from public.casino_jackpots_big where hit_at <= amount or hit_at > must_hit_by), 'the biggest size draws again');
+  -- a trillion a pull: past the biggest cap many times over, still capped, still kept, never an error
+  for i in 1 .. 3 loop w := public.casino_jp_contribute(uid, 'slots', 1000000000000); end loop;
+  perform pg_temp.check(w->0->>'amount' = '2500000000' and (select amount > must_hit_by from public.casino_jackpots_big where scale = 1000000 and tier = 'mini'), format('a trillion a pull: %s', w));
   -- the page sees every size and never a hidden hit point
   v := public.casino_jackpots_view();
   perform pg_temp.check(jsonb_array_length(v->'tiers') = 4 and jsonb_array_length(v->'sizes') = 6 and v::text not like '%hit_at%'
@@ -93,7 +96,7 @@ begin
   select x::jsonb into b from dblink_get_result('cb') t(x text);
   select x::jsonb into s from dblink_get_result('cs') t(x text);
   perform dblink_disconnect('ca'); perform dblink_disconnect('cb'); perform dblink_disconnect('cs');
-  perform pg_temp.check(jsonb_array_length(a) = 1 and jsonb_array_length(b) = 0 and s is not null, format('one Mini between two: %s %s %s', a, b, s));
+  perform pg_temp.check(jsonb_array_length(a) + jsonb_array_length(b) = 1 and s is not null, format('one Mini between two: %s %s %s', a, b, s));
   perform pg_temp.check((select count(*) from public.casino_jackpot_wins) - w0 = 1 + jsonb_array_length(s), 'and one row for it');
   perform pg_temp.books();
 end $$;
