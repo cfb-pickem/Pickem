@@ -1,5 +1,6 @@
 // tools/casino/e2e/bj-table.mjs: blackjack's words, chips and clocks keep pace with
-// the cards (bug hunt 2026-12-23, BJ-1, 3, 4, 5, 6, 10).
+// the cards (bug hunt 2026-12-23, BJ-1, 3, 4, 5, 6, 10), and a shoe adds up: the tally, the
+// winning run, the double that lies face down, the notes (2026-12-26).
 // LOCAL ONLY: stacks shoes through psql and seats the mirror's test players.
 //
 //   node tools/casino/e2e/bj-table.mjs local --base $BASE [--vp iphone|desktop]
@@ -10,6 +11,7 @@ const argv = process.argv.slice(2);
 const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const cfg = config('local', arg('--base'));
 cfg.teamBase = Number(arg('--team-base', 4600));
+const SHOTS = arg('--shots');
 const DB = process.env.CASINO_PG || 'postgresql://postgres:postgres@127.0.0.1:57622/postgres';
 const psql = sql => execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-tAq', '-c', sql], { encoding: 'utf8' }).trim();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -38,6 +40,19 @@ const RECORD = () => {
     setTimeout(f, 30);
   };
   setTimeout(f, 30);
+  // the winning runs told to the rest of the page, the notes played, and what's on screen while a double lies face down
+  window.__runs = []; document.addEventListener('casino:bjrun', e => window.__runs.push(e.detail));
+  window.__notes = 0; const osc = AudioContext.prototype.createOscillator;
+  AudioContext.prototype.createOscillator = function () { window.__notes++; return osc.call(this); };
+  window.__down = [];
+  const d = () => {
+    if (document.querySelector('.cbj-mine .cbj-back')) window.__down.push({ t: performance.now(), bal: t('[data-testid="casino-balance"]'), top: t('.cbj-tinfo'),
+      shoe: document.querySelector('.cbj-shoebox').innerHTML,
+      // the dealer's last line and the shoe differ from hand to hand anyway
+      felt: document.querySelector('.cbj-felt').innerText.replace(t('[data-testid="bj-dealer-says"]'), '') + document.querySelector('.cbj-dcards').className });
+    requestAnimationFrame(d);
+  };
+  requestAnimationFrame(d);
 };
 
 const browser = await launch();
@@ -90,6 +105,88 @@ try {
     await tap('bj-even-money'); await settled(); await sleep(300);
     must(/Even money \+100/.test((await log_(h)).at(-1).res), 'even money paid');
     must(!/sends its regards/.test(await page.getByTestId('casino-picky-says').textContent()), 'no gloating over a win');
+  });
+
+  await step('solo: a side bet says what it pays on top of the stake', async () => {
+    await live('bj-deal'); const h = await hand();
+    psql(`select 1 from casino_bj_place2('${A.id}', 100, 100, 0, array[${[9, 7, 9, 9, ...FIVES]}])`);   // a perfect pair, 25 to 1
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('casino:seated', { detail: { game: 'blackjack' } })));
+    await page.waitForFunction(x => document.querySelector('.cbj').dataset.hand !== x, h, { timeout: 10000 });
+    await live('bj-stand');
+    const sr = await page.getByTestId('bj-side-result').textContent();
+    must(/Perfect pair, pays 2,500$/.test(sr), sr);
+    await tap('bj-stand'); await settled();
+  });
+
+  // One shoe, eight hands: five wins, a double that wins, one that loses, a push. The deck ends with the last card.
+  const WIN = [9, 7, 9, 9], DBL = [4, 7, 5, 9], PUSH = [9, 7, 7, 9];
+  const shoe8 = [...Array(5).fill(WIN).flat(), ...DBL, 9, ...DBL, 1, ...PUSH];
+  const text = id => page.evaluate(i => (document.querySelector(`[data-testid="${i}"]`)?.textContent || '').trim(), id);
+  const deal = async () => { await live('bj-deal'); const h = await hand(); await tap('bj-deal');
+    await page.waitForFunction(x => document.querySelector('.cbj').dataset.hand !== x, h, { timeout: 10000 }); };
+  const play = async act => { await live(`bj-${act}`); await tap(`bj-${act}`); await settled(); };
+  const looks = [];
+  await step('solo: the shoe adds up, the winning run is told, a reload loses nothing', async () => {
+    await page.getByTestId('bj-sound').click();                       // a real tap: the audio starts
+    must(await page.getByTestId('bj-sound').getAttribute('aria-pressed') === 'true', 'sound on');
+    must(await page.evaluate(() => localStorage.getItem('cfb-slots-sound')) === '1', 'the same switch as the slots');
+    await page.evaluate(() => { window.__runs = []; });
+    await live('bj-deal'); const h = await hand();
+    psql(`select 1 from casino_bj_place('${A.id}', 100, array[${shoe8}])`);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('casino:seated', { detail: { game: 'blackjack' } })));
+    await page.waitForFunction(x => document.querySelector('.cbj').dataset.hand !== x, h, { timeout: 10000 });
+    must(await text('bj-tally') === 'This shoe: no hands yet', 'a new shoe starts empty: ' + await text('bj-tally'));
+    await live('bj-stand'); await tap('bj-stand');
+    await page.waitForFunction(() => document.querySelector('.cbj').textContent.includes("Dealer's turn"));
+    must(await text('bj-tally') === 'This shoe: no hands yet', 'nothing moves before the result');
+    await settled();
+    must(await text('bj-tally') === 'This shoe +100 · 1-0-0', await text('bj-tally'));
+    for (let i = 2; i <= 4; i++) { await deal(); await play('stand'); }
+    must(await text('bj-tally') === 'This shoe +400 · 4-0-0', await text('bj-tally'));
+    const tid = Number(await text('bj-table-id'));
+    const runs = await page.evaluate(() => window.__runs), base = runs[0].run;      // the wins before this shoe count for the run
+    must(runs.map(x => x.run).join() === [0, 1, 2, 3].map(x => x + base).join() && runs.every(x => x.tableId === tid), JSON.stringify(runs));
+    must(await text('bj-run') === `Won ${base + 3} in a row`, await text('bj-run'));
+    await page.reload(); await live('bj-deal'); await settled();
+    must(await text('bj-tally') === 'This shoe +400 · 4-0-0', 'after a reload: ' + await text('bj-tally'));
+    must((await page.evaluate(() => window.__runs)).length === 0, 'the hand is not counted twice');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/bj-tally.png` });
+  });
+
+  await step('solo: a double lies face down, then turns, the same for a win and a loss', async () => {
+    await deal(); await play('stand');
+    for (const [want, notes] of [['You win +200', 2], ['Dealer wins -200', 0]]) {
+      await deal(); await live('bj-double');
+      await page.evaluate(() => { window.__down = []; window.__notes = 0; });
+      await tap('bj-double');
+      if (SHOTS && !looks.length) { await page.waitForSelector('.cbj-mine .cbj-back'); await sleep(550); await page.screenshot({ path: `${SHOTS}/bj-double-down.png` }); }
+      await settled(); await sleep(300);
+      must(await text('bj-result') === want, await text('bj-result'));
+      const d = await page.evaluate(() => window.__down), ms = d.at(-1).t - d[0].t;
+      must(ms > 400 && ms < 1400, `face down ${Math.round(ms)} ms, its deal included`);
+      must(new Set(d.map(x => x.bal)).size === 1 && new Set(d.map(x => x.top)).size === 1 && new Set(d.map(x => x.shoe)).size === 1, 'balance, tally and shoe hold still');
+      looks.push([...new Set(d.map(x => x.felt.replace(/[\d,]{3,}/g, '#')))]);
+      const n = await page.evaluate(() => window.__notes);
+      must(n === notes, `${want}: ${n} notes`);                       // a run of 5 and up gets two, a loss none
+    }
+    must(looks[0].at(-1) === looks[1].at(-1), 'the felt looked different: ' + JSON.stringify(looks.map(l => l.at(-1).slice(0, 400))));
+    must(!(await text('bj-run')), 'a loss ends the run');
+  });
+
+  await step('solo: the shuffle sums the shoe up, then the tally starts over', async () => {
+    await deal(); await play('stand');
+    must(await text('bj-tally') === 'This shoe +500 · 6-1-1', await text('bj-tally'));
+    await deal();
+    await page.waitForFunction(() => document.querySelector('.cbj-msg').textContent === 'Shoe done: 8 hands, +500. Best run 6.', null, { timeout: 3000, polling: 30 });
+    must(await text('bj-tally') === 'This shoe: no hands yet', await text('bj-tally'));
+    if (SHOTS) { await sleep(500); await page.screenshot({ path: `${SHOTS}/bj-shuffle.png` }); }
+    await page.waitForFunction(() => !/^Shoe done/.test(document.querySelector('.cbj-msg').textContent), null, { timeout: 15000 });
+    await page.getByTestId('bj-sound').click();
+    must(await page.getByTestId('bj-sound').getAttribute('aria-pressed') === 'false', 'sound off');
+    for (let i = 0; i < 12 && await page.evaluate(() => document.querySelector('[data-testid="bj-deal"]').disabled); i++) {   // a real shoe: finish whatever it dealt
+      await page.evaluate(() => { for (const x of ['no-insurance', 'stand']) { const b = document.querySelector(`[data-testid="bj-${x}"]`); if (!b.disabled && b.offsetParent) { b.click(); break; } } });
+      await sleep(1000);
+    }
   });
 
   // ---------- six seats, a fresh shoe ----------

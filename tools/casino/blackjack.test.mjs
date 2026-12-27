@@ -8,8 +8,10 @@ import { fileURLToPath } from 'node:url';
 import {
   handTotal, isSoft, isNatural, canSplitCards, dealerPlay, settleHand,
   dealTable, actSeat, allowedFor, standSeat, seatOf, dealerView, handView, cardLabel, isRed,
+  PP_PAYS, T3_PAYS, perfectPairs, twentyOnePlus3,
 } from '../../js/casino/blackjackLogic.js';
-import { insuranceAsk, resultLine } from '../../js/casino/blackjack.js';
+import { DEALERS, line } from '../../js/casino/dealer.js';
+import { insuranceAsk, resultLine, shoeFor, countHand, shoeLine, netText, isBig, freshLine, QUIPS } from '../../js/casino/blackjack.js';
 
 const sql = readFileSync(fileURLToPath(new URL('./sql/blackjack.test.sql', import.meta.url)), 'utf8');
 const V = JSON.parse(sql.match(/select \$vectors\$([\s\S]*?)\$vectors\$::jsonb/)[1]);
@@ -165,4 +167,79 @@ test('the insurance question gives a price only when it can be bought', () => {
   assert.match(insuranceAsk(100, { insurance: false }), /costs 50, more than you have left/);
   assert.match(insuranceAsk(1, { insurance: false }), /too small to insure/);
   assert.match(insuranceAsk(100, { even_money: true }), /even money/);
+});
+
+// 2026-12-26: hand 200 feels different from hand 199. The shoe is a chapter.
+const deal = (t, nets) => nets.reduce((a, net) => countHand(a, a.hand + 1, net), t);
+
+test('the shoe adds up my hands: won, lost, pushed, the net and the longest run', () => {
+  const t = deal(shoeFor(null, 12, 3), [100, 150, 100, 0, -200, 200, 400, -100]);
+  assert.deepEqual([t.n, t.won, t.lost, t.push, t.net, t.run, t.best], [8, 5, 2, 1, 650, 0, 3]);
+  assert.equal(shoeLine(t), 'Shoe done: 8 hands, +650. Best run 3.');
+  assert.equal(shoeLine(deal(shoeFor(null, 1, 1), [-100])), 'Shoe done: 1 hand, -100.');
+  assert.equal(netText(0), 'even');
+  assert.ok(!Object.keys(t).some(k => /los(s|ing)/i.test(k)), 'no losing run is kept');
+});
+
+test('a hand counts once; a loss ends the run, a push keeps it', () => {
+  const t = deal(shoeFor(null, 12, 3), [100, 100]);
+  assert.equal(countHand(t, t.hand, 100), t, 'the same hand again (a reload)');
+  assert.equal(countHand(t, t.hand - 1, 100), t, 'an older one');
+  assert.equal(countHand(t, 40, 100).run, 3, 'hands sat out in between do not matter');
+  assert.equal(countHand(t, 40, 0).run, 2, 'a push neither adds nor ends it');
+  assert.equal(countHand(countHand(t, 40, 0), 41, 100).run, 3);
+  assert.equal(countHand(t, 40, -5).run, 0);
+});
+
+test('a new shoe starts over, the run carries on, another table is a clean slate', () => {
+  const t = deal(shoeFor(null, 12, 3), [100, 100, 100, 100]);
+  assert.equal(shoeFor(t, 12, 3), t);
+  const next = shoeFor(t, 12, 4);
+  assert.deepEqual([next.n, next.net, next.run, next.best, next.hand], [0, 0, 4, 0, 4]);
+  assert.deepEqual((({ run, best }) => [run, best])(deal(next, [100, 100])), [6, 2], 'the best run is this shoe\'s own');
+  assert.equal(deal(next, [0, 100]).best, 1, 'a push does not add to it');
+  assert.deepEqual([shoeFor(t, 13, 3).run, shoeFor(t, 13, 3).hand], [0, 0]);
+});
+
+test('a big win is measured against my own usual bet', () => {
+  assert.equal(isBig(300, [100, 100, 5000]), true);
+  assert.equal(isBig(200, [100]), false, 'a plain double is not');
+  assert.equal(isBig(1500, [1000, 1000, 100]), false, 'over 1,000, but a usual blackjack for them');
+  assert.equal(isBig(30, [10, 10, 10]), true);
+  assert.equal(isBig(-500, [10]), false);
+});
+
+test('Picky: ten lines each for win, lose, push, blackjack and bust, none twice in a shoe', () => {
+  const none = { status: null, rival: null };
+  for (const k of ['win', 'lose', 'push', 'blackjack', 'bust']) {
+    const n = (QUIPS[k].any || QUIPS[k]).length, used = [];
+    assert.ok(n >= 10, `${k}: ${n}`);
+    const said = Array.from({ length: n }, () => freshLine(QUIPS[k], used, none));
+    assert.equal(new Set(said).size, n, k);
+    assert.ok(said.every(Boolean));
+    assert.equal(freshLine(QUIPS[k], used, none), '', `${k}: out of lines, not a repeat`);
+  }
+});
+
+test('dealers call the bust they have, and a run of 5, 7 or 10 without promising anything', () => {
+  DEALERS.forEach((d, i) => {
+    assert.ok(!Object.values(d.lines).flat().some(l => /twenty-(two|three|four|five|six)/i.test(l)), `${d.name} has a fixed bust total`);
+    assert.ok(d.lines.run.length, d.name);
+    for (const l of d.lines.run) assert.doesNotMatch(l, /\b(hot|due|lucky|streak|keep)\b/i, l);
+    for (let h = 0; h < 20; h++) assert.doesNotMatch(line(i, 'bust', h, { N: 'Twenty-five' }) + line(i, 'run', h, { run: 'five', Run: 'Five' }), /[{}]/);
+  });
+});
+
+test('the house edges in the rules are the exact ones, 6 decks', () => {
+  const left = Array(52).fill(6);
+  let pp = 0, t3 = 0;
+  for (let a = 0; a < 52; a++) { const wa = left[a]--;
+    for (let b = 0; b < 52; b++) { const wb = wa * left[b]--; const p = perfectPairs(a, b); pp += wb * (p ? PP_PAYS[p] : -1);
+      for (let c = 0; c < 52; c++) { const k = twentyOnePlus3(a, b, c); t3 += wb * left[c] * (k ? T3_PAYS[k] : -1); }
+      left[b]++; }
+    left[a]++; }
+  const edge = (sum, n) => (-100 * sum / n).toFixed(1);
+  const ui = readFileSync(fileURLToPath(new URL('../../js/casino/blackjack.js', import.meta.url)), 'utf8');
+  assert.match(ui, new RegExp(`Perfect Pairs \\([^)]*house edge ${edge(pp, 312 * 311)}%\\)`));
+  assert.match(ui, new RegExp(`21\\+3 \\([^)]*house edge ${edge(t3, 312 * 311 * 310)}%\\)`));
 });
