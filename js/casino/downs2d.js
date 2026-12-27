@@ -849,10 +849,10 @@ export class Broadcast {
     const st = standings(plan, t), lead = m[st[0] - 1];
     // camera: the leaders plus my horse when it's in it
     const focus = st.slice(0, 3).map(n => m[n - 1]);
-    for (const n of A.horsesMine) if (lead - m[n - 1] < 28) focus.push(m[n - 1]);
+    for (const n of A.horsesMine) if (lead - m[n - 1] < 18) focus.push(m[n - 1]);
     const lo = Math.min(...focus), span = lead - lo + 5.5;
     const zmax = W <= 480 ? 29 : 32;
-    let zT = Math.max(10, Math.min(zmax, (W * 0.84) / (span + 2.6)));
+    let zT = Math.max(W <= 480 ? 14 : 16, Math.min(zmax, (W * 0.84) / (span + 2.6)));
     let mT = (lead + lo) / 2 + 0.8;
     const vT = sp[st[0] - 1] * (t > t0 + 0.5 ? 0.9 : 0.98);
     if (rt < 1.4) zT = mix(c.zoom, zT, smooth(rt / 1.4));
