@@ -1,7 +1,7 @@
 #!/bin/bash
-# Picky Punishment, Margin Call, the $100 Million Club and Too Big to Fail (docs/casino.md), on production. At once, no deploy.
+# Picky Punishment, Margin Call, the $100 Million Club, Too Big to Fail and Grudge Match (docs/casino.md), on production. At once, no deploy.
 #   tools/casino/friends.sh status                                        what's on, and how much each has been used
-#   tools/casino/friends.sh on | off punish|margin|club100|bailout        off = the page never mentions it; nothing anybody has is touched
+#   tools/casino/friends.sh on | off punish|margin|club100|bailout|grudge off = the page never mentions it; nothing anybody has is touched
 #   (off club100 while somebody is inside: they're on the $10 Million Club floor at the next read)
 # FRIENDS_DB=postgres://... runs it on another database (tests).
 set -euo pipefail
@@ -15,11 +15,12 @@ run() {
   rm -f "$f"
 }
 case "${1:-status}" in
-  on|off) [[ "${2:-}" =~ ^(punish|margin|club100|bailout)$ ]] || { sed -n '2,6p' "$0"; exit 1; }
+  on|off) [[ "${2:-}" =~ ^(punish|margin|club100|bailout|grudge)$ ]] || { sed -n '2,6p' "$0"; exit 1; }
     run "update public.casino_extras_cfg set enabled = $([[ $1 == on ]] && echo true || echo false) where part = '$2' returning part, enabled" ;;
   status) run "select 'switch' as what, part as name, case when enabled then 'on' else 'off' end as value from public.casino_extras_cfg
       union all select 'margin calls', status, count(*)::text from public.casino_margin group by status
       union all select 'bailouts', pick, count(*) || ' tried, ' || count(*) filter (where won) || ' worked' from public.casino_bailouts group by pick
+      union all select 'grudge matches', coalesce(how, case when off_at is not null then 'called off' when ends_at < now() then 'ran out' else 'open' end), count(*) || ', ' || count(b) || ' taken' from public.casino_grudges group by 2
       union all select 'member', 'No. ' || no, public.casino_name(user_id) from public.casino_club100 where no is not null
       union all select 'punishments', 'shown', count(shown_at)::text from public.casino_broke_nights order by 1, 2" ;;
   *) sed -n '2,6p' "$0"; exit 1 ;;

@@ -189,13 +189,13 @@
     #cz-casino > * { order: 20; }   /* the floor feed and the rest stay below the game */
     #cz-casino > .cz-hero { order: 0; } #cz-casino > .cz-tabs { order: 1; }
     #cz-casino > #cz-room { order: 2; } #cz-casino > #cz-room:has(.is-door) { order: 7; }
-    #cz-casino > :is(#cz-escape, #cz-offers, #cz-ten) { order: 3; } #cz-casino > .czb-night { order: 4; }
+    #cz-casino > :is(#cz-escape, #cz-offers, #cz-ten, #cz-grudge) { order: 3; } #cz-casino > .czb-night { order: 4; }
     #cz-casino > .hv-card { order: 5; width: 100%; max-width: none; margin: 0 0 .75rem; }   /* Santa's card (js/holidayVideo.js) */
     #cz-casino > .cz-rooms-h { order: 6; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, #cz-club100-door) { order: 7; }
     #cz-casino > .czd-banner { order: 8; } #cz-casino > #cz-lord { order: 9; } #cz-casino > :is(#cz-jackpots, #cz-records) { order: 10; }
     #cz-casino > #cz-playing { order: 11; } #cz-casino > .cz-panel { order: 12; }
     body[data-cz-tab="leaderboard"] #cz-casino > .cz-feed { order: 11; margin: 0 0 .75rem; }   /* in the lobby, what just happened comes before the board */
-    body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-escape, #cz-offers, #cz-ten, #cz-records, #cz-room, .cz-rooms-h, #cz-vip-door, #cz-tenm-door, #cz-club100-door, .czd-banner, .czb-night, .hv-card) { display: none !important; }
+    body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-escape, #cz-offers, #cz-ten, #cz-grudge, #cz-records, #cz-room, .cz-rooms-h, #cz-vip-door, #cz-tenm-door, #cz-club100-door, .czd-banner, .czb-night, .hv-card) { display: none !important; }
     /* The way into the other rooms: one list, one row each (highroller.js, vegas.js, tenm.js). */
     .cz-rooms-h { margin: .25rem 0 .4rem; font: 500 .8rem/1 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--cz-muted); }
     #cz-casino:not(:has(.is-door)) > .cz-rooms-h { display: none; }
@@ -236,6 +236,7 @@
       /* chips riding: that goes first, the chest tag comes back after the round */
       body[data-cz-tab] .cz-bal:has(#cz-riding:not([hidden])) .czs-flame { display: none; }
       .czs-flame .czs-long { display: none; }
+      .cz-bal:has(.cg-pill) .czs-flame:not(.cg-pill) { display: none; }   /* a match on: its score has the spot */
       .cz-here { position: relative; }
       .cz-here::after { content: ""; position: absolute; inset: -8px -10px; }
       /* a long room name ("Picky's Casino Las Vegas") next to a long balance: two lines at most */
@@ -347,6 +348,7 @@
         <div id="cz-offers" data-testid="casino-offers" hidden></div>
 
         <section id="cz-ten" class="cw-ten" data-testid="casino-ten" hidden></section>
+        <section id="cz-grudge" class="cg" data-testid="casino-grudge" hidden></section>
         <section id="cz-records" class="cw-rec" data-testid="casino-records" hidden></section>
 
         <h2 class="cz-rooms-h">Other rooms</h2>
