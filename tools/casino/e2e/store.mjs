@@ -5,7 +5,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { config, makeUser, session, rpcAs } from './lib.mjs';
 const cfg = config('local'), PG = process.env.CASINO_PG, root = new URL('../../..', import.meta.url).pathname;
@@ -28,9 +28,9 @@ sql(`create schema if not exists extensions; create extension if not exists pgcr
 
 // ---- the made-up shop
 const shop = { products: [], hooks: [], calls: [] }, how = {};
-const variants = [...['Forest', 'Black', 'White', 'Red'].flatMap((c, i) => ['S', 'M', 'L', 'XL', '2XL', '3XL', '11oz', '15oz', '3″ × 3″', 'One size'].map((s, j) => ({ id: 100 * i + j + 1, title: `${c} / ${s}`, options: { color: c, size: s } })))];
-const area = { 12: [4500, 5400], 68: [2475, 1155], 1447: [1200, 675], 400: [900, 900] };
-const cost = id => ({ 12: 1129, 68: 644, 1447: 1612, 400: 142 }[id] * (how.dear === id ? 3 : 1));
+const variants = [...['Forest', 'Black', 'White', 'Red', 'Natural', 'Navy', 'Maroon'].flatMap((c, i) => ['S', 'M', 'L', 'XL', '2XL', '3XL', '11oz', '15oz', '3″ × 3″', 'One size'].map((s, j) => ({ id: 100 * i + j + 1, title: `${c} / ${s}`, options: { color: c, surface: c, size: s } })))];
+const area = { 12: [4500, 5400], 49: [3852, 4398], 77: [3531, 2352], 68: [2475, 1155], 479: [2327, 1086], 1447: [1200, 675], 400: [900, 900] };
+const cost = id => ({ 12: 1129, 49: 1787, 77: 2158, 68: 644, 479: 711, 1447: 1612, 400: 142 }[id] * (how.dear === id ? 3 : 1));
 const send = async (o, type, key = shop.hooks[0]?.secret, change = b => b) => {
   const h = shop.hooks.find(x => x.topic === type); if (!h || how.silent) return null;
   const body = JSON.stringify({ id: 'x', type, created_at: '2026-12-26', resource: { id: o.id, type: 'order', data: { shop_id: 777 } } });
@@ -95,7 +95,7 @@ const run = (args, l) => new Promise(d => { const c = spawn('node', [join(root, 
   let t = ''; for (const s of [c.stdout, c.stderr]) s.on('data', x => { t += x; }); c.on('close', code => d({ code, t })); });
 const isOpen = () => sql("select store or open from casino_lounge_cfg") === 't';
 const fails = async (what, h, re, l) => { Object.assign(how, h); const r = await run(['go'], l); for (const k of Object.keys(h)) delete how[k]; items(); ok(r.code === 1 && re.test(r.t) && !isOpen(), `${what}: it stops and stays closed. ${r.t.trim().split('\n').pop()}`); };
-const many = (process.env.STORE_ITEMS ? 4 : 3);
+const many = process.env.STORE_ITEMS ? JSON.parse(readFileSync(process.env.STORE_ITEMS, 'utf8')).items.length : 3;
 try {
   if (!process.env.STORE_ITEMS) {
     how.channel = 'disconnected'; let l = await run(['load', 'shirt']); const first = shop.products[0]?.id;
