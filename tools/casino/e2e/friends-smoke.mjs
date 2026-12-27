@@ -45,6 +45,18 @@ try {
   await sql(`do $$ begin ${zero} update casino_runs set hundred = true, ten = false where user_id = '${id}'; end $$`);
   await go(); await T('bailout-president').waitFor({ timeout: 20000 }); await shot('live-bailout'); ok((((await T('bailout').innerText()).match(/20%/g)) || []).length === 5, 'Too Big to Fail: five picks, 20% each');
   await sql(`select casino_bailout_take('${id}', 'president', false)`); await go(); await T('bailout-ok').waitFor({ timeout: 25000 }); await shot('live-bailout-lost'); await T('bailout-ok').click(); ok((await call('casino_status')).balance === 0, 'it did not work: still zero');
+  // a Grudge Match against a second throwaway player (the two only ever meet each other). Rounds go in with nothing paid, so no record moves.
+  const w = await makeUser(cfg, 2), sw = await session(cfg, w), rounds = (who, vals) => sql(`do $$ begin ${vals.map(x => `perform casino_result_log('${who}', 'slots', 'classic', 1000, 0, '{"pay": ${(x + 1) * 1000}}');`).join(' ')} end $$`);
+  await rpcAs(cfg, sw, 'casino_enter'); const first = await rpcAs(cfg, sw, 'casino_grudge_state');
+  if (first.on) {
+    const team = first.players.find(x => /^zz /.test(x.name))?.team; ok(first.players.length === 1 && team, 'grudge: a test player only sees the other one');
+    await rpcAs(cfg, sw, 'casino_grudge_start', { p_team: team, p_game: 'slots', p_line: 1 }); await rounds(w.id, [-1, -1, -1, 4, -1, -1, 0, -1, -1, 1]);
+    await sql(`do $$ begin perform casino_apply('${id}', 'slots', 5000, '{"bet":1}'); end $$`);
+    await go(); const G = x => page.getByTestId(`grudge-${x}`); await G('pass').waitFor({ timeout: 20000 });
+    ok(/wants you: ten spins on the slots/.test(await G('line').innerText()), await G('line').innerText()); await shot('live-grudge'); await G('go').click(); await G('card').waitFor({ timeout: 15000 }); ok((await page.locator('.cg-cells .down').count()) === 10, 'their card is face down'); await shot('live-grudge-card'); await G('play').click();
+    await rounds(id, [-1, -1, -1, -1, 9, -1, -1, -1, -1, -1]); await go(); await G('see').waitFor({ timeout: 20000 }); await G('see').click(); await page.waitForFunction(() => document.querySelector('[data-testid="grudge-end"] strong'), null, { timeout: 15000 }); await shot('live-grudge-won');
+    ok(/tie|you win|wins/i.test(await G('end').innerText()) && (await rpcAs(cfg, sw, 'casino_grudge_state')).recent[0].how === 'score', `both cards: ${(await G('end').innerText()).replace(/\s+/g, ' ')}`);
+  } else console.log('NOTE grudge is off');
   ok(!page._errors.length, `page errors: ${page._errors.join(' | ')}`);
 } catch (e) { ok(false, String(e?.message || e)); } finally { console.log(await cleanup(cfg)); await b.close(); }
 process.exit(bad ? 1 : 0);

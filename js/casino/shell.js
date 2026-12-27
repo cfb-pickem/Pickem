@@ -457,6 +457,7 @@ function wireBroke() {
 // <i> is the part that goes when there's one short line for it (a phone with somebody else here).
 const ROOM_TITLES = { main: "<i>Picky's </i>Losers Casino", high: 'High Roller Room', vegas: "<i>Picky's Casino </i><span>Las Vegas</span>",
   evil: "Evil Picky's<i> Casino</i>", tenm: '<i>The </i>$10 Million Club', club100: '<i>The </i>$100 Million Club' };
+let grudge = null;   // grudge.js: loads only while Grudge Match is on
 let palace = null;   // palace.js: loads for ten million or more, nobody else
 function tierUpdate(d, opts) {
   if (!d) return;
@@ -472,6 +473,7 @@ function tierUpdate(d, opts) {
   vipUpdate(d, casinoApi, opts);
   tenmUpdate(d, casinoApi, opts);
   if (d.club100 || d.room === 'club100' || palace) (palace ||= import('./palace.js')).then(m => m.palaceUpdate(d, casinoApi, opts)).catch(() => { palace = null; });
+  if (d.grudge != null || grudge) (grudge ||= import('./grudge.js')).then(m => m.grudgeUpdate(d, casinoApi)).catch(() => { grudge = null; });
   punishUpdate(d, casinoApi);
   marginUpdate(d, casinoApi);
 }

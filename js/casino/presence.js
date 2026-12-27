@@ -453,6 +453,8 @@ export function startPresence(casino, { openTab }) {
   function nudge(name) {
     try { if (ch && rtOk) ch.send({ type: 'broadcast', event: 'join', payload: { to: name } }); } catch (_) { /* their poll catches up */ }
   }
+  // Grudge Match (grudge.js): something changed in a match with them, so their page looks
+  casino.nudge = name => { try { if (ch && rtOk) ch.send({ type: 'broadcast', event: 'grudge', payload: { to: name } }); } catch (_) { /* their next minute catches up */ } };
   // "come sit with me": only a name goes out. The other side finds my table by itself.
   function invite(name) {
     invited.set(name, Date.now());
@@ -492,6 +494,7 @@ export function startPresence(casino, { openTab }) {
       });
       ch.on('presence', { event: 'join' }, ({ key, newPresences }) => { if (key !== me.uid) walkIn(newPresences && newPresences[0]); });
       ch.on('broadcast', { event: 'join' }, ({ payload: p }) => { if (p && p.to && p.to === me.name) tick(); });
+      ch.on('broadcast', { event: 'grudge' }, ({ payload: p }) => { if (p && p.to && p.to === me.name) document.dispatchEvent(new CustomEvent('casino:grudge')); });
       ch.on('broadcast', { event: 'invite' }, ({ payload: p }) => { if (p && p.to && p.to === me.name && p.from) invitedBy(String(p.from)); });
       ch.subscribe(status => {
         if (status === 'SUBSCRIBED') { rtOk = true; track(); schedule(); }
