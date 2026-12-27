@@ -19,6 +19,7 @@ import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
 import { startWall } from './wall.js';
 import { punishUpdate } from './punish.js';
+import { marginUpdate, marginDue, refill, refillLine, BAILED } from './margin.js';
 import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
@@ -299,7 +300,7 @@ async function roundOver(afterRound, now = false) {
     showLord(st.lord);
     applyPhrase(st.phrase);
     tierUpdate(st.diamond, { settled: true, afterRound, riding: st.riding });
-    if (Number(st.balance) === 0 && Number(st.riding) === 0) openBroke();
+    if (Number(st.balance) === 0 && Number(st.riding) === 0 && !marginDue()) openBroke();
   } catch (e) {
     console.warn('casino status failed:', e);
     state.statusFails = (state.statusFails || 0) + 1;
@@ -369,8 +370,9 @@ function openBroke() {
   m.hidden = false;
   $('cz-broke-err').textContent = '';
   $('cz-broke-how').textContent = isDiamond()
-    ? 'Zero Picky Bucks. Impressive, even for a Diamond. No typing for you: tap the statement to certify it and Picky spots you 1,000.'
-    : 'Zero Picky Bucks. Impressive, even for you. Picky will spot you 1,000 if you type this, word for word:';
+    ? `Zero Picky Bucks. Impressive, even for a Diamond. ${refillLine(refill())}, no typing: tap the statement to certify it.`
+    : `Zero Picky Bucks. Impressive, even for you. ${refillLine(refill())} if you type this, word for word:`;
+  $('cz-broke-go').textContent = `Beg for ${fmt(refill())}`;
   const input = $('cz-broke-input');
   input.value = '';
   if (!isDiamond()) setTimeout(() => input.focus(), 50);
@@ -389,7 +391,7 @@ function brokeAnswer(r, err) {
     if (r.diamond && r.diamond.unlocked && !r.diamond.seen) {
       tierUpdate(r.diamond);   // the 225th: the Diamond reveal is the confetti
     } else {
-      say(`Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. ${quip(RELOAD_TAIL)}`);
+      say(Number(r.balance) > 1000 ? `${BAILED}: ${fmt(r.balance)}. ${lordName()} is still a genius.` : `Correct. ${lordName()} is a genius. Here is 1,000 Picky Bucks. ${quip(RELOAD_TAIL)}`);
     }
   } else if (r.reason === 'phrase') {
     $('cz-broke-err').textContent = state.lord
@@ -452,12 +454,14 @@ function tierUpdate(d, opts) {
   vipUpdate(d, casinoApi, opts);
   tenmUpdate(d, casinoApi, opts);
   punishUpdate(d, casinoApi);
+  marginUpdate(d, casinoApi);
 }
 
 const casinoApi = {
   fresh: true,   // the games check this: no flag = an old cached shell (fresh.js)
   rpc, setBalance, say, toast, notify,
   roundOver: () => roundOver(true),
+  sync: () => roundOver(),   // not after a round: read it all again
   intoView: node => gameIntoView(node),   // phones: a table that needs the whole screen, right under the tabs
   held: () => vipHolding(),   // a Vegas throw-out is waiting on the hand: tables keep the last view up
   balance: () => till.balance(),
