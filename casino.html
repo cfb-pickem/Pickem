@@ -190,13 +190,13 @@
     #cz-casino > * { order: 20; }   /* the floor feed and the rest stay below the game */
     #cz-casino > .cz-hero { order: 0; } #cz-casino > .cz-tabs { order: 1; }
     #cz-casino > #cz-room { order: 2; } #cz-casino > #cz-room:has(.is-door) { order: 7; }
-    #cz-casino > :is(#cz-escape, #cz-offers, #cz-ten, #cz-grudge) { order: 3; } #cz-casino > .czb-night { order: 4; }
+    #cz-casino > :is(#cz-escape, #cz-offers, #cz-tower, #cz-ten, #cz-grudge) { order: 3; } #cz-casino > .czb-night { order: 4; }
     #cz-casino > .hv-card { order: 5; width: 100%; max-width: none; margin: 0 0 .75rem; }   /* Santa's card (js/holidayVideo.js) */
     #cz-casino > .cz-rooms-h { order: 6; } #cz-casino > #cz-stories { order: 5; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, #cz-club100-door) { order: 7; }
     #cz-casino > .czd-banner { order: 8; } #cz-casino > #cz-lord { order: 9; } #cz-casino > :is(#cz-jackpots, #cz-records) { order: 10; }
     #cz-casino > #cz-playing { order: 11; } #cz-casino > .cz-panel { order: 12; }
     body[data-cz-tab="leaderboard"] #cz-casino > .cz-feed { order: 11; margin: 0 0 .75rem; }   /* in the lobby, what just happened comes before the board */
-    body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-escape, #cz-offers, #cz-ten, #cz-grudge, #cz-records, #cz-stories, #cz-room, .cz-rooms-h, #cz-vip-door, #cz-tenm-door, #cz-club100-door, .czd-banner, .czb-night, .hv-card) { display: none !important; }
+    body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-escape, #cz-offers, #cz-tower, #cz-ten, #cz-grudge, #cz-records, #cz-stories, #cz-room, .cz-rooms-h, #cz-vip-door, #cz-tenm-door, #cz-club100-door, .czd-banner, .czb-night, .hv-card) { display: none !important; }
     /* The way into the other rooms: one list, one row each (highroller.js, vegas.js, tenm.js). */
     .cz-rooms-h { margin: .25rem 0 .4rem; font: 500 .8rem/1 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--cz-muted); }
     #cz-casino:not(:has(.is-door:not(.st-door))) > .cz-rooms-h { display: none; }
@@ -345,6 +345,8 @@
 
         <div id="cz-room" class="cz-room" data-testid="casino-room-bar"></div>
 
+        <section id="cz-tower" data-testid="casino-tower" aria-label="Picky Tower" hidden></section>
+
         <div id="cz-playing" class="czj-strip" data-testid="casino-playing" aria-label="Playing now" aria-live="polite"></div>
 
         <div id="cz-escape" hidden></div>
@@ -449,9 +451,9 @@
         'js/casino/diamond.js', 'js/casino/escape.js', 'js/casino/fresh.js', 'js/casino/fx.js', 'js/casino/grudge.js', 'js/casino/highroller.js', 'js/casino/history.js', 'js/casino/hold.js', 'js/casino/notice.js',
         'js/casino/holdem.js', 'js/casino/holdemLogic.js', 'js/casino/jackpot.js', 'js/casino/leaderboard.js', 'js/casino/live.js',
         'js/casino/machines.js', 'js/casino/margin.js', 'js/casino/marginTable.js', 'js/casino/markets.js', 'js/casino/marketsLogic.js', 'js/casino/offers.js', 'js/casino/offerRoulette.js', 'js/casino/pace.js', 'js/casino/palace.js', 'js/casino/palaceLines.js', 'js/casino/poker.js', 'js/casino/pokerLogic.js',
-        'js/casino/presence.js', 'js/casino/pulse.js', 'js/casino/punish.js', 'js/casino/racing.js', 'js/casino/downs2d.js', 'js/casino/downs3d.js', 'js/casino/downsCam.js', 'js/casino/downsFlat.js', 'js/casino/downsFolk.js', 'js/casino/downsGround.js', 'js/casino/downsHorse.js', 'js/casino/downsLens.js', 'js/casino/downsTrack.js', 'js/casino/downsWorld.js', 'js/casino/raceSound.js', 'js/casino/raceVoice.js', 'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/racingLogic.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js',
+        'js/casino/presence.js', 'js/casino/rank.js', 'js/casino/prizes.js', 'js/casino/tower.js', 'js/casino/tax.js', 'js/casino/ladder.js', 'js/casino/pulse.js', 'js/casino/punish.js', 'js/casino/racing.js', 'js/casino/downs2d.js', 'js/casino/downs3d.js', 'js/casino/downsCam.js', 'js/casino/downsFlat.js', 'js/casino/downsFolk.js', 'js/casino/downsGround.js', 'js/casino/downsHorse.js', 'js/casino/downsLens.js', 'js/casino/downsTrack.js', 'js/casino/downsWorld.js', 'js/casino/raceSound.js', 'js/casino/raceVoice.js', 'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/racingLogic.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js',
         'js/casino/rouletteLogic.js', 'js/casino/scorebug.js', 'js/casino/shell.js', 'js/casino/slip.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/sportsbook.js', 'js/casino/sportsLogic.js', 'js/casino/standing.js',
-        'js/casino/rank.js', 'js/casino/story.js', 'js/casino/storyCast.js', 'js/casino/storyDoor.js', 'js/casino/storyGl.js', 'js/casino/storyKit.js', 'js/casino/storyLogic.js', 'js/casino/storyMap.js', 'js/casino/storyOdds.js', 'js/casino/storyPlay.js', 'js/casino/storySet.js', 'js/casino/storySound.js', 'js/casino/storyStage.js',
+        'js/casino/story.js', 'js/casino/storyCast.js', 'js/casino/storyDoor.js', 'js/casino/storyGl.js', 'js/casino/storyKit.js', 'js/casino/storyLogic.js', 'js/casino/storyMap.js', 'js/casino/storyOdds.js', 'js/casino/storyPlay.js', 'js/casino/storySet.js', 'js/casino/storySound.js', 'js/casino/storyStage.js',
         'js/casino/caperActs.js', 'js/casino/caperBook.js', 'js/casino/caperCast.js', 'js/casino/caperPlay.js', 'js/casino/caperSets.js', 'js/casino/caperShow.js',
         'js/casino/huntActs.js', 'js/casino/huntBook.js', 'js/casino/huntPlay.js', 'js/casino/huntSets.js', 'js/casino/huntShow.js', 'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/title.js', 'js/casino/travel.js', 'js/casino/ui.js', 'js/casino/vegas.js',
         'js/casino/videoslots.js', 'js/casino/vpVariants.js', 'js/casino/wall.js', 'js/casino/ten.js',

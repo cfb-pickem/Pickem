@@ -32,7 +32,8 @@ const part = {
   async door() {
     const A = await player(0); sql('update casino_club100 set no = null'); sql("create or replace function casino_is_test(p_uid uuid) returns boolean language sql stable as 'select false'");
     have(A, 100000000); const p = await phone(A);
-    await T(p, 'club100-enter').waitFor({ timeout: 20000 }); ok(await wide(p), 'the open gates fit'); await T(p, 'club100-door').scrollIntoViewIfNeeded(); await shot(p, 'club-door-open');
+    await T(p, 'club100-enter').waitFor({ timeout: 20000 }); await T(p, 'coronation-ok').click({ timeout: 25000 }).catch(() => {}); await T(p, 'tenm-tease-ok').click({ timeout: 6000 }).catch(() => {});   // the richest one in here is the Lord too: that comes first
+    ok(await wide(p), 'the open gates fit'); await T(p, 'club100-door').scrollIntoViewIfNeeded(); await shot(p, 'club-door-open');
     await T(p, 'club100-enter').click(); await T(p, 'palace-arrival').waitFor({ timeout: 10000 });
     for (const [t, n] of [[900, 1], [2100, 2], [1700, 3]]) { await p.waitForTimeout(t); await shot(p, `club-arrive-${n}`); }
     await T(p, 'palace-ok').waitFor({ timeout: 9000 }); ok(await T(p, 'palace-ok').evaluate(x => { const r = x.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'the plaque fits'); await shot(p, 'club-arrive-4');

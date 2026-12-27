@@ -1,4 +1,4 @@
--- The story games (20261231020000). Run: tools/casino/run.sh story
+-- The story games (20261231040000). Run: tools/casino/run.sh story
 --   1. off = nothing goes in; a tester may; only the page's four functions are callable
 --   2. EVERY choice in EVERY scene, night and set of gear is worth exactly what's held (96% of it on the first one), to the seventh decimal
 --   3. a bet: the club's door and its limits, 100 and up, one run at a time, it rides, no bonus for anybody

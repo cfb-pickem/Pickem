@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { STORIES } from '../../js/casino/storyOdds.js';
 
-export const STORY_FILE = fileURLToPath(new URL('../../supabase/migrations/20261231020000_casino_story.sql', import.meta.url));
+export const STORY_FILE = fileURLToPath(new URL('../../supabase/migrations/20261231040000_casino_story.sql', import.meta.url));
 export const embedded = sql => JSON.parse(sql.match(/-- STORY-JSON\n  select \$story\$(.*)\$story\$::jsonb/s)[1]);
 if (import.meta.url === `file://${process.argv[1]}`) {
   const sql = readFileSync(STORY_FILE, 'utf8');

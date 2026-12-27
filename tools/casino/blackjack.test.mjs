@@ -1,6 +1,7 @@
 // node --test tools/casino/blackjack.test.mjs
 // Runs the SAME vectors as tools/casino/sql/blackjack.test.sql (parsed out of
 // that file) against js/casino/blackjackLogic.js, plus a few JS-only checks.
+import { LADDER, tableLevel } from '../../js/casino/ladder.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -138,8 +139,10 @@ test('card labels', () => {
 // on screen must match what the engine does.
 test('felt rule text matches the engine; no dead UI copy', () => {
   const ui = readFileSync(fileURLToPath(new URL('../../js/casino/blackjack.js', import.meta.url)), 'utf8');
-  const rules = ui.match(/const RULES = ([\s\S]*?);\n/)[1];
-  assert.match(rules, /stands on soft 17/);
+  const rulesText = new Function('LADDER', 'tableLevel', `return ${ui.match(/const rulesText = ([\s\S]*?);\n/)[1]}`)(LADDER, tableLevel), rules = rulesText({ s17: true, surrender: true });
+  assert.match(rules, /stands on soft 17/); assert.match(rules, /house edge is 0\.34% if you play it right\./);
+  const club = rulesText({ s17: false, surrender: false });   // the $100 Million Club's own table (ladder.js)
+  assert.match(club, /Dealer hits soft 17/); assert.match(club, /No surrender/); assert.match(club, /0\.63% if you play it right, 0\.34% on the main floor/);
   assert.deepEqual(dealerPlay([0, 5], [9]), [0, 5], 'dealer stands on soft 17, as the felt says');
   assert.match(rules, /Blackjack pays 3:2/);
   assert.equal(settleHand({ cards: [0, 12], bet: 100 }, [9, 7]).payout, 250);

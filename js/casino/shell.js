@@ -18,6 +18,7 @@ import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
 import { startWall } from './wall.js';
+import { startTower } from './tower.js';
 import startStories from './storyDoor.js';
 import { punishUpdate } from './punish.js';
 import { marginUpdate, marginDue, refill, refillLine, BAILED } from './margin.js';
@@ -74,8 +75,7 @@ export const IDLE_LINES = {
   any: ['Welcome back. The house always wins, and today the house is me.',
     'Playoff team or not, in here everybody loses. Feels like home, right?'],
   out: ['Every chip you lose here is one less excuse you can make next season.',
-    'Picky Bucks are worth exactly what your picks were worth: nothing.',
-    'Bet big. You have nothing left to lose. Literally, standings-wise.'],
+    'Picky Bucks are worth exactly what your picks were worth: nothing.'],
   in: ['A playoff team in the Losers Casino. Save some of that luck for the playoffs.',
     'Shouldn\'t you be studying lines? {rival} is.'],
 };
@@ -715,6 +715,7 @@ export async function startCasino() {
   import('./escape.js').then(m => m.default($('cz-escape'), casinoApi)).catch(() => {});   // one player's card: never breaks the floor
   startDaily(casinoApi);
   startBowls(casinoApi);
+  startTower(casinoApi);
   startWall(casinoApi, { openTab });
   startStories(casinoApi, $('cz-stories'));
   jackpotBoard($('cz-jackpots'), { testid: 'casino-jackpots', bet: () => state.minBet || 1 });   // the pair the room's smallest bet plays for

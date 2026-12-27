@@ -33,6 +33,8 @@
 import { supabase } from '../supabaseClient.js';
 import { every, BACKGROUND_MS } from './pulse.js';
 import { face, injectLiveCss } from './live.js';
+import { plate, tierOf, TIERS } from './rank.js';
+import { prizeCalled } from './prizes.js';
 
 const GAME = { blackjack: 'Blackjack', race: 'the races', holdem: "Hold'em", slots: 'the slots', poker: 'video poker' };
 const TABLE = { blackjack: 'Blackjack table', race: 'race table', holdem: "Hold'em table" };
@@ -249,7 +251,7 @@ export function startPresence(casino, { openTab }) {
     const btn = askBtn(p, out, 'casino-join');
     return `<span class="czj-who${p.room === 'high' ? ' is-high' : ''}" data-testid="casino-playing-row" data-name="${esc(p.name)}"`
       + `>${face(p.name, { inner: '<i class="czj-live" aria-hidden="true"></i>' })}`
-      + `<span><b>${esc(p.name)}</b> <span class="czj-where">${esc(whatLine(p))}</span></span>${btn}</span>`;
+      + `<span><b>${plate(p.name)}</b> <span class="czj-where">${esc(whatLine(p))}</span></span>${btn}</span>`;
   }
 
   // ---------- the tables playing now, in the game's own screen ----------
@@ -329,6 +331,7 @@ export function startPresence(casino, { openTab }) {
         : '<span class="czj-none">Nobody else in the casino right now.</span>'));
     }
     if (hero) hero.classList.toggle('has-here', ps.length > 0);
+    document.dispatchEvent(new CustomEvent('casino:floor', { detail: ps.map(p => p.name) }));   // tower.js: who's lit up
     here.dataset.live = rtOk ? '1' : '0';   // Realtime presence up (tests, debugging)
     put(here, ps.length
       ? `<span class="czh-dot" aria-hidden="true"></span><span class="czh-avs">${ps.slice(0, 4).map(p => face(p.name)).join('')}</span>`
@@ -495,7 +498,9 @@ export function startPresence(casino, { openTab }) {
     if (!synced || !p.name || p.name === me.name || walked.has(p.name)) return;
     walked.add(p.name);
     try { sessionStorage.setItem(walkKey, JSON.stringify([...walked])); } catch (_) { /* private mode */ }
-    casino.notify({ key: `walkin:${p.name}`, text: `${p.name} just walked in`, ttl: 2600 });
+    const t = tierOf(p.name);   // the big money gets announced (rank.js)
+    casino.notify(t && t !== 'vegas' ? { key: `walkin:${p.name}`, text: `${t === 'club100' ? '$100M' : '$10M'} Club: ${p.name} just walked in`, tier: t, ttl: 4500 }
+      : { key: `walkin:${p.name}`, text: `${p.name} just walked in`, ttl: 2600 });
   }
   async function connect() {
     try {
@@ -510,6 +515,7 @@ export function startPresence(casino, { openTab }) {
         draw();
       });
       ch.on('presence', { event: 'join' }, ({ key, newPresences }) => { if (key !== me.uid) walkIn(newPresences && newPresences[0]); });
+      ch.on('broadcast', { event: 'prize' }, () => prizeCalled(casino));
       ch.on('broadcast', { event: 'join' }, ({ payload: p }) => { if (p && p.to && p.to === me.name) { if (PANEL[p.seated]) seatedAt(p.seated); tick(); } });
       ch.on('broadcast', { event: 'grudge' }, ({ payload: p }) => { if (p && p.to && p.to === me.name) document.dispatchEvent(new CustomEvent('casino:grudge')); });
       ch.on('broadcast', { event: 'invite' }, ({ payload: p }) => { if (p && p.to && p.to === me.name && p.from) invitedBy(String(p.from)); });
@@ -598,6 +604,8 @@ export function startPresence(casino, { openTab }) {
   };
 
   document.addEventListener('casino:mounted', () => draw());
+  // casino_here only names somebody who has a game open; the tower knows my name in the lobby too, so walking in shows
+  document.addEventListener('casino:ranks', e => { const p = !me.name && e.detail?.people?.find(x => x.me); if (p) { me.name = p.name; track(); } draw(); });
   tick();
   connect();
   addEventListener('hashchange', () => { track(); tick(); });

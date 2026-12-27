@@ -31,7 +31,7 @@
 // kind 'info' | 'reward' | 'offer' (default from the rest), ttl (ms), key (a newer notice
 // with the same key replaces the older one; for routine ones, the kind that's rate
 // limited and totalled), routine (see above; label = the name in the session total),
-// testid (on the line while it shows), onClose(reason). Returns { update(opts), close() }
+// tier 'tenm' | 'club100' (the line in that tier's metal, rank.js), testid (on the line while it shows), onClose(reason). Returns { update(opts), close() }
 // (a routine one's handle has .ticked: did the balance show it).
 // Plain messages ('info') answer a tap, so they show at once; a reward they interrupt
 // goes back to the front of the line.
@@ -60,6 +60,9 @@ const CSS = `
 .czn[data-kind="reward"] .czn-text,.czn[data-kind="offer"] .czn-text{font:500 .84rem/1.2 'Oswald',sans-serif;letter-spacing:.03em}
 .czn-amt{flex:none;font:600 .9rem/1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-win,#7cc48a)}
 .czn-amt:empty{display:none}
+.czn[data-tier]{border-color:var(--tier-lo);background:linear-gradient(178deg,var(--tier-hi) 0 5%,var(--tier) 40%);color:var(--tier-ink)}
+.czn[data-tier] .czn-text{font:600 .88rem/1.2 'Oswald',sans-serif;letter-spacing:.03em}
+.czn[data-tier] :is(.czn-x,.czn-more){color:inherit}
 .czn-more,.czn-clock{flex:none;height:22px;padding:0 .4rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:none;
   color:var(--cz-ivory,#efe8d6);font:500 .66rem/20px 'Oswald',sans-serif;letter-spacing:.04em;white-space:nowrap;cursor:pointer}
 .czn-clock{cursor:default;color:var(--cz-brass-hi,#dfbd6e);font-variant-numeric:tabular-nums}
@@ -256,6 +259,7 @@ function show(n) {
 function paint(again) {
   const n = cur;
   root.dataset.kind = n.kind;
+  if (n.tier) root.dataset.tier = n.tier; else delete root.dataset.tier;
   if (n.testid) root.dataset.testid = n.testid; else root.dataset.testid = 'casino-notice';
   root.querySelector('.czn-text').textContent = n.text || '';
   root.querySelector('.czn-amt').textContent = n.amount != null ? money(n.amount) : '';

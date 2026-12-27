@@ -13,44 +13,26 @@
 //     bars and diamonds pouring down on a win.
 // No chips in here: ui.js builds bets out of tenmItems.js. Reduced motion honored.
 
-import { cinematic, skyline } from './vegas.js';
+import { cinematic } from './vegas.js';
 import { ITEMS, ITEM_SVG, clubTerms } from './tenmItems.js';
 import { showTerms } from './clubs.js';
 import { travel, land, warm } from './travel.js';
+import { LADDER } from './ladder.js';
+import { ranks } from './rank.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// the penthouse (tools/casino/prizes/penthouse.py): the brass plate on the desk is blank, and the member's name goes on it
+const PENTHOUSE = new URL('../../img/tower/club.webp', import.meta.url).href;
 export const TENM_AT = 10000000;
 export const TEASE_TEXT = 'Congratulations... but our $10 Million Club plays with real diamonds instead of chips.';
 export const TENM_GREETING = name => `Welcome to the $10 Million Club, Mr. ${name}. Please don't touch anything. It all costs more than your house.`;
 
-const CHANDELIER = `<svg viewBox="0 0 240 150" width="100%" height="100%" aria-hidden="true">
-  <defs><linearGradient id="tmIce" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#cfefff"/><stop offset="1" stop-color="#8fd3ff"/></linearGradient></defs>
-  <line x1="120" y1="0" x2="120" y2="24" stroke="#e5e7eb" stroke-width="2"/>
-  ${[0, 1, 2, 3].map(r => `<ellipse cx="120" cy="${34 + r * 20}" rx="${40 + r * 22}" ry="${6 + r * 2}" fill="none" stroke="#f1f5f9" stroke-width="1.4" opacity=".8"/>`).join('')}
-  ${Array.from({ length: 26 }, (_, i) => {
-    const r = i % 4, a = (i * 137) % 360, rx = 40 + r * 22;
-    const x = 120 + Math.cos(a * Math.PI / 180) * rx, y = 34 + r * 20 + Math.sin(a * Math.PI / 180) * (6 + r * 2) + 8;
-    return `<path d="M${x.toFixed(1)} ${(y - 6).toFixed(1)} l4 5 l-4 10 l-4 -10 z" fill="url(#tmIce)"/>`;
-  }).join('')}
-  <path d="M106 112 l14 -14 l14 14 l-14 24 z" fill="url(#tmIce)" stroke="#fff" stroke-width="1"/></svg>`;
-
-const TOWER = `<svg viewBox="0 0 60 120" width="100%" height="100%" aria-hidden="true">
-  ${[0, 1, 2, 3].map(r => Array.from({ length: 4 - r }, (_, k) => {
-    const x = 6 + r * 6.5 + k * 13, y = 98 - r * 24;
-    return `<path d="M${x} ${y} l12 0 l-4 10 l-4 0 z M${x + 6} ${y + 10} l0 10 M${x + 2} ${y + 20} l8 0" fill="rgba(255,236,170,.55)" stroke="#fff7d6" stroke-width="1"/>`;
-  }).join('')).join('')}
-  <g class="tm-bubbles">${[12, 24, 36, 48].map((x, i) => `<circle style="animation-delay:${i * 0.4}s" cx="${x}" cy="100" r="1.4" fill="#fff"/>`).join('')}</g></svg>`;
-
-const DEALER = `<svg viewBox="0 0 40 60" width="100%" height="100%" aria-hidden="true">
-  <rect x="8" y="22" width="24" height="34" rx="7" fill="#0b0b0f"/><path d="M16 22 L20 38 L24 22 Z" fill="#fff"/><path d="M16 25 L20 28 L24 25 L20 22 Z" fill="#111"/>
-  <circle cx="20" cy="12" r="9" fill="#e8b98a"/><path d="M11 10 Q20 0 29 10" fill="#1f2937"/><path d="M16 15 Q20 17 24 15" stroke="#3b2412" stroke-width="1.2" fill="none"/></svg>`;
-
 function teaseHtml() {
   return `<div class="tm-modal" data-testid="casino-tenm-tease"><div class="tm-card" role="dialog" aria-modal="true" aria-labelledby="tm-tease-h">
-    <div class="tm-preview" aria-hidden="true"><div class="tm-preview-ch">${CHANDELIER}</div>
+    <div class="tm-preview" aria-hidden="true"><img class="tm-preview-ch" src="${PENTHOUSE}" alt="">
       <div class="tm-preview-row">${ITEMS.map(it => `<i>${ITEM_SVG[it.key]}</i>`).join('')}</div></div>
     <p class="tm-kicker">A word from the management</p>
     <h2 id="tm-tease-h" class="tm-h">The $10 Million Club</h2>
@@ -62,7 +44,7 @@ function teaseHtml() {
 
 let teased = false;
 export function showTenmTease(casino) {
-  if (teased || document.querySelector('[data-testid="casino-tenm-tease"]')) return;
+  if (teased || document.querySelector('[data-testid="casino-tenm-tease"]') || document.querySelector('[data-testid="casino-tenm-enter"],[data-testid="casino-tenm-inside"]')) return;   // already past the door
   teased = true;
   injectOnce();
   const w = document.createElement('div');
@@ -84,7 +66,7 @@ export const SCENES = [
     names: { name: { text: c => `MR. ${String(c.name || '').toUpperCase()}`, size: 9 } } },
 ];
 
-const PLATE_URL = `url('${new URL('../../img/cine/penthouse.webp', import.meta.url).href}')`;
+const PLATE_URL = `url('${PENTHOUSE}')`;
 const PLATE = `<i class="cz-plate" style="background-image:${PLATE_URL}" aria-hidden="true"></i>`;
 const CINE = 'cz-cine-tenm';
 const beenIn = () => { try { return localStorage.getItem(CINE) === '1'; } catch (e) { return false; } };
@@ -115,6 +97,7 @@ async function enterClub(casino, btn, v) {
 }
 
 let wasIn = false;
+let lit = false;   // the lights come up once, on the way in
 let lastKey = '';
 let lastBal = null;
 
@@ -126,7 +109,6 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
   const v = d.vip;
   const inside = d.room === 'tenm';
   document.body.classList.toggle('cz-tenm', inside);
-  decorate(inside);
   if (wasIn && !inside && settled) {
     casino.toast("The $10 Million Club has quietly revoked your membership. The doorman says it's nothing personal.");
     setTimeout(() => land('tenm', 'main'), 2600);
@@ -139,11 +121,17 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
     lastKey = key;
     document.getElementById('cz-tenm-door')?.remove();
     if (inside) {
-      bar.innerHTML = `<div class="tm-inside is-inside" style="--plate:${PLATE_URL}" data-testid="casino-tenm-inside"><i class="tm-dealer" aria-hidden="true">${DEALER}</i>
-        <div><h2 class="tm-h">The $10 Million Club</h2><small>No max bet. Smallest bet: one diamond (100,000). The dealer has seen richer.</small></div>
-        <button type="button" class="chh-out" data-testid="casino-tenm-leave">Main floor</button></div>`;
+      const name = v.name || 'Moneybags', first = !lit;
+      lit = true;
+      bar.innerHTML = `<div class="tm-pent${first && !reduced() ? ' is-dark' : ''}" data-testid="casino-tenm-inside"><div class="tm-pic"><img src="${PENTHOUSE}" width="1170" height="702" alt="The penthouse: a crystal chandelier, gold bars, champagne and the skyline">
+          <b class="tm-name" data-testid="casino-tenm-plate" style="--fs:${Math.min(6.4, 41 / Math.max(4, name.length)).toFixed(2)}cqw">${esc(name)}</b></div>
+        <div class="tm-foot"><div><h2 class="tm-h">The $10 Million Club</h2><small>No max bet. Smallest bet 100,000.<span class="tm-rule"></span></small></div>
+        <button type="button" class="chh-out" data-testid="casino-tenm-leave">Main floor</button></div>
+        <button type="button" class="tm-sit" data-testid="casino-tenm-sit">Sit at your table</button></div>`;
+      bar.querySelector('.tm-sit').addEventListener('click', () => document.querySelector('[data-tab="blackjack"]')?.click());
+      if (first && !reduced()) setTimeout(() => bar.querySelector('.tm-pent')?.classList.remove('is-dark'), 350);
       warm('tenm');
-      const out = bar.querySelector('button');
+      const out = bar.querySelector('.chh-out');
       out.addEventListener('click', async () => {
         out.disabled = true;
         try { await travel('tenm', 'main', () => casino.rpc('casino_room', { p_room: 'main' })); }
@@ -173,6 +161,7 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
       terms.dataset.testid = 'casino-tenm-terms';
     }
     showTerms(terms, most => clubTerms(casino.balance(), most));
+    ruleLine();
   } else terms?.remove();
 }
 
@@ -182,6 +171,11 @@ function listen() {
   if (listening) return;
   listening = true;
   document.addEventListener('casino:balance', onBalance);
+  document.addEventListener('casino:ranks', ruleLine);   // whether the ladder is on comes with casino_prizes()
+}
+function ruleLine() {
+  const el = document.querySelector('.tm-rule');
+  if (el) el.textContent = ranks()?.ladder ? ` The ${LADDER.tenm.rule.toLowerCase()} in here, so your odds are a touch worse.` : '';
 }
 function onBalance(e) {
   const n = Number(e.detail);
@@ -205,39 +199,13 @@ function pour() {
   }
 }
 
-let decorated = null;
-function decorate(on) {
-  if (decorated === on) return;
-  decorated = on;
-  document.querySelectorAll('.tm-deco').forEach(x => x.remove());
-  if (!on) return;
-  const wrap = document.querySelector('.cz-wrap');
-  const ch = document.createElement('div');
-  ch.className = 'tm-deco tm-chandelier';
-  ch.setAttribute('aria-hidden', 'true');
-  ch.innerHTML = CHANDELIER;
-  wrap?.prepend(ch);
-  for (const side of ['l', 'r']) {
-    const t = document.createElement('div');
-    t.className = 'tm-deco tm-tower ' + side;
-    t.setAttribute('aria-hidden', 'true');
-    t.innerHTML = TOWER;
-    document.body.appendChild(t);
-  }
-  const sky = document.createElement('div');
-  sky.className = 'tm-deco tm-sky';
-  sky.setAttribute('aria-hidden', 'true');
-  sky.innerHTML = `<svg viewBox="0 0 360 200" preserveAspectRatio="none">${skyline(200)}</svg>`;
-  document.body.appendChild(sky);
-}
-
 const CSS = `
 .tm-modal{position:fixed;inset:0;z-index:395;display:grid;place-items:center;padding:1rem;background:rgba(0,0,0,.72)}
 .tm-card{width:min(100%,27rem);max-height:calc(100vh - 2rem);overflow:auto;padding:1rem;border-radius:var(--cz-r,10px);text-align:center;color:var(--cz-ivory,#efe8d6);
   background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4));animation:tmPop .4s both}
-.tm-preview{position:relative;height:120px;margin-bottom:.5rem}
-.tm-preview-ch{position:absolute;left:50%;top:-6px;width:170px;height:106px;transform:translateX(-50%)}
-.tm-preview-row{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:.35rem}
+.tm-preview{position:relative;margin:-1rem -1rem .75rem}
+.tm-preview-ch{display:block;width:100%;height:auto}
+.tm-preview-row{position:absolute;left:0;right:0;bottom:.4rem;display:flex;justify-content:center;gap:.35rem}
 .tm-preview-row i{width:34px;height:34px;display:block}
 .tm-kicker{margin:0;font:500 .68rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
 .tm-h{margin:.25rem 0 .5rem;font:600 clamp(1.2rem,5.4vw,1.5rem)/1.1 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
@@ -249,13 +217,24 @@ const CSS = `
   font:600 .82rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#17130a;background:var(--cz-brass,#c9a24a)}
 .tm-btn:active{background:var(--cz-brass-lo,#a8863a)}
 .tm-btn:disabled{opacity:.6;cursor:wait}
-.tm-door,.tm-inside{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);margin:0 0 .75rem;
+.tm-door{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;border-radius:var(--cz-r,10px);margin:0 0 .75rem;
   background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
-.tm-door .tm-h,.tm-inside .tm-h{margin:0;font-size:1.1rem}
+.tm-door .tm-h{margin:0;font-size:1.1rem}
 .tm-door.is-locked{border-color:var(--cz-line,rgba(233,222,193,.14))}
-.tm-line,.tm-inside small{display:block;margin:.25rem 0 0;color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35}
-.tm-inside small{color:var(--cz-muted,#a29d8e);font-size:.8rem}
-.tm-dealer{flex:0 0 40px;height:60px;display:block}
+.tm-line{display:block;margin:.25rem 0 0;color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35}
+/* inside: the penthouse, and it's your desk */
+.tm-pent{margin:0 0 .75rem;border-radius:var(--cz-r,10px);overflow:hidden;border:1px solid #d9b25a;background:#0b0a08}
+.tm-pic{position:relative;container-type:inline-size;background:#05070b}
+.tm-pic img{display:block;width:100%;height:auto;transition:filter 1.1s cubic-bezier(.2,.7,.3,1)}
+.tm-name{position:absolute;left:36.56%;top:76%;width:27.43%;height:12.95%;display:grid;place-items:center;overflow:hidden;white-space:nowrap;color:#3a2806;text-shadow:0 1px 0 rgba(255,250,225,.75);
+  font:600 var(--fs,6cqw)/1 'Oswald',sans-serif;letter-spacing:.03em;text-transform:uppercase;transition:opacity .5s .7s}
+.tm-pent.is-dark img{filter:brightness(.06)}
+.tm-pent.is-dark .tm-name{opacity:0}
+.tm-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;padding:.7rem .85rem .8rem}
+.tm-foot .tm-h{margin:0;font-size:1.25rem;color:#f0cf7f}
+.tm-foot small{display:block;margin:.25rem 0 0;color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35}
+.tm-sit{display:block;width:calc(100% - 1.7rem);min-height:50px;margin:0 .85rem .85rem;border:0;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:linear-gradient(180deg,#f0cf7f,#c08f35);color:#17130a;font:600 1.05rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.tm-sit:active{background:#b98a34}
 .tm-terms{font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e);text-align:right;max-width:15rem;font-variant-numeric:tabular-nums}
 @media (max-width:480px){
   body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-hero{height:80px;grid-template-rows:25px 12px 1fr;grid-template-areas:"picky title bal" "terms terms terms" "says says says"!important}
@@ -267,24 +246,26 @@ const CSS = `
   body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-tabs{top:64px}
 }
 body.cz-tenm{background:radial-gradient(120% 60% at 50% 0%,#1a2230,#05070b 65%) fixed,#05070b}
-body.cz-tenm .cz-wrap{position:relative;z-index:1;padding-top:calc(clamp(150px,44vw,240px)*.52)}   /* the whole chandelier, down to its last crystal */
-body.cz-tenm .cz-panel{border-radius:var(--cz-r,10px);padding:.5rem;
-  background:radial-gradient(ellipse at 50% 20%,#7a5c16,#4a370c 60%,#2a1f07);border:2px solid rgba(207,239,255,.7);
-  box-shadow:inset 0 0 40px rgba(0,0,0,.45)}   /* gold-leaf felt with a crystal rim (the table, not chrome) */
-body.cz-tenm .cbj{--felt:#5c4510}
-.tm-chandelier{position:absolute;top:-.6rem;left:50%;width:clamp(150px,44vw,240px);aspect-ratio:240/150;transform:translateX(-50%);pointer-events:none;
-  filter:drop-shadow(0 0 14px rgba(207,239,255,.55))}   /* the chandelier's own light (art) */
-.tm-tower{position:fixed;bottom:2vh;width:clamp(34px,9vw,90px);aspect-ratio:1/2;z-index:2;pointer-events:none}
-.tm-tower.l{left:4px}.tm-tower.r{right:4px}
-.tm-sky{position:fixed;inset:auto 0 0 0;height:18vh;opacity:.35;pointer-events:none;z-index:0}
-.tm-sky svg{width:100%;height:100%;display:block}
-.tm-bubbles circle{animation:tmBubble 2s ease-in infinite}
+body.cz-tenm::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(rgba(5,7,11,.62),rgba(5,7,11,.9) 55%),${PLATE_URL} 50% 0/auto 72vh no-repeat}   /* the same room behind every table */
+body.cz-tenm .cz-wrap{position:relative;z-index:1}
+body.cz-tenm .cz-hero{border-color:#b98a34}
+/* every game sits in a gold frame; the tables are black with a gold rail */
+body.cz-tenm .cz-panel{padding:.25rem;border-radius:14px;border:7px solid transparent;
+  background:linear-gradient(#16130d,#0c0a07) padding-box,linear-gradient(135deg,#f6dd96,#a97a26 22%,#ecc873 40%,#8a611b 58%,#e9c36a 78%,#9c6f22) border-box;box-shadow:0 0 0 1px #4a350d,0 14px 30px rgba(0,0,0,.55)}
+body.cz-tenm .cz-panel>*{border-radius:8px}
+body.cz-tenm .cbj{--felt:#1b1a1f}
+body.cz-tenm :is(.cbj-table,.crl-felt,.ccr-felt){background:radial-gradient(ellipse 58% 42% at 50% 0%,rgba(255,226,160,.26),rgba(255,226,160,0) 72%),radial-gradient(ellipse at 50% 30%,#34323b 0%,#1d1c22 48%,#0d0c10 100%)}
+body.cz-tenm .cbj-table::after{border-bottom-color:#d9b25a;box-shadow:0 2px 0 #7a5a17,0 6px 10px rgba(0,0,0,.45)}
+body.cz-tenm .cz-tab[aria-selected="true"]{border-bottom-color:#d9b25a}
+@media (max-width:430px){body.cz-tenm .cz-panel{border-width:4px;padding:0!important}}
+body.cz-tenm :is(.cbj-card,.che-card,.cpk-card){box-shadow:0 0 0 1.5px #d9b25a,0 4px 8px rgba(0,0,0,.5)}   /* gilt edges */
+body.cz-tenm :is(.cbj-back,.che-card.back,.che-card .bk){background:radial-gradient(circle at 50% 50%,#f3d68a 0 9%,#0d0d10 10% 17%,#c79b3b 18% 20%,transparent 21%),repeating-linear-gradient(45deg,transparent 0 6px,rgba(217,178,90,.75) 6px 7px),repeating-linear-gradient(-45deg,transparent 0 6px,rgba(217,178,90,.75) 6px 7px),#0d0d10;border-color:#d9b25a}
+body.cz-tenm .cbj-back::after{border-color:#d9b25a}
 .tm-pour{position:fixed;top:-60px;width:38px;height:38px;z-index:300;pointer-events:none;animation:tmPour 2.4s cubic-bezier(.4,0,.8,.6) both}
 .cv-cine.is-tenm{background:#05070b}
 @keyframes tmPop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes tmBubble{from{transform:translateY(0);opacity:.9}to{transform:translateY(-90px);opacity:0}}
 @keyframes tmPour{from{transform:translateY(0) rotate(0)}to{transform:translateY(112vh) rotate(var(--r))}}
-@media (prefers-reduced-motion:reduce){.tm-bubbles circle,.tm-card{animation:none}}
+@media (prefers-reduced-motion:reduce){.tm-card{animation:none}}
 `;
 
 function injectOnce() {

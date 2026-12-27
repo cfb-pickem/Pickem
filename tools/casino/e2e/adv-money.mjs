@@ -79,6 +79,7 @@ const PUBLIC = {
 // needs Picky's token). Anything NOT listed here still fails, so a new grant has to be looked at.
 const GRANTED = new Set([
   'casino_arrest', 'casino_arrest_seen', 'casino_badges', 'casino_bet_cap', 'casino_bj_bet2', 'casino_black_at',
+  'casino_prizes', 'casino_prize_seen', 'casino_tax_seen',
   'casino_escape_spin', 'casino_escape_state', 'casino_offer_roulette_spin',
   'casino_bowl_enter', 'casino_bowls', 'casino_broke_tap', 'casino_chat', 'casino_chat_picky_odds', 'casino_chat_send',
   'casino_chat_visible', 'casino_cheat_diamond', 'casino_craps_roll', 'casino_craps_state', 'casino_craps_take_down',

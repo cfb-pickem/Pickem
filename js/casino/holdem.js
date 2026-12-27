@@ -40,6 +40,7 @@ import { tableLink, anim, injectLiveCss, hueOf, rollNums, chipDiscs } from './li
 import { quip } from './standing.js';
 import { PACE } from './pace.js';
 import { FX } from './fx.js';
+import { plate } from './rank.js';
 import { dealerStage, dealerAt, handoffText, DEALERS } from './dealer.js';
 import { soundEnabled, setSoundEnabled, unlock, scheduleClick } from '../slotsound.js';
 
@@ -1111,7 +1112,7 @@ export default function mount(el, casino) {
       const held = stackHold && stackHold.hn === hn && now < stackHold.until && stackHold.map.has(seat) ? stackHold.map.get(seat) : s.stack;
       h += `<div class="${cls}" style="left:${x}%;top:${y}%" data-seat="${seat}" data-testid="holdem-seat" data-name="${esc(s.name)}">${say}
           <div class="che-av lv-face ${knock}" style="--hue:${hueOf(s.name)}">${esc(initials(s.name))}${ring}${s.bot ? '<span class="che-bot">BOT</span>' : ''}${minis}</div>
-          <div class="che-plate"><div class="che-nm">${s.me ? 'You' : esc(s.name)}</div><div class="che-stk" data-roll="h${seat}:${esc(s.name)}" data-v="${held}">${fmt(held)}</div></div>
+          <div class="che-plate"><div class="che-nm">${s.me ? 'You' : plate(s.name)}</div><div class="che-stk" data-roll="h${seat}:${esc(s.name)}" data-v="${held}">${fmt(held)}</div></div>
           <div class="che-act">${act}</div></div>`;
       const [bx, by] = L.bets[k];
       if (betting && s.bet > 0) {

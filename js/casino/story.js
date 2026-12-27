@@ -34,7 +34,7 @@ class Show {
   constructor(casino, game, view, reload, G) { this.G = G; this.B = G.BOOK; this.casino = casino; this.game = game; this.view = view; this.reload = reload; this.snd = new StorySound(); this.calm = reducedMotion(); this.found = new Set(); this.closed = new Promise(r => { this.close = r; }); this.dead = false; this.tier = STORY[game].tier; }
   // ---------------------------------------------------------------- the frame
   build() {
-    css(); const el = this.el = document.createElement('div'); el.className = 'st'; el.dataset.tier = this.tier; el.dataset.testid = 'story'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', this.B.title);
+    css(); const el = this.el = document.createElement('div'); el.className = 'st cv-cine'; el.dataset.tier = this.tier; el.dataset.testid = 'story'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', this.B.title);
     el.innerHTML = `<canvas class="st-cv" aria-hidden="true"></canvas><div class="st-still" hidden></div><i class="st-shade"></i>
       <header class="st-top"><button type="button" class="st-ic" data-x data-testid="story-close" aria-label="Close. Your run is saved.">${ICON.x}</button><ol class="st-legs" aria-hidden="true"></ol><button type="button" class="st-ic" data-snd data-testid="story-sound"></button></header>
       <div class="st-money" hidden data-testid="story-money"><small>You are holding</small><b data-testid="story-holds"></b><i></i></div><div class="st-pack" hidden></div>
@@ -175,7 +175,7 @@ const ICON = { x: I('<path d="M6 6l12 12M18 6L6 18"/>'), on: I('<path d="M4 9.50
 
 function css() { if (document.getElementById('casino-story-css')) return; const s = document.createElement('style'); s.id = 'casino-story-css'; s.textContent = CSS; document.head.appendChild(s); }
 const CSS = `
-.st{position:fixed;inset:0;z-index:390;background:#07090d;color:#efe8d6;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font:400 .9rem/1.35 'Roboto',sans-serif;--ink:rgba(8,10,14,.82);outline:0}
+.st.cv-cine{display:block;position:fixed;inset:0;z-index:390;background:#07090d;color:#efe8d6;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font:400 .9rem/1.35 'Roboto',sans-serif;--ink:rgba(8,10,14,.82);outline:0}
 .st [hidden]{display:none!important}.st button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}.st button:focus-visible{outline:2px solid var(--tier-hi);outline-offset:2px}
 .st-cv,.st-still{position:absolute;inset:0;width:100%;height:100%}.st-still{background:#10151d center 30%/cover}.st-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(6,8,12,.55) 0,transparent 15%,transparent 48%,rgba(6,8,12,.5) 72%,rgba(6,8,12,.72));transition:opacity .4s}
 .st.is-dark::after{content:"";position:absolute;inset:0;background:#07090d}
