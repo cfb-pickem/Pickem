@@ -152,6 +152,22 @@ for somebody (tested: same spread whoever wins). The order, odds and payouts are
 - Frame time at phone size on a laptop's built-in graphics: 1.8 to 3.3 ms (was 2.4 to 3.0).
 - To go back: revert the commits e2cd2c5 ("Picky Downs, the way the big races are covered") and the one after it. There is no separate switch.
 
+## Graded against real frames
+
+Fifth round, 12-27-2026 (Charlie: "more realistic"). The colors were read off about 170 stills of real broadcasts and ours were measured the same way.
+
+| | Real | Ours before | Now |
+|---|---|---|---|
+| Dirt, brightness 0 to 1 | .31 to .44 | .62 | .37 to .44 |
+| Grass | .28 to .41 | .50 | .23 to .38 |
+
+- Darker, duller dirt and grass is most of it; the horses' coats came down with them and the glossy shine went.
+- Cameras stand lower at the break, the turn and the drive. After the wire a long lens pans with them from the infield.
+- Shorter shutter (1/64, smear at most .06 of the picture): the real ones freeze the horses and streak the rail.
+- Fewer, smaller, darker clods, more haze. Stands filled to 98%, more washed-out clothes. Furlong poles stand outside the outer rail so none crosses a horse.
+- More gray afternoons in the winter mix. In the evening sun the gate doors (112, were 164) and the autumn trees (`WOOD_G.gold` .58) no longer glow.
+- Same speed as before, old and new measured back to back: 5 to 6.6 ms a frame at phone size on the PC's built-in graphics, 1.2 to 1.8 ms on Apple's in Safari's engine.
+
 ## The sound
 
 Third round, 12-24-2026. Code: `raceSound.js`. Until then every sound was worked out in code, and the caller said ten lines with silence
