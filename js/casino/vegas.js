@@ -647,7 +647,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false, ridi
   }
   // the rooms' table minimum (casino_take_bet): on every bet box and in every box's caption
   const min = Number(d.min_bet || 1);
-  document.querySelectorAll('.cbet-cap').forEach(x => {
+  document.querySelectorAll('.cbet-cap:not([data-own])').forEach(x => {
     if (room === 'vegas') x.textContent = `Vegas: +${v.vegas_pct}% on wins. Table minimum ${fmt(min)}, no max`;
     if (room === 'evil') x.textContent = `Evil odds: ${v.evil_pct}% on wins. Table minimum ${fmt(min)}, no max`;
   });

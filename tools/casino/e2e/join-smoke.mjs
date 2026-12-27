@@ -19,7 +19,7 @@ try {
   const v = await rpcAs(cfg, sb, 'casino_here', { p_game: 'lobby' });
   const row = v.playing.find(p => p.name === A.name);
   ok(row && row.joinable && row.game === 'blackjack', 'B sees A playing blackjack, joinable');
-  await rpcAs(cfg, sb, 'casino_join_request', { p_presence: row.id });
+  await rpcAs(cfg, sb, 'casino_join_table', { p_table: row.table });
   const inc = (await rpcAs(cfg, sa, 'casino_here', { p_game: 'blackjack' })).incoming;
   ok(inc.length === 1 && inc[0].name === B.name, 'A has the request');
   let e = ''; try { await rpcAs(cfg, sc, 'casino_join_answer', { p_id: inc[0].id, p_accept: true }); } catch (x) { e = String(x); }

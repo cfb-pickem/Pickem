@@ -740,7 +740,15 @@ export default function mount(el, casino) {
   const handsEl = $('.cbj-hands'), myLabel = $('.cbj-mylabel'), resultEl = $('[data-testid="bj-result"]'), msg = $('.cbj-msg');
   const dealBtn = $('[data-testid="bj-deal"]');
   const actBtns = [...el.querySelectorAll('[data-act]')];
-  const bet = casino.betInput($('.cbj-bet'), { initial: 100, testid: 'bj-bet' });
+  let bet = casino.betInput($('.cbj-bet'), { initial: 100, testid: 'bj-bet' });
+  let betBy = 'null';
+  // at a table that opened up for a guest, the host's limits go for everybody (casino_table_limits)
+  function fitLimits() {
+    const l = view?.limits || null, by = JSON.stringify(l);
+    if (by === betBy) return;
+    betBy = by;
+    bet = casino.betInput($('.cbj-bet'), { initial: bet.value, testid: 'bj-bet', limits: l });
+  }
   const insRow = $('.cbj-insrow'), sres = $('.cbj-sres'), shoeBox = $('.cbj-shoebox');
   const sideIn = k => $(`[data-side="${k}"]`);
   const sideVal = k => Math.max(0, Math.floor(Number(sideIn(k).value) || 0));
@@ -1479,6 +1487,7 @@ export default function mount(el, casino) {
     dealer(me, hk, first, landing, dc);
     dealBtn.textContent = view.solo ? 'Deal' : 'Place bet';
     dealBtn.disabled = busy || landing || !view.can.bet;   // no new hand over one still being dealt
+    fitLimits();
     bet.disable(busy || landing || !view.can.bet);
   }
 

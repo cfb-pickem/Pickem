@@ -136,7 +136,7 @@ select pg_temp.check(pg_temp.row(public.casino_here('lobby'), 'Loser') @> '{"joi
 select pg_temp.check(pg_temp.err('public.casino_join_request(pg_temp.pid(''Loser''))') = 'casino: can''t join: table full', 'full table refused');
 reset role;
 
--- High Roller Room: the commissioner plays solo in the room; anybody may ask, and keeps his own room.
+-- High Roller Room: the commissioner plays solo in the room; who may walk in may ask (20261229005000), and keeps his own room.
 set role authenticated;
 select casino_test.as_user('66666666-6666-6666-6666-666666666666');
 select public.casino_enter();
@@ -148,7 +148,7 @@ insert into pid select public.casino_name(user_id), id from public.casino_presen
 update public.casino_wallets set broke_grants = 500 where user_id = 'a0000000-0000-0000-0000-00000000000b';
 set role authenticated;
 select casino_test.as_user('a0000000-0000-0000-0000-00000000000a');
-select pg_temp.check(pg_temp.row(public.casino_here('lobby'), 'Commish') @> '{"room": "high", "joinable": true}', 'a regular may ask a High Roller');
+select pg_temp.check(pg_temp.row(public.casino_here('lobby'), 'Commish') @> '{"room": "high", "joinable": false, "why_not": "the High Roller Room is Black Diamond only"}', 'a regular can''t ask a High Roller');
 select casino_test.as_user('a0000000-0000-0000-0000-00000000000b');
 select public.casino_enter();
 reset role;

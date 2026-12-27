@@ -1,5 +1,6 @@
 -- Same game, same table, whatever room each player is in (20261223210000_casino_play_together.sql).
--- Everybody keeps their own room: its limits and its odds, never the table's or the host's.
+-- Everybody keeps their own room: its limits and its odds, never the table's. A table with a host (a solo table that let
+-- somebody in) goes by his room's limits: see 20261229005000_casino_ask_join.sql and ask_join.test.sql.
 -- Run: tools/casino/run.sh play_together. Any raised exception = FAIL.
 create or replace function pg_temp.check(cond boolean, what text) returns void language plpgsql as $$
 begin if cond is distinct from true then raise exception 'FAIL: %', what; end if; end $$;
@@ -218,16 +219,20 @@ select pg_temp.books('hold''em');
 do $$ declare w text; begin for w in select pg_temp.who() loop perform pg_temp.me(w); perform public.casino_leave('blackjack'); end loop; end $$;
 select pg_temp.me('vegas'), public.casino_sit('blackjack', true), public.casino_here('blackjack');
 select pg_temp.check(pg_temp.err('main', format('public.casino_sit(''blackjack'', false, %s)', pg_temp.tid('vegas', 'blackjack'))) = 'casino: table full', 'no walking up to a solo table');
+-- since 20261229005000 a solo table takes who the host's room takes: main can't ask Vegas, Vegas can ask main
 select pg_temp.me('main');
-select pg_temp.check((select x->>'joinable' = 'true' and x->>'room' = 'vegas' from jsonb_array_elements(public.casino_here('lobby')->'playing') x where x->>'game' = 'blackjack'), 'main may ask a Vegas guest');
-select public.casino_join_request((select id from public.casino_presence where user_id = pg_temp.u('vegas')));
+select pg_temp.check((select x->>'why_not' = 'Vegas is invitation only' and x->>'room' = 'vegas' from jsonb_array_elements(public.casino_here('lobby')->'playing') x where x->>'game' = 'blackjack'), 'main can''t ask a Vegas guest');
+select pg_temp.check(pg_temp.err('main', format('public.casino_join_table(%s)', pg_temp.tid('vegas', 'blackjack'))) = 'casino: can''t join: Vegas is invitation only', 'and is told why');
+select pg_temp.me('vegas'), public.casino_leave('blackjack');
+select pg_temp.me('main'), public.casino_sit('blackjack', true), public.casino_here('blackjack');
 select pg_temp.me('vegas');
+select public.casino_join_table(pg_temp.tid('main', 'blackjack'));
+select pg_temp.me('main');
 select pg_temp.check(public.casino_join_answer((select max(id) from public.casino_join_requests), true)->'answered' @> '{"status": "seated"}', 'let in');
-select pg_temp.check(pg_temp.tid('main', 'blackjack') = pg_temp.tid('vegas', 'blackjack') and pg_temp.room('main') = 'main', 'at the Vegas player''s table, still on the main floor');
-select pg_temp.check((select room from public.casino_wallets where user_id = pg_temp.u('main')) = 'main', 'and his wallet says so');
-select pg_temp.check(pg_temp.err('main', 'public.casino_bj_bet(50001)') like '%1 to 50,000%', 'no Vegas limits for the guest');
-select pg_temp.check(pg_temp.err('main', 'public.casino_room(''vegas'')') like '%invitation only%', 'and no Vegas door');
-select pg_temp.check(pg_temp.err('main', 'public.casino_bj_bet(1)') is null, 'a 1 chip bet is fine for him');
+select pg_temp.check(pg_temp.tid('main', 'blackjack') = pg_temp.tid('vegas', 'blackjack') and pg_temp.room('vegas') = 'vegas', 'at the main floor player''s table, still in Vegas');
+select pg_temp.check(pg_temp.err('main', 'public.casino_room(''vegas'')') like '%invitation only%', 'and no Vegas door for the host');
+select pg_temp.check(pg_temp.err('vegas', 'public.casino_bj_bet(50001)') = 'casino: bets at this table are 1 to 50,000', 'the host''s limits for the guest');
+select pg_temp.check(pg_temp.err('main', 'public.casino_bj_bet(1)') is null, 'a 1 chip bet is fine');
 
 -- ---------- the caught player: he sits anywhere, his room stays Evil Picky's ----------
 select pg_temp.me('caught'), public.casino_sit('blackjack', false, pg_temp.tid('vegas', 'blackjack'));
