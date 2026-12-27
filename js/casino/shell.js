@@ -18,6 +18,7 @@ import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
 import { startWall } from './wall.js';
+import { punishUpdate } from './punish.js';
 import { notify } from './notice.js';
 import { startJackpots, jackpotBoard } from './jackpot.js';
 import { loadStanding, quip } from './standing.js';
@@ -450,6 +451,7 @@ function tierUpdate(d, opts) {
   roomUpdate(d, casinoApi);
   vipUpdate(d, casinoApi, opts);
   tenmUpdate(d, casinoApi, opts);
+  punishUpdate(d, casinoApi);
 }
 
 const casinoApi = {
