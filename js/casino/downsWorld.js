@@ -244,7 +244,7 @@ export function buildGate() {
   return g.done();
 }
 export function buildDoor() {   // half a front door: white padding below, bars above
-  const g = new Geo(), S = [56, 68, 80]; g.box([0, .95, .3], [.035, .40, .285], [164, 164, 158]); for (const y of [.53, 1.38, 2.62]) g.box([0, y, .3], [.025, .025, .3], S); for (let j = 0; j < 6; j++) g.box([0, 2, .03 + j * .108], [.012, .62, .012], S); return g.done();
+  const g = new Geo(), S = [56, 68, 80]; g.box([0, .95, .3], [.035, .40, .285], [112, 113, 110]); for (const y of [.53, 1.38, 2.62]) g.box([0, y, .3], [.025, .025, .3], S); for (let j = 0; j < 6; j++) g.box([0, 2, .03 + j * .108], [.012, .62, .012], S); return g.done();
 }
 
 // the crowd: [x, y, z, r, g, b, seed, size] each

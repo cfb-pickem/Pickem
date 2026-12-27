@@ -18,7 +18,7 @@ import { sculpt, Prints, EARTH } from './downsGround.js';
 import { Broadcast, looksOf, hashStr, TOWEL, TOWEL_INK, COAT, raceTimeText, clockOf } from './downs2d.js';
 
 const GEARS = [[3, 1], [2, 1], [2, 0.83], [1, 0.75], [0, 0.66], [0, 0.5]];   // [lens level, share of the pixels]
-const WOOD_G = { day: .95, gold: .95, gray: .95, snow: 1.05 };   // how bright each photographed treeline stands in our light
+const WOOD_G = { day: .95, gold: .58, gray: .95, snow: 1.05 };   // how bright each photographed treeline stands in our light
 const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const rgb = h => { const n = parseInt(String(h).slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 const nrm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
