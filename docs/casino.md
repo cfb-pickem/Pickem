@@ -207,9 +207,6 @@ in its section below) so the Playwright run can drive it.
 
 ### The picture and the sound (12-24)
 
-> 12-26, 10:50 PM: a second look at the racing picture is being worked on (branch `casino-fun-race`). Until this line is gone, leave `js/casino/downs*.js`,
-> `racing.js`, `racingLogic.js`, `raceSound.js`, `raceVoice.js`, `img/downs/` and `tools/casino/{cine,downsart,voice}` alone. Everything else in the casino is free to change and deploy.
-
 - Everything on screen comes from the paid (order, seed) once the race is on: `racePlan` (running styles, trips, a pack
   that stays bunched), `slowFinish` (the last 20 m in slow motion), then the photo or the winner. INTRO + the longest
   plan must fit the server's 64 s; `tools/casino/downs.test.mjs` checks that, and that every race lands on its order.
@@ -218,7 +215,10 @@ in its section below) so the Playwright run can drive it.
   crowd and shaders, `downsCam.js` the camera operator's hands, `downsLens.js` the shadow map and the lens. Why it looks the way it does, what it costs, how to draw
   test frames and whose models are in it: `docs/race-realism.md`. About 2 MB, fetched only when racing opens. It extends the
   flat picture in `downs2d.js`, which shows while the 3D builds and stays on a phone without WebGL2 (or one that
-  loses its GPU). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
+  loses its GPU). Since 12-27 the flat one isn't a cartoon either: its horses are our own 3D ones photographed pose by pose
+  (`downsFlat.js`, `img/downs/flat*.webp`, 260 KB, made by `tools/casino/cine/flatsheet.mjs` + `.py`), dyed for each horse.
+- A test browser without a graphics chip shows the FLAT picture. To judge or photograph the real one, draw it on the PC (`docs/race-realism.md`, Looking at it).
+- A phone that falls behind drops a gear (antialiasing, then pixels). Since 12-27 eight smooth seconds win a gear back, and one that fails again is left alone (`pace()`). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
 - Closing odds stay up all race: in the running order (`.o`, favorite marked FAV) and along the bottom of the picture (`running()`, favorite in gold,
   your horses outlined). They are the card's own odds, the ones a win ticket pays (checked row by row against `state.odds.win`).
 - How far they win by comes from the seed alone (`MARGINS`), never from who bet or who won. "Watch the finish again" (`race-replay`) runs the
@@ -1428,13 +1428,17 @@ unless both were at one table at one time. And a 1,000 refill can't be compared 
 - Off: `tools/casino/friends.sh off grudge` (the page doesn't even load the file). Tests: `tools/casino/run.sh grudge`; on a lite stack `e2e/grudge.mjs local`; live `e2e/friends-smoke.mjs prod`.
 - **January 10:** `friends.sh status` lists matches by how they ended. Working: 10 or more taken, by 4 or more people, and at least one rivalry past 3 matches. Fewer than 3 taken: turn it off.
 
-## The Members' Lounge and Picky's Store (2026-12-26, migration 20261228000000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
+## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
 
 Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
 
 **Where it stands (12-27).** Finished: both games, the pass, the store page, the order connection, the print files, the command that opens it all. Waiting on Charlie: the Printify account
 (below) and his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
 anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
+Checked 12-27 on the live site with throwaway players (`lounge-smoke.mjs prod`): an ordinary one sees and reaches nothing, one with a preview pass plays both games and the money adds up. One small Picky
+change (never counting a rocket in the air as "riding") waits for his next release; it only matters while somebody has a pass.
+
+**Charlie's call before opening:** the cheapest item, the sticker, opens the same door as the shirt and leaves about a dollar and a half. Suggested: price it higher, or sell it without the pass.
 
 **The games.** Everybody's odds, on the screen, whatever anybody bought. No Diamond, room, bowl or promo bonus applies, no record or crown help. The table limits are the casino's own (`casino_take_bet`).
 - *The Drop* (`plinko`): 1 to 10 footballs, twelve pegs, thirteen slots, three risks. Gives back 96.01%, 95.99% and 95.99% (exact, from the pay table). Top slot 100x.
@@ -1447,7 +1451,7 @@ anything opens, and if a message never comes the buyer's order number at the lou
 
 **An order becomes a pass** by itself. The shop's message goes to the edge function `merch-order`, which hands it byte for byte to `casino_merch_hook()`: signature (HMAC, key in Vault), is it our shop, then the order is
 read back from the shop's own API, because a message is only a hint. Paid means it went to print. The buyer's email matches a login: pass given. It doesn't: the order waits for its number and email at the lounge door
-(`casino_lounge_claim`, ten tries a day). One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
+(`casino_lounge_claim`, through the casino's own door, ten tries a day). If the shop names no buyer email at all, its own 24-character order id is enough by itself: once, league members only, and `lounge.sh gift`/`end` settles a mix-up. One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
 Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_hook`.
 
 **The store** is a Printify Pop-Up Store: no monthly fee, takes the cards at its own checkout, prints, ships, answers support, pays out monthly. `store.html` lists what `casino_store()` says, and goes home when it says nothing;
@@ -1548,3 +1552,22 @@ noisy (one or two of Supabase's own bursts of 800 to 1,900 fall in each), so tak
 - Not the main cause: the live connection (Realtime). One player without it still averaged 450. It stays up for minutes after the last page that used it leaves, and the football pages use it too.
 - **Not tried**: a call that skips PostgREST (an edge function or the Mac talking to Postgres through the pooler), to see whether the cost sits in PostgREST waking up or in Postgres; play decided outside this
   database with chips written once in a while; a restart of the project. (A second free project: done, see "Its own database".)
+
+## Where the "make it more fun" and racing work stands (2026-12-27, for the morning roundup)
+
+**Finished and live**
+- Picky's Ten, a once-a-day blackjack contest with the same cards for everybody, and the House Records. No chips are paid for either, on purpose: a prize could be farmed with test accounts.
+- Lobby and floor feed tidied, slot wins celebrated by their real size (a win smaller than the bet is never cheered as a win), blackjack shoe as a chapter with its history.
+- Racing covered the way the big races are: four long camera shots, a still gate, one swing down the stretch, a caller who says what's happening, honest margins, winner's circle with a results board.
+- Every horse's closing odds stay up the whole race, in the running order and along the bottom of the picture, favorite marked. They're the odds the tickets pay.
+- The race picture graded against frames of real broadcasts (dirt, grass, sky, crowd, camera heights, motion blur, dust), and the backup picture redone with real-looking horses.
+- Odds, payouts and how a race is decided are unchanged: none of this touched the racing SQL.
+
+**Not finished, or worth knowing**
+- Nobody has tried the new race on a real iPhone or listened to the sounds by ear. The real page holds 55 to 60 frames a second on a PC's built-in graphics chip, and one frame takes under 2 ms to draw in Safari's engine on a Mac.
+- No footage of a post parade, the bugler, an odds board or the roses could be watched; those parts are from written descriptions.
+- Old things seen on the way and left alone: Picky Vegas's 50,000 gift comes again each time somebody climbs back over 100,000; the racing "leave" and bet type buttons are a little small for thumbs.
+- Football's database was already using its disk faster than it refills before tonight (about 2.5 million uses of its savings left at midnight, down from 4.4 at 2 PM); the uptime watchdog texts if it runs low.
+- Nothing was announced to the group.
+
+Off switches: `tools/casino/fun.sh off ten`, `off records`; racing pictures have no switch, going back is reverting the "Racing:" commits of 12-26 and 12-27.
