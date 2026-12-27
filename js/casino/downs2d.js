@@ -1,8 +1,9 @@
 // js/casino/downs2d.js: Picky Downs drawn on a flat canvas.
 //
-// Broadcast is the picture for phones without WebGL2, and the base class of the 3D one (downs3d.js), which
+// Broadcast is the picture while the 3D one is being built and for phones without WebGL2, and the base class of the 3D one (downs3d.js), which
 // keeps its graphics (the race bug, the lower thirds, the track map, the pins) and replaces the world.
 import { oddsText, favoriteOf, raceTime, pos, standings, mulberry32, TRACK_M, lengthsText } from './racingLogic.js';
+import { askFlat, flatHorse, drawFlat, woods } from './downsFlat.js';
 
 // ======================= Picky Downs: the broadcast =======================
 // What makes a racebook / track feed feel real (research notes, 2026-12-13), and what this draws for each:
@@ -23,7 +24,7 @@ import { oddsText, favoriteOf, raceTime, pos, standings, mulberry32, TRACK_M, le
 //  9. The caller: the gate, every pole, lead changes, "down the stretch they come", the final time.
 // 10. The photo: PHOTO lights up, the finish-line camera print, then OFFICIAL and the $2 payout board.
 // Sound (opt in, the same switch as the slots): the call to the post, the bell, the gate, the hooves and a crowd
-// that builds to the wire, synthesized; the announcer is raceVoice.js. No image files.
+// that builds to the wire, synthesized; the announcer is raceVoice.js. The horses and the trees are pictures (downsFlat.js).
 export const TOWEL = ['#d32f2f', '#f5f5f5', '#1565c0', '#fdd835', '#2e7d32', '#111111'];
 export const TOWEL_INK = ['#ffffff', '#111111', '#ffffff', '#111111', '#ffffff', '#fdd835'];
 export const COAT = [   // body, points (lower legs, mane, tail), highlight
@@ -279,7 +280,7 @@ export function raceTimeText(s) {
 
 export class Broadcast {
   constructor(cv) {
-    this.cv = cv; this.g = cv.getContext('2d');
+    this.cv = cv; this.g = cv.getContext('2d'); if (new.target === Broadcast) askFlat();
     this.W = 0; this.H = 0; this.dpr = 1;
     this.cam = { m: PARK, zoom: 15, bend: 0, v: 0 };
     this.acc = { far: 0, inf: 0, dirt: 0, crowd: 0 };
@@ -304,73 +305,67 @@ export class Broadcast {
     const { W, H, HOR, RAIL, dpr } = this;
     const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr)); const g = c.getContext('2d'); g.scale(dpr, dpr); return [c, g]; };
     const r = mulberry32(4242);
-    // sky and infield base: dusk over the track, the lights already on
+    // a gray afternoon: a plain pale sky, dull grass
     let [c, g] = mk(W, H);
     const sky = g.createLinearGradient(0, 0, 0, HOR + 4);
-    sky.addColorStop(0, '#070b1c'); sky.addColorStop(0.55, '#1b2350'); sky.addColorStop(0.85, '#5b3a63'); sky.addColorStop(1, '#c46a45');
+    sky.addColorStop(0, '#aeb8c1'); sky.addColorStop(1, '#d5d9da');
     g.fillStyle = sky; g.fillRect(0, 0, W, HOR + 4);
-    for (let i = 0; i < 36; i++) { g.fillStyle = `rgba(255,255,255,${(0.2 + r() * 0.6).toFixed(2)})`; g.fillRect(r() * W, r() * HOR * 0.6, 1, 1); }
     const inf = g.createLinearGradient(0, HOR, 0, RAIL);
-    inf.addColorStop(0, '#173a26'); inf.addColorStop(1, '#2c6b3c');
+    inf.addColorStop(0, '#5c6d4c'); inf.addColorStop(1, '#4b6237');
     g.fillStyle = inf; g.fillRect(0, HOR, W, H - HOR);
     this.skyC = c;
-    // far strip: hills, the tree line, the backstretch barns with their lights, tileable
+    // far strip, until the photographed trees are here: a plain dark line of them
     const FW = 560, FH = Math.round(H * 0.17);
     [c, g] = mk(FW, FH);
-    g.fillStyle = '#20264a';
+    g.fillStyle = '#4e5a45';
     g.beginPath(); g.moveTo(0, FH);
-    for (let x = 0; x <= FW; x += 20) g.lineTo(x, FH * (0.42 + 0.16 * Math.sin(x / FW * 6.283 * 2) + 0.06 * Math.sin(x / FW * 6.283 * 5)));
+    for (let x = 0; x <= FW; x += 7) g.lineTo(x, FH * (0.42 + 0.1 * Math.sin(x / FW * 6.283 * 3) + 0.06 * Math.sin(x / FW * 6.283 * 19) + 0.04 * Math.sin(x / FW * 6.283 * 41)));
     g.lineTo(FW, FH); g.fill();
-    g.fillStyle = '#0d1a1d';
-    g.beginPath(); g.moveTo(0, FH);
-    for (let x = 0; x <= FW; x += 7) g.lineTo(x, FH * (0.62 + 0.1 * Math.sin(x * 0.21) * Math.sin(x * 0.037) + 0.05 * Math.sin(x * 0.9)));
-    g.lineTo(FW, FH); g.fill();
-    for (let b = 0; b < 5; b++) {
-      const bx = 30 + b * 112 + r() * 20, bw = 44 + r() * 26, bh = FH * 0.22;
-      g.fillStyle = '#1a1414'; g.fillRect(bx, FH - bh - 2, bw, bh + 2);
-      g.fillStyle = '#2a201d'; g.beginPath(); g.moveTo(bx - 3, FH - bh - 1); g.lineTo(bx + bw / 2, FH - bh - 6); g.lineTo(bx + bw + 3, FH - bh - 1); g.fill();
-      for (let wx = bx + 4; wx < bx + bw - 3; wx += 7) { g.fillStyle = r() < 0.7 ? 'rgba(255,196,110,.85)' : 'rgba(255,196,110,.2)'; g.fillRect(wx, FH - bh * 0.6, 2.4, 2); }
-    }
     this.farC = c; this.FW = FW; this.FH = FH;
-    // a soft light, for the lamp banks and the tote
+    // a soft light for the tote, and the shade under a horse
     [c, g] = mk(64, 64);
     const gl = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     gl.addColorStop(0, 'rgba(255,240,200,.9)'); gl.addColorStop(0.25, 'rgba(255,220,160,.35)'); gl.addColorStop(1, 'rgba(255,200,120,0)');
     g.fillStyle = gl; g.fillRect(0, 0, 64, 64);
     this.glowC = c;
+    [c, g] = mk(64, 16); g.scale(1, 0.25);
+    const sh = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    sh.addColorStop(0, 'rgba(14,9,5,.62)'); sh.addColorStop(0.5, 'rgba(14,9,5,.36)'); sh.addColorStop(1, 'rgba(14,9,5,0)');
+    g.fillStyle = sh; g.fillRect(0, 0, 64, 64); this.shadeC = c;
     // dirt: a fine, harrowed surface
     const DW = 256, DH = 128;
     const d = document.createElement('canvas'); d.width = DW * dpr; d.height = DH * dpr;
     const k = d.getContext('2d'); k.scale(dpr, dpr);
-    k.fillStyle = '#93673f'; k.fillRect(0, 0, DW, DH);
+    k.fillStyle = '#79604b'; k.fillRect(0, 0, DW, DH);
     for (let i = 0; i < 1400; i++) {
-      k.fillStyle = r() < 0.55 ? `rgba(60,36,18,${(0.15 + r() * 0.3).toFixed(2)})` : `rgba(214,170,118,${(0.12 + r() * 0.3).toFixed(2)})`;
+      k.fillStyle = r() < 0.55 ? `rgba(52,38,27,${(0.06 + r() * 0.16).toFixed(2)})` : `rgba(176,150,124,${(0.05 + r() * 0.14).toFixed(2)})`;
       k.fillRect(r() * DW, r() * DH, 0.8 + r() * 1.8, 0.6 + r() * 0.8);
     }
-    for (let y = 2; y < DH; y += 5 + r() * 4) { k.fillStyle = 'rgba(70,44,22,.16)'; k.fillRect(0, y, DW, 0.8); k.fillStyle = 'rgba(220,180,130,.08)'; k.fillRect(0, y + 1, DW, 0.7); }
+    for (let y = 2; y < DH; y += 5 + r() * 4) { k.fillStyle = 'rgba(52,38,27,.12)'; k.fillRect(0, y, DW, 0.8); k.fillStyle = 'rgba(190,168,144,.07)'; k.fillRect(0, y + 1, DW, 0.7); }
     for (let i = 0; i < 40; i++) { k.fillStyle = 'rgba(60,35,15,.22)'; k.beginPath(); k.ellipse(r() * DW, r() * DH, 1.6, 0.9, 0, 0, 6.283); k.fill(); }
     this.dirtPat = this.g.createPattern(d, 'repeat'); this.DW = DW;
-    // the crowd on the apron in the stretch (silhouettes, rim light, phones up)
-    const CW = 420, CH = Math.round(H * 0.17);
-    [c, g] = mk(CW, CH);
-    for (let i = 0; i < 70; i++) {
-      const x = (i / 70) * CW + r() * 6, hh = CH * (0.45 + r() * 0.35), w = 7 + r() * 4;
-      g.fillStyle = ['#120f14', '#17121a', '#0e0c10', '#1c1520'][i % 4];
-      g.beginPath(); g.ellipse(x, CH - hh + w * 0.9 + 4, w * 0.95, hh, 0, Math.PI, 0); g.lineTo(x + w, CH); g.lineTo(x - w, CH); g.fill();
-      g.beginPath(); g.arc(x, CH - hh + 1, w * 0.45, 0, 6.283); g.fill();
-      g.fillStyle = 'rgba(255,200,120,.35)'; g.fillRect(x - w * 0.4, CH - hh - 2.6, w * 0.8, 1);
-      if (r() < 0.25) { g.strokeStyle = '#15111a'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x + 3, CH - hh + 6); g.lineTo(x + 6, CH - hh - 7); g.stroke(); if (r() < 0.6) { g.fillStyle = 'rgba(210,230,255,.85)'; g.fillRect(x + 5, CH - hh - 11, 2.6, 4); } }
+    // the crowd on the apron in the stretch: backs of heads right in front of the lens, so well out of focus
+    const CW = 420, CH = Math.round(H * 0.17), CLOTH = ['#3b4150', '#5b483b', '#34423a', '#6d6259', '#553438', '#3f5068', '#7a7466'], HAIR = ['#2e231c', '#4a3626', '#6b5238', '#8a8378', '#262a33'];
+    const [sc, sg] = mk(CW / 5, CH / 5); sg.scale(0.2, 0.2);
+    for (let i = 0; i < 46; i++) {
+      const x = (i / 46) * CW + r() * 6, hh = CH * (0.42 + r() * 0.35), w = 9 + r() * 4, up = r() < 0.2;
+      for (const o of [0, CW, -CW]) {
+        sg.fillStyle = CLOTH[i * 5 % 7]; sg.beginPath(); sg.ellipse(x + o, CH - hh + w * 0.9 + 8, w * 1.15, hh, 0, Math.PI, 0); sg.lineTo(x + o + w, CH); sg.lineTo(x + o - w, CH); sg.fill();
+        if (up) { sg.strokeStyle = CLOTH[i * 5 % 7]; sg.lineWidth = 5; sg.beginPath(); sg.moveTo(x + o + 6, CH - hh + 12); sg.lineTo(x + o + 10, CH - hh - 6); sg.stroke(); }
+        sg.fillStyle = HAIR[i * 3 % 5]; sg.beginPath(); sg.ellipse(x + o, CH - hh + 3, w * 0.5, w * 0.62, 0, 0, 6.283); sg.fill();
+      }
     }
+    [c, g] = mk(CW, CH); g.imageSmoothingQuality = 'high'; g.drawImage(sc, 0, 0, CW, CH);
     this.crowdC = c; this.CW = CW; this.CH = CH;
     // lens: a broadcast vignette
     [c, g] = mk(W, H);
     const v = g.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.42)');
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.20)');
     g.fillStyle = v; g.fillRect(0, 0, W, H);
     this.vigC = c;
     // light on the dirt: darker at the far rail, warm in the near lanes
     this.dirtLight = this.g.createLinearGradient(0, RAIL, 0, this.NEAR);
-    this.dirtLight.addColorStop(0, 'rgba(10,6,20,.30)'); this.dirtLight.addColorStop(0.5, 'rgba(0,0,0,0)'); this.dirtLight.addColorStop(1, 'rgba(255,214,160,.08)');
+    this.dirtLight.addColorStop(0, 'rgba(120,112,104,.16)'); this.dirtLight.addColorStop(1, 'rgba(40,28,18,.10)');
   }
 
   // ---- camera and projection
@@ -400,18 +395,16 @@ export class Broadcast {
     const g = this.g, { W, H, HOR, RAIL, NEAR } = this, c = this.cam;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.drawImage(this.skyC, 0, 0, W, H);
-    // the far hills and barns
-    const fx = -(((this.acc.far % this.FW) + this.FW) % this.FW);
-    for (let x = fx; x < W; x += this.FW) g.drawImage(this.farC, x, HOR - this.FH + 3, this.FW, this.FH);
-    // the light towers, and their glow
+    // the trees behind the backstretch
+    const wood = woods(), FH = wood ? H * 0.25 : this.FH, FW = wood ? FH * wood.naturalWidth / wood.naturalHeight : this.FW, fx = -(((this.acc.far % FW) + FW) % FW);
+    for (let x = fx; x < W; x += FW) g.drawImage(wood || this.farC, x, HOR - FH + 3, FW, FH);
+    // the light towers, off until tonight
     const TK = 0.22, span = 170;
     for (let M = Math.floor((c.m - W / (c.zoom * TK)) / span) * span; ; M += span) {
       const x = this.lx(M + 40, TK); if (x > W + 40) break; if (x < -40) continue;
       const top = H * 0.03, base = HOR + (RAIL - HOR) * 0.2;
-      g.fillStyle = '#2a2d3a'; g.fillRect(x - 1, top + 6, 2, base - top - 6);
-      g.fillStyle = '#ffeec8'; g.fillRect(x - 8, top, 16, 6);
-      g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.75;
-      g.drawImage(this.glowC, x - 26, top - 23, 52, 52); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      g.fillStyle = '#7d8488'; g.fillRect(x - 1, top + 6, 2, base - top - 6);
+      g.fillStyle = '#8f979b'; g.fillRect(x - 7, top, 14, 5);
     }
     // infield: mowing stripes, the lake, the flower bed, the tote board
     g.fillStyle = 'rgba(255,255,255,.035)';
@@ -419,7 +412,7 @@ export class Broadcast {
     for (let x = so - sw; x < W + sw; x += sw * 2) { g.beginPath(); g.moveTo(x, HOR); g.lineTo(x + sw, HOR); g.lineTo(x + sw * 1.6, RAIL); g.lineTo(x + sw * 0.6, RAIL); g.fill(); }
     this.lake(); this.bed(); this.tote(S.tote);
     // the hedge behind the inner rail
-    g.fillStyle = '#163a22';
+    g.fillStyle = '#34452b';
     g.beginPath(); g.moveTo(-10, this.ys(-0.07, -10) - 5);
     for (let x = 0; x < W + 34; x += 24) g.lineTo(x, this.ys(-0.07, x) - 5 - 1.5 * Math.sin(x * 0.3 + this.acc.inf * 0.02));
     for (let x = W + 10; x >= -10; x -= 24) g.lineTo(x, this.ys(-0.01, x) + 1);
@@ -441,12 +434,12 @@ export class Broadcast {
     for (const x of pts) g.lineTo(x, this.ys(0, x));
     for (let j = pts.length - 1; j >= 0; j--) g.lineTo(pts[j], this.ys(0.16, pts[j]));
     g.fill();
-    g.strokeStyle = 'rgba(255,226,190,.06)'; g.lineWidth = 1;
+    g.strokeStyle = 'rgba(210,190,168,.05)'; g.lineWidth = 1;
     g.beginPath();
     for (const z of [0.3, 0.5, 0.7, 0.9]) { g.moveTo(-10, this.ys(z, -10)); for (const x of pts) g.lineTo(x, this.ys(z, x)); }
     g.stroke();
     // apron below the outer rail
-    g.fillStyle = '#18331f';
+    g.fillStyle = '#42552f';
     g.beginPath(); g.moveTo(-10, this.ys(1.06, -10)); for (const x of pts) g.lineTo(x, this.ys(1.06, x)); g.lineTo(W + 10, H); g.lineTo(-10, H); g.fill();
     // inner rail, poles, the finish
     this.rail(-0.015, 3.5, 0.95, false);
@@ -525,8 +518,7 @@ export class Broadcast {
     const [x, y, s] = this.proj(h.m - NOSE_U * U_M * 0.85, h.z);
     if (x < -80 || x > this.W + 80) return;
     const sc = this.cam.zoom * s * U_M;
-    this.g.fillStyle = 'rgba(10,5,0,.32)';
-    this.g.beginPath(); this.g.ellipse(x - 2 * sc, y + 0.5, 21 * sc, 2.8 * sc + 1, 0, 0, 6.283); this.g.fill();
+    this.g.drawImage(this.shadeC, x - 32 * sc, y - 5 * sc, 62 * sc, 10 * sc);
   }
 
   horse(h, S) {
@@ -536,12 +528,9 @@ export class Broadcast {
     const sc = c.zoom * s * U_M;
     const dx = (x - this.W / 2) / this.W;
     const lean = -Math.atan(c.bend * 2 * dx * this.H * BEND * (1.2 - 0.6 * h.z) / this.W) * 0.9;
-    if (h.mine) {
-      const g = this.g;
-      g.strokeStyle = 'rgba(240,199,94,.9)'; g.lineWidth = 2;
-      g.beginPath(); g.ellipse(x - 2 * sc, y + 0.5, 24 * sc, 3.6 * sc + 2, 0, 0, 6.283); g.stroke();
-    }
-    drawHorse(this.g, { x, y, sc, p: h.p, gait: h.gait, lk: h.lk, n: h.n, push: h.push, whip: h.whip, lean, outrider: h.outrider, crouch: h.crouch });
+    const pic = flatHorse(h.lk, h.outrider ? 0 : h.n, h.outrider ? '#0c2a18' : TOWEL[h.n - 1], TOWEL_INK[h.n - 1]);
+    if (pic) drawFlat(this.g, pic, { x, y, ppm: sc / U_M, lean, gait: h.gait, p: h.p });
+    else if (pic === false) drawHorse(this.g, { x, y, sc, p: h.p, gait: h.gait, lk: h.lk, n: h.n, push: h.push, whip: h.whip, lean, outrider: h.outrider, crouch: h.crouch });
     if (h.dust && h.gait === 'gallop' && sc > 0.25) this.kick(x, y, sc, h);
     h.sx = x; h.sy = y; h.sc = sc;
   }
@@ -561,8 +550,8 @@ export class Broadcast {
       p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.r += p.grow * dt;
       if (p.clod && p.y > p.gy) { p.y = p.gy; p.vy *= -0.25; }
       const a = 1 - p.t / p.life;
-      if (p.clod) { g.fillStyle = `rgba(70,42,20,${(0.85 * a).toFixed(3)})`; g.fillRect(p.x, p.y, p.r * 1.6, p.r * 1.2); }
-      else { g.fillStyle = `rgba(190,150,105,${(0.22 * a).toFixed(3)})`; g.beginPath(); g.arc(p.x, p.y - p.r * 0.6, p.r, 0, 6.283); g.fill(); }
+      if (p.clod) { g.fillStyle = `rgba(58,42,30,${(0.85 * a).toFixed(3)})`; g.fillRect(p.x, p.y, p.r * 1.6, p.r * 1.2); }
+      else { g.fillStyle = `rgba(152,130,108,${(0.20 * a).toFixed(3)})`; g.beginPath(); g.arc(p.x, p.y - p.r * 0.6, p.r, 0, 6.283); g.fill(); }
     }
   }
   burst(x, y, sc) {   // the dust at the break
@@ -638,8 +627,8 @@ export class Broadcast {
     const g = this.g, { W, HOR, RAIL } = this, x = this.lx(LAKE_M, 0.4);
     const rx = W * 0.6, ry = (RAIL - HOR) * 0.2, y = HOR + (RAIL - HOR) * 0.45;
     if (x + rx < 0 || x - rx > W) return;
-    g.fillStyle = '#0f2340'; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 6.283); g.fill();
-    g.strokeStyle = 'rgba(255,214,150,.35)'; g.lineWidth = 1;
+    g.fillStyle = '#8b999f'; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 6.283); g.fill();
+    g.strokeStyle = 'rgba(235,240,242,.5)'; g.lineWidth = 1;
     g.beginPath();
     for (let k = -4; k <= 4; k++) { const lx = x + k * rx * 0.2, w = 6 + 4 * Math.sin(this.last / 300 + k); g.moveTo(lx - w, y + (k % 2) * 2); g.lineTo(lx + w, y + (k % 2) * 2); }
     g.stroke();
@@ -654,7 +643,7 @@ export class Broadcast {
     const g = this.g, { W, HOR, RAIL } = this, x = this.lx(BED_M, 0.45);
     if (x < -W * 0.4 || x > W * 1.4) return;
     const y = HOR + (RAIL - HOR) * 0.62, rw = W * 0.34;
-    g.fillStyle = '#123a20'; g.beginPath(); g.ellipse(x, y, rw, (RAIL - HOR) * 0.13, 0, 0, 6.283); g.fill();
+    g.fillStyle = '#34452b'; g.beginPath(); g.ellipse(x, y, rw, (RAIL - HOR) * 0.13, 0, 0, 6.283); g.fill();
     g.save(); g.translate(x, y + 1); g.scale(1, 0.42);
     g.fillStyle = '#f3efe2'; g.font = `700 ${Math.round(Math.min(rw * 0.2, 30))}px 'Oswald',sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('PICKY DOWNS', 0, 0); g.restore();
@@ -804,7 +793,7 @@ export class Broadcast {
   paradeScene(v, now, info) {
     this.tick(now);
     const lk = this.field(v), W = this.W;
-    this.moveCam(PARK + Math.sin(now / 9000) * 1.2, W <= 480 ? 17 : 21, 0); this.cam.v = 0;
+    this.moveCam(PARK + Math.sin(now / 9000) * 1.2, W <= 480 ? 21 : 25, 0); this.cam.v = 0;
     const ts = now / 1000, speed = 1.6, gap = 6.2, L = 74, hs = [];
     for (let k = 0; k < 7; k++) {
       const m = PARK - L / 2 + ((((ts * speed - k * gap) % L) + L) % L);
@@ -860,10 +849,10 @@ export class Broadcast {
     const st = standings(plan, t), lead = m[st[0] - 1];
     // camera: the leaders plus my horse when it's in it
     const focus = st.slice(0, 3).map(n => m[n - 1]);
-    for (const n of A.horsesMine) if (lead - m[n - 1] < 28) focus.push(m[n - 1]);
+    for (const n of A.horsesMine) if (lead - m[n - 1] < 18) focus.push(m[n - 1]);
     const lo = Math.min(...focus), span = lead - lo + 5.5;
-    const zmax = W <= 480 ? 24 : 29;
-    let zT = Math.max(10, Math.min(zmax, (W * 0.84) / (span + 2.6)));
+    const zmax = W <= 480 ? 29 : 32;
+    let zT = Math.max(W <= 480 ? 14 : 16, Math.min(zmax, (W * 0.84) / (span + 2.6)));
     let mT = (lead + lo) / 2 + 0.8;
     const vT = sp[st[0] - 1] * (t > t0 + 0.5 ? 0.9 : 0.98);
     if (rt < 1.4) zT = mix(c.zoom, zT, smooth(rt / 1.4));

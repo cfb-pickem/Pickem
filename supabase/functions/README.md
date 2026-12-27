@@ -23,6 +23,7 @@ that is the rule: the repo is public and GitHub Pages serves it.
 | `debug-espn-game` | none | on demand | Dumps a simplified view of ESPN's scoreboard. Diagnostic only, reads nothing from the database. |
 | `live-scores` | `live-scores-edge`, every minute | active | The 10-second score feed for game windows. Fetches ESPN at :10-:50 and writes through `apply_espn_scoreboard()`. `sync_espn_scores()` on the minute stays the floor. |
 | `cfp-bracket` | none | on demand | Read-only. The College Football Playoff games from ESPN's scoreboard, trimmed for the bracket on the leaderboard's Playoff board (`js/cfpBracket.js`). The page can't call ESPN itself: ESPN refuses browser requests and the CSP only allows Supabase. Touches no table. |
+| `merch-order` | none | on demand | On the casino's own project, not this one. Carries the merch shop's signed order messages to `casino_merch_hook()`, which does all the checking. Deployed with `--no-verify-jwt`: the shop can't log in. See `docs/casino.md`, "The Members' Lounge". |
 
 ## `update-final-scores` is retired, not deleted
 

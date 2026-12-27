@@ -1402,6 +1402,45 @@ hundred million. Refills are counted, not summed, everywhere (leaderboard, Diamo
 Not a goal: more minutes from anybody who's losing. If the Punishment is closed in under two seconds nearly every time, turn it off.
 
 Tests: `tools/casino/run.sh punish margin club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+## The Members' Lounge and Picky's Store (2026-12-26, migration 20261228000000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
+
+Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
+
+**Where it stands (12-27).** Finished: both games, the pass, the store page, the order connection, the print files, the command that opens it all. Waiting on Charlie: the Printify account
+(below) and his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
+anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
+
+**The games.** Everybody's odds, on the screen, whatever anybody bought. No Diamond, room, bowl or promo bonus applies, no record or crown help. The table limits are the casino's own (`casino_take_bet`).
+- *The Drop* (`plinko`): 1 to 10 footballs, twelve pegs, thirteen slots, three risks. Gives back 96.01%, 95.99% and 95.99% (exact, from the pay table). Top slot 100x.
+- *Moonshot* (`rocket`): the chance of getting to x is 96 in x, so every way out gives back 96%. 100x is the moon and pays by itself. The height is drawn before liftoff and never leaves the server in
+  flight. A cash out pays the height at the instant it arrives on the server's clock, and nothing if the rocket's gone: a slow phone loses the race, a tampered one can't win it. One write at launch and one
+  at the end, none in between; the page asks for the result with one call that waits (4 s at most, three at a time).
+- Checked against the database's own draws, 700,000 a bet: `node tools/casino/rtp/lounge.mjs`.
+
+**The pass** (`casino_lounge_passes`) opens the door and nothing else: no Picky Bucks, no odds. Kinds: `order`, `gift`, `preview` (works while hidden).
+
+**An order becomes a pass** by itself. The shop's message goes to the edge function `merch-order`, which hands it byte for byte to `casino_merch_hook()`: signature (HMAC, key in Vault), is it our shop, then the order is
+read back from the shop's own API, because a message is only a hint. Paid means it went to print. The buyer's email matches a login: pass given. It doesn't: the order waits for its number and email at the lounge door
+(`casino_lounge_claim`, ten tries a day). One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
+Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_hook`.
+
+**The store** is a Printify Pop-Up Store: no monthly fee, takes the cards at its own checkout, prints, ships, answers support, pays out monthly. `store.html` lists what `casino_store()` says, and goes home when it says nothing;
+the menu link shows only when `casino_status()` has `store`. Names, words and prices are in `~/picky-merch/print/items.json` (not here: this repo is public).
+
+**Opening it:**
+1. Charlie, on his phone: printify.com, sign up, My Stores, Add new store, Pop-Up Store, Launch. Then Store settings, Verification: name, birth date, address (it shows on customers' invoices, no PO box), SSN and bank account, straight into Printify. Store settings, order
+   approval: 1 hour. Then My Profile, Connections, Generate (all scopes) and text the key.
+2. `security add-generic-password -U -a drake -s CFB_PICKEM__PRINTIFY_TOKEN -w` (it asks for the key), then `node tools/casino/store.mjs go` (`go --hold` does everything but opening).
+   It checks the art against Printify's print areas, makes the products, refuses anything that would leave under $1, connects the orders, sends one unpaid order and cancels it, walks every item to the card form, and only then opens
+   the store and the lounge. Any step fails: it says which and everything stays shut. Run it again after fixing; nothing is made twice.
+3. `node tools/casino/store.mjs check` any time: closes the store if something can't be bought. The key lasts a year.
+
+**The rules question.** Printify's terms don't mention games, but its card processor is Stripe, whose restricted list includes casino games and contests "with a monetary or material prize". These games have no prize, and whether the wording
+still covers them isn't clear. The product pages say openly what the perk is. Ask Printify support before opening; `lounge: open` without a store is also possible (gifts).
+
+Off, at once: `tools/casino/lounge.sh close`, `off plinko`, `off rocket`, `store off`; also `status`, `preview TEAM`, `gift TEAM`, `end TEAM`.
+Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop: forged, changed, repeated, refunded, and every way opening can fail);
+live `e2e/lounge-smoke.mjs prod`.
 
 ## What a call costs
 

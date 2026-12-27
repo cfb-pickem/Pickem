@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+// Picky's Store (docs/casino.md, "Picky's Store"): from an empty shop on Printify to an open one. Production, at once.
+//   node tools/casino/store.mjs plan           what would be made, and the art against its sizes; asks nobody anything
+//   node tools/casino/store.mjs go [--hold]    makes the products, connects the orders, tries an unpaid one and the real
+//                                              checkout, then opens the store and the lounge (--hold: all but opening).
+//                                              Safe to run again: it picks up where it stopped. Tells nobody.
+//   node tools/casino/store.mjs check          every item for sale can still be bought; the store closes itself if not
+// The shop's key is in the keychain (CFB_PICKEM__PRINTIFY_TOKEN). What's for sale, with prices, is ~/picky-merch/print/items.json:
+// this repo is public and nobody sees a price before the store is open. lounge.sh turns the store and the lounge off and on.
+// STORE_DB, STORE_ITEMS, STORE_PAGES, PRINTIFY_API, PRINTIFY_TOKEN, MERCH_HOOK, STRIPE point it at a made-up shop (e2e/store.mjs).
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const E = process.env, home = homedir(), root = new URL('../..', import.meta.url).pathname;
+const itemsFile = E.STORE_ITEMS || join(home, 'picky-merch/print/items.json');
+let about, items;
+const key = s => execFileSync('security', ['find-generic-password', '-s', s, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const say = (...a) => console.log(...a), stop = m => { throw new Error(m); }, wait = ms => new Promise(r => setTimeout(r, ms));
+const q = s => `'${String(s).replace(/'/g, "''")}'`;
+let ref; const casino = () => ref ||= JSON.parse(readFileSync(join(home, 'cfb-pickem-private/casino_home.json'), 'utf8')).ref;
+
+/** One statement on the casino's database, as rows. It may carry the shop's key: only ever in a private file, never on a command line. */
+function sql(text) {
+  const dir = mkdtempSync('/tmp/store-'), f = join(dir, 'q.sql');
+  try {
+    writeFileSync(f, E.STORE_DB ? `with q as (${text}) select coalesce(json_agg(q), '[]') from q` : text, { mode: 0o600 });
+    const out = E.STORE_DB ? execFileSync('psql', [E.STORE_DB, '-tA', '-v', 'ON_ERROR_STOP=1', '-f', f], { encoding: 'utf8' })
+      : execFileSync('supabase', ['db', 'query', `--remote=${casino()}`, '--yes', '-o', 'json', '-f', f],
+        { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...E, SUPABASE_ACCESS_TOKEN: E.SUPABASE_ACCESS_TOKEN || key('CFB_PICKEM__SUPABASE_ACCESS_TOKEN') } });
+    const r = JSON.parse(out); return Array.isArray(r) ? r : r.rows;
+  } finally { rmSync(dir, { recursive: true }); }
+}
+let token;
+async function api(method, path, body) {
+  const ask = () => fetch((E.PRINTIFY_API || 'https://api.printify.com') + '/v1' + path, { method, signal: AbortSignal.timeout(60_000),
+    headers: { authorization: `Bearer ${token}`, 'user-agent': 'order-check', ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
+  // a dropped line: again, but never something that could then exist twice
+  const r = await ask().catch(e => method === 'GET' || /cancel/.test(path) ? wait(1000).then(ask) : stop(`no answer from the shop to ${method} ${path} (${e.cause?.code || e.message}). Run it again.`));
+  const t = await r.text();
+  if (!r.ok) stop(`the shop answered ${r.status} to ${method} ${path}: ${t.slice(0, 300)}`);
+  return t ? JSON.parse(t) : {};
+}
+
+const png = f => { const b = readFileSync(f); return { b, w: b.readUInt32BE(16), h: b.readUInt32BE(20), clear: b[25] === 6 }; };
+const art = it => png(join(dirname(itemsFile), it.art));
+/** Where the art goes in a print area of W x H: as big as it fits in its share of it. `sharp`: its pixels for each one printed. */
+export function place(a, [fw, fh, x, y], W, H) {
+  const scale = Math.min(fw, fh * H * (a.w / a.h) / W);
+  return { scale: +scale.toFixed(4), y, xs: [x].flat(), sharp: a.w / (scale * W) };
+}
+/** Left for the seller, in dollars, counting everything against us: 10.25% tax on making and mailing it, 2.9% + 30c for the card. */
+export const profit = (price, cost, ship) => price - cost - 0.1025 * (cost + ship) - 0.029 * (price + ship) - 0.3;
+
+async function product(shop, it, have) {
+  const cat = await api('GET', `/catalog/blueprints/${it.blueprint}/print_providers/${it.provider}/variants.json`);
+  const vs = cat.variants.filter(v => Object.entries(it.only).every(([k, re]) => v.options[k] == null || new RegExp(re).test(v.options[k].replace(/[″”]/g, '"'))));
+  if (!vs.length) stop(`${it.name}: nothing matches ${JSON.stringify(it.only)}; they have ${[...new Set(cat.variants.map(v => v.title))].slice(0, 60).join(', ')}`);
+  const a = art(it), areas = new Map();   // sizes that share a print area go together
+  for (const v of vs) {
+    const p = v.placeholders.find(h => new RegExp(it.area).test(h.position)) || stop(`${it.name}: no ${it.area} to print on, only ${v.placeholders.map(h => h.position)}`);
+    const k = `${p.position} ${p.width}x${p.height}`; areas.set(k, { p, ids: [...(areas.get(k)?.ids || []), v.id] });
+  }
+  for (const [k, { p }] of areas) { const s = place(a, it.fit, p.width, p.height); say(`  ${it.name}: ${k}, art at ${Math.round(100 * s.sharp)}% of the print's own sharpness`); if (s.sharp < 0.6) stop(`${it.art} is too small for ${k}`); }
+  let p = have.find(x => x.title === it.name);
+  if (!p) {
+    const img = await api('POST', '/uploads/images.json', { file_name: it.art, contents: a.b.toString('base64') });
+    p = await api('POST', `/shops/${shop}/products.json`, { title: it.name, description: `${it.blurb}\n\n${about}`, blueprint_id: it.blueprint, print_provider_id: it.provider,
+      variants: vs.map(v => ({ id: v.id, price: it.price * 100, is_enabled: true })),
+      print_areas: [...areas.values()].map(({ p: h, ids }) => { const s = place(a, it.fit, h.width, h.height);
+        return { variant_ids: ids, placeholders: [{ position: h.position, ...(h.decoration_method && { decoration_method: h.decoration_method }), images: s.xs.map(x => ({ id: img.id, x, y: s.y, scale: s.scale, angle: 0 })) }] }; }) });
+  }
+  // big sizes cost more to make: they carry their own difference, to the dollar
+  const on = p.variants.filter(v => v.is_enabled), least = Math.min(...on.map(v => v.cost));
+  const variants = on.map(v => ({ id: v.id, price: it.price * 100 + Math.ceil((v.cost - least) / 100) * 100, is_enabled: true, cost: v.cost, title: v.title }));
+  const worst = Math.min(...variants.map(v => profit(v.price / 100, v.cost / 100, it.ship)));
+  say(`  ${it.name}: costs $${(least / 100).toFixed(2)} and up, sells for $${it.price}, leaves at least $${worst.toFixed(2)}`);
+  if (worst < 1) stop(`${it.name} would leave $${worst.toFixed(2)}. Raise its price in items.json.`);
+  const priced = variants.every(v => p.variants.find(x => x.id === v.id).price === v.price), live = () => /^https:/.test(p.external?.handle || '');
+  if (!priced) await api('PUT', `/shops/${shop}/products/${p.id}.json`, { variants: variants.map(({ id, price }) => ({ id, price, is_enabled: true })) });
+  const out = p.variants.some(v => v.is_enabled && v.is_available === false);
+  if (out) say(`  ${it.name}: some sizes are out of stock right now`);
+  if (!priced || !live()) {   // a new price is on its page only once it's published again
+    await api('POST', `/shops/${shop}/products/${p.id}/publish.json`, { title: true, description: true, images: true, variants: true, tags: true, keyFeatures: true, shipping_template: true })
+      .catch(e => say(`  ${it.name}: ${e.message}`));
+    for (let i = 0; i < 20 && !live(); i++) { await wait(E.STORE_DB ? 50 : 3000); p = await api('GET', `/shops/${shop}/products/${p.id}.json`); }
+    if (!live()) return { it, stuck: true };
+  }
+  const max = Math.max(...variants.map(v => v.price)) / 100;
+  return { it, url: p.external.handle, variant: variants[0].id, product: p.id, img: (p.images.find(i => i.is_default) || p.images[0]).src, price: max > it.price ? `$${it.price} to $${max}` : `$${it.price}` };
+}
+
+/** A buyer's own steps on a phone, up to the card form, for each item. Types nothing and pays nothing. What's wrong, or null. */
+async function buyable(list) {
+  const { chromium, devices } = await import('./e2e/node_modules/playwright/index.mjs');
+  const b = await chromium.launch();
+  try {
+    return await Promise.all(list.map(async ({ url, name, price }) => {
+      const c = await b.newContext({ ...devices['iPhone 13'] }), p = await c.newPage(), t = 20_000;
+      try {
+        const r = await p.goto(E.STORE_PAGES ? E.STORE_PAGES + new URL(url).pathname : url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+        if (r.status() !== 200) return `${name}: its page answers ${r.status()}`;
+        await p.getByText(name, { exact: false }).first().waitFor({ state: 'attached', timeout: t });
+        if (!(await p.textContent('body')).includes(price.split(' ')[0])) return `${name}: its page doesn't say ${price}`;
+        const add = p.getByRole('button', { name: /add to cart/i }).first(), out = p.getByRole('button', { name: /check\s?out/i }).first();
+        await add.waitFor({ timeout: t });
+        for (let i = 0; i < 6 && !await out.isVisible(); i++) { await add.click({ timeout: t }).catch(() => {}); await out.waitFor({ timeout: 4000 }).catch(() => {}); }   // the page wakes up a moment after it shows
+        await out.click({ timeout: t });
+        for (let i = 0; i < (E.STORE_DB ? 12 : 80); i++) { if (p.frames().some(f => f.url().startsWith(E.STRIPE || 'https://js.stripe.com/'))) return null; await wait(250); }
+        return `${name}: the checkout never got to a card form`;
+      } catch (e) { return `${name}: ${e.message.split('\n')[0]}`; } finally { await c.close(); }
+    })).then(r => r.filter(Boolean));
+  } finally { await b.close(); }
+}
+
+/** An order nobody pays for, to somebody who doesn't exist: does the shop tell us, and can we read it back? Then it's cancelled. */
+async function tryOrder(shop, p) {
+  const since = sql('select clock_timestamp()::text as t')[0].t;
+  const { id } = await api('POST', `/shops/${shop}/orders.json`, { external_id: `test-${Date.now()}`, label: 'connection test', shipping_method: 1, send_shipping_notification: false,
+    line_items: [{ product_id: p.product, variant_id: p.variant, quantity: 1 }],
+    address_to: { first_name: 'Connection', last_name: 'Test', email: 'test@example.com', phone: '', country: 'US', region: 'NY', address1: '350 5th Ave', address2: '', city: 'New York', zip: '10118' } });
+  try {
+    if (sql(`select public.casino_merch_get('/orders/' || ${q(id)} || '.json')->>'id' as id`)[0].id !== id) stop("the casino can't read an order back from the shop");
+    for (let i = 0; ; i++) {
+      if (sql(`select heard_at > ${q(since)}::timestamptz as ok from public.casino_lounge_cfg where id`)[0].ok) break;
+      if (i > 25) stop("the shop never told the casino about its order"); await wait(E.STORE_DB ? 100 : 3000);
+    }
+  } finally {
+    await api('POST', `/shops/${shop}/orders/${id}/cancel.json`).catch(() => {});
+    const s = await api('GET', `/shops/${shop}/orders/${id}.json`).then(o => o.status, () => 'unknown');
+    if (!/^cancell?ed$/.test(s)) stop(`the test order ${id} is still "${s}": cancel it in the Printify app before anything else. The store stays closed.`);
+  }
+}
+
+async function connect(shop) {
+  const word = randomBytes(24).toString('hex'), url = E.MERCH_HOOK || `https://${casino()}.supabase.co/functions/v1/merch-order`;
+  const vault = (n, v) => sql(`select case when exists (select 1 from vault.secrets where name = ${q(n)}) then (select vault.update_secret(id, ${q(v)})::text from vault.secrets where name = ${q(n)}) else vault.create_secret(${q(v)}, ${q(n)})::text end as x`);
+  vault('casino_merch_token', token); vault('casino_merch_secret', word);
+  sql(`select public.casino_store_shop(${q(shop)}) as x`);
+  for (const h of await api('GET', `/shops/${shop}/webhooks.json`)) if (h.url === url) await api('DELETE', `/shops/${shop}/webhooks/${h.id}.json?host=${new URL(url).host}`);
+  for (const topic of ['order:created', 'order:updated', 'order:sent-to-production', 'order:refunded']) await api('POST', `/shops/${shop}/webhooks.json`, { topic, url, secret: word });
+}
+
+async function go(hold) {
+  token = E.PRINTIFY_TOKEN || (() => { try { return key('CFB_PICKEM__PRINTIFY_TOKEN'); } catch { return stop('no shop key yet: security add-generic-password -U -a drake -s CFB_PICKEM__PRINTIFY_TOKEN -w'); } })();
+  const shops = await api('GET', '/shops.json'), mine = shops.filter(s => /pop|storefront/i.test(s.sales_channel));
+  const shop = mine.length === 1 ? mine[0] : shops.length === 1 ? shops[0] : stop(`which shop? ${JSON.stringify(shops)}`);
+  if (/disconnected|custom/i.test(shop.sales_channel)) stop(`"${shop.title}" isn't a Pop-Up Store yet (${shop.sales_channel})`);
+  say(`Shop: ${shop.title} (${shop.sales_channel})`);
+  const have = (await api('GET', `/shops/${shop.id}/products.json?limit=50`)).data, made = [];
+  for (const it of items) made.push(await product(shop.id, it, have));
+  const stuck = made.filter(m => m.stuck).map(m => m.it.name);
+  if (stuck.length) stop(`made but not on sale yet: ${stuck.join(', ')}. Tap Publish on each in the Printify app, then run this again.`);
+  await connect(shop.id); say('Orders connected');
+  await tryOrder(shop.id, made.find(m => m.it.id === 'sticker') || made[0]); say('An unpaid order came through, was read back and is cancelled');
+  const bad = await buyable(made.map(m => ({ url: m.url, name: m.it.name, price: m.price })));
+  if (bad.length) stop(`can't be bought yet, so the store stays closed. ${bad.join('. ')}`);
+  say('Every item gets to the card form');
+  sql(`select public.casino_store_put(${q(JSON.stringify(made.map((m, i) => ({ id: m.it.id, sort: i, name: m.it.name, blurb: m.it.blurb, price: m.price, url: m.url, img: m.img }))))}::jsonb, ${!hold}) as x`);
+  say(hold ? 'Ready. Nothing is open: tools/casino/lounge.sh open' : "Picky's Store and the Members' Lounge are open. Nobody was told.");
+}
+
+const [cmd, flag] = process.argv.slice(2);
+if (import.meta.url === `file://${process.argv[1]}`) try {
+  if (cmd === 'plan' || cmd === 'go') ({ about, items } = JSON.parse(readFileSync(itemsFile, 'utf8')));
+  if (cmd === 'plan') for (const it of items) { const a = art(it); say(`${it.name}  $${it.price}  ${it.art} ${a.w}x${a.h}${a.clear ? '' : ' NOT TRANSPARENT'}`); }
+  else if (cmd === 'go') await go(flag === '--hold');
+  else if (cmd === 'check') {
+    const bad = await buyable(sql('select name, price, url from public.casino_store_items'));
+    if (bad.length) { sql('select public.casino_store_shut() as x'); stop(`store closed: ${bad.join('. ')}`); }
+    say('Everything can be bought');
+  } else say(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 9).join('\n'));
+} catch (e) { console.error(`Stopped: ${e.message}`); process.exitCode = 1; }
