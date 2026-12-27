@@ -446,7 +446,8 @@
         'js/casino/presence.js', 'js/casino/pulse.js', 'js/casino/punish.js', 'js/casino/racing.js', 'js/casino/downs2d.js', 'js/casino/downs3d.js', 'js/casino/downsCam.js', 'js/casino/downsFlat.js', 'js/casino/downsFolk.js', 'js/casino/downsGround.js', 'js/casino/downsHorse.js', 'js/casino/downsLens.js', 'js/casino/downsTrack.js', 'js/casino/downsWorld.js', 'js/casino/raceSound.js', 'js/casino/raceVoice.js', 'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/racingLogic.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js',
         'js/casino/rouletteLogic.js', 'js/casino/scorebug.js', 'js/casino/shell.js', 'js/casino/slip.js', 'js/casino/slots.js', 'js/casino/slotsLogic.js', 'js/casino/sportsbook.js', 'js/casino/sportsLogic.js', 'js/casino/standing.js',
         'js/casino/tenm.js', 'js/casino/tenmItems.js', 'js/casino/title.js', 'js/casino/travel.js', 'js/casino/ui.js', 'js/casino/vegas.js',
-        'js/casino/videoslots.js', 'js/casino/vpVariants.js', 'js/casino/wall.js', 'js/casino/ten.js'];
+        'js/casino/videoslots.js', 'js/casino/vpVariants.js', 'js/casino/wall.js', 'js/casino/ten.js',
+        'js/casino/lounge.js', 'js/casino/loungeArt.js', 'js/casino/drop.js', 'js/casino/dropLogic.js', 'js/casino/rocket.js', 'js/casino/rocketLogic.js'];
       // Loaded when their tab opens; everything else above is needed to open the doors.
       var CASINO_LAZY = ['js/bugReport.js', 'js/cfpBracket.js', 'js/utils.js', 'js/bowlmania/logic.js', 'js/bowlmania/nudge.js', 'js/casino/blackjack.js', 'js/casino/blackjackLogic.js',
         'js/casino/craps.js', 'js/casino/crapsLogic.js', 'js/casino/dealer.js', 'js/casino/fresh.js', 'js/casino/history.js', 'js/casino/holdem.js', 'js/casino/holdemLogic.js',
@@ -454,6 +455,8 @@
         'js/casino/downs2d.js', 'js/casino/downs3d.js', 'js/casino/downsCam.js', 'js/casino/downsFlat.js', 'js/casino/downsFolk.js', 'js/casino/downsGround.js', 'js/casino/downsHorse.js', 'js/casino/downsLens.js', 'js/casino/downsTrack.js', 'js/casino/downsWorld.js', 'js/casino/raceSound.js', 'js/casino/raceVoice.js',
         'js/casino/reelart.js', 'js/casino/reelfx.js', 'js/casino/roulette.js', 'js/casino/rouletteWheel.js', 'js/casino/rouletteLogic.js', 'js/casino/slots.js',
         'js/casino/slotsLogic.js', 'js/casino/ten.js', 'js/casino/videoslots.js', 'js/casino/vpVariants.js'];
+      // The Members' Lounge: only for a player the server lets see it (js/casino/lounge.js), so nobody's page fetches it ahead.
+      var CASINO_LOUNGE = ['js/casino/lounge.js', 'js/casino/loungeArt.js', 'js/casino/drop.js', 'js/casino/dropLogic.js', 'js/casino/rocket.js', 'js/casino/rocketLogic.js'];
       // a stale-shell heal lands here with ?r=...; keep the address clean
       if (/[?&]r=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
       var started = false;
@@ -476,7 +479,7 @@
             l.href = map.imports['./' + m];
             document.head.appendChild(l);
           };
-          CASINO_MODULES.filter(function (m) { return CASINO_LAZY.indexOf(m) < 0; }).forEach(preload);
+          CASINO_MODULES.filter(function (m) { return CASINO_LAZY.concat(CASINO_LOUNGE).indexOf(m) < 0; }).forEach(preload);
           // The games once the room is up and quiet, so the first tap on a tab opens it at once.
           if (!(navigator.connection && navigator.connection.saveData)) setTimeout(function () { CASINO_LAZY.forEach(preload); }, 6000);
         }

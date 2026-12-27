@@ -477,7 +477,7 @@ async def fetch(client=None) -> dict:
         if not fx:
             reads += [_get(c, h, rest, "casino_wallets?select=user_id,balance,broke_grants"),
                       _get(c, h, rest, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
-                      _get(c, h, rest, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
+                      _get(c, h, rest, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0&game=neq.rocket"),
                       _get_lord(c, h, rest), _get_house(c, h, rest), _get_granted(c, h, rest),
                       _get_bowls(c, h, rest)]
         got = await asyncio.gather(*reads)
@@ -1120,7 +1120,10 @@ GAME_FACTS = (
     "PROGRESSIVE JACKPOTS: one casino-wide pot with four tiers fed by a small slice of every slots and video poker "
     "bet, with a live ticker in the lobby and on the machines. Mini starts at 1,000 (1k) and must hit by 2,500 "
     "(2.5k); Minor starts at 10,000 (10k) and must hit by 25,000 (25k); both drop on a random spin or deal before "
-    "their must-hit number. Major starts at 100,000 (100k), Grand at 500,000 (500k): a line of 4 Picky Crowns on "
+    "their must-hit number. That pair is for bets up to 1,000 (1k). Bigger bets play for their own Mini and Minor: ten "
+    "times bigger for bets over 1,000 (1k), a hundred times over 10,000 (10k), a thousand times over 100,000 (100k) and "
+    "so on, and a pair ten times bigger takes ten times the play to hit, so the odds per chip are the same for everybody. "
+    "There is one Major and one Grand for all bets. Major starts at 100,000 (100k), Grand at 500,000 (500k): a line of 4 Picky Crowns on "
     "Tailgate Inferno or Prospector's Gold wins the Major and 5 crowns the Grand, 3 crowns on Neon 7s win the Major "
     "(the Grand on the middle line), all on bets of 100 or more, and a royal flush on 5 coins of 1,000 "
     "(1k) or more wins the Grand. A won tier resets to its starting amount, and only one player can ever take a pot.",

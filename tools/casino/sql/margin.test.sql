@@ -87,8 +87,12 @@ begin
   perform pg_temp.check(r->'hand'->>'status' = 'playing', '2: 20 against a ten');
   r := pg_temp.as(A, $q$public.casino_margin_act('stand', 0)$q$);
   perform pg_temp.check(r->'hand'->>'status' = 'won' and jsonb_array_length(r->'hand'->'pushes') = 2 and pg_temp.bal(A) = 10000000, '2: two pushes, then a natural: ' || r::text);
-  -- one winning bet past ten million is a climb
+  -- a million won at the tables is a climb
   perform public.casino_apply(A, 'blackjack', -100000, '{"bet": 1}'); perform public.casino_vip_sync(A); perform public.casino_apply(A, 'blackjack', 200000, '{"bet": 1}'); perform public.casino_vip_sync(A);
+  perform pg_temp.check((select not ten and after is not null from public.casino_runs where user_id = A), '5: a hundred thousand past it is not a climb');
+  perform public.casino_apply(A, 'holdem', 1500000, '{"bet": 1}'); perform public.casino_vip_sync(A);
+  perform pg_temp.check((select not ten from public.casino_runs where user_id = A), '5: nor is a friend''s stack at hold''em');
+  perform public.casino_apply(A, 'blackjack', 900000, '{"bet": 1}'); perform public.casino_vip_sync(A);
   perform pg_temp.check((select ten and after is null from public.casino_runs where user_id = A), '5: ahead of it by playing: earned again');
   update public.casino_runs set ten = false, after = 0 where user_id = A;
 
