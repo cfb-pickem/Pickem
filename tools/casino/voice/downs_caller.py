@@ -6,6 +6,7 @@ together from the running order on the screen.
   python3.13 -m venv V && V/bin/pip install kokoro-onnx pyworld scipy "setuptools<80"
   V/bin/python tools/casino/voice/downs_caller.py <raw dir>          # wavs, resumable
   V/bin/python tools/casino/voice/downs_caller.py <raw dir> --pack   # audio/downs/*.mp3 + js/casino/raceVoice.js
+Both steps take --more: only the second file per horse (MORE, <horse>-2.mp3), which leaves the first ones as they are.
 
 The horse names come from racingLogic.js: a new name needs both steps again (downs.test.mjs says so)."""
 import json, os, re, subprocess, sys, wave
@@ -18,7 +19,7 @@ FFMPEG = "/Users/Agent/picky-video/bin/ffmpeg"
 VOICE, RATE, GAP = "am_fenrir", 24000, 0.12
 # how far into the race he sounds: Kokoro's speed, the note he chants on (Hz), how much of the speech melody is left, push (dB of edge)
 PUSH = [(1.16, 128, .55, 0), (1.27, 150, .50, 2), (1.36, 186, .45, 5), (1.36, 226, .45, 8)]
-SLOW = {"off": .82, "stretch": 1.02, "camera": 1.12, "win": 1.12, "photo": 1.02, "whips": 1.25}   # the lines he leans on
+SLOW = {"off": .82, "stretch": 1.02, "camera": 1.12, "win": 1.12, "photo": 1.02, "whips": 1.25, "neck": 1.05, "day1": 1.1, "day2": 1.1, **{f"m{i}": .98 for i in range(8)}}   # the lines he leans on
 HORSE = {"a1": ("{n} goes to the front,", 0), "a2": ("{n} is second,", 0), "a3": ("then {n},", 0), "a4": ("back to {n},", 0), "a6": ("and {n} is last of all.", 0),
          "b1": ("{n} still leads them,", 1), "b2": ("{n} right there in second,", 1), "b3": ("{n} is third,", 1), "b4": ("then comes {n},", 1),
          "lead": ("{n} takes the lead!", 2), "move": ("Here comes {n}!", 2), "c1": ("{n} in front!", 2), "c2": ("{n} is second!", 2), "c3": ("{n} is third!", 2),
@@ -29,6 +30,13 @@ RACE = {"track": ("The horses are on the track.", 0), "flag": ("The flag is up."
         "stretch": ("And down the stretch they come!", 3), "furlong": ("A furlong to go!", 3), "heads": ("Heads apart!", 3), "clear": ("Clear of the field!", 3), "wire": ("Here comes the wire!", 3),
         "camera": ("Photo finish! Too close to call!", 3), "official": ("The result is official.", 0)}
 
+# the second round (12-26): post parade, gaps, who's fading and where, how far he won by. In files of their own.
+HORSE2 = {"p": ("{n}.", 0), "fav": ("{n} is your favorite.", 0), "rail": ("{n} saves ground on the rail,", 1), "fade": ("{n} is dropping back,", 1), "wide": ("{n} on the outside!", 2), "away": ("{n} is drawing away!", 3)}
+RACE2 = {**{f"n{i + 1}": (f"Number {w},", 0) for i, w in enumerate("one two three four five six".split())}, "post": ("It's post time!", 0), "load": ("They're loading the gate.", 0),
+         "day1": ("A length in front,", 1), "day2": ("Two in front,", 1), "day3": ("Daylight behind the leader,", 1), "neck": ("Neck and neck!", 2),
+         "m0": ("By a nose!", 2), "m1": ("By a head!", 2), "m2": ("By a neck!", 2), "m3": ("By one length!", 2), "m4": ("By two lengths!", 2), "m5": ("By three lengths!", 2), "m6": ("By four lengths!", 2), "m7": ("All by himself!", 3),
+         "upset": ("What an upset!", 2), "chalk": ("The favorite gets it done!", 2)}
+
 # the riders, heard only from the saddle: other stock voices, shouting at their horses and never about the race
 SHOUT = {"j0": ("Hyah! Hyah!", "am_puck"), "j1": ("Go on! Go on!", "bm_george"), "j2": ("Get up there!", "am_michael"), "j3": ("Yah! Yah! Yah!", "am_eric")}
 
@@ -37,10 +45,10 @@ def names():
     body = src[src.index("export const NAMES = ["):]; body = body[:body.index("];")]
     return [a or b for a, b in re.findall(r"\"([^\"]+)\"|'([^']+)'", body)]
 
-def lines():
-    yield "race", {**RACE, **{k: (t, 3) for k, (t, _) in SHOUT.items()}}, None
+def lines(more="--more" in sys.argv):
+    yield "race-2" if more else "race", RACE2 if more else {**RACE, **{k: (t, 3) for k, (t, _) in SHOUT.items()}}, None
     for n in names():
-        yield re.sub(r"[^a-z]+", "-", n.lower()).strip("-"), HORSE, n
+        yield re.sub(r"[^a-z]+", "-", n.lower()).strip("-") + ("-2" if more else ""), HORSE2 if more else HORSE, n
 
 def save(p, x):
     with wave.open(str(p), "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE); w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
@@ -92,8 +100,9 @@ def pack(raw):
         allw = raw / f"{slug}.all.wav"; save(allw, np.concatenate(parts))
         subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(allw), "-c:a", "libmp3lame", "-b:a", "40k", str(dst / f"{slug}.mp3")], check=True)
         index[n or "race"] = {"f": slug, **cues}
-    js = ROOT / "js/casino/raceVoice.js"; keep = "".join(l + "\n" for l in js.read_text().split("\n") if "downs_track.py" in l or l.startswith("export const TRACK"))
-    js.write_text("// made by tools/casino/voice/downs_caller.py: which file, and where each line starts and how long it runs (seconds)\nexport const CUES = {\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in index.items()) + "\n};\n" + keep)
+    js = ROOT / "js/casino/raceVoice.js"; what = "MORE" if "--more" in sys.argv else "CUES"
+    new = f"export const {what} = {{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in index.items()) + "\n};\n"; old = js.read_text()
+    js.write_text(re.sub(rf"export const {what} = \{{\n.*?\n\}};\n", lambda _: new, old, flags=re.S) if f"export const {what} =" in old else old + new)
 
 if __name__ == "__main__":
     raw = Path(sys.argv[1]); raw.mkdir(parents=True, exist_ok=True)

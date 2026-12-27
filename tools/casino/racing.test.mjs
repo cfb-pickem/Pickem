@@ -145,7 +145,7 @@ test('animation plan: a minute long, lands exactly on the given order, with lead
       assert.equal(raceTime(plan, t0 + plan.hold + 1), t0 + 1);
     } else assert.equal(raceTime(plan, t0 + 1), t0 + 1);
     // calls: start with the break, end on the right winner, spread across the minute
-    const card = [1, 2, 3, 4, 5, 6].map(n => ({ n, name: `H${n}` }));
+    const card = [1, 2, 3, 4, 5, 6].map(n => ({ n, name: `H${n}`, num: n, den: 1 }));
     const calls = raceCalls(plan, card, rng);
     assert.match(calls[0].text, /off/);
     assert.match(calls.at(-1).text, new RegExp(`#${order[0]} H${order[0]}`));
@@ -156,9 +156,10 @@ test('animation plan: a minute long, lands exactly on the given order, with lead
     if (standings(plan, t0 * 0.8)[0] !== order[0]) lateWins++;
   }
   const avg = changes.reduce((a, b) => a + b, 0) / changes.length;
-  assert.ok(avg >= 3, `lead changes avg ${avg}`);
-  assert.ok(changes.filter(c => c >= 2).length > 270, 'nearly every race has lead changes');
-  assert.ok(lateWins > 120 && lateWins < 280, `winner from off the lead in ${lateWins}/300`);
+  // real dirt races (docs/race-realism.md): the lead changes hands about twice, and about four in ten are won from off it
+  assert.ok(avg > 1.5 && avg < 2.7, `lead changes avg ${avg}`);
+  assert.ok(changes.some(c => !c) && changes.some(c => c > 3), 'some wire to wire, some a dogfight');
+  assert.ok(lateWins > 70 && lateWins < 170, `winner from off the lead in ${lateWins}/300`);
   assert.ok(photos > 20, `photo finishes ${photos}`);
   assert.throws(() => racePlan([1, 2, 3, 4, 5, 5]));
 });

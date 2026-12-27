@@ -207,6 +207,9 @@ in its section below) so the Playwright run can drive it.
 
 ### The picture and the sound (12-24)
 
+> 12-26, 10:50 PM: a second look at the racing picture is being worked on (branch `casino-fun-race`). Until this line is gone, leave `js/casino/downs*.js`,
+> `racing.js`, `racingLogic.js`, `raceSound.js`, `raceVoice.js`, `img/downs/` and `tools/casino/{cine,downsart,voice}` alone. Everything else in the casino is free to change and deploy.
+
 - Everything on screen comes from the paid (order, seed) once the race is on: `racePlan` (running styles, trips, a pack
   that stays bunched), `slowFinish` (the last 20 m in slow motion), then the photo or the winner. INTRO + the longest
   plan must fit the server's 64 s; `tools/casino/downs.test.mjs` checks that, and that every race lands on its order.
@@ -216,6 +219,11 @@ in its section below) so the Playwright run can drive it.
   test frames and whose models are in it: `docs/race-realism.md`. About 2 MB, fetched only when racing opens. It extends the
   flat picture in `downs2d.js`, which shows while the 3D builds and stays on a phone without WebGL2 (or one that
   loses its GPU). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
+- Closing odds stay up all race: in the running order (`.o`, favorite marked FAV) and along the bottom of the picture (`running()`, favorite in gold,
+  your horses outlined). They are the card's own odds, the ones a win ticket pays (checked row by row against `state.odds.win`).
+- How far they win by comes from the seed alone (`MARGINS`), never from who bet or who won. "Watch the finish again" (`race-replay`) runs the
+  stretch once more on that phone only. Before a race the announcer names the field over the parade; at a shared table the last 9 s of the
+  clock are the walk behind the gate. Sound button off = he's quiet. Why it is shot the way it is: `docs/race-realism.md`, Watching the real thing.
 - Cameras: TV (cuts by itself), My horse, Jockey cam, Blimp; remembered per phone. A slow phone drops lens effects,
   then resolution (`GEARS`), never the race's timing. Weather is from the table and race number, never the seed.
 - "If it ended now" is `ticketNow` on the order on the screen. It pays nothing; the server does.

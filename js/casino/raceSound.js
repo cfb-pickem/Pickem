@@ -1,6 +1,6 @@
 // js/casino/raceSound.js: the sound of Picky Downs.
 import { soundEnabled, unlock } from '../slotsound.js';
-import { CUES, TRACK } from './raceVoice.js';
+import { CUES, MORE, TRACK } from './raceVoice.js';
 import { GAIT, lenOf, stepsOf, strideAt } from './downsHorse.js';
 import { raceTime, pos, standings, TRACK_M } from './racingLogic.js';
 
@@ -92,18 +92,25 @@ export function footfalls(st, hs, rate, play, ahead = .12) {
 // What the caller says next, from the running order on the screen this very moment and nothing else: [key, horse or 0], or null to breathe.
 // T: what he has said so far. st: the running order, m: metres run by each horse. Meant to be asked only when he has stopped talking.
 const CARD = [['off', 0, 12], ['back', 110, 330], ['quarter', 402, 455], ['turn', 462, 540], ['three', 597, 650], ['whips', 775, 850], ['stretch', 868, 940], ['furlong', 999, 1050], ['wire', 1152, 1180]];
-export function nextCall(T, st, m) {
+export function nextCall(T, st, m, lane = null) {
   const s = m[st[0] - 1], gap = k => m[st[k - 1] - 1] - m[st[k] - 1]; T.done = T.done || {};
   if (s >= 1199) {   // under the wire: nothing until the winner is named, then who ran second and third, once they have
-    if (!T.over) return null; for (const [k, key] of [[1, 'c2'], [2, 'c3']]) if (!T.done[key]) { if (m[st[k] - 1] < 1200) return null; T.done[key] = 1; return [key, st[k]]; } return null;
+    if (!T.over) return null; if (T.then && T.then.length) return [T.then.shift(), 0];   // by how much, and whether anybody saw it coming
+    for (const [k, key] of [[1, 'c2'], [2, 'c3']]) if (!T.done[key]) { if (m[st[k] - 1] < 1200) return null; T.done[key] = 1; return [key, st[k]]; } return null;
   }
   for (const [key, a, b] of CARD) if (!T.done[key] && s >= a && s < b) { T.done[key] = 1; T.k = 0; return [key, 0]; }
   if (s < 12) return null;
   if (T.first && st[0] !== T.first && s > 90) { T.first = st[0]; T.k = 1; T.rank = st.slice(); T.last = st[0]; return [s < 1000 ? 'lead' : 'c1', st[0]]; }
-  if (T.rank && s > 300 && s < 1100) { const up = st.slice(1, 4).find(n => T.rank.indexOf(n) - st.indexOf(n) >= 2); if (up) { T.rank = st.slice(); if (up !== T.last) { T.last = up; return ['move', up]; } } }
+  if (T.rank && s > 300 && s < 1100) { const up = st.slice(1, 4).find(n => T.rank.indexOf(n) - st.indexOf(n) >= 2); if (up) { T.rank = st.slice(); if (up !== T.last) { T.last = up; const [i, o] = lane ? lane(up) : [0, 0]; return [i && !o ? 'wide' : 'move', up]; } }
+    const down = st.slice(3).find(n => st.indexOf(n) - T.rank.indexOf(n) >= 2 && !T.done['f' + n]); if (down && down !== T.last) { T.done['f' + down] = 1; T.last = down; return ['fade', down]; } }
   if (!T.rank) T.rank = st.slice();
   const late = s >= 850, sprint = s >= 999, n = sprint ? 2 : late ? 3 : s < 420 ? 6 : 5; let k = (T.k || 0) % n; if (!k) T.rank = st.slice();
-  if (sprint && k === 0 && T.first) { const g = gap(1); if (g < 1.2 && !T.done.heads) { T.done.heads = 1; return ['heads', 0]; } if (g > 9 && !T.done.clear) { T.done.clear = 1; return ['clear', 0]; } }
+  if (sprint && k === 0 && T.first) { const g = gap(1); if (g < 0.7 && !T.done.neck) { T.done.neck = 1; return ['neck', 0]; } if (g < 1.2 && !T.done.heads) { T.done.heads = 1; return ['heads', 0]; }
+    if (g > 5 && g > (T.g || 99) + .3 && !T.done.away) { T.done.away = 1; T.last = st[0]; return ['away', st[0]]; } if (g > 9 && !T.done.clear) { T.done.clear = 1; return ['clear', 0]; } T.g = g; }
+  // how far in front, said right after his name
+  if (!late && k === 1 && T.last === st[0]) { const g = gap(1) / 2.5, key = g > .8 && g < 1.3 ? 'day1' : g > 1.7 && g < 2.4 ? 'day2' : g > 3 ? 'day3' : ''; if (key && s - (T.dayAt || -999) > 240) { T.dayAt = s; return [key, 0]; } }
+  // somebody tucked in on the turn: the shortest way round, with company outside him
+  if (lane && s > 500 && s < 840 && !T.done.rail && k > 0 && st[k] !== T.last) { const [i, o] = lane(st[k]); if (!i && o) { T.done.rail = 1; T.last = st[k]; T.k = k + 1; return ['rail', st[k]]; } }
   if (!late && k > 0 && T.gapAt !== st[k] && gap(k) > 4.4 && gap(k) < 6.2) { T.gapAt = st[k]; return ['gap', 0]; }
   if (!late && s > 420 && k === 0 && !T.done.bunch && s - Math.min(...m) < 11) { T.done.bunch = 1; return ['bunch', 0]; }
   if (st[k] === T.last && !sprint) k = (k + 1) % n;   // they swapped while he was talking: not the same name twice
@@ -205,7 +212,7 @@ export const raceSound = {
   // one frame of a race, rt seconds after the break on the wall clock. a: the page's race (wire: when the winner gets there)
   race(a, rt, v, plan, mine, tv) {
     const t = raceTime(plan, Math.min(rt, plan.total)), m = [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, t) * TRACK_M), st = standings(plan, t), lm = Math.min(TRACK_M, m[st[0] - 1]);
-    if (soundEnabled()) { raceSound.pack(...beats(plan, rt, v.seed, mine, tv), tv.is3d ? tv.shot : 'car', tv.is3d ? Math.hypot(...tv.eye.map((x, j) => x - tv.tgt[j])) : 0); raceSound.call(a.talk = a.talk || { done: { off: 1 } }, v.horses, st, m, a.wire - rt); }
+    if (soundEnabled()) { raceSound.pack(...beats(plan, rt, v.seed, mine, tv), tv.is3d ? tv.shot : 'car', tv.is3d ? Math.hypot(...tv.eye.map((x, j) => x - tv.tgt[j])) : 0); raceSound.call(a.talk = a.talk || { done: { off: 1 } }, v.horses, st, m, a.wire - rt, a.paths && (n => a.paths.lane(n, t))); }
     // the crowd climbs steadily all the way down the stretch, with something left for the wire
     raceSound.crowd(rt >= a.wire ? (rt < a.wire + 1.5 ? 1 : Math.max(.3, 1 - (rt - a.wire - 1.5) / 8)) : rt < 1 ? .5 : .12 + .63 * Math.max(0, Math.min(1, (lm - 760) / 440)));
   },
@@ -225,9 +232,9 @@ export const raceSound = {
   // Asked for again and again while the page is up: a clip that failed is tried again after 3 s.
   callers(names) {
     const s = snd(); if (!s) return;
-    if (names.length) for (const k in s.voice) if (CUES[k] && k !== 'race' && !names.includes(k)) delete s.voice[k];   // six horses in memory, not twenty
-    for (const k of ['field', 'crowd', 'race', ...names]) {
-      const f = TRACK[k] ? k : CUES[k] && CUES[k].f; if (!f || s.voice[k] || s.retry[k] > Date.now()) continue;
+    if (names.length) for (const k in s.voice) if (CUES[k] && k !== 'race' && !names.includes(k)) delete s.voice[k], delete s.voice[k + '+'];   // six horses in memory, not twenty
+    for (const k of ['field', 'crowd', 'race', ...names, 'race+', ...names.map(n => n + '+')]) {   // +: his second file
+      const f = TRACK[k] ? k : k.endsWith('+') ? MORE[k.slice(0, -1)].f : CUES[k] && CUES[k].f; if (!f || s.voice[k] || s.retry[k] > Date.now()) continue;
       s.voice[k] = 'loading';
       fetch(`audio/downs/${f}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
         .then(b => decode(s.c, b)).then(b => { s.voice[k] = b; }).catch(() => { s.voice[k] = null; s.retry[k] = Date.now() + 3000; });
@@ -235,7 +242,7 @@ export const raceSound = {
   },
   // one voice, so a line waits its turn or is dropped; the ones that can't be missed (now) cut in
   say(key, name = 'race', now = false, wait = 0) {
-    const s = snd(), b = s && s.voice[name], cue = b && CUES[name][key]; if (!cue || b === 'loading') return 0;
+    const s = snd(), two = !CUES[name][key], b = s && s.voice[two ? name + '+' : name], cue = b && (two ? MORE : CUES)[name][key]; if (!cue || b === 'loading') return 0;
     try {
       const c = s.c, t = c.currentTime;
       if (s.talk && s.talk.until > t + .12) { if (!now) return 0; s.talk.g.gain.setTargetAtTime(0.0001, t, 0.03); s.talk.src.stop(t + 0.15); }
@@ -245,9 +252,9 @@ export const raceSound = {
   },
   // The running call: whenever he stops, he looks at the race and says what he sees. T is the race's own notebook ({} at the break);
   // left: seconds to the wire, so that the winner's name never lands on half a word.
-  call(T, horses, st, m, left) {
+  call(T, horses, st, m, left, lane = null) {
     const s = snd(); if (!s || (s.talk && s.talk.until > s.c.currentTime + .1) || (T.hold || 0) > s.c.currentTime) return;
-    if (left > 0 && left < .55) return; const x = nextCall(T, st, m); if (!x) return; const lead = m[st[0] - 1];
+    if (left > 0 && left < .55) return; const x = nextCall(T, st, m, lane); if (!x) return; const lead = m[st[0] - 1];
     if (!raceSound.say(x[0], x[1] ? horses[x[1] - 1].name : 'race', false, lead < 420 ? .16 : lead < 850 ? .08 : .03)) T.hold = s.c.currentTime + .4;
   },
   hush() { try { if (SND.talk) SND.talk.src.stop(); } catch {} SND.talk = null; },
