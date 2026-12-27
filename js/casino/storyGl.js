@@ -81,12 +81,12 @@ const VS_SKY = HEAD + 'uniform mat4 uInv; out vec3 vR; void main(){ vec2 v=vec2(
 const FS_SKY = HEAD + LIGHT + SKY + 'in vec3 vR; out vec4 o; void main(){ vec3 rd=normalize(vR-uEye); vec3 c=sky(rd,1.)+uFlash*.35; c=c*(1.+c*.12)/(1.+c); o=vec4(pow(max(c*1.12,0.),vec3(1./2.2)),1.); }';
 const VS_WATER = HEAD + `layout(location=0) in vec3 aP; uniform mat4 uVP; uniform float uT,uChop; out vec3 vW; out float vD;
 void main(){ vec3 p=aP; vD=aP.y; float k=smoothstep(0.,1.6,vD); p.y=(sin(p.x*.55+uT*.9)+sin(p.z*.7-uT*1.1+p.x*.2)+.5*sin((p.x+p.z)*1.6+uT*1.9))*.045*uChop*k; vW=p; gl_Position=uVP*vec4(p,1.); }`;
-const FS_WATER = HEAD + LIGHT + SKY + `in vec3 vW; in float vD; out vec4 o; uniform vec3 uDeep,uShal; uniform float uChop;
+const FS_WATER = HEAD + LIGHT + SKY + `in vec3 vW; in float vD; out vec4 o; uniform vec3 uDeep,uShal; uniform float uChop,uFoam;
 void main(){ vec2 p=vW.xz; float t=uT*.02; vec2 a=texture(uNoise,p*.045+vec2(t,t*.6)).rg+texture(uNoise,p*.11-vec2(t*1.4,t)).rg*.7+texture(uNoise,p*.31+vec2(-t*2.,t*2.4)).rg*.35-1.025; float d=length(uEye-vW); vec3 n=normalize(vec3(a.x*.34*uChop/(1.+d*.03),1.,a.y*.34*uChop/(1.+d*.03))),v=normalize(uEye-vW); 
  float fr=.03+.97*pow(1.-max(dot(n,v),0.),5.); vec3 r=reflect(-v,n); r.y=abs(r.y); vec3 c=mix(uShal,uDeep,smoothstep(0.,2.2,vD))*(uKey*.35+mix(uSkyH,uSkyT,.5)*.9+.02); c=mix(c,sky(r,0.),fr);
- float s=max(dot(r,uL),0.); c+=uSunC*(pow(s,220.)*2.4+pow(s,24.)*.12);
- if(uSpP.w>0.){ vec3 l=uSpP.xyz-vW; float dl=length(l); l/=dl; float cone=smoothstep(uSpD.w,mix(uSpD.w,1.,.35),dot(-l,uSpD.xyz)); c+=uSpC*cone/(1.+dl*dl*uSpP.w)*(.10+pow(max(dot(r,l),0.),30.)*1.5); }
- float w=vD+sin(uT*.7+p.x*.35+p.y*.22)*.10+(texture(uNoise,p*.12+t).r-.5)*.35; float fo=smoothstep(.34,.05,w)*smoothstep(.30,.62,texture(uNoise,p*.35+vec2(t*2.,0.)).r+.22)+smoothstep(.10,.0,abs(w-.62-.1*sin(uT*.7)))*.35*texture(uNoise,p*.5).r; c=mix(c,(uKey*.8+uSkyH*.8+.03),clamp(fo,0.,.85));
+ float s=max(dot(r,uL),0.); c+=uSunC*(pow(s,220.)*2.4+pow(s,24.)*.12)*mix(.22,1.,uFoam);
+ if(uSpP.w>0.){ vec3 l=uSpP.xyz-vW; float dl=length(l); l/=dl; float cone=smoothstep(uSpD.w,mix(uSpD.w,1.,.35),dot(-l,uSpD.xyz)); c+=uSpC*cone/(1.+dl*dl*uSpP.w)*(.055+pow(max(dot(r,l),0.),60.)*.45); }
+ float w=vD+sin(uT*.7+p.x*.35+p.y*.22)*.10+(texture(uNoise,p*.12+t).r-.5)*.35; float fo=smoothstep(.34,.05,w)*smoothstep(.30,.62,texture(uNoise,p*.35+vec2(t*2.,0.)).r+.22)+smoothstep(.10,.0,abs(w-.62-.1*sin(uT*.7)))*.35*texture(uNoise,p*.5).r; c=mix(c,(uKey*.8+uSkyH*.8+.03),clamp(fo*uFoam,0.,.85));
  float f=fogAt(uEye,vW); c=mix(c,fogCol(-v),f); c=c*(1.+c*.12)/(1.+c); o=vec4(pow(max(c*1.12,0.),vec3(1./2.2)),d/(d+20.)); }`;
 // little soft things: sparks, rain, fireflies, dust, splashes, breath. additive when aC.a < 0
 const VS_BIT = HEAD + `layout(location=0) in vec4 aP; layout(location=1) in vec4 aC; layout(location=2) in vec4 aV; uniform mat4 uVP; uniform vec3 uR,uU,uEye; out vec2 vQ; out vec4 vC; out float vK,vD;
@@ -191,7 +191,7 @@ export class Stage {
     // the scene
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.ms.f); gl.viewport(0, 0, w, h); gl.clear(gl.DEPTH_BUFFER_BIT);
     let u = this.use('main'); this.lights(u, L, cam); this.items(u, S, VP);
-    if (S.water && !S.water.off) { u = this.use('water'); this.lights(u, L, cam); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uDeep, S.water.deep); gl.uniform3fv(u.uShal, S.water.shal); gl.uniform1f(u.uChop, S.water.chop ?? 1); gl.bindVertexArray(S.water.mesh.vao); gl.drawElements(gl.TRIANGLES, S.water.mesh.n, gl.UNSIGNED_INT, 0); this.calls++; }
+    if (S.water && !S.water.off) { u = this.use('water'); this.lights(u, L, cam); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uDeep, S.water.deep); gl.uniform3fv(u.uShal, S.water.shal); gl.uniform1f(u.uChop, S.water.chop ?? 1); gl.uniform1f(u.uFoam, S.water.foam ?? 1); gl.bindVertexArray(S.water.mesh.vao); gl.drawElements(gl.TRIANGLES, S.water.mesh.n, gl.UNSIGNED_INT, 0); this.calls++; }
     u = this.use('sky'); this.lights(u, L, cam); gl.uniformMatrix4fv(u.uInv, false, INV); gl.bindVertexArray(this.vao); gl.depthFunc(gl.LEQUAL); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthFunc(gl.LESS); this.calls++;
     const n = Math.min(S.bits ? S.bits.length : 0, 700); if (n) { for (let i = 0; i < n; i++) this.bitData.set(S.bits[i], i * 12); u = this.use('bit'); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uR, lk.r); gl.uniform3fv(u.uU, lk.u); gl.uniform3fv(u.uEye, cam.eye); gl.bindVertexArray(this.bitVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.bitBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bitData, 0, n * 12);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); gl.disable(gl.BLEND); gl.depthMask(true); this.calls++; }

@@ -31,19 +31,20 @@ const PAR = []; Object.assign(PAR, { [B.chest]: B.hip, [B.head]: B.chest, [B.hat
 
 const YOU = { hip: .50, chest: .62, head: .97, shW: .215, shY: .90, arm: .19, fore: .19, hipW: .105, thY: .47, thigh: .21, shin: .20, hat: [0, 1.38, 0], mouth: [0, 1.09, .262], eye: [.098, 1.215, .218], brow: [.10, 1.325, .245], foot: .06 };
 /** You: a yellow bucket hat, an orange life vest, and nothing else going for you. */
-export function you() {
-  const J = joints(YOU), sk = 0xd99a6c, parts = {}, mk = (k, f) => { const g = new Geo(); f(g); parts[k] = g; };
+export function you(o = {}) {
+  const J = joints(YOU), sk = o.skin || 0xd99a6c, shirt = o.shirt || 0x2f7f86, hairC = o.hair || 0x4a2c22, parts = {}, mk = (k, f) => { const g = new Geo(); f(g); parts[k] = g; };
   mk('body', g => {
     g.set({ gloss: .12 }); limb(g, [-YOU.hipW, YOU.thY, 0], .41, .075, .058, B.thL, B.shL, sk); limb(g, [YOU.hipW, YOU.thY, 0], .41, .075, .058, B.thR, B.shR, sk);
-    const st = (u, v) => (Math.floor(v * 7) % 2 ? 0x2f7f86 : 0xf4e7c8); g.boneAt = q => [B.hip, B.chest, smooth(.48, .66, q[1])];
+    const st = (u, v) => (Math.floor(v * 7) % 2 ? shirt : 0xf4e7c8); g.boneAt = q => [B.hip, B.chest, smooth(.48, .66, q[1])];
     g.spin([[0, .40], [.12, .41], [.175, .46], [.185, .54], [.18, .66], [.185, .80], [.16, .90], [.08, .955], [.06, .97]], 16, { col: st }); g.boneAt = null;
-    for (const [s, a, f] of [[-1, B.armL, B.foreL], [1, B.armR, B.foreR]]) { limb(g, [s * YOU.shW, YOU.shY, 0], .38, .062, .05, a, f, sk, [.42, 0x2f7f86]); hand(g, f, [s * YOU.shW, YOU.shY - .41, 0], .068, sk); }
+    for (const [s, a, f] of [[-1, B.armL, B.foreL], [1, B.armR, B.foreR]]) { limb(g, [s * YOU.shW, YOU.shY, 0], .38, .062, .05, a, f, sk, [.42, shirt]); hand(g, f, [s * YOU.shW, YOU.shY - .41, 0], .068, sk); }
     g.bone(B.head).color(sk).set({ gloss: .14 }); g.at([0, 1.17, 0], [0, 0, 0], 1, g => g.ball([.262, .25, .25], 20, 15, d => 1 + .05 * Math.max(0, -d[1]) * Math.max(0, d[2]) - .06 * Math.max(0, d[1])));
     for (const s of [-1, 1]) g.at([s * .262, 1.15, 0], [0, 0, 0], 1, g => g.ball([.035, .055, .045], 8, 7)); g.at([0, 1.155, .258], [0, 0, 0], 1, g => g.ball([.036, .032, .035], 9, 7));
     g.color(0xe9806a); for (const s of [-1, 1]) g.at([s * .165, 1.115, .185], [0, s * .7, 0], 1, g => g.ball([.045, .028, .012], 8, 5));
-    g.color(0x4a2c22).set({ gloss: .1 }); g.at([0, 1.20, -.02], [0, 0, 0], 1, g => g.sheet(16, 6, (u, v) => { const t = u * PI * 2, p = v * PI * .52 + .001, back = .5 - .5 * Math.cos(t); const k = p + back * .42 * v; return [.270 * Math.sin(k) * Math.sin(t), .215 * Math.cos(k) + .01, .262 * Math.sin(k) * Math.cos(t)]; }, { wrap: true }));
-    face(g, J, { gap: .098, r: .058, lidCol: 0xc98658, browCol: 0x4a2c22, mouth: .058, brow: .052 });
+    g.color(hairC).set({ gloss: .1 }); g.at([0, 1.20, -.02], [0, 0, 0], 1, g => g.sheet(16, 6, (u, v) => { const t = u * PI * 2, p = v * PI * .52 + .001, back = .5 - .5 * Math.cos(t); const k = p + back * .42 * v; return [.270 * Math.sin(k) * Math.sin(t), .215 * Math.cos(k) + .01, .262 * Math.sin(k) * Math.cos(t)]; }, { wrap: true }));
+    face(g, J, { gap: .098, r: .058, lidCol: 0xc98658, browCol: hairC, mouth: .058, brow: .052 });
   });
+  if (o.beard) mk('beard', g => { g.bone(B.head).color(hairC).set({ gloss: .05 }); g.at([0, 1.02, .16], [0, 0, 0], 1, g => g.ball([.20, .22, .13], 16, 12, d => 1 + .10 * Math.sin(d[0] * 14) * Math.max(0, -d[1]))); g.at([0, .86, .19], [0, 0, 0], 1, g => g.ball([.11, .16, .08], 12, 9)); for (const s of [-1, 1]) g.tube([[s * .01, 1.115, .27], [s * .08, 1.10, .27], [s * .15, 1.06, .22]], t => .032 * (1 - t) + .008, 6); g.bone(B.mouth).color(0x3b1420); g.at([0, 1.075, .285], [0, 0, 0], 1, g => g.ball([.04, .03, .015], 9, 6)); });
   mk('vest', g => { g.set({ gloss: .28 }); g.boneAt = q => [B.hip, B.chest, smooth(.5, .62, q[1])]; const O = 0xf2622a;
     for (const s of [-1, 1]) { g.color(O); for (const [y, h] of [[.60, .085], [.745, .085]]) g.at([s * .095, y, .165], [0, s * .32, 0], 1, g => g.ball([.092, h, .055], 12, 9)); g.at([s * .11, .875, .10], [-.6, s * .3, 0], 1, g => g.ball([.066, .085, .05], 10, 8)); g.at([s * .09, .67, -.155], [0, 0, 0], 1, g => g.ball([.10, .19, .05], 12, 9)); g.at([s * .195, .66, 0], [0, 0, 0], 1, g => g.ball([.03, .15, .12], 9, 8)); }
     g.color(0xf4e7c8).set({ gloss: .1 }); g.sheet(18, 1, (u, v) => { const t = u * PI * 2; return [Math.sin(t) * .222, .655 + v * .032, Math.cos(t) * .222]; }, { wrap: true }); g.color(0x2a2230).set({ gloss: .6 }); g.at([0, .67, .226], [0, 0, 0], 1, g => g.box(.05, .045, .02, .01)); });
@@ -52,8 +53,11 @@ export function you() {
   for (const [k, s, b] of [['bareL', -1, B.ftL], ['bareR', 1, B.ftR]]) mk(k, g => { g.bone(b).color(0xf4e7c8).set({ gloss: .05 }); g.at([s * YOU.hipW, .05, .035], [0, 0, 0], 1, g => g.ball([.062, .05, .11], 12, 8, null, { col: (u, v) => (v > .5 && u < .1 ? 0xd99a6c : 0xf4e7c8) })); g.color(sk); g.at([s * YOU.hipW + .02, .055, .142], [0, 0, 0], 1, g => g.ball(.022, 7, 6)); });
   const leg = (g, col, len) => { g.boneAt = q => (Math.abs(q[0]) < .03 || q[1] > YOU.thY - .02 ? [B.hip, B.hip, 0] : q[0] < 0 ? [B.hip, B.thL, smooth(.50, .42, q[1])] : [B.hip, B.thR, smooth(.50, .42, q[1])]); g.color(col); g.spin([[0, .385], [.14, .39], [.192, .43], [.196, .50], [.188, .56]], 18); g.boneAt = null; for (const [s, a, b] of [[-1, B.thL, B.shL], [1, B.thR, B.shR]]) { const top = [s * YOU.hipW, YOU.thY + .01, 0], mid = YOU.thY - .205; g.boneAt = q => [a, b, 1 - smooth(mid - .06, mid + .06, q[1])]; g.tube(Array.from({ length: 6 }, (_, i) => [top[0], top[1] - len * i / 5, 0]), t => lerp(.094, .108, t), 12, { cap: false }); g.boneAt = null; } };
   mk('pants', g => { g.set({ gloss: .05 }); leg(g, 0x5b4470, .21); }); mk('boxers', g => { g.set({ gloss: .05 }); g.colorAt = (q, n, c) => { const x = Math.atan2(q[0], q[2]) * 3.2, y = q[1] * 22, i = Math.round(y), d = Math.hypot((x + (i % 2) * .5) - Math.round(x + (i % 2) * .5), y - i); return d < .24 ? 0xe2505e : c; }; leg(g, 0xfbf3e4, .13); });
-  return { kind: 'biped', d: YOU, J, parts, wear: { body: 1, vest: 1, hat: 1, shoeL: 1, shoeR: 1, bareL: 0, bareR: 0, pants: 1, boxers: 0 } };
+  return { kind: 'biped', d: YOU, J, parts, wear: { ...(o.beard && { beard: 1 }),  body: 1, vest: 1, hat: 1, shoeL: 1, shoeR: 1, bareL: 0, bareR: 0, pants: 1, boxers: 0 } };
 }
+
+/** Gary. He's been here a while. */
+export const gary = () => { const g = you({ skin: 0xc07a50, shirt: 0x8a8a5a, hair: 0xb8b0a4, beard: true }); g.wear = { body: 1, beard: 1, boxers: 1, bareL: 1, bareR: 1, hat: 0, vest: 0, pants: 0, shoeL: 0, shoeR: 0 }; return g; };
 
 const CO = { hip: 1.06, chest: 1.30, head: 1.86, shW: .235, shY: 1.74, arm: .40, fore: .38, hipW: .10, thY: 1.02, thigh: .47, shin: .46, hat: [0, 2.20, 0], mouth: [0, 1.955, .165], eye: [.075, 2.10, .135], brow: [.078, 2.185, .16], foot: .07, cape: [0, 1.76, -.10], capeL: .42, x: [.075, 2.10, .19] };
 /** Count von Punt: two meters of bad manners in a very good coat. */
@@ -201,6 +205,7 @@ export class Actor {
       const Tg = this.hold[n] || M.at(W[B.chest], V.add(off(B.chest, a), V.mul(h, AL))), hint = V.norm(rot(W[B.chest], [s * .55, -.55, -.75])), [K, E] = reach(A, Tg, d.arm * sc, d.fore * sc, hint), y1 = V.norm(V.sub(A, K)), y2 = V.norm(V.sub(K, E)), fz = V.norm(rot(W[B.chest], [0, .2, 1])); W[a] = basis(A, y1, fz); W[f] = basis(K, y2, fz); if (sc !== 1) for (const m of [W[a], W[f]]) for (let i = 0; i < 11; i++) if (i % 4 !== 3) m[i] *= sc;
       // a thing in the hand: it hangs, points ahead, or goes with the arm
       const hm = this.grip?.[n] || 'arm', Hd = M.at(W[f], [0, -d.fore, 0]); W[pr] = hm === 'arm' ? M.mul(W[f], M.trs(V.sub(J[pr], J[f]))) : (() => { const m = M.trs(Hd, [hm === 'hang' ? .12 * Math.sin(T * 2.3) + this.vel * .05 : (this.aim || 0), this.yaw + (hm === 'hang' ? 0 : this.aimYaw || 0), hm === 'hang' ? .10 * Math.sin(T * 1.7) : 0], sc); return m; })(); });
+    if (this.bust) { const m = M.trs([W[B.head][12], W[B.head][13], W[B.head][14]], [0, 0, 0], .0001), keep = [B.head, B.eyeL, B.eyeR, B.lid, B.browL, B.browR, B.mouth, B.x, B.hat]; for (let b = 0; b < NB; b++) if (!keep.includes(b)) W[b] = m; }
     for (let b = 0; b < NB; b++) this.bones.set(shift(W[b], J[b] || [0, 0, 0]), b * 16); return this;
   }
   dogs(dt) { const J = this.def.J, W = this.world, k = this.g, ph = this.ph * 1.0, T = this.T, run = this.vel > 1.6 ? 1 : 0, a = ph * PI * 2, sc = this.scale; const y = this.pos[1] + this.lift + k * (.02 + .05 * run * Math.max(0, Math.sin(a + 1))), root = M.trs([this.pos[0], y, this.pos[2]], [this.spin[0] + k * run * .10 * Math.sin(a), this.yaw, this.spin[2]], sc), kid = (par, b, r) => (W[b] = M.mul(W[par], M.trs(V.sub(J[b], J[par]), r))); W[0] = M.mul(root, M.trs(J[0], [0, 0, 0])); const fl = k * run * .30 * Math.sin(a), sit = this.sit || 0;
