@@ -14,7 +14,7 @@ const ok = (c, m) => { if (!c) bad++; console.log(c ? 'PASS' : 'FAIL', m); };
 const fits = async page => !(await noHorizontalScroll(page));
 const num = t => Number(String(t).replace(/[^0-9-]/g, ''));
 const b = await launch(), us = [];
-if (part('door')) sql("update casino_lounge_cfg set open = false, plinko = true, rocket = true, shop_url = null, price = null; delete from casino_merch_orders where store = 'test'");
+if (part('door')) sql("update casino_lounge_cfg set open = false, plinko = true, rocket = true, store = false; delete from casino_store_items; delete from casino_merch_orders where store = 'test'");
 for (let i = 1; i <= 2; i++) { const u = await makeUser(cfg, 2000 + Math.floor(Math.random() * 90000)); u.s = await session(cfg, u); await rpcAs(cfg, u.s, 'casino_enter'); us.push(u); }
 const [A, B] = us;
 const phone = async (u, size = { width: 390, height: 664 }, opts = {}) => {
@@ -135,9 +135,24 @@ ok(!q.errors.length, `no page errors ${q.errors.join(' | ')}`);
 if (part('door')) {
 sql(`select casino_plinko_resolve('${A.id}', 100, 'high', array[0])`);
 ok((await rpcAs(cfg, B.s, 'casino_feed')).every(r => !/plinko|rocket/.test(r.game)), 'still hidden: what a preview wins is not on the floor feed');
-sql("update casino_lounge_cfg set open = true, shop_url = 'https://example.test/shop', price = 'Made-up shirt, 25 dollars'");
+// Picky's Store: nothing, then a preview, then open
+const item = (id, i) => ({ id, sort: i, name: `Made-up ${id}`, blurb: 'Printed on both sides, sober on neither.', price: '$15', url: `https://shop.example.test/${id}`, img: `${cfg.base.replace('http:', 'https:')}x.png` });
+const link = page => page.locator('a[href*="store.html"]'), pic = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#e9e2d0"/><circle cx="4.5" cy="4.5" r="2" fill="#14432f"/></svg>`;
+await b.contexts().forEach(c => c.route('https://127.0.0.1:*/x.png', r => r.fulfill({ contentType: 'image/svg+xml', body: pic })));
+const toStore = page => page.goto(`${cfg.base}store.html?n=${++n}`);
+await toStore(pb); await pb.waitForURL(/index\.html/); ok(await link(pb).count() === 0, 'no store yet: the page sends you home, and no link to it');
+sql(`select casino_store_put('${JSON.stringify(['shirt', 'mug', 'hat', 'sticker'].map(item))}'::jsonb, false)`);
+await toStore(pb); await pb.waitForURL(/index\.html/); await pb.waitForTimeout(2500); ok(await link(pb).count() === 0, 'stocked but shut: the same');
+const pa = await phone(A); await pa.context().route('https://127.0.0.1:*/x.png', r => r.fulfill({ contentType: 'image/svg+xml', body: pic }));
+await toStore(pa); await pa.T('store-preview').waitFor(); ok(true, 'a preview sees it early, and that nobody else does'); await pa.context().close();
+sql('update casino_lounge_cfg set open = true, store = true');
+pb.errors.length = 0;   // the lite stack's leaderboard has no season to load
+await toStore(pb); await pb.T('store-mug').waitFor(); await pb.waitForTimeout(800); await pb.shot('17-store', true);
+ok(await pb.locator('.st-item').count() === 4 && await pb.T('store-mug').locator('a').getAttribute('href') === 'https://shop.example.test/mug' && await pb.T('store-preview').count() === 0 && /Members' Lounge/.test(await pb.textContent('main')) && await fits(pb), 'open: four things, each with its own way to buy it');
+ok(!/\u2014/.test(await pb.textContent('main')) && !pb.errors.length, `no em dash, no page errors ${pb.errors.join(' | ')}`);
+await link(pb).first().waitFor({ state: 'attached' }); ok(true, 'and a link in the menu');
 await pb.open('leaderboard'); await pb.T('lounge-door').waitFor(); await pb.T('lounge-go').tap(); await pb.T('lounge-locked').waitFor(); await pb.waitForTimeout(500); await pb.shot('15-locked', true);
-ok(await pb.T('drop-go').count() === 0 && await pb.T('lounge-shop').getAttribute('href') === 'https://example.test/shop' && await fits(pb), `open, no pass: what it is and where to get it, no games`);
+ok(await pb.T('drop-go').count() === 0 && await pb.T('lounge-shop').getAttribute('href') === './store.html' && await fits(pb), `open, no pass: what it is and where to get it, no games`);
 const f = pb.T('lounge-claim'); await f.locator('[name=code]').fill('PK-1001'); await f.locator('[name=email]').fill('someone@example.test'); await f.locator('button').tap(); await pb.says('lounge-claim-say', 'No order with that');
 sql("select casino_merch_order('test', 'order1001', array['PK-1001'], 'Someone@example.test', 'paid')");
 await f.locator('button').tap(); await pb.T('drop-go').waitFor({ timeout: 15000 }); ok(true, 'a made-up order, claimed: in');
@@ -145,7 +160,7 @@ b0 = bal(B); ok(b0 === 10000, 'and not one chip came with it');
 await pb.T('drop-go').tap(); await pb.says('drop-msg', 'Paid'); await pb.shot('16-member');
 sql("select casino_merch_order('test', 'order1001', '{}', null, 'refunded')");
 await pb.waitForTimeout(1500); if (await pb.T('slot-bigwin').isVisible()) await pb.T('slot-bigwin').tap(); await pb.waitForTimeout(900); await pb.T('drop-go').tap(); await pb.locator('text=/for the Members/').first().waitFor({ timeout: 5000 }); ok(true, 'refunded: the next drop is refused');
-sql("update casino_lounge_cfg set open = false, shop_url = null, price = null"); await pb.open('leaderboard'); ok(await pb.locator('#cz-lounge-door').count() === 0, 'closed: the door is gone');
+sql("update casino_lounge_cfg set open = false, store = false"); await toStore(pb); await pb.waitForURL(/index\.html/); await pb.open('leaderboard'); ok(await pb.locator('#cz-lounge-door').count() === 0, 'closed: the door is gone');
 }
 await b.close();
 console.log(bad ? `${bad} FAILED` : 'lounge: all passed'); process.exit(bad ? 1 : 0);

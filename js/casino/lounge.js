@@ -34,7 +34,6 @@ const ART = wide => `<svg viewBox="0 0 ${wide ? 320 : 144} ${wide ? 140 : 104}" 
   ${[0, 1, 2, 3].map(r => Array.from({ length: r + 2 }, (_, i) => `<circle cx="${(wide ? 74 : 42) + (i - (r + 1) / 2) * 18}" cy="${(wide ? 52 : 40) + r * 16}" r="2.6" fill="${INK.brassHi}"/>`).join('')).join('')}
   <ellipse cx="${wide ? 83 : 51}" cy="${wide ? 58 : 46}" rx="9" ry="6" fill="${INK.leatherHi}" stroke="${INK.edge}" transform="rotate(24 ${wide ? 83 : 51} ${wide ? 58 : 46})"/>
   <g transform="translate(${wide ? 196 : 98} ${wide ? 74 : 64}) rotate(28) scale(${wide ? 0.95 : 0.7})"><path d="M-8 26 Q0 62 8 26Z" fill="#e9a23b"/><path d="M-14 6 L-26 30 L-11 25Z M14 6 L26 30 L11 25Z" fill="${INK.red}"/><path d="M0 -46C20 -26 19 8 12 27H-12C-19 8 -20 -26 0 -46Z" fill="${INK.chalk}"/><path d="M0 -46C8 -38 11 -32 13 -26H-13C-11 -32 -8 -38 0 -46Z" fill="${INK.brass}"/><circle cy="-7" r="11" fill="#1a2430" stroke="${INK.brassLo}" stroke-width="3"/><ellipse cy="-6" rx="9" ry="6" fill="${INK.leather}"/><circle cx="-3" cy="-8" r="1.8" fill="#fff"/><circle cx="3" cy="-8" r="1.8" fill="#fff"/></g></svg>`;
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export default function mount(el, casino) {
   if (!freshShell(casino)) return;   // an old cached shell: reload once (fresh.js)
@@ -71,9 +70,9 @@ function outside(panel, v, casino) {
     <h2>The Members' Lounge</h2>
     <p>Buy a piece of Picky merch and you're in. There are two games back here: <b>The Drop</b>, footballs through a wall of pegs, and <b>Moonshot</b>, a rocket you get off before it blows up.</p>
     <p class="q">They pay back 96%, a little under the free tables. The pass comes with no Picky Bucks and doesn't change anybody's odds, and every free game stays free.</p>
-    ${v.shop ? `<a class="cz-btn" href="${esc(v.shop)}" target="_blank" rel="noopener noreferrer" data-testid="lounge-shop">See the merch</a>${v.price ? `<p class="q" style="text-align:center">${esc(v.price)}</p>` : ''}` : ''}
+    ${v.store ? '<a class="cz-btn" href="./store.html" data-testid="lounge-shop">See the merch</a>' : ''}
     <h3>Already ordered?</h3>
-    <p class="q">If you ordered with the email you sign in with here, the door opens by itself once your order goes to print. Any other email:</p>
+    <p class="q">If you ordered with the email you sign in with here, the door opens by itself once your order goes to print. If not:</p>
     <form data-testid="lounge-claim"><label>Order number<input name="code" autocomplete="off" autocapitalize="characters" required maxlength="80"></label>
       <label>Email you ordered with<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
       <button type="submit">Open the door</button><p class="q" role="status" data-testid="lounge-claim-say"></p></form></section>`;

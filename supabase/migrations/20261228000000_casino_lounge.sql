@@ -14,9 +14,18 @@ create table if not exists public.casino_lounge_cfg (
   open     boolean not null default false,      -- false: hidden from everybody but preview passes
   plinko   boolean not null default true,
   rocket   boolean not null default true,
-  shop_url text check (shop_url ~ '^https://[^"<> ]+$'),   -- what a member without a pass is shown, once open
-  price    text check (length(price) <= 80),
-  shop_id  text);                               -- the store's own id for the shop: an order from any other is ignored
+  store    boolean not null default false,      -- Picky's Store (store.html): false, and no page, link or price exists
+  shop_id  text,                                -- the store's own id for the shop: an order from any other is ignored
+  heard_at timestamptz);                        -- the last message that was really our shop's
+-- What's for sale, as the shop itself has it (tools/casino/store.mjs writes it from the shop's answers).
+create table if not exists public.casino_store_items (
+  id    text primary key,
+  sort  int not null default 0,
+  name  text not null,
+  blurb text not null,
+  price text not null,
+  url   text not null check (url ~ '^https://[^"<> ]+$'),
+  img   text not null check (img ~ '^https://[^"<> ]+$'));
 insert into public.casino_lounge_cfg (id) values (true) on conflict (id) do nothing;
 
 create table if not exists public.casino_merch_orders (
@@ -44,7 +53,7 @@ create index if not exists casino_lounge_passes_user on public.casino_lounge_pas
 create table if not exists public.casino_lounge_tries (id bigserial primary key, user_id uuid not null references auth.users(id) on delete cascade, at timestamptz not null default now());
 create index if not exists casino_lounge_tries_user on public.casino_lounge_tries (user_id, at);
 do $$ declare t text; begin
-  foreach t in array array['casino_lounge_cfg', 'casino_merch_orders', 'casino_lounge_passes', 'casino_lounge_tries'] loop
+  foreach t in array array['casino_lounge_cfg', 'casino_store_items', 'casino_merch_orders', 'casino_lounge_passes', 'casino_lounge_tries'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     execute format('grant all on public.%I to service_role', t);
@@ -61,8 +70,18 @@ $$;
 -- What the page may know (casino_enter, casino_status). Null while it's hidden: then the page has nothing to show, and doesn't.
 create or replace function public.casino_lounge_view(p_uid uuid) returns jsonb language sql stable security definer set search_path = public as $$
   select case when casino_lounge_pass(p_uid) then jsonb_build_object('in', true, 'plinko', c.plinko, 'rocket', c.rocket, 'preview', not c.open)
-              when c.open then jsonb_build_object('in', false, 'shop', c.shop_url, 'price', c.price) end
+              when c.open then jsonb_build_object('in', false, 'store', c.store) end
     from casino_lounge_cfg c where c.id
+$$;
+-- Picky's Store, for a league member. Null while it's off: the page then has nothing to show. A preview pass sees it early.
+create or replace function public.casino_store_on(p_uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from casino_store_items) and (coalesce((select store from casino_lounge_cfg where id), false)
+    or exists (select 1 from casino_lounge_passes where user_id = p_uid and kind = 'preview' and ended_at is null))
+$$;
+create or replace function public.casino_store() returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('preview', not c.store, 'lounge', c.open or not c.store,
+      'items', (select jsonb_agg(to_jsonb(i) - 'sort' order by i.sort, i.id) from casino_store_items i))
+    from casino_lounge_cfg c where c.id and casino_allowed(casino_standing(auth.uid())) and casino_store_on(auth.uid())
 $$;
 create or replace function public.casino_lounge_check(p_uid uuid, p_game text) returns void language plpgsql stable security definer set search_path = public as $$
 declare v jsonb := casino_lounge_view(p_uid);
@@ -270,10 +289,12 @@ begin
     return '{"ok": false, "why": "That''s enough tries for today."}'; end if;
   insert into casino_lounge_tries (user_id) values (u);
   for i in 1..2 loop
-    select * into o from casino_merch_orders where casino_merch_code(p_code) = any (codes) and email_sum = casino_merch_sum(p_email) order by (status = 'paid') desc, id desc limit 1 for update;
+    select * into o from casino_merch_orders where casino_merch_code(p_code) = any (codes)
+      -- an order the store named no buyer for: its long number has to do, and nobody guesses 24 characters
+      and (email_sum = casino_merch_sum(p_email) or (email_sum is null and length(casino_merch_code(p_code)) >= 24)) order by (status = 'paid') desc, id desc limit 1 for update;
     exit when o.id is not null or i = 2 or not casino_merch_sync();   -- a message that never came: ask the store, once
   end loop;
-  why := case when o.id is null then 'No order with that number and email yet. It gets here when the shop starts printing it.'
+  why := case when o.id is null then 'No order with that number and email yet. It gets here once the shop starts making it.'
     when o.status <> 'paid' then 'That order was ' || o.status || '.'
     when o.claimed_at is not null and o.user_id is distinct from u then 'That order already let somebody in.' end;
   if why is not null then return jsonb_build_object('ok', false, 'why', why); end if;
@@ -324,12 +345,27 @@ begin
   else return 'refused'; end if;
   b := p_body::jsonb; ref := b->'resource'->>'id';
   if b->>'type' !~ '^order:' or ref !~ '^[A-Za-z0-9_-]{6,64}$' or b->'resource'->'data'->>'shop_id' is distinct from (select shop_id from casino_lounge_cfg where id) then return 'ignored'; end if;
+  update casino_lounge_cfg set heard_at = now() where id;
   if b->>'type' = 'order:refunded' then return casino_merch_order('printify', ref, '{}', null, 'refunded'); end if;   -- it never says how much: any refund counts
   o := casino_merch_get('/orders/' || ref || '.json');
   if o->>'id' is distinct from ref then return 'ignored'; end if;
   return casino_merch_take(o);
 end $$;
 
+-- For tools/casino/store.mjs: which shop is ours, what it sells (and open for business, once it's proved), and closing it.
+create or replace function public.casino_store_shop(p_id text) returns text language sql security definer set search_path = public as $$
+  update casino_lounge_cfg set shop_id = p_id where id returning shop_id $$;
+create or replace function public.casino_store_put(p_items jsonb, p_open boolean) returns int language plpgsql security definer set search_path = public as $$
+begin
+  if jsonb_array_length(p_items) = 0 then raise exception 'casino_store: nothing to sell'; end if;
+  delete from casino_store_items where id not in (select i->>'id' from jsonb_array_elements(p_items) i);
+  insert into casino_store_items select * from jsonb_populate_recordset(null::casino_store_items, p_items)
+    on conflict (id) do update set sort = excluded.sort, name = excluded.name, blurb = excluded.blurb, price = excluded.price, url = excluded.url, img = excluded.img;
+  if p_open then update casino_lounge_cfg set store = true, open = true where id; end if;
+  return jsonb_array_length(p_items);
+end $$;
+create or replace function public.casino_store_shut() returns boolean language sql security definer set search_path = public as $$
+  update casino_lounge_cfg set store = false where id returning store $$;
 -- By hand (tools/casino/lounge.sh): a gift or a preview for one team, or taking it back.
 create or replace function public.casino_lounge_set(p_team text, p_kind text) returns text language plpgsql security definer set search_path = public as $$
 declare u uuid; n int;
@@ -467,7 +503,7 @@ begin
   return jsonb_build_object('standing', s, 'allowed', true, 'first_visit', coalesce(created, false), 'balance', b,
     'name', public.casino_name(u), 'lord', public.casino_lord_view(u), 'diamond', public.casino_diamond_view(u),
     'phrase', public.casino_reload_phrase(), 'closed', public.casino_closed(u))
-    || jsonb_strip_nulls(jsonb_build_object('lounge', public.casino_lounge_view(u)));
+    || jsonb_strip_nulls(jsonb_build_object('lounge', public.casino_lounge_view(u), 'store', nullif(public.casino_store_on(u), false)));
 end $function$;
 
 CREATE OR REPLACE FUNCTION public.casino_status()
@@ -486,15 +522,15 @@ begin
   return jsonb_build_object('standing', s, 'allowed', public.casino_allowed(s), 'balance', b,
     'riding', public.casino_riding(u), 'name', public.casino_name(u), 'lord', public.casino_lord_view(u),
     'diamond', d, 'phrase', public.casino_reload_phrase(), 'closed', public.casino_closed(u))
-    || jsonb_strip_nulls(jsonb_build_object('lounge', public.casino_lounge_view(u)));
+    || jsonb_strip_nulls(jsonb_build_object('lounge', public.casino_lounge_view(u), 'store', nullif(public.casino_store_on(u), false)));
 end $function$;
 
 -- Who may call what. Closed to everybody, then the page's calls to signed-in players, and the store's one to its edge function.
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
-      and p.proname ~ '^casino_(lounge|plinko|rocket|merch)_' loop
+      and p.proname ~ '^casino_(lounge|plinko|rocket|merch|store)(_|$)' loop
     execute format('revoke execute on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname in ('casino_plinko_bet', 'casino_rocket_bet', 'casino_rocket_cash', 'casino_rocket_state', 'casino_lounge_claim') then
+    if f.proname in ('casino_plinko_bet', 'casino_rocket_bet', 'casino_rocket_cash', 'casino_rocket_state', 'casino_lounge_claim', 'casino_store') then
       execute format('grant execute on function %s to authenticated', f.sig);
     elsif f.proname = 'casino_merch_hook' then execute format('grant execute on function %s to service_role', f.sig);
     end if;
