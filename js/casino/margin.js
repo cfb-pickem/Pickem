@@ -1,5 +1,5 @@
 // js/casino/margin.js: Margin Call (Charlie, 2026-12-26). Somebody who had 10,000,000 or more on this run and hits true zero gets one
-// hand of blackjack for all of it. Win: back to the run's high mark. Push: deal again. Lose: still zero, nothing owed, and every
+// hand of blackjack. Win: exactly 10,000,000, back in the club. Push: deal again. Lose: still zero, nothing owed, and every
 // refill from then on is 5,000 ("your rich friends bailed you out"). Postgres decides all of it (casino_margin_*): the page shows
 // the offer, the odds and the cards. The hand survives a reload, a dropped signal or a second phone: it's the same row.
 // Off: tools/casino/friends.sh off margin.
@@ -127,11 +127,11 @@ async function run(v, casino) {
       const now = Number(v.refill) || 1000;
       for (;;) {
         const a = await ask(`<div class="cmg-art">${DESK}</div><h2 id="cmg-h">Margin call</h2>
-          <p>You had <b>${fmt(v.offer)}</b>. You have zero. One hand of blackjack for all of it.</p>
-          <dl data-testid="casino-margin-terms"><dt>Win</dt><dd>All ${fmt(v.offer)} back</dd><dt>Push</dt><dd>Deal again</dd>
+          <p>You were a $10 Million Club member. You have zero. One hand of blackjack puts you back at <b>${fmt(v.offer)}</b>.</p>
+          <dl data-testid="casino-margin-terms"><dt>Win</dt><dd>${fmt(v.offer)}, back in the club</dd><dt>Push</dt><dd>Deal again</dd>
             <dt>Lose</dt><dd>${now > 1000 ? 'Still zero, nothing owed. Your refills stay 5,000' : 'Still zero, nothing owed. Your refills go from 1,000 to 5,000 for good'}</dd></dl>
           <p class="cmg-odds" data-testid="casino-margin-odds">You win it about ${Number(v.odds)} times in 100, played right</p>
-          <p class="cmg-fine">Regular deck, regular dealer. Hit or stand only, no doubles or splits. One hand for this run, no clock on it, and it's all play money.</p>
+          <p class="cmg-fine">Regular deck, regular dealer. Hit or stand only, no doubles or splits. One hand per climb to ten million, no clock on it, and it's all play money.</p>
           <div class="cmg-btns"><button type="button" class="is-main" data-do="deal" data-testid="casino-margin-deal">Deal the hand</button>
           <button type="button" data-do="pass" data-testid="casino-margin-pass">No thanks, take the ${fmt(now)}</button></div>`);
         try {
@@ -189,10 +189,10 @@ async function play(v, casino, fresh) {
   line.textContent = won ? (v.hand.me.length === 2 && mine === 21 ? 'Blackjack' : 'You win') : mine > 21 ? `Bust with ${mine}` : `Dealer has ${handTotal(v.hand.dealer)}`;
   await wait(1300);
   casino.rpc('casino_margin_seen').catch(() => { /* shows once more */ });
-  casino.say(won ? 'All of it. On one hand. I need to sit down.' : `${BAILED}. Must be nice.`);
+  casino.say(won ? 'Ten million on one hand. I need to sit down.' : `${BAILED}. Must be nice.`);
   await ask(won
-    ? `<div class="cmg-art">${DESK.replace('M232 62l12-9 10 5 13-22 11 7 12-19 8 9 9 46 9-3 18 3', 'M232 78l12-3 10 2 13-3 11 2 12-2 8 1 9-50 9 3 18-6').replace('stroke="#e07b6e"', 'stroke="#7cc48a"')}</div><h2 id="cmg-h" class="is-long">You got it all back</h2>
-       <div class="cmg-sum" data-testid="casino-margin-back">${fmt(v.hand.back)}</div><p>Right back to your best of the run. That was this run's one hand, so maybe don't do that again.</p>
+    ? `<div class="cmg-art">${DESK.replace('M232 62l12-9 10 5 13-22 11 7 12-19 8 9 9 46 9-3 18 3', 'M232 78l12-3 10 2 13-3 11 2 12-2 8 1 9-50 9 3 18-6').replace('stroke="#e07b6e"', 'stroke="#7cc48a"')}</div><h2 id="cmg-h" class="is-long">You're back in the club</h2>
+       <div class="cmg-sum" data-testid="casino-margin-back">${fmt(v.hand.back)}</div><p>That was your one hand. Get ahead of ten million again and you've earned another.</p>
        <div class="cmg-btns"><button type="button" class="is-main" data-do="ok" data-testid="casino-margin-ok">Back to the floor</button></div>`
     : `<div class="cmg-art">${RICH}</div><h2 id="cmg-h" class="is-long">${BAILED}</h2>
        <p>The hand's gone and you're at zero, but nobody's asking for anything back. From now on, every time you go broke they cover <b>${fmt(v.refill)}</b> instead of 1,000.</p>

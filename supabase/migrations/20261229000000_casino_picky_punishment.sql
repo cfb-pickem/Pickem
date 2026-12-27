@@ -2,8 +2,8 @@
 -- minutes. "Don't actually make them wait", "don't send more than once in a day"). docs/casino.md, "Picky Punishment".
 -- A picture and a clock, nothing else: no refill is ever refused, held up or changed. Off: tools/casino/friends.sh off punish.
 
-create table if not exists public.casino_extras_cfg (part text primary key check (part in ('punish', 'margin', 'club100', 'grudge', 'call')), enabled boolean not null default false);
-insert into public.casino_extras_cfg (part) values ('punish'), ('margin'), ('club100'), ('grudge'), ('call') on conflict (part) do nothing;
+create table if not exists public.casino_extras_cfg (part text primary key check (part in ('punish', 'margin', 'club100', 'bailout', 'grudge', 'call')), enabled boolean not null default false);
+insert into public.casino_extras_cfg (part) values ('punish'), ('margin'), ('club100'), ('bailout'), ('grudge'), ('call') on conflict (part) do nothing;
 create or replace function public.casino_extra_on(p_part text) returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select enabled from casino_extras_cfg where part = p_part), false)
 $$;

@@ -2,51 +2,89 @@
 -- trade one hand of blackjack to get all your money back. If you lose that, you go back to 0 but your reload moving forward is 5k not
 -- 1k and it should be 'your rich friends bailed you out'". docs/casino.md, "Margin Call". Off: tools/casino/friends.sh off margin.
 --
--- A RUN is everything since the last refill (or walking in, or an arrest). A run that touched 10,000,000 and hits true zero, nothing
--- riding anywhere, gets one hand: a fresh six-deck shoe, the table's own dealer rules, hit or stand (no double, split, insurance).
---   win or blackjack  the balance goes back to the run's high mark, read from the ledger, never past it
+-- "Win and he's back to $10m not his max." Reaching the $10 Million Club (wallet + riding, as its door counts) earns one hand, for the
+-- day this player hits true zero with nothing riding anywhere: a fresh six-deck shoe, the table's own dealer rules, hit or stand (no
+-- double, split, insurance).
+--   win or blackjack  the balance is exactly 10,000,000
 --   push              deal again, same shoe
 --   lose              still 0, nothing owed, and every refill from then on is 5,000 instead of 1,000
 --   no thanks         the usual refill
--- One hand a run is a unique key, not a promise: two tabs, a reload or a repeated request all land on the same row. A win doesn't
--- start a new run, so the next hand has to be earned with a new climb to 10,000,000.
--- Chance of winning it, pushes redealt, played by the book: 47.4% (exact and 600,000 simulated hands; tools/casino/margin_odds.py).
+-- casino_runs remembers what's been earned; dealing (or passing) uses it up, under the wallet's lock, so two tabs, a reload or a
+-- repeated request can't have two. A refill, a bailout or an arrest starts over: it takes a new climb to 10,000,000. Being put back at
+-- 10,000,000 by a win doesn't earn the next one: the player has to get ahead of it by playing (chests, offers and the like don't count).
+-- Chance of winning, pushes redealt, played by the book: 47.4% (exact and 600,000 simulated hands; tools/casino/margin_odds.py).
 
+create table if not exists public.casino_runs (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  ten     boolean not null default false,     -- a margin hand is earned
+  hundred boolean not null default false,     -- they were in the $100 Million Club (20261229004000)
+  after   bigint);                            -- the ledger row of a margin win: the next hand has to be earned past it
 create table if not exists public.casino_margin (
   id         bigserial primary key,
   user_id    uuid not null references auth.users(id) on delete cascade,
-  run        bigint not null,                 -- the ledger row the run started on
-  high       bigint not null,                 -- the run's high mark when the hand was dealt
   status     text not null default 'playing' check (status in ('playing', 'won', 'lost', 'passed')),
   step       int not null default 0,          -- moves so far: a repeated tap carries an old number and changes nothing
   state      jsonb not null default '{}',     -- the shoe and the cards, never sent whole
   paid       bigint,
   created_at timestamptz not null default now(),
   done_at    timestamptz,
-  seen_at    timestamptz,
-  unique (user_id, run));
-alter table public.casino_margin enable row level security;
-revoke all on public.casino_margin from public, anon, authenticated;
-grant all on public.casino_margin to service_role;
+  seen_at    timestamptz);
+create unique index if not exists casino_margin_one_open on public.casino_margin (user_id) where status = 'playing';
+create index if not exists casino_margin_user on public.casino_margin (user_id, id desc);
+do $$ declare t text; begin
+  foreach t in array array['casino_runs', 'casino_margin'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from public, anon, authenticated', t);
+    execute format('grant all on public.%I to service_role', t);
+  end loop;
+end $$;
 create unique index if not exists casino_ledger_margin_once on public.casino_ledger ((note->>'margin')) where game = 'margin';
 
 create or replace function public.casino_margin_odds() returns int language sql immutable as $$ select 47 $$;
 create or replace function public.casino_refill(p_uid uuid) returns bigint language sql stable security definer set search_path = public as $$
   select case when exists (select 1 from casino_margin where user_id = p_uid and status = 'lost') then 5000 else 1000 end::bigint
 $$;
-create or replace function public.casino_margin_run(p_uid uuid) returns bigint language sql stable security definer set search_path = public as $$
-  select coalesce(max(id), 0) from casino_ledger where user_id = p_uid and (game in ('welcome', 'broke') or (game = 'seizure' and delta < 0))
-$$;
--- What a yes would put back, or null: no offer. The one place that decides.
+-- What's been earned, looked at after every move that settles (casino_vip_sync): writes only when it changes.
+create or replace function public.casino_runs_mark(p_uid uuid, p_total bigint) returns void language plpgsql security definer set search_path = public as $$
+declare q casino_runs; at_ bigint := (casino_vip_cfg()->>'tenm_at')::bigint; up boolean;
+begin
+  if p_total < at_ then return; end if;
+  select * into q from casino_runs where user_id = p_uid;
+  if q.ten and (q.hundred or p_total < 10 * at_) then return; end if;
+  up := q.after is null or (p_total > at_ and exists (   -- ahead of the win by playing
+    select 1 from (select sum(l.delta) over (order by l.id) as net from casino_ledger l where l.user_id = p_uid and l.id > q.after
+      and l.game in ('blackjack', 'slots', 'poker', 'holdem', 'race', 'roulette', 'craps', 'sportsbook', 'jackpot', 'plinko', 'rocket')) x where x.net > 0));
+  insert into casino_runs as c (user_id, ten, hundred) values (p_uid, up, p_total >= 10 * at_)
+    on conflict (user_id) do update set ten = c.ten or up, hundred = c.hundred or excluded.hundred, after = case when up then null else c.after end
+    where (c.ten or up, c.hundred or excluded.hundred) is distinct from (c.ten, c.hundred);
+end $$;
+-- a refill, a bailout or an arrest: a new run
+create or replace function public.casino_runs_reset_trg() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update casino_runs set ten = false, hundred = false, after = null where user_id = new.user_id and (ten or hundred or after is not null);
+  return null;
+end $$;
+do $$ begin
+  if not exists (select 1 from pg_trigger where tgname = 'casino_runs_reset' and tgrelid = 'public.casino_ledger'::regclass) then
+    create trigger casino_runs_reset after insert on public.casino_ledger for each row
+      when (new.game in ('broke', 'bailout') or (new.game = 'seizure' and new.delta < 0)) execute function public.casino_runs_reset_trg();
+  end if;
+end $$;
+-- Whoever has been there on the run they're on now counts from the start.
+insert into public.casino_runs (user_id, ten, hundred)
+  select w.user_id, true, greatest(m.high, public.casino_total(w.user_id)) >= 100000000 from public.casino_wallets w
+   cross join lateral (select coalesce(max(l.balance_after), 0) as high from public.casino_ledger l where l.user_id = w.user_id
+     and l.id >= coalesce((select max(id) from public.casino_ledger b where b.user_id = w.user_id and (b.game in ('welcome', 'broke') or (b.game = 'seizure' and b.delta < 0))), 0)) m
+   where greatest(m.high, public.casino_total(w.user_id)) >= 10000000
+  on conflict (user_id) do nothing;
+
+-- What a win would make the balance, or null: no offer. The one place that decides.
 create or replace function public.casino_margin_offer(p_uid uuid) returns bigint language plpgsql stable security definer set search_path = public as $$
-declare r bigint; h bigint;
 begin
   if not casino_extra_on('margin') or coalesce((select balance from casino_wallets where user_id = p_uid), -1) <> 0
+     or not coalesce((select ten from casino_runs where user_id = p_uid), false)
      or casino_riding(p_uid) <> 0 or casino_in_custody(p_uid) then return null; end if;
-  r := casino_margin_run(p_uid);
-  if exists (select 1 from casino_margin where user_id = p_uid and run = r) then return null; end if;
-  select max(balance_after) into h from casino_ledger where user_id = p_uid and id >= r;
-  return case when h >= (casino_vip_cfg()->>'tenm_at')::bigint then h end;
+  return (casino_vip_cfg()->>'tenm_at')::bigint;
 end $$;
 create or replace function public.casino_margin_waits(p_uid uuid) returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from casino_margin where user_id = p_uid and status = 'playing') or casino_margin_offer(p_uid) is not null
@@ -60,7 +98,7 @@ begin
   if m.id is not null then
     d := casino_bj_ints(m.state->'dealer');
     if m.status = 'playing' then d := d[1:1]; end if;
-    hand := jsonb_build_object('id', m.id, 'status', m.status, 'step', m.step, 'back', m.high, 'me', m.state->'me', 'dealer', to_jsonb(d),
+    hand := jsonb_build_object('id', m.id, 'status', m.status, 'step', m.step, 'back', (casino_vip_cfg()->>'tenm_at')::bigint, 'me', m.state->'me', 'dealer', to_jsonb(d),
       'pushes', coalesce(m.state->'pushes', '[]'::jsonb));
   else o := casino_margin_offer(p_uid); end if;
   if hand is null and o is null and casino_refill(p_uid) = 1000 then return null; end if;
@@ -103,9 +141,10 @@ begin
     return;
   end if;
   if r in ('win', 'blackjack') then
-    give := greatest(0, m.high - casino_total(m.user_id));   -- back to the high mark, never past it
+    give := greatest(0, (casino_vip_cfg()->>'tenm_at')::bigint - casino_total(m.user_id));   -- exactly ten million, whatever it was before
     update casino_margin set status = 'won', state = st, paid = give, done_at = now() where id = p_id;
-    if give > 0 then perform casino_apply(m.user_id, 'margin', give, jsonb_build_object('margin', m.id, 'high', m.high)); end if;
+    if give > 0 then perform casino_apply(m.user_id, 'margin', give, jsonb_build_object('margin', m.id)); end if;
+    update casino_runs set after = coalesce((select max(id) from casino_ledger where user_id = m.user_id), 0) where user_id = m.user_id;
   else
     update casino_margin set status = 'lost', state = st, paid = 0, done_at = now() where id = p_id;
     perform casino_vip_sync(m.user_id);   -- the Players Clubs' own reload waited for the hand: now it's 5,000
@@ -121,9 +160,9 @@ begin
   perform 1 from casino_wallets where user_id = p_uid for update;   -- one at a time, whichever tab or phone
   o := casino_margin_offer(p_uid);
   if o is null then return casino_margin_view(p_uid); end if;
-  insert into casino_margin (user_id, run, high, state) values (p_uid, casino_margin_run(p_uid), o, casino_bj_shoe(null, p_shoe))
-    on conflict (user_id, run) do nothing returning id into i;
-  if i is not null then perform casino_margin_deal_cards(i); end if;
+  update casino_runs set ten = false where user_id = p_uid and ten;   -- used, whatever happens next
+  insert into casino_margin (user_id, state) values (p_uid, casino_bj_shoe(null, p_shoe)) returning id into i;
+  perform casino_margin_deal_cards(i);
   return casino_margin_view(p_uid);
 end $$;
 create or replace function public.casino_margin_deal() returns jsonb language plpgsql security definer set search_path = public as $$
@@ -146,14 +185,15 @@ begin
   end if;
   return casino_margin_view(u);
 end $$;
--- No thanks: the usual refill, and this run's hand is gone.
+-- No thanks: the usual refill, and the hand is gone.
 create or replace function public.casino_margin_pass() returns jsonb language plpgsql security definer set search_path = public as $$
 declare u uuid := casino_require_loser(); o bigint;
 begin
   perform 1 from casino_wallets where user_id = u for update;
   o := casino_margin_offer(u);
   if o is not null then
-    insert into casino_margin (user_id, run, high, status, done_at, seen_at) values (u, casino_margin_run(u), o, 'passed', now(), now()) on conflict (user_id, run) do nothing;
+    update casino_runs set ten = false where user_id = u and ten;
+    insert into casino_margin (user_id, status, done_at, seen_at) values (u, 'passed', now(), now());
     perform casino_vip_sync(u);
   end if;
   return casino_margin_view(u);
@@ -212,6 +252,7 @@ begin
     insert into public.casino_vip (user_id) values (p_uid) on conflict (user_id) do nothing;
     select * into v from public.casino_vip where user_id = p_uid for update;
   end if;
+  perform public.casino_runs_mark(p_uid, tot);
   -- under 10M the room is the main floor again (the total here is final: deferred trigger)
   if tot < (c->>'tenm_at')::bigint then
     update public.casino_wallets set room = 'main' where user_id = p_uid and room = 'tenm';
@@ -242,7 +283,7 @@ begin
 exception when others then
   raise warning 'casino_vip_sync(%): %', p_uid, sqlerrm;
 end $$;
--- Picky's own card: a won margin hand puts back what he'd already won, like a refill it isn't a game he lost.
+-- Picky's own card: a won margin hand isn't a game he lost, it's more like a refill.
 create or replace function public.casino_house()
 returns jsonb
 language sql stable security definer set search_path = public
@@ -250,7 +291,7 @@ as $$
   with g as (
     select c.game, -sum(c.delta) as net
       from public.casino_ledger c
-     where c.game not in ('welcome', 'broke', 'test', 'margin')
+     where c.game not in ('welcome', 'broke', 'test', 'margin', 'bailout')
      group by c.game),
   sports as (
     select coalesce((select sum(k.stake) from public.casino_sports_tickets k where k.status = 'open'), 0)
@@ -268,7 +309,7 @@ $$;
 
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
-      and (p.proname like 'casino\_margin\_%' or p.proname in ('casino_refill', 'casino_extras_view')) loop
+      and (p.proname like 'casino\_margin\_%' or p.proname like 'casino\_runs\_%' or p.proname in ('casino_refill', 'casino_extras_view')) loop
     execute format('revoke execute on function %s from public, anon, authenticated', f.sig);
     if f.proname in ('casino_margin_state', 'casino_margin_deal', 'casino_margin_act', 'casino_margin_pass', 'casino_margin_seen') then
       execute format('grant execute on function %s to authenticated', f.sig);

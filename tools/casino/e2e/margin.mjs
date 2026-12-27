@@ -1,7 +1,7 @@
 // tools/casino/e2e/margin.mjs: Margin Call on a phone (docs/casino.md).
 //   source /tmp/czlite/PORT/env.sh; node tools/casino/e2e/margin.mjs local [--shots DIR]
 // LOCAL ONLY (it hands out ten million). The offer and its odds; no thanks; a hand dealt from a known shoe, hit, reload in the middle,
-// a second phone on the same hand, won back to the high mark; a push; lost, "your rich friends bailed you out", 5,000 from then on.
+// a second phone on the same hand, won back to ten million; a push; lost, "your rich friends bailed you out", 5,000 from then on.
 import { execFileSync } from 'node:child_process';
 import { config, makeUser, session, rpcAs, launch, signInFast, newContext } from './lib.mjs';
 const argv = process.argv.slice(2), cfg = config('local');
@@ -14,7 +14,7 @@ sql("update casino_extras_cfg set enabled = (part = 'margin')");
 const b = await launch(), errs = [];
 const n0 = 700 + Math.floor(Math.random() * 90);
 const player = async i => { const u = await makeUser(cfg, n0 + i * 100), s = await session(cfg, u); await rpcAs(cfg, s, 'casino_enter'); return { ...u, s }; };
-const climb = (u, n) => sql(`select casino_apply('${u.id}', 'slots', ${n} - balance, '{"bet":1}'), casino_apply('${u.id}', 'slots', -${n}, '{"bet":1}') from casino_wallets where user_id = '${u.id}'`);
+const climb = (u, n) => { sql(`select casino_apply('${u.id}', 'slots', ${n} - balance, '{"bet":1}') from casino_wallets where user_id = '${u.id}'`); sql(`select casino_apply('${u.id}', 'slots', -${n}, '{"bet":1}')`); };
 const deal = (u, shoe) => sql(`select casino_margin_start('${u.id}', array[${shoe}])`);
 const bal = u => Number(sql(`select balance from casino_wallets where user_id = '${u.id}'`));
 const phone = async (u, vp = { width: 390, height: 664 }) => {
@@ -34,7 +34,7 @@ const part = { // two players side by side: each part has its own
     const p = await phone(A);
     await T(p, 'casino-margin-deal').waitFor({ timeout: 20000 });
     const words = await T(p, 'casino-margin').innerText();
-    ok(/margin call/i.test(words) && /13,560,295/.test(words) && /47 times in 100/.test(words) && /play money/.test(words) && /1,000 to 5,000/.test(words), 'the offer, the odds, the terms');
+    ok(/margin call/i.test(words) && /puts you back at 10,000,000/.test(words) && /47 times in 100/.test(words) && /play money/.test(words) && /1,000 to 5,000/.test(words), 'the offer, the odds, the terms');
     ok(await fits(p), 'the offer fits a phone'); await shot(p, 'margin-offer');
     ok(!(await p.locator('#cz-broke').isVisible()), 'the refill box waits');
     deal(A, [9, 8, 2, 11, 6, 4, 4, 4]); await p.reload();   // 10 + 3 against a 9
@@ -48,8 +48,8 @@ const part = { // two players side by side: each part has its own
     await T(p2, 'casino-margin-hit').click(); await p2.waitForTimeout(1200); ok(await T(p2, 'casino-margin-me').innerText() === '20' && sql(`select state->'me' from casino_margin where user_id = '${A.id}'`) === '[9, 2, 6]', "the other phone's old tap draws nothing");
     await p2.context().close();
     await T(p, 'casino-margin-stand').click(); await T(p, 'casino-margin-back').waitFor({ timeout: 15000 });
-    ok(bal(A) === 13560295 && await T(p, 'casino-margin-back').innerText() === '13,560,295', 'won: all of it, once'); ok(await fits(p), 'the win fits'); await shot(p, 'margin-won');
-    await T(p, 'casino-margin-ok').click(); await p.waitForFunction(() => document.getElementById('cz-balance').textContent === '13,560,295', null, { timeout: 15000 });
+    ok(bal(A) === 10000000 && await T(p, 'casino-margin-back').innerText() === '10,000,000', 'won: ten million, once'); ok(await fits(p), 'the win fits'); await shot(p, 'margin-won');
+    await T(p, 'casino-margin-ok').click(); await p.waitForFunction(() => document.getElementById('cz-balance').textContent === '10,000,000', null, { timeout: 15000 });
     ok(!(await T(p, 'casino-margin').isVisible()), 'back on the floor with it');
     // broke again on the same run: only the refill box
     sql(`select casino_apply('${A.id}', 'slots', -balance, '{"bet":1}') from casino_wallets where user_id = '${A.id}'`);
