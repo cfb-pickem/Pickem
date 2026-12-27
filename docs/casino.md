@@ -1405,6 +1405,14 @@ Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailou
 
 **Picky Punishment** (`punish.js`). The 6th refill of a night (noon to noon Chicago): Picky, full screen, once a player a night. "Nah I'm good" works from the first
 moment. It never holds up a refill, and it costs and pays nothing. `casino_broke_nights`: one row a player a night.
+- **Also after 30 minutes of play straight** (12-27, 20261231060000). Charlie: "Wife trigger should also go if they've been playing for 30 mins straight". From the first bet to the latest
+  one, any mix of games, with no pause over **5 minutes** (`casino_play_break()`; of all the gaps between bets so far, 99 in 100 are under 2 minutes. The 20 minutes that splits visits in the
+  table below is too long for "straight"). Having the page open isn't play. After five quiet minutes it isn't due any more.
+- **No limit a night.** Any punishment, served or skipped, for either reason, starts the clock over at the next bet. The sixth refill keeps its once a night, and goes first when both are due.
+- Timed by Postgres from the bets it took (`casino_play_streaks`, one row a player: triggers on the ledger, `casino_results`, and chips going into a hold'em pot), so a reload, another game or a
+  second tab changes nothing. Empty at the start: nobody was charged for time before it went live.
+- It waits (`casino_mid_round`): chips riding on a table, a round open and touched in the last five minutes, or a seat at hold'em, where the next hand would take a blind while they're away. On the
+  page also for the reels, the ball and any other full screen. `casino_punish_take()` says why ('broke' or 'long') and gives it to one tab only; `casino_punish_show()` stays for old pages.
 
 **Margin Call** (`margin.js` decides when, `marginTable.js` is the screen). Had 10,000,000 or more on this run, now at true zero (nothing riding): one hand of blackjack.
 - Win: exactly 10,000,000, whatever the high was. Push: dealt again. Lose or no thanks: zero, nothing owed. After a lost hand every refill is 5,000 for good, "your rich
@@ -1441,7 +1449,7 @@ hundred million. Refills are counted, not summed, everywhere (leaderboard, Diamo
 | visits that start while a friend is playing | 54 of 209 | up |
 Not a goal: more minutes from anybody who's losing. If the Punishment is closed in under two seconds nearly every time, turn it off.
 
-Tests: `tools/casino/run.sh punish margin margin_holes club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
+Tests: `tools/casino/run.sh punish punish_half_hour margin margin_holes club100 club100_big`; live `punish-smoke.mjs prod`; on a lite stack `punish.mjs`, `punish-half-hour.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
 
 
 ## Grudge Match (2026-12-27, migration 20261229030000, `js/casino/grudge.js`)

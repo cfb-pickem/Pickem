@@ -1,10 +1,16 @@
 // js/casino/punish.js: Picky Punishment (Charlie, 2026-12-26). Broke six times in a night: Picky, in the ref's cap, points at the
 // door. "Go talk to your wife for 3 minutes before you try again." A joke, not a lock: "Nah, I'm good" is there from the first
-// second, the refill is already in the wallet, and the server lets it show once a night (casino_punish_show), whatever phone
+// second, the refill is already in the wallet, and the server lets it show once a night (casino_punish_take), whatever phone
 // or tab asks. It waits for the hand, and for any other full-screen scene, to be over. Off: tools/casino/friends.sh off punish.
+// Also after 30 minutes of play without a 5 minute break (Charlie, 2026-12-27), every time: the server times it from the bets.
 import { till } from './hold.js';
 
 export const SECONDS = 180;
+/** What Picky says, by why (casino_punish_take). */
+export const LINES = {
+  broke: 'Go talk to your wife for 3 minutes before you try again.',
+  long: "You've been at it for half an hour straight. Go talk to your wife for 3 minutes.",
+};
 /** Pure: 180 -> "3:00". */
 export const clock = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 
@@ -71,14 +77,14 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.cpu *{animation:none!important}}`;
 
 /** The screen itself. Resolves 'skip' (the button) or 'served' (they really went). */
-export function showPunish({ seconds = SECONDS } = {}) {
+export function showPunish({ seconds = SECONDS, why = 'broke' } = {}) {
   if (!document.getElementById('cpu-css')) document.head.appendChild(Object.assign(document.createElement('style'), { id: 'cpu-css', textContent: CSS }));
   return new Promise(resolve => {
     const el = document.createElement('div'), back = document.activeElement;
     el.className = 'cpu';
     el.dataset.testid = 'casino-punish';
     for (const [k, v] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-labelledby', 'cpu-h'], ['aria-describedby', 'cpu-p']]) el.setAttribute(k, v);
-    el.innerHTML = `<div class="cpu-say"><h2 id="cpu-h">Picky Punishment</h2><p id="cpu-p">Go talk to your wife for 3 minutes before you try again.</p></div>
+    el.innerHTML = `<div class="cpu-say"><h2 id="cpu-h">Picky Punishment</h2><p id="cpu-p">${LINES[why] || LINES.broke}</p></div>
       <div class="cpu-art">${ART}</div><div class="cpu-t" role="timer" data-testid="casino-punish-clock">${clock(seconds)}</div>
       <button type="button" data-testid="casino-punish-skip">Nah, I'm good</button>`;
     document.body.appendChild(el);
@@ -93,17 +99,19 @@ export function showPunish({ seconds = SECONDS } = {}) {
   });
 }
 
-const BUSY = '.cv-cine,.cv-modal,.cv-hold,.cz-modal:not([hidden])';   // a scene or a form of the casino's own goes first
+const BUSY = '.czl,.cv-cine,.czt,.cv-modal,.cv-hold,.pz-bg,.pz-win,.pt-bg,.tx-bg,.tm-modal,.cz-modal:not([hidden])';   // a scene or a form of the casino's own goes first
 let waiting = false;
 /** Every balance the page reads says if it's due (diamond view, `punish`). Shows once the table is at rest. */
 export async function punishUpdate(d, casino) {
   if (!d?.punish || waiting) return;
   waiting = true;
   const free = () => !document.hidden && !till.busy() && !document.querySelector(BUSY);
-  while (!free()) await new Promise(r => setTimeout(r, 400));
-  let mine = false;
-  try { mine = await casino.rpc('casino_punish_show'); } catch (e) { /* it's a joke: never in the way */ }
-  if (mine === true && await showPunish() === 'served') {
+  const rest = async () => { while (!free()) await new Promise(r => setTimeout(r, 400)); };
+  await rest();
+  let why = null;
+  try { why = await casino.rpc('casino_punish_take'); } catch (e) { /* it's a joke: never in the way */ }
+  if (why) await rest();   // a bet that went in while we asked is played out first
+  if (why && await showPunish({ why }) === 'served') {
     const line = 'Three whole minutes. She says you owe her a dinner.';
     casino.say(line);
     casino.notify({ text: 'Time served', detail: line });

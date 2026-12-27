@@ -22,6 +22,7 @@ case "${1:-status}" in
       union all select 'bailouts', pick, count(*) || ' tried, ' || count(*) filter (where won) || ' worked' from public.casino_bailouts group by pick
       union all select 'grudge matches', coalesce(how, case when off_at is not null then 'called off' when ends_at < now() then 'ran out' else 'open' end), count(*) || ', ' || count(b) || ' taken' from public.casino_grudges group by 2
       union all select 'member', 'No. ' || no, public.casino_name(user_id) from public.casino_club100 where no is not null
-      union all select 'punishments', 'shown', count(shown_at)::text from public.casino_broke_nights order by 1, 2" ;;
+      union all select 'punishments', 'six refills', count(shown_at)::text from public.casino_broke_nights
+      union all select 'punishments', 'half an hour straight', coalesce(sum(shown), 0)::text from public.casino_play_streaks order by 1, 2" ;;
   *) sed -n '2,6p' "$0"; exit 1 ;;
 esac
