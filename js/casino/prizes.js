@@ -5,7 +5,7 @@
 // your floor in the tower until somebody else wins it. Nothing here decides anything: this draws a win casino_prizes() reports,
 // once the round it came from is over on screen (afterReveal), and tells the server it's been shown.
 // Pictures: tools/casino/prizes (3D models, a full turn in 72 frames). Reduced motion: one still frame, no curtain ride.
-import { ranks, loadRanks, itemImg } from './rank.js';
+import { ranks, loadRanks, itemImg, midHand } from './rank.js';
 import { afterReveal } from './hold.js';
 import { FOLDS } from './travel.js';
 import { shake } from './fx.js';
@@ -191,6 +191,7 @@ function mineUp(casino) {
   const v = ranks(), m = v?.mine;
   if (!m || showing) return;
   afterReveal('prize', async () => {
+    while (midHand()) await wait(400);
     if (showing || !ranks()?.mine) return;
     const id = ranks().mine.id;
     const me = v.people?.find(p => p.me)?.name || v.shelf.find(s => s.me)?.owner;

@@ -35,6 +35,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const st = { view: null, by: new Map(), busy: null };
 /** The last casino_prizes() answer, or null. */
 export const ranks = () => st.view;
+/** A hand at my own blackjack table is waiting for me: nothing of ours goes over it (the till doesn't hold those, they have no clock). */
+export const midHand = () => [...document.querySelectorAll('[data-testid="bj-stand"],[data-testid="bj-no-insurance"]')].some(b => b.offsetWidth && !b.disabled);
 /** Pure: name -> { floor, items } from a casino_prizes() answer. */
 export function index(v) {
   const by = new Map();

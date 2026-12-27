@@ -62,20 +62,24 @@ const shout = p => p.evaluate(async () => { const { supabase } = await import(Ob
 await shout(pa); await pc.waitForTimeout(1800);
 ok(!(await pc.T('prize-notice').count()), 'a made-up win says nothing');
 await pc.waitForTimeout(2600); give(A, 'club'); await shout(pa);
-await pc.T('prize-notice').waitFor({ timeout: 8000 }).then(() => ok(true, 'a real one'), () => ok(false, 'a real one'));
-ok(/zzChuck just won the fridge-size diamond/.test(await pc.T('prize-notice').textContent().catch(() => '')), 'who and what'); await shot(pc, '6-notice');
+const told = await pc.waitForFunction(() => document.querySelector('[data-testid="prize-notice"]')?.textContent, null, { timeout: 12000 }).then(h => h.jsonValue(), () => '');   // it's only up for six seconds
+ok(/zzChuck just won the fridge-size diamond/.test(told), `a real one: who and what ${told}`); await shot(pc, '6-notice');
 
 // ---- I win, with a hand in play
-await rpcAs(cfg, A.s, 'casino_leave', { p_game: 'blackjack' }); await rpcAs(cfg, B.s, 'casino_leave', { p_game: 'blackjack' });
-await open(pc, 'blackjack');
+await rpcAs(cfg, A.s, 'casino_leave', { p_game: 'blackjack' }); for (const u of [B, C]) await rpcAs(cfg, u.s, 'casino_leave', { p_game: 'blackjack' });
+await rpcAs(cfg, C.s, 'casino_sit', { p_game: 'blackjack', p_solo: true }); await open(pc, 'blackjack');   // no clock on my own table, however slow this machine is
 const it = item('street');
 await pc.evaluate(async () => { window.zzHold = (await import(new URL('./js/casino/hold.js', location.href).href).catch(() => null)); });
-let hand = null;
-for (let i = 0; i < 6 && !hand; i++) { const v = await rpcAs(cfg, C.s, 'casino_bj_state'); if (v.can?.bet) await rpcAs(cfg, C.s, 'casino_bj_bet', { p_bet: 100 }); const w = await rpcAs(cfg, C.s, 'casino_bj_state'); if (w.phase === 'playing') hand = w; else await pc.waitForTimeout(1500); }
-await pc.waitForFunction(() => document.querySelector('[data-testid="bj-stand"]') && !document.querySelector('[data-testid="bj-stand"]').disabled, null, { timeout: 15000 }).catch(() => {});
+let hand = null;   // dealt from the page, until there's one to play (a blackjack is over at once, an ace asks about insurance first)
+for (let i = 0; i < 6 && !hand; i++) {
+  await pc.waitForFunction(() => !document.querySelector('[data-testid="bj-deal"]').disabled, null, { timeout: 15000 }).then(() => pc.T('bj-deal').tap()).catch(() => {});
+  await pc.waitForFunction(() => ['bj-stand', 'bj-no-insurance'].some(t => { const b = document.querySelector(`[data-testid="${t}"]`); return b.offsetWidth && !b.disabled; }), null, { timeout: 9000 }).catch(() => {});
+  if (await pc.T('bj-no-insurance').isVisible()) { await pc.T('bj-no-insurance').tap(); await pc.waitForTimeout(2500); }
+  hand = await pc.T('bj-stand').isEnabled();
+}
 give(C); await pc.waitForTimeout(4200); await shout(pa); await pc.waitForTimeout(2500);
-ok(hand && !(await pc.T('prize-win').count()), 'nothing over a hand still in play');
-await pc.T('bj-stand').tap().catch(() => {});
+ok(hand && !(await pc.T('prize-win').count()), `nothing over a hand still in play${hand ? '' : ' (never got one)'}`); await shot(pc, '7-mid');
+pc.T('bj-stand').tap({ timeout: 5000 }).catch(() => {});   // not waited for: the curtain can come up before the tap has reported back
 await pc.T('prize-win').waitFor({ timeout: 25000 }).then(() => ok(true, 'the hand is over: the curtain'), () => ok(false, 'the hand is over: the curtain'));
 await pc.waitForTimeout(400); await pc.reload(); await pc.locator('#cz-casino').waitFor({ state: 'visible' });
 await pc.T('prize-win').waitFor({ timeout: 15000 }).then(() => ok(true, 'a reload in the middle of it: it plays again'), () => ok(false, 'a reload in the middle of it: it plays again'));

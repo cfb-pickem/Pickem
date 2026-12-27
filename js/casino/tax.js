@@ -2,7 +2,7 @@
 // Worth 10,000,000 or more: Picky takes 500,000 a day out of the wallet at 5 AM. 100,000,000 or more: 1,000,000 a day. Postgres does all
 // of it (casino_tax_*); this shows the pop-up on the way into the club, which is also the "you moved up a level" note (what's harder,
 // what you got), and "Picky collected" afterwards. Both arrive with casino_prizes() (rank.js), so there's nothing extra to ask for.
-import { ranks } from './rank.js';
+import { ranks, midHand } from './rank.js';
 import { LADDER } from './ladder.js';
 import { afterReveal, till } from './hold.js';
 
@@ -103,7 +103,7 @@ function look(casino) {
   showing = true;
   afterReveal('tax', async () => {
     try {
-      while (document.hidden || till.busy() || document.querySelector(BUSY)) await wait(400);
+      while (document.hidden || till.busy() || midHand() || document.querySelector(BUSY)) await wait(400);
       const v = ranks(), n = v?.tax?.notice, b = v?.tax?.bill, said = what => casino.rpc('casino_tax_seen', { p_what: what }).catch(() => {});
       if (b) {
         delete v.tax.bill;
