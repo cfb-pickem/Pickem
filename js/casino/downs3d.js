@@ -258,7 +258,7 @@ export class Downs extends Broadcast {
     for (let k = 0; k < 2; k++) { const a = performance.now(); for (let n = 0; n < 5; n++) one('day'); done(); const t = (performance.now() - a) / 5; ms = k ? Math.min(ms, t) : t; await new Promise(r => setTimeout(r, 0)); if (this.lost) return; }
     this.warmMs = ms; const need = ms < 8 ? 0 : ms < 11 ? 1 : ms < 15 ? 2 : 3; if (need > this.step) this.gear(need); this.sky = sky; this.skyKey = null; this._fv = null; this.shot = ''; this.last = 0; this.dots = []; [, this.big] = was; this.toteKey = '';
   }
-  tick(now) { const raw = this.last ? (now - this.last) / 1000 : 0; this.pace(raw); return super.tick(now); }
+  tick(now) { const raw = this.last ? (now - this.last) / 1000 : 0; this.pace(raw); if (raw > .25) this.shot = ''; return super.tick(now); }   // after a stall: a fresh cut, not a pan that has lost the leader
 
   // ------------------------------------------------------------------ cameras
   // fov: vertical degrees. k = 0 cuts; otherwise the camera chases with that stiffness.

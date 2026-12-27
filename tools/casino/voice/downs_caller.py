@@ -19,7 +19,7 @@ FFMPEG = "/Users/Agent/picky-video/bin/ffmpeg"
 VOICE, RATE, GAP = "am_fenrir", 24000, 0.12
 # how far into the race he sounds: Kokoro's speed, the note he chants on (Hz), how much of the speech melody is left, push (dB of edge)
 PUSH = [(1.16, 128, .55, 0), (1.27, 150, .50, 2), (1.36, 186, .45, 5), (1.36, 226, .45, 8)]
-SLOW = {"off": .82, "stretch": 1.02, "camera": 1.12, "win": 1.12, "photo": 1.02, "whips": 1.25}   # the lines he leans on
+SLOW = {"off": .82, "stretch": 1.02, "camera": 1.12, "win": 1.12, "photo": 1.02, "whips": 1.25, "neck": 1.05, "day1": 1.1, "day2": 1.1, **{f"m{i}": .98 for i in range(8)}}   # the lines he leans on
 HORSE = {"a1": ("{n} goes to the front,", 0), "a2": ("{n} is second,", 0), "a3": ("then {n},", 0), "a4": ("back to {n},", 0), "a6": ("and {n} is last of all.", 0),
          "b1": ("{n} still leads them,", 1), "b2": ("{n} right there in second,", 1), "b3": ("{n} is third,", 1), "b4": ("then comes {n},", 1),
          "lead": ("{n} takes the lead!", 2), "move": ("Here comes {n}!", 2), "c1": ("{n} in front!", 2), "c2": ("{n} is second!", 2), "c3": ("{n} is third!", 2),
@@ -33,8 +33,8 @@ RACE = {"track": ("The horses are on the track.", 0), "flag": ("The flag is up."
 # the second round (12-26): post parade, gaps, who's fading and where, how far he won by. In files of their own.
 HORSE2 = {"p": ("{n}.", 0), "fav": ("{n} is your favorite.", 0), "rail": ("{n} saves ground on the rail,", 1), "fade": ("{n} is dropping back,", 1), "wide": ("{n} on the outside!", 2), "away": ("{n} is drawing away!", 3)}
 RACE2 = {**{f"n{i + 1}": (f"Number {w},", 0) for i, w in enumerate("one two three four five six".split())}, "post": ("It's post time!", 0), "load": ("They're loading the gate.", 0),
-         "day1": ("A length in front,", 1), "day2": ("Two in front,", 1), "day3": ("Daylight behind the leader,", 1), "neck": ("Neck and neck!", 3),
-         "m0": ("By a nose!", 3), "m1": ("By a head!", 3), "m2": ("By a neck!", 3), "m3": ("By a length!", 3), "m4": ("By two lengths!", 3), "m5": ("By three!", 3), "m6": ("By four!", 3), "m7": ("All by himself!", 3),
+         "day1": ("A length in front,", 1), "day2": ("Two in front,", 1), "day3": ("Daylight behind the leader,", 1), "neck": ("Neck and neck!", 2),
+         "m0": ("By a nose!", 2), "m1": ("By a head!", 2), "m2": ("By a neck!", 2), "m3": ("By one length!", 2), "m4": ("By two lengths!", 2), "m5": ("By three lengths!", 2), "m6": ("By four lengths!", 2), "m7": ("All by himself!", 3),
          "upset": ("What an upset!", 2), "chalk": ("The favorite gets it done!", 2)}
 
 # the riders, heard only from the saddle: other stock voices, shouting at their horses and never about the race
