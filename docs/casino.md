@@ -1414,6 +1414,10 @@ Charlie: merch that gets you into a room with special games, with no work for hi
 **Where it stands (12-27).** Finished: both games, the pass, the store page, the order connection, the print files, the command that opens it all. Waiting on Charlie: the Printify account
 (below) and his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
 anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
+Checked 12-27 on the live site with throwaway players (`lounge-smoke.mjs prod`): an ordinary one sees and reaches nothing, one with a preview pass plays both games and the money adds up. One small Picky
+change (never counting a rocket in the air as "riding") waits for his next release; it only matters while somebody has a pass.
+
+**Charlie's call before opening:** the cheapest item, the sticker, opens the same door as the shirt and leaves about a dollar and a half. Suggested: price it higher, or sell it without the pass.
 
 **The games.** Everybody's odds, on the screen, whatever anybody bought. No Diamond, room, bowl or promo bonus applies, no record or crown help. The table limits are the casino's own (`casino_take_bet`).
 - *The Drop* (`plinko`): 1 to 10 footballs, twelve pegs, thirteen slots, three risks. Gives back 96.01%, 95.99% and 95.99% (exact, from the pay table). Top slot 100x.
