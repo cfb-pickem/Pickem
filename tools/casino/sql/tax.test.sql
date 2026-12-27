@@ -1,7 +1,7 @@
 -- Tax the Rich (20261231020000). Run: tools/casino/run.sh tax
 --   1. off = nothing; 2. nobody pays before the pop-up has been up for a day; 3. the lines, to the chip; 4. once a day, reruns, a missed day, two copies at once;
 --   5. never the last 100,000, never a bet, a hand holds it up that day only; 6. falling out and coming back; 7. the 100 million club's rate;
---   8. shown to somebody under the line; 9. the note, the house's books, the margin call, authority; 10. the hour, winter and summer
+--   8. shown to somebody under the line; 9. the note, the house's books, the margin call, authority; 10. the hour, winter and summer; 11. started by hand (20261231050000)
 create extension if not exists dblink;
 create or replace function pg_temp.check(cond boolean, what text) returns void language plpgsql as $$
 begin if cond is distinct from true then raise exception 'FAIL: %', what; end if; end $$;
@@ -13,7 +13,7 @@ create or replace function pg_temp.seen(u uuid, t text, d text) returns void lan
 select casino_test.as_user('11111111-1111-1111-1111-111111111111'); select public.casino_enter();
 select casino_test.as_user('44444444-4444-4444-4444-444444444444'); select public.casino_enter();
 do $$
-declare A uuid := '11111111-1111-1111-1111-111111111111'; B uuid := '44444444-4444-4444-4444-444444444444'; v jsonb; n int; h0 jsonb; tid bigint; rid bigint;
+declare A uuid := '11111111-1111-1111-1111-111111111111'; B uuid := '44444444-4444-4444-4444-444444444444'; v jsonb; n int; h0 jsonb; tid bigint; rid bigint; d date; five timestamptz;
 begin
   -- 1
   perform pg_temp.worth(A, 15000000); perform pg_temp.worth(B, 9999999); perform pg_temp.seen(A, 'tenm', '2027-01-01 08:00');
@@ -102,6 +102,22 @@ begin
   delete from casino_tax_notices; delete from casino_tax_days; delete from casino_tax; perform pg_temp.seen(A, 'tenm', '2027-03-01 08:00');
   perform pg_temp.check(casino_tax_run('2027-03-13 10:59+00') = 'early' and casino_tax_run('2027-03-13 11:00+00') = '1 paid, 0 later', 'winter: 5 AM is 11 UTC');
   perform pg_temp.check(casino_tax_run('2027-03-14 09:59+00') = 'early' and casino_tax_run('2027-03-14 10:00+00') = '1 paid, 0 later', 'summer: 10 UTC');
+  -- 11: 5 AM has run and billed nobody, nobody has seen the pop-up; then "start today"
+  delete from casino_tax_notices; delete from casino_tax_days; delete from casino_tax; d := casino_chicago_day(); five := (d + time '05:00') at time zone 'America/Chicago';
+  perform pg_temp.worth(A, 15233327); perform pg_temp.worth(B, 10049655);
+  insert into casino_tax_notices (user_id, tier, show_once) values (A, 'tenm', true), (B, 'tenm', true);
+  perform pg_temp.check(casino_tax_run(five) = '0 paid, 0 later', 'the normal run bills nobody');
+  perform pg_temp.check(casino_tax_start(five + interval '3 hours') = '2 paid, 0 later' and pg_temp.bal(A) = 14733327 and pg_temp.bal(B) = 9549655, 'started: today''s bill, both');
+  perform casino_tax_start(five + interval '4 hours'); perform casino_tax_run(five + interval '5 hours');
+  perform pg_temp.check(pg_temp.bal(A) = 14733327 and pg_temp.bal(B) = 9549655 and (select count(*) = 2 and bool_and(state = 'paid' and amount = 500000) from casino_tax where day = d), 'asked again: once a day');
+  perform casino_test.as_user(A); v := casino_prizes()->'tax';
+  perform pg_temp.check(v->'notice'->>'kind' = 'join' and (v->'notice'->>'first')::timestamptz between now() and now() + interval '25 hours' and (v->'bill'->>'amount')::int = 500000, 'still gets the pop-up, with the next 5 AM on it: ' || v::text);
+  perform casino_tax_seen('tenm'); perform pg_temp.check(casino_prizes()->'tax'->'notice' is null, 'once');
+  perform casino_test.as_user(B); perform pg_temp.check(casino_prizes()->'tax'->'notice'->>'kind' = 'under', 'taxed out of the club: the other paper');
+  perform pg_temp.check(casino_tax_run(five + interval '1 day') = '1 paid, 0 later' and pg_temp.bal(A) = 14233327 and pg_temp.bal(B) = 9549655, 'tomorrow, 5 AM: as always, and nobody under the line');
+  perform pg_temp.worth(B, 12000000); perform pg_temp.check(casino_prizes()->'tax'->'notice'->>'kind' = 'join' and casino_tax_rate(B, five + interval '2 days') = 0, 'back in the club: the free day again');
+  perform casino_tax_seen('tenm'); perform pg_temp.check(casino_tax_rate(B, now()) = 0 and casino_tax_rate(B, now() + interval '1 day') = 500000, 'which is a day');
+  perform pg_temp.check(not has_function_privilege('authenticated', 'public.casino_tax_start(timestamptz)', 'execute') and not has_function_privilege('anon', 'public.casino_tax_start(timestamptz)', 'execute'), 'not a button');
 end $$;
 -- two copies of the job in the same second, from two connections: one bill
 update public.casino_wallets set balance = 50000000 where user_id = '11111111-1111-1111-1111-111111111111';

@@ -60,6 +60,16 @@ sql(`update casino_wallets set balance = 13560295 where user_id = '${A.id}'; upd
 await open(pa2); ok(await paper(pa2), 'back over the line: again, a small phone, no motion'); await pa2.waitForTimeout(300); await shot(pa2, 't5-back-small');
 ok(/Back in/i.test(await pa2.T('tax-paper').innerText()) && await wide(pa2), 'back in'); await pa2.T('tax-ok').tap();
 
+// ---- started by hand, before anybody saw the paper (tiers.sh tax-start)
+sql(`delete from casino_tax; delete from casino_tax_days; delete from casino_tax_notices; insert into casino_tax_days (day) values (casino_chicago_day()); insert into casino_tax_notices (user_id, tier, show_once) values ('${A.id}', 'tenm', true), ('${B.id}', 'tenm', true);
+  update casino_wallets set balance = 15233327 where user_id = '${A.id}'; update casino_wallets set balance = 10049655 where user_id = '${B.id}'; update casino_wallets set balance = 1000 where user_id = '${C.id}'`);
+const start = () => sql(`select casino_tax_start((casino_chicago_day() + time '08:00') at time zone 'America/Chicago')`);
+ok(start() === '2 paid, 0 later' && start() === '0 paid, 0 later' && bal(A) === 14733327 && bal(B) === 9549655, 'started by hand: today, once');
+await Promise.all([open(pa), open(pb)]); ok(await paper(pa) && await paper(pb), 'and both still get the paper'); await pa.waitForTimeout(1100); await shot(pa, 't11-started'); await shot(pb, 't12-started-under');
+t = await pa.T('tax-paper').innerText(); ok(/I already took 500,000 today/.test(t) && /Next bill/i.test(t) && !/First bill/i.test(t), 'what went, and when the next one is');
+t = await pb.T('tax-paper').innerText(); ok(/I took 500,000 today/.test(t) && !/Nothing is being taken/.test(t), 'under the line because of it: it says so');
+await pa.T('tax-ok').tap(); await pb.T('tax-ok').tap(); sql(`update casino_wallets set balance = 13560295 where user_id = '${A.id}'; update casino_wallets set balance = 150000000 where user_id = '${C.id}'; insert into casino_tax_notices (user_id, tier, seen_at) values ('${C.id}', 'tenm', now()), ('${C.id}', 'club100', now())`);
+
 // ---- the penthouse
 sw(true, 'prizes', 'tower', 'ladder'); sql(`update casino_wallets set room = 'tenm' where user_id = '${A.id}'; update casino_wallets set room = 'club100' where user_id = '${C.id}'`);
 await open(pa); await pa.T('casino-tenm-plate').waitFor(); await pa.waitForTimeout(3500);

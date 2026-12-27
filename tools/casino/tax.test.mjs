@@ -17,6 +17,13 @@ test('somebody under the line is told nothing is being taken', () => {
   const all = JSON.stringify(words({ kind: 'under', tier: 'tenm', rate: 500000 }, v));
   assert.match(all, /Nothing is being taken/); assert.doesNotMatch(all, /I'm taking|First bill/);
 });
+test('billed before the paper was up: it says so, and when the next one is', () => {
+  const b = { amount: 500000, days: 1, today: true }, w = words({ kind: 'join', tier: 'tenm', rate: 500000, first: '2026-12-28T11:00:00Z' }, v, b), all = JSON.stringify(w);
+  assert.match(w.body, /I already took 500,000 today\./); assert.match(all, /Next bill","Monday, Dec 28, 5 AM Central/); assert.doesNotMatch(all, /First bill/);
+  const u = JSON.stringify(words({ kind: 'under', tier: 'tenm', rate: 500000 }, v, b));
+  assert.match(u, /I took 500,000 today\. Under 10,000,000 now, so that's it/); assert.doesNotMatch(u, /Nothing is being taken/);
+  assert.match(words({ kind: 'join', tier: 'tenm', rate: 500000, first: '2026-12-30T11:00:00Z' }, v, { amount: 1000000, days: 2, today: true }).body, /I already took 1,000,000\./);
+});
 test('the note adds the days up', () => {
   assert.equal(billLine({ amount: 500000, days: 1, today: true }), 'Picky collected 500,000 this morning');
   assert.equal(billLine({ amount: 500000, days: 1 }), 'Picky collected 500,000'); assert.equal(billLine({ amount: 1500000, days: 3 }), 'Picky collected 1,500,000: 3 days of tax');

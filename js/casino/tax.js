@@ -22,17 +22,17 @@ export function level(tier, { ladder = false, prizes = false } = {}) {
     : ['The penthouse, with your name on the desk', 'Your name in gold everywhere', prizes ? 'A shot at the prizes in the Club\'s own window' : 'Diamonds and superyachts for chips'];
   return { harder, yours };
 }
-/** Pure: everything the paper says. n: the notice (casino_tax_view), v: the whole answer. */
-export function words(n, v = {}) {
-  const t = v.tax || {}, at = fmt(t.at?.[n.tier]), rate = fmt(n.rate), top = n.tier === 'club100';
+/** Pure: everything the paper says. n: the notice (casino_tax_view), v: the whole answer, b: a bill that came before the paper did (tiers.sh tax-start). */
+export function words(n, v = {}, b = null) {
+  const t = v.tax || {}, at = fmt(t.at?.[n.tier]), rate = fmt(n.rate), top = n.tier === 'club100', took = b && fmt(b.amount), since = b?.today && b.days === 1 ? ' today' : '';
   if (n.kind === 'under') return {
     kicker: `What the ${CLUB.tenm} costs now`, rate,
     body: `Anybody worth ${at} or more now pays Picky ${rate} a day, straight off their balance, for income equality.`,
-    rows: [['You today', `Under ${at}. Nothing is being taken`], ['Get back over it', 'And you see this again first, then it starts'], ['Who gets it', 'Nobody. That\'s the equality']], ok: 'Good to know' };
+    rows: [['You today', b ? `I took ${took}${since}. Under ${at} now, so that's it` : `Under ${at}. Nothing is being taken`], ['Get back over it', 'And you see this again first, then it starts'], ['Who gets it', 'Nobody. That\'s the equality']], ok: 'Good to know' };
   return {
     kicker: `${n.back ? 'Back in' : n.new ? 'New in' : 'Welcome to'} the ${CLUB[n.tier]}`, rate,
-    body: `As long as you're worth ${at} or more, I'm taking ${rate} Picky Bucks out of your balance every day, whether you show up or not. For income equality.${top ? ` It replaces the ${fmt(t.tenm)} you were paying downstairs.` : ''}`,
-    rows: [['First bill', `${dayName(n.first)}, 5 AM Central`], top ? [`Under ${at}`, `Back to ${fmt(t.tenm)} a day`] : ['It stops', `Under ${at}, live bets counted`], ['I won\'t touch', `A live bet, or the last ${fmt(t.keep)} in your wallet`], ['Who gets it', 'Nobody. That\'s the equality']],
+    body: `As long as you're worth ${at} or more, I'm taking ${rate} Picky Bucks out of your balance every day, whether you show up or not. For income equality.${top ? ` It replaces the ${fmt(t.tenm)} you were paying downstairs.` : ''}${b ? ` I already took ${took}${since}.` : ''}`,
+    rows: [[b ? 'Next bill' : 'First bill', `${dayName(n.first)}, 5 AM Central`], top ? [`Under ${at}`, `Back to ${fmt(t.tenm)} a day`] : ['It stops', `Under ${at}, live bets counted`], ['I won\'t touch', `A live bet, or the last ${fmt(t.keep)} in your wallet`], ['Who gets it', 'Nobody. That\'s the equality']],
     level: level(n.tier, v), ok: 'Fine. Take it' };
 }
 /** Pure: the note afterwards. */
@@ -73,9 +73,9 @@ let showing = false;
 const shown = new Set();   // on this page: an answer that was already on its way doesn't open it twice
 
 /** The paper itself. Resolves when it's put down; seen runs once it's really on the screen. */
-export function taxPaper(n, v, { seen = () => {} } = {}) {
+export function taxPaper(n, v, { seen = () => {}, bill = null } = {}) {
   if (!document.getElementById('casino-tax-css')) { const s = document.createElement('style'); s.id = 'casino-tax-css'; s.textContent = CSS; document.head.appendChild(s); }
-  const x = words(n, v), w = document.createElement('div'), was = document.activeElement;
+  const x = words(n, v, bill), w = document.createElement('div'), was = document.activeElement;
   w.className = 'tx-bg'; w.dataset.testid = 'tax-paper'; w.dataset.kind = n.kind; w.dataset.tier = n.tier;
   w.innerHTML = `<div class="tx-p${n.tier === 'club100' ? ' is-100' : ''}" role="dialog" aria-modal="true" aria-labelledby="tx-h">
     <div class="tx-h">${TAXMAN}<div><small>${esc(x.kicker)}</small><h2 id="tx-h">Tax the rich</h2></div></div>
@@ -113,7 +113,7 @@ function look(casino) {
       const id = n && [n.kind, n.tier].join();
       if (n) delete v.tax.notice;
       if (n && shown.has(id)) said(n.kind === 'under' ? 'under' : n.tier);
-      else if (n) { shown.add(id); await taxPaper(n, v, { seen: () => said(n.kind === 'under' ? 'under' : n.tier) }); }
+      else if (n) { shown.add(id); await taxPaper(n, v, { bill: b, seen: () => said(n.kind === 'under' ? 'under' : n.tier) }); }
     } finally { showing = false; }
   }, { hand: true });
 }
