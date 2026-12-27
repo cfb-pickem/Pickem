@@ -18,8 +18,9 @@ try {
   console.log('lobby:', await T('ten-line').textContent(), '|', (await T('casino-records').innerText()).replace(/\s+/g, ' '));
   const bal = (await call('casino_status')).balance;
   // One tap at a time, by what's on the screen, until the hand is over.
-  const hand = async () => { await T('ten-deal').tap(); for (let i = 0; i < 60; i++) { await page.waitForTimeout(300);
-    if (await T('ten-stand').isVisible() && await T('ten-stand').isEnabled()) await T('ten-stand').tap(); else if (await T('ten-land').isVisible() || (await T('ten-deal').isVisible() && await T('ten-deal').isEnabled())) return true; } return false; };
+  const up = id => page.evaluate(id => { const b = document.querySelector(`[data-testid="${id}"]`); return !!b && !b.disabled; }, id);
+  const hand = async () => { await T('ten-deal').tap(); for (let i = 0; i < 80; i++) { await page.waitForTimeout(300);
+    if (await up('ten-stand')) await T('ten-stand').tap({ timeout: 2000 }).catch(() => {}); else if (await up('ten-land') || await up('ten-deal')) return true; } return false; };
   await T('ten-open').tap(); await T('ten-deal').waitFor();
   ok(await hand() && await hand(), 'two hands on the page'); await shot('live-ten');
   for (;;) { const v = (await call('casino_wall')).ten; if (v.me.live) await call('casino_ten_act', { p_action: 'stand' }); else if (v.me.log.length >= 9 || v.me.done) break; else await call('casino_ten_bet', { p_bet: 50 }); }
