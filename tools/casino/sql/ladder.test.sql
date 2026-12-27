@@ -1,4 +1,4 @@
--- The ladder (20261230130000). Run: tools/casino/run.sh ladder
+-- The ladder (20261231022000). Run: tools/casino/run.sh ladder
 --   the dealer's soft 17 and surrender follow the room the bet came from, written down at the deal; shared tables and the lower rooms don't change
 create or replace function pg_temp.check(cond boolean, what text) returns void language plpgsql as $$
 begin if cond is distinct from true then raise exception 'FAIL: %', what; end if; end $$;

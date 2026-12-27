@@ -13,7 +13,7 @@ import { roomUpdate } from './highroller.js';
 import { vipUpdate, vipHolding } from './vegas.js';
 import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
-import { startPresence } from './presence.js';
+import { startPresence, isTest } from './presence.js';
 import { startOffers } from './offers.js';
 import { startDaily } from './daily.js';
 import { startBowls } from './bowls.js';
@@ -474,6 +474,7 @@ const casinoApi = {
   hold: (stake, opts) => till.hold(stake, opts),   // hold.js: a round is playing out on screen
   afterReveal,
   room: () => state.room,
+  test: () => !!state.test,   // I'm a test player (presence.js isTest)
   closed: key => isClosed(key),
   maxBet: () => state.maxBet ?? 50000,
   minBet: () => state.minBet ?? 1,
@@ -603,7 +604,7 @@ async function refreshFeed() {
   try {
     const rows = await rpc('casino_feed');
     afterReveal('feed', () => {   // my own win is in it
-      $('cz-feed').innerHTML = (rows || []).slice(0, 8).map(r =>
+      $('cz-feed').innerHTML = (rows || []).filter(r => state.test || !isTest(r.name)).slice(0, 8).map(r =>
         `<li>${feedLine(r)} <span class="cz-ago">${relTime(r.at)}</span></li>`).join('')
         || '<li>Quiet in here. Go lose something.</li>';
     }, { hand: true });
@@ -661,6 +662,7 @@ export async function startCasino() {
   $('cz-casino').hidden = false;
   watchHeroBalance();
   setBalance(entered.balance);
+  state.test = isTest(entered.name);
   const trip = arriving();   // the other end of a room change (travel.js): its scene is still up
   const caught = entered.first_visit ? null : await arrest;
   if (caught && !caught.seen) arrive({ now: true });

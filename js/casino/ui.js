@@ -101,7 +101,9 @@ export function snapBet(n, { step = 1, min = 1, top = Infinity } = {}) {
   return Math.min(d < Math.min(min, top) ? Math.ceil(min / step) * step : d, top);
 }
 
-export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true, max = 0 } = {}) {
+export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true, max = 0, limits = null } = {}) {
+  // limits: {room, min, max} of the table's host (casino_table_limits), instead of the room I'm in
+  if (limits) casino = { ...casino, room: () => limits.room, minBet: () => limits.min, maxBet: () => limits.max ?? Infinity };
   // max: the game's own limits, the same in every room (hold'em): no room minimum, no Club items
   const capNow = () => max || (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
   const club = !max && casino.room && CLUBS[casino.room()];
@@ -109,6 +111,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   // vegas.js repaints it with the room's odds on its next update
   const capText = () => {
     const room = casino.room ? casino.room() : 'main', lo = casino.minBet ? casino.minBet() : 1;
+    if (limits) return `Host's table: ${lo > 1 ? `${fmt(lo)} minimum, ` : ''}${limits.max ? `max bet ${fmt(limits.max)}` : 'no max bet'}`;
     if (room === 'vegas' || room === 'evil') return `${room === 'vegas' ? 'Vegas' : "Evil Picky's"}: ${fmt(lo)} minimum, no max bet`;
     return capNow() === Infinity ? 'High Roller Room: no max bet' : `Max bet ${fmt(capNow())}`;
   };
@@ -122,7 +125,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
     <div class="cbet">
       <div class="cbet-top">
         <span class="cbet-label">Bet</span>
-        <input class="cbet-input" type="number" inputmode="numeric" min="${min}" step="1"${max ? ' data-own' : ''}
+        <input class="cbet-input" type="number" inputmode="numeric" min="${min}" step="1"${max || limits ? ' data-own' : ''}
                value="${initial}" aria-label="Bet amount" data-testid="${testid}-amount">
         ${rebet ? `<button type="button" class="cbet-mini" data-act="rebet" data-testid="${testid}-rebet" title="Same as your last bet">Rebet</button>
         <button type="button" class="cbet-mini" data-act="double" data-testid="${testid}-double" title="Double your last bet">2x</button>` : ''}
@@ -138,6 +141,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
       ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? club.cap : capText()}</div>`}
     </div>`;
   const input = el.querySelector('input');
+  if (limits) el.querySelector('.cbet-cap')?.setAttribute('data-own', '');   // vegas.js leaves it alone
   const stepNow = () => Math.max(1, Math.floor(Number(typeof step === 'function' ? step() : step) || 1));
   const maxBet = () => {
     const top = Math.min(noCap && !max ? Infinity : capNow(), Math.floor(casino.balance() || 0));
@@ -183,7 +187,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   if (!club) document.addEventListener('casino:room', () => {
     const room = roomNow();
     const row = el.querySelector('.cbet-chips');
-    if (!row || !el.isConnected || roomChips(room) === roomChips(chipRoom)) return;
+    if (!row || !input.isConnected || roomChips(room) === roomChips(chipRoom)) return;
     chipRoom = room;
     row.querySelectorAll('.cbet-chip').forEach(b => b.remove());
     row.insertAdjacentHTML('afterbegin', chipButtons(room, chipBy));

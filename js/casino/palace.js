@@ -162,7 +162,7 @@ body.cz-club100::before{content:"";position:fixed;inset:0;z-index:0;pointer-even
 body.cz-club100 .cz-wrap{position:relative;z-index:1}
 .cpl-in,.cpl-door{overflow:hidden;margin:0 0 .75rem;border-radius:var(--cz-r,10px);border:1px solid #b9b4c9;background:#120f1f;color:#f1eff6}
 .cpl-throne{position:relative;container-type:inline-size}.cpl-throne img{display:block;width:100%;height:auto}
-.cpl-throne b{position:absolute;left:@L;top:@T;width:@W;height:@H;display:grid;place-items:center;overflow:hidden;white-space:nowrap;color:#2a1a4a;text-shadow:0 1px 0 rgba(255,255,255,.8);font:600 var(--fs,5cqw)/1 'Oswald',sans-serif;letter-spacing:.03em;text-transform:uppercase}
+.cpl-throne b{position:absolute;left:37.42%;top:85.9%;width:25.15%;height:10.8%;background:linear-gradient(178deg,#fff,#d9d5e4 45%,#aea8c0 70%,#e4e1ec);display:grid;place-items:center;overflow:hidden;white-space:nowrap;color:#2a1a4a;text-shadow:0 1px 0 rgba(255,255,255,.8);font:600 var(--fs,5cqw)/1 'Oswald',sans-serif;letter-spacing:.03em;text-transform:uppercase}
 .cpl-pic{position:relative;height:150px;overflow:hidden}.cpl-pic img,.cpl-hall img{display:block;width:100%;height:100%;object-fit:cover}.cpl-pic img{object-position:50% 44%}
 .cpl-sit{display:block;width:calc(100% - 1.6rem);min-height:50px;margin:0 .8rem .85rem;border:0;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:linear-gradient(180deg,#fff,#cfcbdb);color:#2a1a4a;font:600 1.05rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase}
 .cpl-bar{display:flex;align-items:center;gap:.75rem;padding:.7rem .8rem;border-top:3px solid #d9d6e3}

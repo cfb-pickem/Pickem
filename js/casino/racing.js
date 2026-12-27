@@ -325,7 +325,16 @@ export default function mount(el, casino) {
   // sound saved as on: the first tap starts it. An iPhone only counts the end of a tap, never pointerdown.
   for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) el.addEventListener(ev, () => { if (soundEnabled()) unlock(); }, { passive: true });
   const paintSnd = () => { const on = soundEnabled(); sndBtn.setAttribute('aria-pressed', String(on)); sndBtn.innerHTML = on ? SPK_ON : SPK_OFF; sndBtn.title = on ? 'Sound on' : 'Sound off'; };
-  const bet = casino.betInput($('.chr-bet'), { initial: 100, testid: 'race-bet' });
+  let bet = casino.betInput($('.chr-bet'), { initial: 100, testid: 'race-bet' });
+  let betBy = 'null';
+  // at a table that opened up for a guest, the host's limits go for everybody (casino_table_limits)
+  function fitLimits() {
+    const l = view?.limits || null, by = JSON.stringify(l);
+    if (by === betBy) return;
+    betBy = by;
+    bet = casino.betInput($('.chr-bet'), { initial: bet.value, testid: 'race-bet', limits: l });
+  }
+  const maxBet = () => (view?.limits ? view.limits.max ?? Infinity : casino.maxBet());
   paintSnd();
 
   let view = null;          // last applied table view
@@ -722,7 +731,7 @@ export default function mount(el, casino) {
     const pays = r.min === r.max ? fmt(r.min) : `${fmt(r.min)} to ${fmt(r.max)}`;
     const per = !odds || n > 1 ? '' : ` (${(priceFor(odds, btype, hs) / 100).toFixed(2)}x)`;
     quoteEl.innerHTML = `<b>${esc(betLabel({ type: btype, horses: hs }))}</b>: ${n > 1 ? `${n} combos x ${fmt(unit)} = ` : ''}costs <b>${fmt(cost)}</b>. Pays <b>${pays}</b>${per} if it hits.`
-      + (cost > casino.balance() ? ' <span class="chr-lose">More than you have.</span>' : overMax(cost, n, casino.maxBet()) ? ` <span class="chr-lose">${overMax(cost, n, casino.maxBet())}</span>` : '');
+      + (cost > casino.balance() ? ' <span class="chr-lose">More than you have.</span>' : overMax(cost, n, maxBet()) ? ` <span class="chr-lose">${overMax(cost, n, maxBet())}</span>` : '');
   }
 
   function renderSlip() {
@@ -794,6 +803,7 @@ export default function mount(el, casino) {
     addBtn.hidden = !rich(v);
     goBtn.disabled = busy || closed || (!valid && (!mine.length || ready || !rich(v)));
     goBtn.textContent = v.solo ? 'Post time' : ready && !valid ? 'Ready' : (valid && !rich(v) && mine.length ? 'Change bet' : 'I\'m ready');
+    fitLimits();
     bet.disable(busy || closed); const idle = !picks.some(Boolean); boxEl.classList.toggle('is-idle', idle); boxEl.classList.toggle('is-bare', idle && !mine.length);
     leaveBtn.disabled = busy || (v.riding || 0) > 0;
     slipEl.querySelectorAll('.chr-x').forEach(x => { x.disabled = busy || closed; });

@@ -1,4 +1,4 @@
--- The prize windows and Picky Tower (20261230120000). Run: tools/casino/run.sh prizes
+-- The prize windows and Picky Tower (20261231021000). Run: tools/casino/run.sh prizes
 --   1. off = nothing; 2. the draw: 1 in 1,500, bets of 100 up, the same for every bet size; 3. the hand-over, the windows' turn, taking it off somebody;
 --   4. one a day; 5. a test player; 6. it can't break a payout or move a chip; 7. two winners at the same moment; 8. floors, the page, seen, authority
 create extension if not exists dblink;

@@ -1,4 +1,4 @@
--- Tax the Rich (20261230110000). Run: tools/casino/run.sh tax
+-- Tax the Rich (20261231020000). Run: tools/casino/run.sh tax
 --   1. off = nothing; 2. nobody pays before the pop-up has been up for a day; 3. the lines, to the chip; 4. once a day, reruns, a missed day, two copies at once;
 --   5. never the last 100,000, never a bet, a hand holds it up that day only; 6. falling out and coming back; 7. the 100 million club's rate;
 --   8. shown to somebody under the line; 9. the note, the house's books, the margin call, authority; 10. the hour, winter and summer
