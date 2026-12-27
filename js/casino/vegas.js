@@ -44,13 +44,13 @@ export const EVIL_KICK_TEXT = "Evil Picky's demons have informed us that you are
 export const EVIL_GREETING = name => `Welcome to my casino, Mr. ${name}. I knew you'd be back. Everyone comes back.`;
 export const EVIL_SIGN = 'The house always wins. Here it wins a little more.';
 export const GREETING = name => `Welcome to my casino, Mr. ${name}. We're very thrilled to have you here.`;
-export const clubToast = club => (club === 'evil'
-  ? "Evil Picky's Players Club: $1,000 'loaned' to you. He'll be collecting."
+export const clubToast = (club, amount = 1000) => (amount > 1000 ? `Your rich friends bailed you out: $${fmt(amount)} added.`   // lost a Margin Call (margin.js)
+  : club === 'evil' ? "Evil Picky's Players Club: $1,000 'loaned' to you. He'll be collecting."
   : 'Players Club courtesy: $1,000 added. Welcome back.');
 // the same reload as one thin banner line, the full line behind a tap
 export const clubNotice = (club, amount) => ({ amount: Number(amount) || 1000, key: 'club-reload',
-  text: club === 'evil' ? "Evil Picky's Club" : 'Players Club', detail: clubToast(club) });
-export const bailText = club => (club === 'evil'
+  text: Number(amount) > 1000 ? 'Your rich friends' : club === 'evil' ? "Evil Picky's Club" : 'Players Club', detail: clubToast(club, Number(amount) || 1000) });
+export const bailText = (club, amount = 1000) => (Number(amount) > 1000 ? 'Your rich friends posted your bail' : club === 'evil'
   ? "Evil Picky's Players Club posted your bail: $1,000 'loaned' to you. He'll be collecting."
   : 'Players Club posted your bail: $1,000 added');
 
@@ -525,7 +525,7 @@ function heist(r, v, casino, held) {
       held.release();
       me.ui.innerHTML += `<div class="cv-choices" data-testid="casino-jail">
         <p class="cv-seized">Seized: ${fmt(r.seized)} Picky Bucks.</p>
-        <button type="button" class="${auto ? 'cv-gold-btn' : 'cv-plain-btn'}" data-testid="casino-jail-bail">${auto ? esc(bailText(auto.club)) : 'Post bail'}</button></div>`;
+        <button type="button" class="${auto ? 'cv-gold-btn' : 'cv-plain-btn'}" data-testid="casino-jail-bail">${auto ? esc(bailText(auto.club, auto.amount)) : 'Post bail'}</button></div>`;
       me.ui.querySelector('button').addEventListener('click', () => {
         me.finish(true);
         if (auto) casino.say('Your club bailed you out. Picky is appalled at the membership standards.');
