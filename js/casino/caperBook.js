@@ -11,7 +11,7 @@ export const BOOK = {
   bad: 'He checks {k} of the {n}', want: 'He opens {k} of the {n}',
   nights: { calm: ['Quiet night', 'Nobody here but you, Norman and the evidence.'], dark: ['Brownout', 'Sneaking is easier. Paperwork is worse.'], party: ['Office party', 'Everybody is chatty. Nobody is not looking.'],
     coffee: ['Nine coffees', 'Norman can type. Norman can\'t talk.'], early: ['He is early', 'Move fast. He already is.'] },
-  gear: { cash: 'A suit full of cash', crab: 'A CEO', dog: 'A sniffer dog', deed: 'The Count\'s bank', ledger: 'Picky\'s real books' },
+  gear: { cash: 'A suit full of cash', crab: 'A CEO', dog: 'A sniffer dog', deed: 'The Count\'s bank', ledger: 'The real books' },
   lost: { hat: 'your hat', shoe: 'a shoe', pants: 'your pants', tie: 'your tie' },
   scenes: {
     countroom: { name: 'The Count Room', ask: 'Forty million missing. He is on his way up.', o: {

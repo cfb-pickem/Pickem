@@ -25,7 +25,7 @@ export function survived(game, path, twist) {
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('cz-story-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('cz-story-' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const low = s => s.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
 /** One production a story: its words, its cast, its sets and its map. */
-const SHOWS = { hunt: () => import('./huntShow.js') };
+const SHOWS = { hunt: () => import('./huntShow.js'), caper: () => import('./caperShow.js') };
 
 let live = null;
 export async function openStory(casino, game, view, { reload } = {}) { if (!freshShell(casino) || live) return; live = {}; try { const G = await SHOWS[game](); live = new Show(casino, game, view, reload, G); await live.run(); } finally { live?.drop?.(); live = null; } }
