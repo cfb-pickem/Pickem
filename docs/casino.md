@@ -532,7 +532,8 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
 - After the full coronation the page shows the $10M tease (`tenm.js`). Millionaires see the locked Club door on
   the main floor; at 10,000,000 it opens (`casino_room('tenm')`), with Picky's snooty welcome. Inside: no chips,
   bets are built from items (`tenmItems.js`: diamond 100K, gold bar 250K, gold watch 500K, supercar key 1M,
-  island deed 5M, superyacht 10M), the balance shows in Club terms, wins pour gold bars and diamonds, no max,
+  AMC share 2.5M, island deed 5M, superyacht 10M; the server only sees the number), the balance shows in Club terms
+  (on a phone a line of its own in the room bar, as many things as fit: `showTerms` in `clubs.js`, both Clubs), wins pour gold bars and diamonds, no max,
   100,000 minimum. Under 10,000,000 the room closes (toast + reload).
   Since 20261223165000 `casino_vip_sync` also sets the room back to main, so climbing
   back over 10M means the door again.
@@ -858,6 +859,8 @@ spin"). Every casino message goes through ONE line that never covers the game.
 - The room bar on a phone (12-24): two rows inside 66 px. The room's name takes two lines, or the short part of it (the
   `<i>` in `ROOM_TITLES` goes) when "1 here" needs the second one; what's riding stacks in two short lines. Never set
   `position` on it from JS: an inline style beats `sticky` and the bar scrolls away.
+- Nothing in the bar overlaps with a 5 to 10 digit balance, chips riding or a notice up, 320 to 430 px: `header.mjs`
+  (12-26). On a short phone a notice is only as tall as Picky's row.
 - The chest tag is one word in the room bar's own row; while chips ride at another game, that shows instead.
 - Pop-ups cover the site bar and hold the page behind still. That lock has to be on `html` as well as `body`: `html` has
   an overflow of its own, so Chrome ignores the one on `body`.
@@ -906,7 +909,7 @@ Charlie: "formatting on mobile of the chat really sucks, kind of hard to use". D
   stays in the list with its reason and "Tap to retry".
 - Rows are kept, not rebuilt: new lines never move you when you've scrolled back ("N new messages" jumps down).
 - Table scrolled so its top bar is under the tabs: a copy of the button (with the unread count) takes the place of
-  Picky's face on the room bar. A line from Picky, or from a seat out of sight, pops beside it with the name.
+  Picky on the room bar (he moves over for it). A line from Picky, or from a seat out of sight, pops beside it with the name.
 - Desktop: the same list in a small drawer at the top right, no backdrop.
 - Lock order (20261224010000): the send locks the table and then the seat, like every other table call. The other way
   round it deadlocked with the sender's own refresh (a second's stall, now and then a lost line). `sql/chat_lock.test.sql`.
@@ -1503,7 +1506,7 @@ Off, at once: `tools/casino/lounge.sh close`, `off plinko`, `off rocket`, `store
 Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop: forged, changed, repeated, refunded, and every way opening can fail);
 live `e2e/lounge-smoke.mjs prod`.
 
-## Being rich: the tax, the clubs, the ladder, the tower, the prizes (2026-12-27, migrations 20261231020000 to 130000)
+## Being rich: the tax, the clubs, the ladder, the tower, the prizes (2026-12-27, migrations 20261231020000 to 20261231022000)
 
 Charlie, 12-26: "his prizes and shit make people watch", "the upper tiers really need to feel special", "tax the rich", "slightly harder as you get more money".
 Four switches, `tools/casino/tiers.sh status | on|off tax|prizes|tower|ladder`: at once, no deploy, on whichever database the casino lives on. Off takes nothing away from anybody.
@@ -1543,6 +1546,53 @@ Hold'em, races and the sportsbook don't count (nobody can trade them back and fo
 - Pictures: `tools/casino/prizes/*.py` (Blender, on the PC), a 72-frame turntable each.
 
 Tests: `tools/casino/run.sh tax ladder prizes`; `tax.test.mjs`; on a lite stack `tax.mjs`, `prizes.mjs`, `tenm.mjs`. Local only.
+
+## Picky's security desk (2026-12-27, migration 20261231000000, `js/casino/backroom.js`, `tools/casino/security.sh`)
+
+Charlie: "make sure picky is catching and punishing if anyone tries to do something that would get them kicked out of a real casino."
+A small program on the Mac (com.pickem.casino-security, every five minutes, no Claude) reads the new part of the play log and the
+request log. What counts as cheating and where the lines are is NOT in this repo, because the repo is public: the rules, their tests and
+the dry run over all of real play are in `~/cfb-pickem-private/casino-security/` (README there). In general terms:
+
+**Where it stands:** live since 12-27, watching from 12:46 AM CT and punishing by itself from 1:14 AM. By itself: self-declared bots, late sports bets, card counting.
+On real play (14,729 rounds, 24,713 ledger rows, 13,497 signed-in requests, 10 players) those three flagged nobody; late bets had only 3 real tickets to be
+tried on. Waiting for Charlie's yes, or only written down: everything else in the table. In its first minutes the "overpaid" rule was wrong about Clam (five slot jackpots
+paid correctly, older than the desk's first read). Nothing was shown, taken or texted; it's fixed, tested, and case 4 is closed as a no.
+
+| What | What happens |
+|---|---|
+| A program that says it's a bot trying to bet on somebody's login | by itself: the back room |
+| Bets that never came from the casino page; poking at the casino's locked parts | Charlie's yes until Jan 3 (only one day of request logs to try them on), then by itself if no case was turned down |
+| A sports bet that got in after kickoff or the result | by itself: called off, stake back. Already paid out: Charlie's yes |
+| Counting cards with the bets | by itself: one joke and a new shoe for the whole table. Never the odds, never a time-out |
+| Being overpaid by a bug again and again without reporting it | Charlie's yes: exactly the extra, nothing else |
+| Records that don't add up, chips passed between two players at hold'em | Charlie is told, nobody is punished |
+| Inhumanly fast rounds, the Vegas gift over and over | written down only |
+
+Never a reason: the heist, broke refills, long sessions, big bets, hot streaks, two devices, shared wifi, an even rhythm (somebody here
+really clicks like that by hand). An AI in an ordinary browser that passes the human check looks like a person, and the desk says nothing about it.
+
+**The back room** (`backroom.js`): Picky points at a screen, the fellas walk him out, and he sits on the little stool in the tall hat while
+the board fills with his line. Ten minutes on the server's clock from the moment he's in the chair, then the bet he was making goes in. He
+can walk out and look around; only new chips wait. A hand already dealt is finished, a running bonus clock is played out first, picks are never
+touched. For a day a small "Supervised" tag is by his name on the Leaderboard: everybody sees the tag, only he sees why. The words come from the server.
+
+**How it's held** (`casino_cases`, closed to players): one case per thing that happened, with what set it off. By itself only if punishing is
+on, only for things after it was switched on, one time-out per 12 hours, 30 minutes and 24 hours at the very most, and never chips. Chips are only
+ever taken on Charlie's yes, at most the case's amount, never below zero, and an undo returns exactly that. A rule Charlie says no to, or undoes, never acts by itself
+again; a rule that sees three players in a day stops itself. Test players ("zz") are left out. Texts to Charlie 8 AM to 10 PM: he answers "case 3 yes", "case 3 no" or "case 3 undo".
+
+**Switches:** `tools/casino/security.sh detect-off` (nothing is looked at, and nothing from meanwhile is judged later), `punish-off` (cases are only written
+down, every time-out and tag ends at once), `status`, `show <case>`.
+
+**The Vegas gift, waiting on Charlie.** The trip's 50,000 is paid on every new trip, so going broke in Vegas and climbing back over 100,000 collects it
+again; some players do it dozens of times a day. The posted rules allow it, so nobody is in trouble. `security.sh gift 7` makes it once a week (the
+invitation then comes without the gift and says so); `security.sh gift off` is how it is now.
+
+**Tests:** `tools/casino/run.sh security`, `e2e/backroom.mjs` (local), and in the private folder `test_rules.py` (a staged cheat and an honest lookalike per rule),
+`test_desk.sh <stack port>` (the whole round on a local copy), `dryrun.py` (all of history, and the desk started cold at 59 moments of it), `replay_live.py` (the live
+feed, reads only). On production: `e2e/backroom-smoke.mjs prod` (one zz player, cleans up). The first two and the smoke flip the same switch: one at a time per stack.
+The uptime watchdog restarts the desk if it goes quiet (`casino-security`).
 
 ## What a call costs
 

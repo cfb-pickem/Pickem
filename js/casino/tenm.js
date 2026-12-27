@@ -15,6 +15,7 @@
 
 import { cinematic } from './vegas.js';
 import { ITEMS, ITEM_SVG, clubTerms } from './tenmItems.js';
+import { showTerms } from './clubs.js';
 import { travel, land, warm } from './travel.js';
 import { LADDER } from './ladder.js';
 import { ranks } from './rank.js';
@@ -158,9 +159,8 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
       terms.id = 'cz-club-terms';
       terms.className = 'tm-terms';
       terms.dataset.testid = 'casino-tenm-terms';
-      (document.querySelector('.tm-foot > div') || document.getElementById('cz-room'))?.append(terms);
     }
-    terms.textContent = `In here you're worth ${clubTerms(casino.balance())}`;
+    showTerms(terms, most => clubTerms(casino.balance(), most));
     ruleLine();
   } else terms?.remove();
 }
@@ -180,7 +180,7 @@ function ruleLine() {
 function onBalance(e) {
   const n = Number(e.detail);
   const t = document.getElementById('cz-club-terms');
-  if (t && !t.classList.contains('is-100')) t.textContent = `In here you're worth ${clubTerms(n)}`;
+  if (t && document.body.classList.contains('cz-tenm')) showTerms(t, most => clubTerms(n, most));
   if (document.body.classList.contains('cz-tenm') && lastBal !== null && n > lastBal && !reduced()) pour();
   lastBal = n;
 }
@@ -235,8 +235,16 @@ const CSS = `
 .tm-foot small{display:block;margin:.25rem 0 0;color:var(--cz-ivory,#efe8d6);font-size:.84rem;line-height:1.35}
 .tm-sit{display:block;width:calc(100% - 1.7rem);min-height:50px;margin:0 .85rem .85rem;border:0;border-radius:var(--cz-r-sm,6px);cursor:pointer;background:linear-gradient(180deg,#f0cf7f,#c08f35);color:#17130a;font:600 1.05rem 'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase}
 .tm-sit:active{background:#b98a34}
-.tm-terms{font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e);font-variant-numeric:tabular-nums}
-.tm-foot .tm-terms{margin-top:.35rem;font-size:.8rem;color:#f0cf7f}
+.tm-terms{font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e);text-align:right;max-width:15rem;font-variant-numeric:tabular-nums}
+@media (max-width:480px){
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-hero{height:80px;grid-template-rows:25px 12px 1fr;grid-template-areas:"picky title bal" "terms terms terms" "says says says"!important}
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-tabs{top:80px}
+  .cz-hero>.tm-terms{grid-area:terms;min-width:0;max-width:none;font-size:.65rem;line-height:9px;margin-top:-1px;letter-spacing:.02em;white-space:nowrap}
+}
+@media (max-width:480px) and (max-height:659px){
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-hero{height:64px;grid-template-rows:26px 14px 1fr;row-gap:0!important}
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-tabs{top:64px}
+}
 body.cz-tenm{background:radial-gradient(120% 60% at 50% 0%,#1a2230,#05070b 65%) fixed,#05070b}
 body.cz-tenm::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(rgba(5,7,11,.62),rgba(5,7,11,.9) 55%),${PLATE_URL} 50% 0/auto 72vh no-repeat}   /* the same room behind every table */
 body.cz-tenm .cz-wrap{position:relative;z-index:1}
