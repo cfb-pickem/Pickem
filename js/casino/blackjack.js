@@ -191,6 +191,7 @@ const CSS = `
 .cbj-others.cbj-many .cbj-who{text-align:center}
 .cbj-others .cbj-who{flex:0 1 auto}
 .cbj-others .cbj-who b{font-size:.72rem}
+.cbj-seat:has([data-tier="tenm"],[data-tier="club100"]){box-shadow:inset 0 0 0 1.5px #d9b25a;border-radius:10px;background:linear-gradient(180deg,rgba(20,16,8,.1),rgba(20,16,8,.72))}   /* a $10 Million Club chair */
 .cbj-others .cbj-sst{margin-top:0;font-size:.58rem;max-width:100%;min-height:1.1em}
 .cbj-av{width:32px;height:32px;font-size:.7rem}
 .cbj .cbj-av.lv-face{border:2px solid rgba(255,255,255,.55)}

@@ -16,6 +16,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 export const FRAMES = 72, ACROSS = 9;
 const TURN_MS = 6000;
+// the little things that go around some of them (a person, a fridge, a house) come out in front of it: how far down to set it so the prize itself stands on the stand
+const SINK = { duck: 0.1, disco: 0.2, diamond: 0.12, yacht: 0.07, truck: 0.04, statue: 0.04, toilet: 0.03, island: 0 };
 /** Pure: "the solid gold toilet" -> "Solid gold toilet". */
 export const title = name => { const s = String(name || '').replace(/^the /, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 export const LINES = {
@@ -36,6 +38,7 @@ export function turntable(cv, item, { small = false, drag = false } = {}) {
   let on = true, seen = true, at = 0, last = 0, held = null, raf = 0, img = null, shown = -1;
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; kick(); }) : null;
   io?.observe(cv);
+  cv.style.translate = `0 ${SINK[item] * 100}%`;
   const draw = () => {
     const f = ((Math.floor(at) % FRAMES) + FRAMES) % FRAMES;
     if (f === shown || !img) return;

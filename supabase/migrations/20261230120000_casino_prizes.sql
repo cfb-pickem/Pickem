@@ -18,9 +18,9 @@ insert into public.casino_prize_items (item, win, name, sort) values
   ('toilet', 'street', 'the solid gold toilet', 1),
   ('duck', 'street', 'the 40-foot rubber duck', 2),
   ('truck', 'street', 'the monster truck', 3),
-  ('disco', 'street', 'the disco ball the size of a house', 4),
+  ('disco', 'street', 'the house-size disco ball', 4),
   ('statue', 'street', 'the solid gold Picky', 5),
-  ('diamond', 'club', 'the diamond as big as a fridge', 1),
+  ('diamond', 'club', 'the fridge-size diamond', 1),
   ('island', 'club', 'the private island', 2),
   ('yacht', 'club', 'the superyacht', 3)
   on conflict (item) do nothing;

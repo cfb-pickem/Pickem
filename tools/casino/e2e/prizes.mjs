@@ -14,8 +14,9 @@ sql(`update casino_tier_cfg set enabled = false; delete from casino_prize_wins; 
 const b = await launch(), us = [];
 for (const [i, [name, bal]] of [['zzChuck', 13560295], ['zzBrian', 150001], ['zzKevin', 11800], ['zzClam', 9000]].entries()) {
   sql(`delete from teams where team_name = '${name}'`);
-  const u = await makeUser(cfg, 900 + i + Math.floor(Math.random() * 5000)); u.s = await session(cfg, u); await rpcAs(cfg, u.s, 'casino_enter');
-  sql(`update teams set team_name = '${name}' where user_id = '${u.id}'; update casino_wallets set balance = ${bal} where user_id = '${u.id}'`); us.push({ ...u, name });
+  const u = await makeUser(cfg, (Date.now() % 1e8) * 4 + i); u.s = await session(cfg, u); await rpcAs(cfg, u.s, 'casino_enter');
+  sql(`update teams set team_name = '${name}' where user_id = '${u.id}'; update casino_wallets set balance = ${bal} where user_id = '${u.id}'`);
+  if (bal >= 100000) sql(`insert into casino_vip (user_id, status, club_at) values ('${u.id}', 'vegas', now()) on conflict (user_id) do update set status = 'vegas', club_at = now()`); us.push({ ...u, name });
 }
 const [A, B, C, D] = us;
 const give = (u, win = 'street') => sql(`select casino_prize_give('${u.id}', '${win}', 'slots')`);
@@ -62,7 +63,7 @@ await shout(pa); await pc.waitForTimeout(1800);
 ok(!(await pc.T('prize-notice').count()), 'a made-up win says nothing');
 await pc.waitForTimeout(2600); give(A, 'club'); await shout(pa);
 await pc.T('prize-notice').waitFor({ timeout: 8000 }).then(() => ok(true, 'a real one'), () => ok(false, 'a real one'));
-ok(/zzChuck just won the diamond as big as a fridge/.test(await pc.T('prize-notice').textContent().catch(() => '')), 'who and what'); await shot(pc, '6-notice');
+ok(/zzChuck just won the fridge-size diamond/.test(await pc.T('prize-notice').textContent().catch(() => '')), 'who and what'); await shot(pc, '6-notice');
 
 // ---- I win, with a hand in play
 await rpcAs(cfg, A.s, 'casino_leave', { p_game: 'blackjack' }); await rpcAs(cfg, B.s, 'casino_leave', { p_game: 'blackjack' });

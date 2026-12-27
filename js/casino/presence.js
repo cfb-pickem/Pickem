@@ -587,6 +587,8 @@ export function startPresence(casino, { openTab }) {
   };
 
   document.addEventListener('casino:mounted', () => draw());
+  // casino_here only names somebody who has a game open; the tower knows my name in the lobby too, so walking in shows
+  document.addEventListener('casino:ranks', e => { const p = !me.name && e.detail?.people?.find(x => x.me); if (p) { me.name = p.name; track(); } draw(); });
   tick();
   connect();
   addEventListener('hashchange', () => { track(); tick(); });
