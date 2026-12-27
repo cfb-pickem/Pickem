@@ -23,7 +23,7 @@ export function survived(game, path, twist) {
   let p = 1, gear = []; path.forEach(([scene, id, k], step) => { const o = options(game, { scene, twist, gear: ['sandwich', 'rope', 'knife', 'dog', 'iou', 'guest'], signs: [id], step }).find(x => x.id === id); if (!o) return; const out = o.out.filter(x => x.k !== 'caught').reduce((a, x) => a + x.w, 0); if (k !== 'caught') p *= out / o.W; }); void gear; return p;
 }
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('cz-story-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('cz-story-' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
-const low = s => s.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+const low = s => s.replace(/^[A-Z](?=[a-z ])/, c => c.toLowerCase());
 /** One production a story: its words, its cast, its sets and its map. */
 const SHOWS = { hunt: () => import('./huntShow.js'), caper: () => import('./caperShow.js') };
 
