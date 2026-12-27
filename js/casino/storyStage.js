@@ -34,7 +34,7 @@ export class Theater {
   // ---- the cast
   actor(name, def, o) { const a = new Actor(this.s, def, { ground: (x, z) => (this.set?.h ? this.set.h(x, z) : 0), ...o }); this.kin[name] = a; this.actors.push(a); return a; }
   // ---- camera. shot: {eye, at, fov, roll, shift, dof, foc} (eye and at may be functions); seconds 0 = a cut
-  cam(o, sec = 0, ease = 'io') { const now = this.now || this.c; this.from = { ...now, eye: [...(now.eyeV || q3(now.eye))], at: [...(now.atV || q3(now.at))] }; this.to = { ...this.c, roll: 0, dof: .8, lag: 0, foc: null, ...o }; this.c = this.to; this.ct = 0; this.cd = this.calm && sec < 1.5 ? 0 : sec; this.ce = EASE[ease]; if (!this.cd) this.cut = true; }
+  cam(o, sec = 0, ease = 'io') { const now = this.now || this.c; this.from = { ...now, eye: [...(now.eyeV || q3(now.eye))], at: [...(now.atV || q3(now.at))] }; this.to = { ...this.c, roll: 0, dof: .8, lag: 0, foc: null, ...o }; this.c = this.to; this.ct = 0; this.cd = this.calm && sec < 1.5 ? 0 : sec; this.ce = EASE[ease]; if (!this.cd) { this.cut = true; this.now = null; } }
   shake(k) { if (!this.calm) this.trauma = Math.min(1, this.trauma + k); }
   // ---- fades and flashes
   fade(to, sec = .4) { this.dimTo = to; this.dimRate = 1 / Math.max(.01, sec); return this.wait(sec); }
