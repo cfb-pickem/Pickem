@@ -477,7 +477,7 @@ async def fetch(client=None) -> dict:
         if not fx:
             reads += [_get(c, h, rest, "casino_wallets?select=user_id,balance,broke_grants"),
                       _get(c, h, rest, "casino_seats?select=user_id,game,riding&left_at=is.null&riding=gt.0"),
-                      _get(c, h, rest, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0"),
+                      _get(c, h, rest, "casino_rounds?select=user_id,game,bet&status=eq.open&bet=gt.0&game=neq.rocket"),
                       _get_lord(c, h, rest), _get_house(c, h, rest), _get_granted(c, h, rest),
                       _get_bowls(c, h, rest)]
         got = await asyncio.gather(*reads)
