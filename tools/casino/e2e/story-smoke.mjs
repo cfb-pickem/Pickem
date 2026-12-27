@@ -4,8 +4,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, launch } from './lib.mjs';
-import { T, openHunt, next, options, tap } from './story-kit.mjs';
+import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs } from './lib.mjs';
+import { T, browser, openHunt, next, options, tap } from './story-kit.mjs';
 const argv = process.argv.slice(2), target = argv[0] || 'local', cfg = config(target); cfg.teamBase = target === 'local' ? 3800 : 9800;
 const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null, BET = 100, SPOT = new Set(['shells', 'box', 'seat', 'machine', 'spot', 'fork', 'logs', 'pit', 'tunnel', 'plank', 'plank2', 'glass', 'ask']);
 let bad = 0;
@@ -17,7 +17,7 @@ const sql = async q => {   // straight to the API: the CLI takes a minute a call
   const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) });
   if (!r.ok) throw new Error(await r.text());
 };
-let id = null; const b = await launch();
+let id = null; const b = await browser();   // GPU=1 with PW_WS: a computer with a graphics card. Without one this takes many minutes
 try {
   const u = await makeUser(cfg, 1), s = await session(cfg, u), call = (fn, a) => rpcAs(cfg, s, fn, a), bal = async () => (await call('casino_status')).balance; id = u.id;
   await call('casino_enter'); const start = await bal();
