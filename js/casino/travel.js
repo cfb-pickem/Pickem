@@ -4,6 +4,7 @@
 // Every trip has its own short scene, there and back:
 //   Las Vegas       the jet over the Strip          High Roller Room   the velvet drapes close, then part
 //   Evil Picky's    the elevator, a long way down   $10 Million Club   the vault door rolls away
+//   $100 Million Club   the platinum gates
 //   bowl rooms      a wipe in the bowl's colors, Picky in costume, the score
 // A room change reloads the page (every game starts fresh in the right room), so the scene covers
 // the reload: the tap starts it, sessionStorage carries it over, the small script at the top of
@@ -29,8 +30,9 @@ const ROOMS = {
   vegas: { sign: "Picky's Casino Las Vegas", kick: 'Wheels up' },
   evil: { sign: "Evil Picky's Casino", kick: 'Going down' },
   tenm: { sign: 'The $10 Million Club', kick: 'Members only' },
+  club100: { sign: 'The $100 Million Club', kick: 'Your Excellency' },
 };
-const SCENE_OF = { vegas: 'jet', high: 'drapes', evil: 'lift', tenm: 'vault' };
+const SCENE_OF = { vegas: 'jet', high: 'drapes', evil: 'lift', tenm: 'vault', club100: 'gates' };
 const ART = { jet: ['flyover', 'jet'], drapes: [], lift: ['evil-lobby', 'floor'], vault: ['gold-vault-door', 'penthouse', 'floor'] };
 
 // What Picky says once you're in.
@@ -39,6 +41,8 @@ const LINES = {
   vegas: ['Wheels down in Las Vegas. The pilot would like a tip. So would I.', 'Welcome back to the Strip. Your suite is ready. Your luck is still on standby.'],
   evil: ['Bottom floor. He kept your chair warm. The rope is still on it.', 'You came back down here on purpose. He loves that about you.'],
   tenm: ['Welcome back to the Club. Wipe your feet. Twice.', 'The vault let you in. The dealer has concerns.'],
+  club100: ['Your Excellency. The usual throne?', 'The gates know your walk by now.'],
+  'main:club100': ['Main floor. Please don\'t touch anything, it might be cheap.'],
   'main:vegas': ['Home from Vegas. The ice machine is still broken.'],
   'main:high': ["Back on this side of the rope, with the rest of the losers."],
   'main:evil': ["You made it back upstairs. He says see you soon."],
@@ -58,6 +62,7 @@ function sceneHtml(kind, back, r) {
       <span class="czt-jet"><i style="background-image:${art('jet')}"></i></span>${sign(r, back ? 'Flying you home' : r.kick)}`;
   }
   if (kind === 'drapes') return `<i class="czt-drape l"></i><i class="czt-drape r"></i>${sign(r, back ? 'Mind the rope' : r.kick)}`;
+  if (kind === 'gates') return `<i class="czt-door l"></i><i class="czt-door r"></i>${sign(r, back ? 'Mind the carpet' : r.kick)}`;
   if (kind === 'lift') {
     const floors = ['L', 'B1', 'B2', 'B3', 'B13', 'B66', 'B666'];
     if (back) floors.reverse();
@@ -106,9 +111,9 @@ const CSS = `
 .czt-drapes-s.is-back .czt-drape.l{width:100%;border-right:0;border-bottom:4px solid #b8892b;animation-name:cztDrop}
 .czt-drapes-s.is-back .czt-drape.r{display:none}
 /* a brass plaque: the seam doesn't run through the name */
-.czt-drapes-s .czt-sign,.czt-lift-s .czt-sign{left:50%;right:auto;width:max-content;max-width:calc(100vw - 3rem);transform:translateX(-50%);padding:1rem 1.4rem;border:1px solid rgba(201,162,74,.6);border-radius:10px;background:#131815;animation-name:cztPlaque}
+.czt-drapes-s .czt-sign,.czt-lift-s .czt-sign,.czt-gates-s .czt-sign{left:50%;right:auto;width:max-content;max-width:calc(100vw - 3rem);transform:translateX(-50%);padding:1rem 1.4rem;border:1px solid rgba(201,162,74,.6);border-radius:10px;background:#131815;animation-name:cztPlaque}
 .czt-drapes-s .czt-sign{top:42%;animation-delay:${at('var(--k)*.4s')}}
-.czt-drapes-s.is-in,.czt-lift-s.is-in{animation-duration:calc(var(--in)*.35);animation-delay:calc(var(--in)*.65)}
+.czt-drapes-s.is-in,.czt-lift-s.is-in,.czt-gates-s.is-in{animation-duration:calc(var(--in)*.35);animation-delay:calc(var(--in)*.65)}
 .czt.is-in .czt-drape.l,.czt.is-in .czt-door.l{animation:cztOpenL var(--in) cubic-bezier(.6,0,.4,1) forwards;animation-delay:0s}
 .czt-drapes-s.is-back.is-in .czt-drape.l{animation-name:cztLift}
 .czt.is-in .czt-drape.r,.czt.is-in .czt-door.r{animation:cztOpenR var(--in) cubic-bezier(.6,0,.4,1) forwards;animation-delay:0s}
@@ -125,6 +130,10 @@ const CSS = `
 .czt-lift b{display:block;height:2.6rem;text-align:center;font:600 2.2rem/2.6rem 'Oswald',sans-serif;color:#ff6a50;font-variant-numeric:tabular-nums}
 .czt-lift-s .czt-sign{top:46%;animation-delay:${at('var(--k)*.35s')}}
 .czt.is-in .czt-lift{animation:cztGone calc(var(--in)*.4) ease-in forwards;animation-delay:0s}
+/* the $100 Million Club's gates: platinum bars, midnight behind them */
+.czt-gates-s .czt-door{background:linear-gradient(180deg,transparent 0 6%,#8d879c 6% 7%,transparent 7% 92%,#8d879c 92% 93%,transparent 93%),repeating-linear-gradient(90deg,#120f1f 0 15px,#6f6a80 15px 17px,#f4f2f7 17px 20px,#8d879c 20px 22px)}
+.czt-gates-s .czt-door.l{border-right:4px solid #f4f2f7}.czt-gates-s .czt-door.r{border-left:4px solid #f4f2f7}
+.czt-gates-s .czt-sign{top:40%;border-color:#d9d6e3;background:#4b2a78;animation-delay:${at('var(--k)*.35s')}}.czt-gates-s .czt-sign b{color:#f4f2f7}
 /* the vault */
 .czt-vault-s{background:#08080b;animation:cztFade .25s ease-out both ${at('0s')}}
 .czt-wall{inset:0;background:radial-gradient(circle at 50% 40%,#23202a 0,#0c0b10 65%)}

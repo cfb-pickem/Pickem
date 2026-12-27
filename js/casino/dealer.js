@@ -127,6 +127,9 @@ const ART = {
     <g class="dl-arm"><path d="M70 82 Q84 86 82 97" fill="none" stroke="#2a1708" stroke-width="5" stroke-linecap="round"/>
       <g class="dl-card"><rect x="69" y="88" width="9" height="12.5" rx="1.4" fill="#fff" stroke="#9f1239" stroke-width=".9" transform="rotate(-18 73 94)"/></g>
       <circle cx="79" cy="96" r="4.6" fill="#f5efe4" stroke="#2a1708" stroke-width="1.6"/></g>`,
+  // the $100 Million Club: powdered wig, purple coat, no visor
+  royal: () => ART.picky().replace(/<path d="M22 25 Q50 6[^]*?<\/g>/, `<g transform="translate(8 17) scale(.7)" fill="#f4f2f7" stroke="#8d879c" stroke-width="1.6"><path d="M22 26Q24-10 60-11Q96-10 98 26Q80 6 60 6Q40 6 22 26z"/>
+    ${[[8, 22], [6, 32], [8, 42], [93, 22], [95, 32], [94, 42]].map(([x, y]) => `<rect x="${x}" y="${y}" width="18" height="9" rx="4.5"/>`).join('')}</g></g>`).replace('fill="#111"/><path d="M42 76', 'fill="#4b2a78"/><path d="M42 76'),
 };
 
 // ---------- the roster ----------
@@ -212,10 +215,29 @@ export const DEALERS = [
       clear: ['No blackjack. You live. For now.'],
       cut: ['Cut card. One more hand of you losing, then a new shoe.'],
     } },
+  // not on a shift: he deals every hand in the $100 Million Club (same cards, better manners)
+  { id: 'royal', name: 'Sir Picky', blurb: 'at your service, for once',
+    lines: {
+      hello: ['Your Excellency. I deal, you sit there and be rich.', 'Sir Picky, at your service. Please don\'t tell the others.'],
+      bets: ['A castle, perhaps? Two?', 'Whenever it pleases you.', 'Your bet, Your Excellency.'],
+      turn: ['{you}, if it isn\'t too much trouble.', '{you}, your wish.'],
+      insurance: ['An ace. Would Your Excellency care for insurance?'],
+      total: ['The house has {n}. I\'m mortified.', '{n}. I shall write an apology.'],
+      bust: ['The house busts. As it should.', '{N}. I have disgraced the wig.'],
+      run: ['{Run} in a row. I\'ll have it engraved.', '{Run} straight. The trumpets are on their way.'],
+      dealer_bj: ['Blackjack. I am so terribly sorry.'],
+      player_bj: ['Blackjack. Magnificent. Naturally.'],
+      shoe: ['A fresh shoe. Only used by royalty.'],
+      peek: ['Forgive me. I must peek.'],
+      clear: ['No blackjack. Do carry on.'],
+      cut: ['The cut card. One more hand, then I shuffle in private.'],
+    } },
 ];
+const HOST = DEALERS.length - 1;
 
-export function dealerAt(tableId, serverMs) {
-  const n = DEALERS.length;
+export function dealerAt(tableId, serverMs, room = '') {
+  if (room === 'club100') return HOST;
+  const n = HOST;   // the five on shifts
   const slot = Math.floor(Number(serverMs) / shiftMs());
   return (((slot * 2 + Number(tableId || 0)) % n) + n) % n;   // 2 and 5 are coprime: every shift is someone new
 }

@@ -151,7 +151,7 @@ export function roomUpdate(d, casino) {
   if (!bar || !d) return;
   injectOnce();
   // Vegas, Evil Picky's and the $10 Million Club draw their own bar (vegas.js).
-  if (['vegas', 'evil', 'tenm'].includes(d.room)) {
+  if (['vegas', 'evil', 'tenm', 'club100'].includes(d.room)) {
     if (lastInside) { lastInside = false; decorate(false); }
     lastKey = '';
     return;

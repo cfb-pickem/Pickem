@@ -1524,7 +1524,7 @@ export default function mount(el, casino) {
   function dealer(me, hk, first, landing, dc) {
     // somebody from the $10 Million Club (or up) at the table: the dealer knows who they are, and says so to everybody
     const vip = view.seats.map(s => s.name).filter(n => ['tenm', 'club100'].includes(tierOf(n))).sort((a, b) => a.localeCompare(b))[0];
-    const want = dealerAt(view.table_id, Date.now() - clockOffset);
+    const want = dealerAt(view.table_id, Date.now() - clockOffset, casino.room());
     const d = () => stage.id;
     if (d() < 0) {
       stage.set(want);

@@ -308,50 +308,53 @@ export const RACE_SECS = 64;    // the server's 'racing' phase
 export const PLAN_SECS = 60;    // the animation inside it
 const LENGTH_M = 2.5;
 const ACCEL = 0.07;
+const TIRE = 0.075;   // real races are run fast early and slow late: the whole field alike, so nobody's place or finish time moves
 const AMP = [0.012, 0.022, 0.020, 0.018, 0.013, 0.010]; // the noise in a trip; with a style on top the sum stays well under 1
 // How a horse likes to run, as the first shape coefficient: ahead of even pace in the middle of the race (speed),
 // or behind it with a run at the end (a closer). About 4 lengths up to 6 lengths back at the half.
 export const STYLES = { speed: 0.020, stalker: 0.004, mid: -0.010, closer: -0.022 };
 const TRIPS = ['speed', 'speed', 'stalker', 'stalker', 'mid', 'closer'];
+// How far the winner wins by, in lengths, about as often as on a real dirt track: [this share of races, up to]. Drawn once, before
+// the trips, from the race's own seed: it can't know the bets, and nothing below makes a race closer than it was drawn.
+export const MARGINS = [[0.08, 0.05, 0.28], [0.09, 0.3, 0.58], [0.19, 0.6, 1], [0.24, 1, 2], [0.17, 2, 3], [0.15, 3, 5], [0.08, 5, 7.5]];
+// ... who he is, and how often the lead changes hands. The early leader wins about one in three.
+const WINS = [[0.36, 'speed'], [0.34, 'stalker'], [0.14, 'mid'], [0.16, 'closer']], CHANGES = [[0.15, 0], [0.3, 1], [0.3, 2], [0.15, 3], [0.07, 4], [0.03, 5]];
+const drawn = (rng, table) => { let r = rng(); for (const row of table) if ((r -= row[0]) < 0) return row; return table[table.length - 1]; };
 
 function ease(u) {
   if (u <= 0) return 0;
   if (u >= 1) return 1;
-  const raw = u < ACCEL ? (u * u) / (2 * ACCEL) : u - ACCEL / 2;
-  return raw / (1 - ACCEL / 2);
+  const raw = u < ACCEL ? (u * u) / (2 * ACCEL) : u - ACCEL / 2, x = raw / (1 - ACCEL / 2);
+  return x + TIRE * x * (1 - x);
 }
 
 export function racePlan(order, { rng = Math.random, duration = PLAN_SECS } = {}) {
   if (!validOrder(order)) throw new Error('bad order');
+  const T = new Array(6), t0 = duration * (0.915 + rng() * 0.02), pace = TRACK_M / t0 * (1 - TIRE) / (1 - ACCEL / 2);   // m/s at the wire
+  const [, lo, hi] = drawn(rng, MARGINS), margin = lo + rng() * (hi - lo);
+  T[order[0] - 1] = t0;
+  const gaps = [margin * LENGTH_M / pace];
+  for (let i = 2; i < 6; i++) gaps.push(rng() < 0.25 ? 0.03 + rng() * 0.05 : 0.07 + rng() * 0.3); // a neck .. a few lengths
+  const span = gaps.slice(1).reduce((a, b) => a + b, 0), room = duration * 0.985 - t0 - gaps[0], sc = Math.min(1, room / span);
+  let acc = t0;
+  for (let i = 1; i < 6; i++) { acc += gaps[i - 1] * (i > 1 ? sc : 1); T[order[i] - 1] = acc; }
+  const winStyle = drawn(rng, WINS)[1], goal = drawn(rng, CHANGES)[1];
+  const photo = margin < 0.6, hold = photo ? 1.4 : 0;   // a nose or a head: they ask for the picture
+  // Sixty ways they could have got there; the one that unfolds like a race is run. Only the trips differ, never the finish.
   let best = null;
-  const wantLate = rng() < 0.6;   // most races: the winner comes from off the lead
   for (let attempt = 0; attempt < 60; attempt++) {
-    const T = new Array(6);
-    const t0 = duration * (0.915 + rng() * 0.02);
-    T[order[0] - 1] = t0;
-    const photo = rng() < 0.22;
-    const gaps = [];
-    for (let i = 1; i < 6; i++) {
-      if (i === 1 && photo) gaps.push(0.012 + rng() * 0.025);          // a nose or a head
-      else gaps.push(rng() < 0.25 ? 0.03 + rng() * 0.05 : 0.07 + rng() * 0.3); // a neck .. a few lengths
-    }
-    const span = gaps.reduce((a, b) => a + b, 0);
-    const maxSpan = duration * 0.985 - t0;
-    const sc = span > maxSpan ? maxSpan / span : 1;
-    let acc = t0;
-    for (let i = 1; i < 6; i++) { acc += gaps[i - 1] * sc; T[order[i] - 1] = acc; }
-    const style = shuffled(rng, TRIPS), shape = style.map(k => AMP.map((a, j) => (rng() * 2 - 1) * a + (j ? 0 : STYLES[k])));
-    const hold = photo && gaps[0] * sc < 0.05 ? 1.4 : 0;
-    const plan = { order: order.slice(), T, shape, style, duration, end: Math.max(...T) + 1.6, photo: hold > 0, hold };
+    const style = shuffled(rng, TRIPS), w = order[0] - 1, j = style.indexOf(winStyle);
+    [style[w], style[j]] = [style[j], style[w]];
+    const shape = style.map(k => AMP.map((a, j) => (rng() * 2 - 1) * a + (j ? 0 : STYLES[k])));
+    const plan = { order: order.slice(), T: T.slice(), shape, style, duration, margin, end: Math.max(...T) + 1.6, photo, hold };
     plan.total = plan.end + hold;
     const changes = leadChanges(plan);
-    const late = standings(plan, t0 * 0.8)[0] !== order[0];   // winner comes from off the lead
-    // bunched when it matters: nobody clear early, the winner in touch at the eighth pole, a real fight for it
+    // a field, not a parade: nobody clear early, nobody lost by the half, the winner within reach of what he wins by
     const gap = (t, n) => { const p = [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, t) * TRACK_M).sort((a, b) => b - a); return p[0] - p[n]; };
-    const loose = Math.max(0, gap(t0 * 0.12, 5) - 9) + Math.max(0, gap(t0 * 0.5, 1) - 5) + Math.max(0, gap(t0 * 0.5, 5) - 26) + Math.max(0, gap(t0 * 0.86, 3) - 9);
-    const score = Math.min(changes, 7) + (late === wantLate ? 2 : 0) - (changes > 10 ? 3 : 0) - loose * 0.8;
+    const loose = Math.max(0, gap(t0 * 0.12, 5) - 9) + Math.max(0, gap(t0 * 0.5, 1) - 5) + Math.max(0, gap(t0 * 0.5, 5) - 26) + Math.max(0, gap(t0 * 0.86, 3) - 9 - margin);
+    const score = -Math.abs(changes - goal) - loose * 0.8;
     if (!best || score > best.score) best = { plan, score };
-    if (changes >= 4 && changes <= 9 && loose < 0.5 && (late === wantLate || attempt > 30)) break;
+    if (changes === goal && loose < 0.5) break;
   }
   return best.plan;
 }
@@ -419,28 +422,30 @@ export function lengthsText(dp) {
   return `${v} length${v === 1 ? '' : 's'}`;
 }
 
-// Track-side calls (time-stamped) for the minute-long race: the break, the
-// early leader, the quarter, half and far turn, lead changes and movers, the
-// stretch, the finish. Deterministic from (plan, rng).
-export function raceCalls(plan, horses, rng = Math.random) {
+// Track-side calls (time-stamped) for the minute-long race: the break, the early leader, the quarter, half and far turn,
+// lead changes and movers, the stretch, the finish. Deterministic from (plan, rng). Everything he says is read off the race at that
+// second; lane(n, t) = [horses inside him, horses outside him] among those near him (downsTrack.js), for who is on the rail.
+export function raceCalls(plan, horses, rng = Math.random, lane = null) {
   const name = n => `#${n} ${horses[n - 1].name}`;
   const pick = a => a[Math.floor(rng() * a.length)];
-  const LEAD = ['{h} takes the lead!', '{h} grabs the front!', '{h} noses ahead!', '{h} goes to the front, and the cheap seats lose it!', '{h} sticks a head in front!'];
-  const MOVE = ['{h} making a move on the outside!', 'Here comes {h}!', '{h} finds a gap along the rail!', '{h} is rolling now!', '{h} wakes up and starts picking them off!'];
-  const LATE = ['{h} is flying late!', 'And here comes {h} with a run!', '{h} swings wide and lets it go!', '{h} splits horses!'];
+  const LEAD = ['{h} takes the lead!', '{h} grabs the front!', '{h} goes to the front, and the cheap seats lose it!', '{h} sticks a head in front!'];
+  const MOVE = ['{h} making a move!', 'Here comes {h}!', '{h} is rolling now!', '{h} wakes up and starts picking them off!'];
+  const LATE = ['{h} is flying late!', 'And here comes {h} with a run!'];
   const FADE = ['{h} is backing up like a bad pick sheet.', '{h} has nothing left.', '{h} is cooked.'];
-  const t0 = plan.T[plan.order[0] - 1];
-  const lens = (a, b, t) => lengthsText(Math.max(0, pos(plan, a - 1, t) - pos(plan, b - 1, t)));
+  const t0 = plan.T[plan.order[0] - 1], fav = favoriteOf(horses);
+  const apart = (a, b, t) => Math.max(0, pos(plan, a - 1, t) - pos(plan, b - 1, t)) * TRACK_M / LENGTH_M;   // lengths
+  const lens = (a, b, t) => lengthsText(apart(a, b, t) * LENGTH_M / TRACK_M);
+  const moves = (n, t, late) => { const [i, o] = lane ? lane(n, t) : [1, 1]; return (late ? LATE : MOVE).concat(!lane ? [] : i >= 2 && !o ? [late ? '{h} swings wide and lets it go!' : '{h} making a move on the outside!'] : i && o ? ['{h} splits horses!'] : !i && o ? ['{h} finds a gap along the rail!'] : []); };
   const ev = [{ t: 0.2, text: "And they're off!", say: ['off'] }];
   const marks = [
-    [0.08, t => `${name(standings(plan, t)[0])} breaks sharp and takes the early lead.`],
+    [0.08, t => { const s = standings(plan, t); return apart(s[0], s[1], t) < 0.3 ? `${name(s[0])} and ${name(s[1])} break together and go for the lead.` : `${name(s[0])} breaks sharp and takes the early lead.`; }],
     [0.25, t => { const s = standings(plan, t); return `At the quarter pole it's ${name(s[0])} by ${lens(s[0], s[1], t)}, ${name(s[1])} second.`; }],
-    [0.36, t => { const s = standings(plan, t), c = plan.style ? plan.style.indexOf('closer') + 1 : 0; return `Into the far turn, ${name(s[0])} in front. ${c && s.indexOf(c) > 2 ? `${name(c)} is way back there, saving it for later.` : `${name(s[3])} is fourth and waiting.`}`; }],
-    [0.5, t => { const s = standings(plan, t); return `Halfway: ${name(s[0])}, then ${name(s[1])}, then ${name(s[2])}. ${name(s[5])} trails.`; }],
-    [0.58, t => { const s = standings(plan, t); return `${name(s[1])} is right on the leader's flank.`; }],
+    [0.36, t => { const s = standings(plan, t), last = s[5], d = apart(s[0], last, t); return `Into the far turn, ${name(s[0])} in front. ${d > 5 ? `${name(last)} is way back there, ${Math.round(d)} lengths off it.` : `They're all within ${Math.max(2, Math.ceil(d))} lengths.`}`; }],
+    [0.5, t => { const s = standings(plan, t), f = s.indexOf(fav); return `Halfway: ${name(s[0])}, then ${name(s[1])}, then ${name(s[2])}. ${f > 2 ? `The favorite, ${name(fav)}, has work to do.` : `${name(s[5])} trails.`}`; }],
+    [0.58, t => { const s = standings(plan, t), d = apart(s[0], s[1], t); return d < 1 ? `${name(s[1])} is right on the leader's flank.` : `${name(s[0])} has ${lens(s[0], s[1], t)} on them.`; }],
     [0.655, () => 'Around the turn, and the whips are coming out.'],
     [0.725, () => 'Down the stretch they come!'],
-    [0.9, t => { const s = standings(plan, t); return `${name(s[0])} and ${name(s[1])} in a battle to the wire!`; }],
+    [0.9, t => { const s = standings(plan, t), d = apart(s[0], s[1], t); return d < 0.35 && apart(s[0], s[2], t) < 1 ? `${name(s[0])}, ${name(s[1])}, ${name(s[2])}, heads apart!` : d < 1 ? `${name(s[0])} and ${name(s[1])} in a battle to the wire!` : d < 2.5 ? `${name(s[0])} in front by ${lens(s[0], s[1], t)}, and ${name(s[1])} has to hurry!` : `${name(s[0])} is all alone, ${lens(s[0], s[1], t)} clear!`; }],
   ];
   // out loud he works from the running order himself (raceSound.js, nextCall); only the break and the finish are timed here
   for (const [f, fn] of marks) ev.push({ t: t0 * f, text: fn(t0 * f), mark: true });
@@ -455,20 +460,27 @@ export function raceCalls(plan, horses, rng = Math.random) {
     } else if (t - lastT > 4 && !near) {
       const mover = st.slice(0, 4).find(n => prevRank.indexOf(n) - st.indexOf(n) >= 2);
       const fader = st.slice(3).find(n => st.indexOf(n) - prevRank.indexOf(n) >= 3);
-      if (mover) { ev.push({ t, text: pick(t > t0 * 0.74 ? LATE : MOVE).replace('{h}', name(mover)) }); lastT = t; prevRank = st; }
+      if (mover) { ev.push({ t, text: pick(moves(mover, t, t > t0 * 0.74)).replace('{h}', name(mover)) }); lastT = t; prevRank = st; }
       else if (fader) { ev.push({ t, text: pick(FADE).replace('{h}', name(fader)) }); lastT = t; prevRank = st; }
     }
     prevLead = st[0];
     if (t - lastT > 4) prevRank = st;
   }
-  const [w, sec] = plan.order;
+  const [w, sec] = plan.order, by = lengthsText(1 - pos(plan, sec - 1, t0)), h = horses[w - 1];
+  const kind = w === fav ? 'chalk' : h.num / h.den >= 8 ? 'upset' : '';
   if (plan.photo) {
     ev.push({ t: t0, text: `PHOTO FINISH between #${w} and #${sec}!`, say: ['camera'] });
-    ev.push({ t: t0 + 1.1, text: `The camera says ${name(w)} by ${lens(w, sec, t0) === 'a nose' ? 'a nose' : lens(w, sec, t0)}!`, say: ['photo', w] });
+    ev.push({ t: t0 + 1.1, text: `The camera says ${name(w)} by ${by}!`, say: ['photo', w], then: [marginCue(plan), kind] });
   } else {
-    ev.push({ t: t0, text: `${name(w)} wins it by ${lengthsText(1 - pos(plan, sec - 1, t0))}!`, say: ['win', w] });
+    ev.push({ t: t0, text: `${name(w)} wins it by ${by}!`, say: ['win', w], then: [marginCue(plan), kind] });
   }
-  return ev.sort((a, b) => a.t - b.t).map(({ t, text, say }) => ({ t, text, say }));
+  return ev.sort((a, b) => a.t - b.t).map(({ t, text, say, then }) => (then ? { t, text, say, then: then.filter(Boolean) } : { t, text, say }));
+}
+
+// The caller's clip for the margin (raceVoice.js), '' when no clip says exactly that.
+export function marginCue(plan) {
+  const by = lengthsText(1 - pos(plan, plan.order[1] - 1, plan.T[plan.order[0] - 1]));
+  return { 'a nose': 'm0', 'a head': 'm1', 'a neck': 'm2', '1 length': 'm3', '2 lengths': 'm4', '3 lengths': 'm5', '4 lengths': 'm6' }[by] || (parseFloat(by) >= 5 ? 'm7' : '');
 }
 
 export function ordinal(n) {

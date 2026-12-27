@@ -3,12 +3,12 @@ import { readFolk } from '../../js/casino/downsFolk.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { makeCard, drawOrder, racePlan, raceTime, wallTime, slowFinish, standings, pos, ticketNow, betPayout, oddsTable, raceCalls, mulberry32, NAMES, RACE_SECS } from '../../js/casino/racingLogic.js';
+import { makeCard, drawOrder, racePlan, raceTime, wallTime, slowFinish, standings, marginCue, favoriteOf, pos, ticketNow, betPayout, oddsTable, raceCalls, mulberry32, NAMES, RACE_SECS } from '../../js/casino/racingLogic.js';
 import { racePaths, at, FINISH_S, LAP } from '../../js/casino/downsTrack.js';
 import { pose, BONES, GAIT, readMesh, toeOf, stepsOf, strideAt, lenOf, groups, hair } from '../../js/casino/downsHorse.js';
 import { OPS, follow, cover } from '../../js/casino/downsCam.js';
 import { footfalls, nextCall } from '../../js/casino/raceSound.js';
-import { CUES, TRACK } from '../../js/casino/raceVoice.js';
+import { CUES, MORE, TRACK } from '../../js/casino/raceVoice.js';
 import { skyFor } from '../../js/casino/downs3d.js';
 
 const src = readFileSync(new URL('../../js/casino/racing.js', import.meta.url), 'utf8');
@@ -43,7 +43,7 @@ test('every phone sees the same trip, and horses do not run through each other',
     const { plan } = race(r), a = racePaths(plan, r), b = racePaths(plan, r);
     assert.deepEqual(a.w, b.w);
     for (let k = 0; k < a.N; k++) for (let i = 0; i < 6; i++) {
-      assert.ok(a.w[i][k] > 0.5 && a.w[i][k] < 14, `on the track: ${a.w[i][k]}`);
+      assert.ok(a.w[i][k] > 0.5 && a.w[i][k] < 15, `on the track: ${a.w[i][k]}`);
       for (let j = i + 1; j < 6; j++) if (Math.abs(a.m[i][k] - a.m[j][k]) < 2.7) { close++; if (Math.abs(a.w[i][k] - a.w[j][k]) < 0.75) over++; }
     }
   }
@@ -98,20 +98,25 @@ test('the live ticket pays what the server would if they finished like this', ()
 test('the weather comes from the table and the race number, nothing the draw could leak through', () => {
   assert.equal(skyFor.length, 2);
   const seen = new Set(); for (let r = 0; r < 200; r++) seen.add(skyFor(12, r, new Date(2026, 11, 24)));
-  assert.deepEqual([...seen].sort(), ['day', 'gold', 'night', 'snow', 'snownight']);
+  assert.deepEqual([...seen].sort(), ['day', 'gold', 'gray', 'night', 'snow', 'snownight']);
 });
 
 test('the caller: a clip for all he says, true to the running order that second, hardly a silence, and no winner before the wire', () => {
-  for (const n of ['race', ...NAMES]) assert.ok(CUES[n] && existsSync(new URL(`../../audio/downs/${CUES[n].f}.mp3`, import.meta.url)), n);
+  for (const n of ['race', ...NAMES]) for (const C of [CUES, MORE]) assert.ok(C[n] && existsSync(new URL(`../../audio/downs/${C[n].f}.mp3`, import.meta.url)), n);
+  const clip = (n, k) => CUES[n][k] || MORE[n][k];
   for (const f in TRACK) assert.ok(existsSync(new URL(`../../audio/downs/${f}.mp3`, import.meta.url)), f);
-  const RANK = { a1: 0, b1: 0, c1: 0, lead: 0, a2: 1, b2: 1, c2: 1, b3: 2, c3: 2, a6: 5 }, names = new Set();
+  const RANK = { a1: 0, b1: 0, c1: 0, lead: 0, a2: 1, b2: 1, c2: 1, b3: 2, c3: 2, a6: 5, away: 0 }, names = new Set(), said = {};
   for (let r = 0; r < 200; r++) {
     const { horses, order, plan } = race(r), wire = wallTime(plan, plan.T[order[0] - 1]), T = { done: { off: 1 } }; let busy = 1.1, spoken = 0;
-    for (const c of raceCalls(plan, horses, mulberry32(r))) if (c.say) assert.ok(CUES[c.say[1] ? horses[c.say[1] - 1].name : 'race'][c.say[0]], `${c.say}`);
+    for (const c of raceCalls(plan, horses, mulberry32(r))) if (c.say) assert.ok(clip(c.say[1] ? horses[c.say[1] - 1].name : 'race', c.say[0]), `${c.say}`);
+    const paths = racePaths(plan, r), L = 2.5;
     for (let w = 1.1; w < wire - .55; w += 1 / 30) {
       if (w < busy) continue;
-      const t = raceTime(plan, w), st = standings(plan, t), x = nextCall(T, st, [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, t) * 1200)); if (!x) continue;
-      const cue = CUES[x[1] ? horses[x[1] - 1].name : 'race'][x[0]]; assert.ok(cue, `${x}`); assert.ok(!['win', 'photo', 'camera'].includes(x[0]));
+      const t = raceTime(plan, w), st = standings(plan, t), m = [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, t) * 1200), lane = n => paths.lane(n, t), x = nextCall(T, st, m, lane); if (!x) continue;
+      const cue = clip(x[1] ? horses[x[1] - 1].name : 'race', x[0]); assert.ok(cue, `${x}`); said[x[0]] = (said[x[0]] || 0) + 1;
+      const clear = (m[st[0] - 1] - m[st[1] - 1]) / L, D = { day1: [.8, 1.3], day2: [1.7, 2.4], day3: [3, 99], neck: [0, .3], heads: [0, .5], clear: [3.5, 99], away: [2, 99] }[x[0]];
+      if (D) assert.ok(clear >= D[0] && clear <= D[1], `race ${r}: ${x[0]} with ${clear.toFixed(2)} lengths`);
+      if (x[0] === 'rail') assert.ok(!lane(x[1])[0] && lane(x[1])[1]); if (x[0] === 'wide') assert.ok(lane(x[1])[0] && !lane(x[1])[1]); if (x[0] === 'fade') assert.ok(st.indexOf(x[1]) >= 3); assert.ok(!['win', 'photo', 'camera'].includes(x[0]));
       if (x[0] in RANK) assert.equal(st.indexOf(x[1]), RANK[x[0]], `race ${r} at ${w.toFixed(1)}: ${x} with ${st}`);
       if (x[1]) names.add(x[1]); busy = w + cue[1] + .1; spoken += cue[1];
     }
@@ -119,7 +124,28 @@ test('the caller: a clip for all he says, true to the running order that second,
     assert.equal(nextCall(T, order, [1, 2, 3, 4, 5, 6].map(() => 1201)), null, 'nothing at the wire until the winner has been named');
     T.over = 1; assert.deepEqual([nextCall(T, order, Array(6).fill(1201)), nextCall(T, order, Array(6).fill(1201)), nextCall(T, order, Array(6).fill(1201))], [['c2', order[1]], ['c3', order[2]], null]);
   }
-  assert.equal(names.size, 6);
+  assert.equal(names.size, 6); for (const k of ['day1', 'day2', 'day3', 'neck', 'away', 'rail', 'wide', 'fade']) assert.ok(said[k] > 2, `he does say ${k}`);
+});
+
+test('the written call and the margin are what is on the screen', () => {
+  for (let r = 0; r < 200; r++) {
+    const { horses, order, plan } = race(r), paths = racePaths(plan, r), t0 = plan.T[order[0] - 1], by = (1 - pos(plan, order[1] - 1, t0)) * 1200 / 2.5;
+    assert.ok(Math.abs(by - plan.margin) < .35 + plan.margin * .06, `drawn ${plan.margin}, run ${by}`); assert.equal(plan.photo, plan.margin < .6);
+    const cue = marginCue(plan), want = { m0: [0, .3], m1: [.3, .6], m2: [.6, 1], m3: [.75, 1.25], m4: [1.75, 2.25], m5: [2.75, 3.25], m6: [3.75, 4.25], m7: [4.75, 99] }[cue]; if (want) assert.ok(by >= want[0] - .01 && by <= want[1] + .01, `${cue} for ${by}`); else assert.ok(by > 1.2);
+    for (const c of raceCalls(plan, horses, mulberry32(r), paths.lane)) {
+      const n = +((c.text.match(/#(\d)/) || [])[1] || 0), m = [0, 1, 2, 3, 4, 5].map(i => pos(plan, i, c.t) * 480), s = m.slice().sort((a, b) => b - a), [i, o] = n ? paths.lane(n, c.t) : [];
+      if (/battle to the wire|heads apart/.test(c.text)) assert.ok(s[0] - s[1] < 1); if (/all alone/.test(c.text)) assert.ok(s[0] - s[1] >= 2.5);
+      if (/along the rail/.test(c.text)) assert.ok(!i && o); if (/outside|swings wide/.test(c.text)) assert.ok(i >= 2 && !o); if (/splits/.test(c.text)) assert.ok(i && o);
+      if (c.then) { assert.equal(c.then.includes('chalk'), order[0] === favoriteOf(horses)); if (c.then.includes('upset')) assert.ok(horses[order[0] - 1].num / horses[order[0] - 1].den >= 8); }
+    }
+  }
+});
+
+test('how far they win by is drawn once, from the seed: the same spread whoever wins, and as many runaways as on a real track', () => {
+  const fav = [], dog = []; let photo = 0, run = 0;
+  for (let r = 0; r < 500; r++) { const { horses, order, plan } = race(r); (order[0] === favoriteOf(horses) ? fav : dog).push(plan.margin); photo += plan.photo; run += plan.margin > 3; if (r < 40) assert.equal(racePlan(order, { rng: mulberry32(r), duration: RUN }).margin, racePlan([...order].reverse(), { rng: mulberry32(r), duration: RUN }).margin); }
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length; assert.ok(Math.abs(mean(fav) - mean(dog)) < .45, `${mean(fav)} ${mean(dog)}`);
+  assert.ok(photo / 500 > .13 && photo / 500 < .21, `photos ${photo / 500}`); assert.ok(run / 500 > .18 && run / 500 < .28, `runaways ${run / 500}`);
 });
 
 test('the camera operator: a steady pan is followed without a lag, and the same at any frame rate', () => {

@@ -13,7 +13,7 @@
 // can afford: min(chosen, balance, the room's max). Under the table minimum it
 // shows the minimum (the room's own message explains). step: bets that must be
 // a multiple (video poker coins, video slot lines) round down to one.
-import { ITEMS, ITEM_SVG, TENM_MIN } from './tenmItems.js';
+import { CLUBS } from './clubs.js';
 
 const CSS = `
 /* Two fixed rows (amount + Clear/Max, then the chips) so nothing is ever left alone on a wrapped line. */
@@ -104,7 +104,7 @@ export function snapBet(n, { step = 1, min = 1, top = Infinity } = {}) {
 export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', noCap = false, step = 1, rebet = true, max = 0 } = {}) {
   // max: the game's own limits, the same in every room (hold'em): no room minimum, no Club items
   const capNow = () => max || (casino.maxBet ? casino.maxBet() : CAP);   // Infinity in the High Roller Room
-  const club = !max && casino.room && casino.room() === 'tenm';
+  const club = !max && casino.room && CLUBS[casino.room()];
   // the line under the chips names the room you're in (Vegas used to read "High Roller Room");
   // vegas.js repaints it with the room's odds on its next update
   const capText = () => {
@@ -115,7 +115,7 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
   const roomNow = () => (max || !casino.room ? 'main' : casino.room());
   let chipRoom = roomNow();
   const chipBy = typeof step === 'number' ? step : 1;   // video poker's step moves with the coins: plain chips there
-  if (club) { min = Math.max(min, TENM_MIN); initial = Math.max(initial, TENM_MIN); }
+  if (club) { min = Math.max(min, club.min); initial = Math.max(initial, club.min); }
   if (!max) initial = Math.max(initial, casino.minBet ? casino.minBet() : 1);   // Vegas / Evil: the table minimum
   injectOnce();
   el.innerHTML = `
@@ -130,12 +130,12 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
         <button type="button" class="cbet-mini" data-act="max" data-testid="${testid}-max">Max</button>
       </div>
       ${club ? `<div class="cbet-items" data-testid="${testid}-items">
-        ${ITEMS.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add a ${it.one} (${fmt(it.value)})"><i>${ITEM_SVG[it.key]}</i><span>${it.one}<small>${it.short}</small></span></button>`).join('')}
+        ${club.items.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add a ${it.one} (${fmt(it.value)})"><i>${club.svg[it.key]}</i><span>${it.one}<small>${it.short}</small></span></button>`).join('')}
       </div>` : `<div class="cbet-chips">
         ${chipButtons(chipRoom, chipBy)}
         ${rebet ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
       </div>`}
-      ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? 'The $10 Million Club: no max bet, one diamond minimum' : capText()}</div>`}
+      ${noCap ? '' : `<div class="cbet-cap" data-testid="${testid}-cap">${club ? club.cap : capText()}</div>`}
     </div>`;
   const input = el.querySelector('input');
   const stepNow = () => Math.max(1, Math.floor(Number(typeof step === 'function' ? step() : step) || 1));

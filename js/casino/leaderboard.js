@@ -137,7 +137,7 @@ export function clubHtml(players) {
 }
 
 // The room badges (casino_badges), most important first; a row shows only its top one.
-const BADGES = [['tenm', 'leaderboard-tenm-mark', '$10M Club'], ['evil_club', 'leaderboard-evilclub-mark', 'Evil Club'],
+const BADGES = [['club100', 'leaderboard-club100-mark', '$100M Club'], ['tenm', 'leaderboard-tenm-mark', '$10M Club'], ['evil_club', 'leaderboard-evilclub-mark', 'Evil Club'],
   ['club', 'leaderboard-club-mark', 'Players Club'], ['evil', 'leaderboard-evil-mark', "Evil Picky's"], ['vegas', 'leaderboard-vegas-mark', 'Vegas VIP']];
 
 // One quiet tag per row: the Diamond tier first, else the top room badge. The Lord is

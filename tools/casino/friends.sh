@@ -1,0 +1,26 @@
+#!/bin/bash
+# Picky Punishment, Margin Call, the $100 Million Club and Too Big to Fail (docs/casino.md), on production. At once, no deploy.
+#   tools/casino/friends.sh status                                        what's on, and how much each has been used
+#   tools/casino/friends.sh on | off punish|margin|club100|bailout        off = the page never mentions it; nothing anybody has is touched
+#   (off club100 while somebody is inside: they're on the $10 Million Club floor at the next read)
+# FRIENDS_DB=postgres://... runs it on another database (tests).
+set -euo pipefail
+HOME_REF=$(jq -r .ref ~/cfb-pickem-private/casino_home.json 2> /dev/null || true)   # the casino's own database, when it lives there (home.sh)
+here=$(cd "$(dirname "$0")" && pwd)
+run() {
+  if [[ -n "${FRIENDS_DB:-}" ]]; then psql "$FRIENDS_DB" -v ON_ERROR_STOP=1 -c "$1"; return; fi
+  local f; f=$(mktemp /tmp/friends.XXXXXX); echo "$1" > "$f"
+  (cd "$here/../.." && SUPABASE_ACCESS_TOKEN=${SUPABASE_ACCESS_TOKEN:-$(security find-generic-password -s CFB_PICKEM__SUPABASE_ACCESS_TOKEN -w)} \
+    supabase db query --remote${HOME_REF:+=$HOME_REF} --yes -o table -f "$f" < /dev/null)
+  rm -f "$f"
+}
+case "${1:-status}" in
+  on|off) [[ "${2:-}" =~ ^(punish|margin|club100|bailout)$ ]] || { sed -n '2,6p' "$0"; exit 1; }
+    run "update public.casino_extras_cfg set enabled = $([[ $1 == on ]] && echo true || echo false) where part = '$2' returning part, enabled" ;;
+  status) run "select 'switch' as what, part as name, case when enabled then 'on' else 'off' end as value from public.casino_extras_cfg
+      union all select 'margin calls', status, count(*)::text from public.casino_margin group by status
+      union all select 'bailouts', pick, count(*) || ' tried, ' || count(*) filter (where won) || ' worked' from public.casino_bailouts group by pick
+      union all select 'member', 'No. ' || no, public.casino_name(user_id) from public.casino_club100 where no is not null
+      union all select 'punishments', 'shown', count(shown_at)::text from public.casino_broke_nights order by 1, 2" ;;
+  *) sed -n '2,6p' "$0"; exit 1 ;;
+esac

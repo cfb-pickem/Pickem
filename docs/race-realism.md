@@ -121,6 +121,37 @@ Not found: any first-hand source on GTA V's animals, on crowds in sports games, 
 - Tack from the horse's name: bandages, fleece noseband, one of three hood patterns, cups behind the eyes. It means nothing.
 - Cost: 72 KB of maps, about 7 KB of script, near horse 13.4k and jockey 7.2k triangles, no added graphics memory for textures.
 
+## Watching the real thing
+
+Fourth round, 12-26-2026 (Charlie: make it more like the big races). Watched: the full race broadcasts of the 2025 and 2026 Kentucky Derby
+and two Breeders' Cup races, as stills stepped through the public replays on nbcsports.com. **Not seen:** a post parade, the bugler, an odds
+board or the roses going on; those parts come from written descriptions. Nothing was copied: no footage, broadcast sound, track name, or real
+horse or jockey name, here or on the page.
+
+| What the real ones do | What we do now |
+|---|---|
+| Few, long shots from high up. The last one runs from the turn to the wire without a cut | `wideShot`: break, back, turn, drive. It was about a dozen quick ones |
+| Head-on still on the closed gate, and the break happens in that same shot | The gate scene holds still and the race starts in it, no cut |
+| The leader is often gone early and stays there; a race has a couple of lead changes, not five | The leader at the quarter wins 38% (was 14%), about 2 lead changes (was 4.7): `WINS`, `CHANGES` |
+| Fast early, slow late; the field strings out | `TIRE`, the whole field alike |
+| Most races aren't close | `MARGINS`: half are won by 1.5 lengths or less, about a quarter by 3 or more, about 17% are photos |
+| Turning for home they fan out, those behind go widest | `FAN` in downsTrack.js |
+| Riders pull up standing in the irons, an outrider comes alongside | `tall` in downsHorse.js, the finale's first shot |
+| A results board under the winner, with lengths and odds | `results()` |
+| Then the stretch again from the air with the winner's name on a pin | "Watch the finish again": only on your own screen, never changes anything |
+| The caller says how far, who fades, who's on the rail, and "by three lengths" at the wire | `nextCall`, `marginCue`, the second voice files |
+| Before it: name, number, the favorite, post time, and the walk behind the gate | `announce()` in racing.js, `toGate` for the last 9 s of a shared table's clock |
+
+**Honest margins.** The winning margin is drawn once from the race's seed. It doesn't know who bet or who won, so a close finish is never put on
+for somebody (tested: same spread whoever wins). The order, odds and payouts are the server's, as before; no SQL changed.
+
+- Skipping: "Post time" (or everybody ready) goes straight to the gate. Tapping a horse on the next card ends the winner's scene.
+- The longest race is 61 of the server's 64 s.
+- The new lines are `MORE` in raceVoice.js: `audio/downs/*-2.mp3`, about 41 KB a horse and 96 KB for the race, so some 340 KB more for a first race
+  with sound on. Made with `downs_caller.py <dir> --more --pack` (it keeps clips that exist: delete a wav to say it again).
+- Frame time at phone size on a laptop's built-in graphics: 1.8 to 3.3 ms (was 2.4 to 3.0).
+- To go back: revert the commits e2cd2c5 ("Picky Downs, the way the big races are covered") and the one after it. There is no separate switch.
+
 ## The sound
 
 Third round, 12-24-2026. Code: `raceSound.js`. Until then every sound was worked out in code, and the caller said ten lines with silence
