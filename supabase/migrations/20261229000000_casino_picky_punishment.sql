@@ -2,8 +2,8 @@
 -- minutes. "Don't actually make them wait", "don't send more than once in a day"). docs/casino.md, "Picky Punishment".
 -- A picture and a clock, nothing else: no refill is ever refused, held up or changed. Off: tools/casino/friends.sh off punish.
 
-create table if not exists public.casino_extras_cfg (part text primary key check (part in ('punish', 'grudge', 'call')), enabled boolean not null default false);
-insert into public.casino_extras_cfg (part) values ('punish'), ('grudge'), ('call') on conflict (part) do nothing;
+create table if not exists public.casino_extras_cfg (part text primary key check (part in ('punish', 'margin', 'club100', 'grudge', 'call')), enabled boolean not null default false);
+insert into public.casino_extras_cfg (part) values ('punish'), ('margin'), ('club100'), ('grudge'), ('call') on conflict (part) do nothing;
 create or replace function public.casino_extra_on(p_part text) returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select enabled from casino_extras_cfg where part = p_part), false)
 $$;
@@ -63,6 +63,10 @@ begin
 end $$;
 
 -- As 20261213060000, plus 'punish': every balance the page reads carries this view, so no new call.
+-- what the extras add to every answer that carries the diamond view (punish now, margin and the $100M Club in their own files)
+create or replace function public.casino_extras_view(p_uid uuid) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('punish', casino_punish_due(p_uid))
+$$;
 create or replace function public.casino_diamond_view(p_uid uuid)
 returns jsonb
 language plpgsql stable security definer set search_path = public
@@ -92,17 +96,16 @@ begin
     'min_bet', case when rm = 'tenm' then (public.casino_vip_cfg()->>'tenm_min')::bigint
                     when rm in ('vegas', 'evil') then (public.casino_vip_cfg()->>'vip_min')::bigint else 1 end,
     'vip', public.casino_vip_view(p_uid),
-    'punish', public.casino_punish_due(p_uid),
     'last_bonus', case when t is not null then (
       select jsonb_build_object('id', c.id, 'amount', (c.note->>'diamond_bonus')::bigint, 'game', c.game)
         from public.casino_ledger c
        where c.user_id = w.user_id and c.note ? 'diamond_bonus'
-       order by c.id desc limit 1) end);
+       order by c.id desc limit 1) end) || public.casino_extras_view(p_uid);
 end $$;
 
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
-      and p.proname in ('casino_extra_on', 'casino_night', 'casino_punish_at', 'casino_broke_night_trg', 'casino_punish_due', 'casino_punish_show', 'casino_diamond_view') loop
+      and p.proname in ('casino_extra_on', 'casino_night', 'casino_punish_at', 'casino_broke_night_trg', 'casino_punish_due', 'casino_punish_show', 'casino_extras_view', 'casino_diamond_view') loop
     execute format('revoke execute on function %s from public, anon, authenticated', f.sig);
     if f.proname = 'casino_punish_show' then execute format('grant execute on function %s to authenticated', f.sig); end if;
   end loop;
