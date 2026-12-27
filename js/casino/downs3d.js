@@ -240,10 +240,13 @@ export class Downs extends Broadcast {
   // When a phone can't keep up it is noticed within half a second: first half the antialiasing, then pixels, then the lens. Never
   // fewer horses. A phone held to 30 (Low Power Mode) looks slow too: if one step down changes nothing, it's the cap, so undo it. The
   // parade is drawn at 30 on purpose (racing.js), so it has its own mark. The gear a phone ends up in is remembered for its next visit.
+  // Eight smooth seconds win a gear back; one that then fails isn't tried again.
   pace(dt) {
     if (!(dt > 0) || dt > 0.3) return; if (this.big !== this._pb) { this._pb = this.big; this.slow = this.ema = this.dev = 0; this.rest = 0.25; } if ((this.rest = (this.rest || 0) - dt) > 0) return;
     this.ema = this.ema ? this.ema * 0.9 + dt * 0.1 : dt; this.dev = (this.dev || 0) * 0.9 + Math.abs(dt - this.ema) * 0.1; const cap = this.big && Math.abs(this.ema - 1 / 30) < 0.0015 && this.dev < 0.005;
-    this.slow = this.ema > (this.big && !this.held ? 0.0205 : 0.040) ? this.slow + dt : Math.max(0, this.slow - dt); if (this.slow < 0.45) return;
+    this.slow = this.ema > (this.big && !this.held ? 0.0205 : 0.040) ? this.slow + dt : Math.max(0, this.slow - dt); this.well = this.big && this.ema < 0.0178 ? (this.well || 0) + dt : 0; this.upFor = (this.upFor || 0) + dt;
+    if (this.slow < 0.45) { if (this.well > 8 && this.step > (this.floor || 0)) { this.gear(this.step - 1); this.well = this.upFor = 0; this.tried = this.step; } return; }   // it was only a hiccup: back up, a gear at a time
+    if (this.step === this.tried && this.upFor < 20) this.floor = this.step + 1;   // that gear is too much for it after all: leave it be
     if (this.probe && cap) { this.held = true; this.probe = false; this.gear(this.step - this.probed); } else if (this.step < GEARS.length - 1) { this.probe = cap; this.probed = this.ema > 0.028 && !cap && this.step < GEARS.length - 2 ? 2 : 1; this.gear(this.step + this.probed); }
   }
   gear(k) { this.step = k; [this.level, this.q] = GEARS[k]; this.slow = 0; this.ema = 0; this.dev = 0; this.rest = 0.2; try { if (!this.probe) localStorage.setItem('casino:race-gear', `${k}:${new Date().toDateString()}`); } catch { /* private tab */ } }
