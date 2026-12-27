@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://vopdioszofwdkwnujtiq.supabase.co wss://vopdioszofwdkwnujtiq.supabase.co https://nnbnhtixkjrhwruhnpck.supabase.co wss://nnbnhtixkjrhwruhnpck.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <!-- Apply the season the leaderboard last resolved, before first paint, so the
+       theme doesn't flash in a few hundred ms after the page renders. Only the
+       leaderboard has the game data to work it out; every other page just
+       follows. -->
+  <script>
+    try {
+      var t = localStorage.getItem('cfb_theme_v1');
+      if (t && t !== 'default') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  </script>
+  <!-- Cross-document view transitions reject with AbortError whenever a
+       navigation interrupts one. It fires from browser internals ~57ms in -
+       long before the ES-module graph (and the Supabase bundle behind it) has
+       executed - so a listener registered from a module is far too late to
+       catch it. Must be a classic script, and it must be here in <head>. -->
+  <script>
+    addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      if (r && r.name === 'AbortError' && /transition/i.test(r.message || '')) {
+        e.preventDefault();
+      }
+    });
+  </script>
+
+  <meta name="theme-color" content="#0B0B0B">
+    <title>CFB Pick'em</title>
+  <meta name="robots" content="noindex,nofollow"/>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml"/>
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png"/>
+
+<link rel="preconnect" href="https://vopdioszofwdkwnujtiq.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Roboto:wght@400;500;700&family=Teko:wght@400;500;600;700&family=Creepster&family=Mountains+of+Christmas:wght@700&family=Rye&family=Bangers&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/base.css?v=9c8e99de">
+  <link rel="stylesheet" href="./css/theme-halloween.css?v=3087f7f6">
+  <link rel="stylesheet" href="./css/theme-thanksgiving.css?v=e6e45cfb">
+  <link rel="stylesheet" href="./css/theme-christmas.css?v=2973ba3d">
+  <link rel="stylesheet" href="./css/theme-sickos.css?v=3a9977e5">
+  <link rel="stylesheet" href="./css/tailwind.css?v=10dabad3">
+  <link rel="modulepreload" href="./js/vendor/supabase.js">
+  <link rel="modulepreload" href="./js/supabaseClient.js">
+  <link rel="modulepreload" href="./js/nav.js">
+  <style>
+    html { background: #0c0f0d; }
+    /* the casino's own colors and corners (casino.html, docs/casino.md "Look") */
+    body[data-page="store"] {
+      --cz-bg: #0c0f0d; --cz-panel: #131815; --cz-panel-2: #1a201c; --cz-input: #0a0c0b;
+      --cz-felt: #14432f; --cz-felt-dark: #0d3022;
+      --cz-line: rgba(233,222,193,.14); --cz-line-strong: rgba(201,162,74,.6);
+      --cz-brass: #c9a24a; --cz-brass-hi: #dfbd6e; --cz-brass-lo: #a8863a;
+      --cz-ivory: #efe8d6; --cz-muted: #a29d8e; --cz-red: #8e2626; --cz-win: #7cc48a; --cz-loss: #e07b6e;
+      --cz-r: 10px; --cz-r-sm: 6px; --cz-shadow: 0 8px 24px rgba(0,0,0,.4);
+      background: radial-gradient(120% 60% at 50% 0%, #142019 0%, var(--cz-bg) 70%) fixed, var(--cz-bg);
+    }
+    body[data-page="store"] .navbar { background: var(--cz-bg); border-bottom-color: var(--cz-line); }
+    body[data-page="store"] .navbar-where { font: 500 1rem/1 'Oswald', sans-serif; letter-spacing: .08em; color: var(--cz-muted); text-shadow: none; }
+    #site-nav:empty { min-height: 69px; } @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
+    .st { max-width: 60rem; margin: 0 auto; color: var(--cz-ivory); font: 400 1rem/1.45 'Roboto', sans-serif; }
+    .st h1 { font: 600 1.5rem/1.1 'Oswald', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--cz-brass-hi); }
+    .st h2 { font: 600 1.1rem/1.2 'Oswald', sans-serif; letter-spacing: .02em; color: var(--cz-ivory); }
+    .st-lead { margin: .35rem 0 1rem; max-width: 38rem; } .st-q { color: var(--cz-muted); font-size: .9rem; }
+    .st-grid { display: grid; gap: .9rem; grid-template-columns: 1fr; list-style: none; margin: 0; padding: 0; }
+    @media (min-width: 640px) { .st-grid { grid-template-columns: 1fr 1fr; } }
+    .st-item { display: flex; flex-direction: column; overflow: hidden; background: var(--cz-panel); border: 1px solid var(--cz-line); border-radius: var(--cz-r); }
+    .st-item img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #f1ece0; }
+    .st-item > div { display: flex; flex-direction: column; flex: 1; gap: .35rem; padding: .85rem .9rem .95rem; }
+    .st-item p { flex: 1; margin: 0; font-size: .95rem; }
+    .st-row { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+    .st-price { font: 600 1.05rem/1 'Oswald', sans-serif; white-space: nowrap; }
+    .st-buy { display: flex; align-items: center; justify-content: center; min-height: 46px; margin-top: .4rem; border-radius: var(--cz-r-sm); background: var(--cz-brass); color: #17130a;
+      font: 600 .95rem/1 'Oswald', sans-serif; letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
+    .st-buy:focus-visible, .st a:focus-visible { outline: 2px solid var(--cz-ivory); outline-offset: 2px; }
+    .st-more { margin: 1.25rem 0 2rem; padding: 1rem; background: var(--cz-panel); border: 1px solid var(--cz-line); border-radius: var(--cz-r); }
+    .st-more h2:not(:first-child) { margin-top: 1rem; } .st-more p { margin: .25rem 0 0; font-size: .95rem; } .st-more a { color: var(--cz-brass-hi); text-decoration: underline; }
+  </style>
+</head>
+<body data-page="store">
+  <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <div id="site-nav"></div>
+    <main class="st" id="store"></main>
+  </div>
+  <script type="module">
+    import initNav from './js/nav.js';
+    import { openStore } from './js/store.js';
+    initNav();
+    openStore(document.getElementById('store'));
+  </script>
+</body>
+</html>

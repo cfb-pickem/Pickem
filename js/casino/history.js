@@ -48,6 +48,8 @@ export function describe(game, r) {
     case 'slots': return `${s.machine || 'slots'}${s.free_spins ? `, ${s.free_spins} free spins` : ''}${s.jackpot ? ', JACKPOT' : ''}`;
     case 'poker': return `${s.hand ? String(s.hand).replace(/_/g, ' ') : 'no win'}${s.doubles ? `, doubled ${s.doubles}x` : ''}`;
     case 'blackjack': return Array.isArray(s.hands) ? s.hands.map(h => h.result || h).join(', ') : 'Hand';
+    case 'plinko': return `${s.balls > 1 ? `${s.balls} balls, best ` : ''}${Math.max(...(s.x || [0])) / 100}x, ${r.kind}`;
+    case 'rocket': return r.kind === 'bust' ? `Blew up at ${(s.crash / 100).toFixed(2)}x` : `Out at ${(s.at / 100).toFixed(2)}x of ${(s.crash / 100).toFixed(2)}x`;
     default: return r.kind || '';
   }
 }
