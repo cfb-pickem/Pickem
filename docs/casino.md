@@ -216,6 +216,8 @@ in its section below) so the Playwright run can drive it.
   test frames and whose models are in it: `docs/race-realism.md`. About 2 MB, fetched only when racing opens. It extends the
   flat picture in `downs2d.js`, which shows while the 3D builds and stays on a phone without WebGL2 (or one that
   loses its GPU). A horse is drawn with its NOSE at its place, and the wire and photo cameras sit on the line.
+- Closing odds stay up all race: in the running order (`.o`, favorite marked FAV) and along the bottom of the picture (`running()`, favorite in gold,
+  your horses outlined). They are the card's own odds, the ones a win ticket pays (checked row by row against `state.odds.win`).
 - How far they win by comes from the seed alone (`MARGINS`), never from who bet or who won. "Watch the finish again" (`race-replay`) runs the
   stretch once more on that phone only. Before a race the announcer names the field over the parade; at a shared table the last 9 s of the
   clock are the walk behind the gate. Sound button off = he's quiet. Why it is shot the way it is: `docs/race-realism.md`, Watching the real thing.
