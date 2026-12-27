@@ -52,7 +52,7 @@ precision highp float; precision highp int;
 const VS_MAIN = HEAD + `
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec4 aC; layout(location=3) in vec4 aX; layout(location=4) in vec4 aB;
 layout(location=5) in vec4 iA; layout(location=6) in vec4 iB;
-uniform mat4 uVP,uB[26]; uniform float uT,uWind; uniform vec4 uPush[4]; uniform vec3 uTint;
+uniform mat4 uVP,uB[30]; uniform float uT,uWind; uniform vec4 uPush[4]; uniform vec3 uTint;
 out vec3 vW,vN,vC; out vec4 vX; out float vAO;
 void main(){ ivec4 b=ivec4(aB*255.+.5); float k=aB.z; vec4 p=vec4(aP,1.); vec3 n=aN.xyz;
  vec4 w=mix(uB[b.x]*p,uB[b.y]*p,k); n=mix(mat3(uB[b.x])*n,mat3(uB[b.y])*n,k);
