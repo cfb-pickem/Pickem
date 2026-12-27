@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { config, makeUser, cleanup, newContext, signInFast, session, rpcAs, launch } from './lib.mjs';
-const argv = process.argv.slice(2), target = argv[0] || 'local', cfg = config(target); cfg.teamBase = 9800;
+const argv = process.argv.slice(2), target = argv[0] || 'local', cfg = config(target); cfg.teamBase = 9700;
 const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;
 let bad = 0;
 const ok = (c, m) => { if (!c) bad++; console.log(c ? 'PASS' : 'FAIL', m); };

@@ -1379,9 +1379,8 @@ hundred million. Refills are counted, not summed, everywhere (leaderboard, Diamo
 | visits that start while a friend is playing | 54 of 209 | up |
 Not a goal: more minutes from anybody who's losing. If the Punishment is closed in under two seconds nearly every time, turn it off.
 
-<<<<<<< HEAD
 Tests: `tools/casino/run.sh punish margin margin_holes club100 club100_big`; on a lite stack `punish.mjs`, `margin.mjs`, `club100.mjs` (`--only` a part; `bail` and `chain` one at a time). Local only: they hand out millions, which would crown a Lord.
-=======
+
 
 ## The Members' Lounge and Picky's Store (2026-12-26, migration 20261228000000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
 
