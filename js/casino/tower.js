@@ -9,6 +9,7 @@
 import { every, BACKGROUND_MS } from './pulse.js';
 import { afterReveal } from './hold.js';
 import { face } from './live.js';
+import { startTax } from './tax.js';
 import { ranks, loadRanks, plate, itemImg, TIERS } from './rank.js';
 import { turntable, openPrize, startPrizes, title } from './prizes.js';
 
@@ -186,6 +187,7 @@ export function startTower(casino) {
   });
   document.addEventListener('casino:floor', e => { st.here = e.detail; lights(); });
   startPrizes(casino);
+  startTax(casino);
   el.addEventListener('click', e => {
     const w = e.target.closest('.pt-w'), f = e.target.closest('.pt-f');
     if (w) openPrize(w.dataset.item);

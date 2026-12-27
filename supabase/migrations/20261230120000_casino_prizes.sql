@@ -7,8 +7,6 @@
 -- resale: a picture next to a name. One a player a Chicago day, so nobody clears out both windows in a night.
 -- THE TOWER: which floor everybody's balance puts them on. Balances are public already (casino_leaderboard).
 
-create table if not exists public.casino_tier_cfg (part text primary key check (part in ('prizes', 'tower')), enabled boolean not null default false);
-insert into public.casino_tier_cfg (part) values ('prizes'), ('tower') on conflict (part) do nothing;
 create table if not exists public.casino_prize_items (
   item  text primary key,
   win   text not null check (win in ('street', 'club')),   -- which window it goes in
@@ -36,16 +34,13 @@ create table if not exists public.casino_prize_wins (
   seen_at   timestamptz);
 create index if not exists casino_prize_wins_item on public.casino_prize_wins (item, id desc);
 do $$ declare t text; begin
-  foreach t in array array['casino_tier_cfg', 'casino_prize_items', 'casino_prize_windows', 'casino_prize_wins'] loop
+  foreach t in array array['casino_prize_items', 'casino_prize_windows', 'casino_prize_wins'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     execute format('grant all on public.%I to service_role', t);
   end loop;
 end $$;
 
-create or replace function public.casino_tier_on(p_part text) returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select enabled from casino_tier_cfg where part = p_part), false)
-$$;
 -- The rules in one place. STABLE, not IMMUTABLE (see casino_giveaway_cfg).
 create or replace function public.casino_prize_cfg() returns jsonb language sql stable as $$ select '{"odds": 1500, "min": 100}'::jsonb $$;
 
@@ -72,11 +67,16 @@ end $$;
 
 -- One draw a round, after the round is settled. It can't break or hold up a payout: nothing but a hit takes a lock, and errors stay here.
 create or replace function public.casino_prize_trg() returns trigger language plpgsql security definer set search_path = public as $$
-declare c jsonb := casino_prize_cfg(); w text; nid bigint;
+declare c jsonb := casino_prize_cfg(); w text; nid bigint; ok boolean;
 begin
   begin
     if new.bet < (c->>'min')::bigint or not casino_tier_on('prizes') then return null; end if;
     if casino_rand_int((c->>'odds')::int) <> 0 then return null; end if;
+    if new.game in ('plinko', 'rocket') then       -- the lounge's games, once the lounge is open to everybody (casino_lounge_open, its own migration)
+      if to_regprocedure('public.casino_lounge_open()') is null then return null; end if;
+      execute 'select public.casino_lounge_open()' into ok;
+      if ok is not true then return null; end if;
+    end if;
     if exists (select 1 from casino_human x where x.user_id = new.user_id and x.how = 'test')
        or exists (select 1 from casino_prize_wins p where p.user_id = new.user_id and (p.at at time zone 'America/Chicago')::date = casino_chicago_day()) then return null; end if;
     w := case when casino_my_room(new.user_id) in ('tenm', 'club100') then 'club' else 'street' end;
@@ -96,8 +96,9 @@ end $$;
 -- What the page draws: the tower's floors, both windows, who has what, and a prize of mine I haven't been shown yet.
 create or replace function public.casino_prizes() returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare u uuid := casino_require_loser(); c jsonb := casino_prize_cfg(); pz boolean := casino_tier_on('prizes'); tw boolean := casino_tier_on('tower');
+        more jsonb := jsonb_strip_nulls(jsonb_build_object('tax', casino_tax_view(u), 'ladder', nullif(casino_tier_on('ladder'), false)));   -- a tax pop-up, a bill, the ladder
 begin
-  if not pz and not tw then return '{"tower": false, "prizes": false}'; end if;
+  if not pz and not tw then return '{"tower": false, "prizes": false}'::jsonb || more; end if;
   return jsonb_build_object('tower', tw, 'prizes', pz, 'total', casino_total(u), 'odds', (c->>'odds')::int, 'min', (c->>'min')::int,
     'people', (select coalesce(jsonb_agg(jsonb_build_object('name', casino_name(w.user_id), 'floor', casino_floor_of(w.user_id), 'me', w.user_id = u,
                  'lord', exists (select 1 from casino_lord l where l.user_id = w.user_id and l.active)) order by casino_total(w.user_id) desc, w.user_id), '[]')
@@ -110,13 +111,13 @@ begin
     'today', pz and exists (select 1 from casino_prize_wins p where p.user_id = u and (p.at at time zone 'America/Chicago')::date = casino_chicago_day()),
     'mine', case when pz then (select jsonb_build_object('id', p.id, 'item', p.item, 'game', p.game, 'was', case when p.from_user is not null then casino_name(p.from_user) end,
                  'again', p.from_user is null and exists (select 1 from casino_prize_wins o where o.item = p.item and o.id < p.id))
-                 from casino_prize_wins p where p.user_id = u and p.seen_at is null order by p.id limit 1) end);
+                 from casino_prize_wins p where p.user_id = u and p.seen_at is null order by p.id limit 1) end) || more;
 end $$;
 create or replace function public.casino_prize_seen(p_id bigint) returns void language plpgsql volatile security definer set search_path = public as $$
 declare u uuid := casino_require_loser();
 begin update casino_prize_wins set seen_at = now() where id = p_id and user_id = u and seen_at is null; end $$;
 
-revoke all on function public.casino_tier_on(text), public.casino_prize_cfg(), public.casino_floor_of(uuid), public.casino_prize_give(uuid, text, text), public.casino_prize_trg(),
+revoke all on function public.casino_prize_cfg(), public.casino_floor_of(uuid), public.casino_prize_give(uuid, text, text), public.casino_prize_trg(),
   public.casino_prizes(), public.casino_prize_seen(bigint) from public, anon, authenticated;
 grant execute on function public.casino_prizes(), public.casino_prize_seen(bigint) to authenticated;
-grant execute on function public.casino_tier_on(text), public.casino_prize_cfg(), public.casino_floor_of(uuid), public.casino_prize_give(uuid, text, text), public.casino_prizes(), public.casino_prize_seen(bigint) to service_role;
+grant execute on function public.casino_prize_cfg(), public.casino_floor_of(uuid), public.casino_prize_give(uuid, text, text), public.casino_prizes(), public.casino_prize_seen(bigint) to service_role;

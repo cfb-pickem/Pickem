@@ -10,6 +10,7 @@
 // (20261213020000_casino_live_tables.sql), and a Realtime poke after each of my
 // moves makes the other phones fetch right away (live.js).
 import { cardRank, cardSuit, handTotal, isRed, RANKS, SUITS } from './blackjackLogic.js';
+import { LADDER, tableLevel, feltLine } from './ladder.js';
 import { freshShell } from './fresh.js';
 import { mark } from './pulse.js';
 import { tableLink, chips, anim, RING, ringTick, injectLiveCss, face, rollNums, delta } from './live.js';
@@ -90,6 +91,7 @@ const CSS = `
 .cbj-result:empty{animation:none}
 .cbj-ctrl{display:flex;flex-direction:column;gap:.5rem;margin-top:.3rem}
 .cbj-betrow{display:flex;flex-direction:column;gap:.5rem;padding:.5rem}
+.cbj-club{margin:0;text-align:center;font-size:.78rem;line-height:1.3;color:var(--cz-brass-hi,#dfbd6e)}
 .cbj-rules{margin:.5rem 0 0;font-size:.72rem;line-height:1.4;color:var(--cz-muted,#a29d8e)}
 .cbj-rules summary{cursor:pointer;text-align:center;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:.25rem 0}
 .cbj-rules p{margin:.25rem 0 0}
@@ -464,10 +466,11 @@ const CSS2 = `
 @media (max-width:639px) and (max-height:600px){.cbj-quad .cbj-others .cbj-spot{display:none}}
 `;
 
-const RULES = '6-deck shoe with a cut card, new shoe when it comes out. Dealer stands on soft 17 and peeks for blackjack. ' +
-  'Blackjack pays 3:2 (odd chips round down). Insurance pays 2:1, even money on a blackjack. Late surrender, half back. ' +
+const rulesText = r => `6-deck shoe with a cut card, new shoe when it comes out. Dealer ${r?.s17 === false ? 'hits' : 'stands on'} soft 17 and peeks for blackjack. ` +
+  `Blackjack pays 3:2 (odd chips round down). Insurance pays 2:1, even money on a blackjack. ${r?.surrender === false ? 'No surrender' : 'Late surrender, half back'}. ` +
   'Double any first two cards, after a split too. Split a true pair (K-K, not K-J), up to three times for four hands, another bet each time. Split aces get one card each and can\'t be split again; 21 after a split pays 1:1. ' +
-  'Side bets: Perfect Pairs (6, 12, 25 to 1, house edge 6.1%) and 21+3 (5 to 100 to 1, house edge 4.6%).';
+  'Side bets: Perfect Pairs (6, 12, 25 to 1, house edge 6.1%) and 21+3 (5 to 100 to 1, house edge 4.6%). ' +
+  `The main game's house edge is ${LADDER[tableLevel(r)].edge}% if you play it right${r?.s17 === false ? `, ${LADDER.main.edge}% on the main floor and at shared tables` : ''}.`;
 
 // About ten each: a line isn't heard twice in one shoe (freshLine). They roast the cards
 // and the play, never how much went or how long it's been going.
@@ -707,6 +710,7 @@ export default function mount(el, casino) {
         <div class="cbj-result" data-testid="bj-result"></div>
         <div class="cbj-msg"></div>
         <div class="cbj-ctrl">
+          <p class="cbj-club" data-testid="bj-club-rules" hidden></p>
           <div class="cbj-row">
             <button type="button" class="cbj-btn cbj-hit" data-act="hit" data-testid="bj-hit" disabled>Hit</button>
             <button type="button" class="cbj-btn cbj-stand" data-act="stand" data-testid="bj-stand" disabled>Stand</button>
@@ -731,7 +735,7 @@ export default function mount(el, casino) {
           </div>
         </div>
       </div>
-      <details class="cbj-rules"><summary>House rules</summary><p>${RULES}</p></details>
+      <details class="cbj-rules"><summary>House rules</summary><p></p></details>
       <div class="cbj-fxl" aria-hidden="true"></div>
     </div>`;
   const $ = s => el.querySelector(s);
@@ -1460,7 +1464,14 @@ export default function mount(el, casino) {
     // controls
     for (const b of actBtns) b.disabled = busy || landing || !view.can[b.dataset.act];
     insRow.hidden = view.phase !== 'insurance' || landing;
-    $('[data-testid="bj-surrender"]').hidden = view.phase === 'insurance';
+    $('[data-testid="bj-surrender"]').hidden = view.phase === 'insurance' || view.rules?.surrender === false;
+    const lv = tableLevel(view.rules);
+    if (root.dataset.level !== lv) {   // the rules are on the felt before the bet: the arc, a line over the buttons, the small print
+      root.dataset.level = lv;
+      $('.cbj-p3 textPath').textContent = lv === 'main' ? 'DEALER MUST DRAW TO 16 AND STAND ON ALL 17s' : 'DEALER HITS SOFT 17';
+      $('.cbj-club').textContent = feltLine(view.rules); $('.cbj-club').hidden = lv === 'main';
+      $('.cbj-rules p').textContent = rulesText(view.rules);
+    }
     // side bet results come up with the deal
     const sr = me && me.side_res;
     const sideBits = [];
