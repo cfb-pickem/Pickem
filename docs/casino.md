@@ -1552,6 +1552,11 @@ Hold'em, races and the sportsbook don't count (nobody can trade them back and fo
 
 Tests: `tools/casino/run.sh tax ladder prizes`; `tax.test.mjs`; on a lite stack `tax.mjs`, `prizes.mjs` (run it without `--shots`: a screenshot hides the other page, which then misses the shout), `tenm.mjs`, `club100.mjs`. Live: `tiers-smoke.mjs prod`.
 
+## Story games: Fourth and Long Island, Creative Accounting (2026-12-27, migration 20261231040000, `js/casino/story*.js`)
+
+Bet, then live through a story and choose your way out: a manhunt on an island (the $10 Million Club and up) and a white-collar caper (the $100 Million Club).
+Everybody else sees the cards locked, with a preview. How they work, the odds, the switches and the tests: **docs/story-games.md**. Off: `tools/casino/story.sh off hunt|caper`.
+
 ## Picky's security desk (2026-12-27, migration 20261231000000, `js/casino/backroom.js`, `tools/casino/security.sh`)
 
 Charlie: "make sure picky is catching and punishing if anyone tries to do something that would get them kicked out of a real casino."
