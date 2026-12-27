@@ -12,7 +12,7 @@ import { MACHINES, MACHINE_IDS, FS_CAP, payText } from './machines.js';
 import { freshShell } from './fresh.js';
 import { fmt } from './ui.js';
 import { balanceAfterResult } from './pace.js';
-import { jackpotBoard, celebrate } from './jackpot.js';
+import { jackpotBoard, celebrate, SIZES_NOTE } from './jackpot.js';
 import { historyPanel } from './history.js';
 import { scheduleStop, scatterNote, lever, winStop, soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 import { FX } from './fx.js';
@@ -226,10 +226,10 @@ export default function mount(el, casino) {
   const $ = s => el.querySelector(s);
   const cab = $('.cvs-cab'); const win = $('.cvs-win'); const msg = $('.cvs-msg'); const fsBar = $('.cvs-fs');
   const spinBtn = $('.cvs-spin'); const soundBtn = $('[data-act="sound"]');
-  jackpotBoard($('.cvs-jp'), { compact: true, testid: 'vslot-jackpots' });
   const hist = historyPanel($('.cvs-hist'), casino, 'slots', { testid: 'vslot-history' });
   const meter = makeMeters($('.cvs-meters'), casino, { testid: 'vslot-meters' });
   let bet = null;
+  jackpotBoard($('.cvs-jp'), { compact: true, testid: 'vslot-jackpots', bet: () => (bet ? bet.value : 1) });
   let fx = null;
 
   const paintSound = () => { soundBtn.textContent = soundEnabled() ? 'Sound on' : 'Sound off'; soundBtn.setAttribute('aria-pressed', String(soundEnabled())); };
@@ -561,7 +561,7 @@ export default function mount(el, casino) {
       <p>${m.crown.grandLine === 0 ? `Three crowns on the middle line win the GRAND, three on any other line win the MAJOR`
         : `${m.crown.major} Picky Crowns from the left on a line win the MAJOR, ${m.crown.grand} win the GRAND`}
         (bets of 100 or more; under 100 they pay the crown line instead). Every spin also feeds the Mini and Minor,
-        which must drop before they reach their cap.</p>
+        which must drop before they reach their cap. ${SIZES_NOTE}</p>
       <h4>${m.lineCount} paylines</h4>
       <div class="cvs-lines-pt">${m.lines.map((rows, li) => `<div><div class="cvs-ld" style="grid-template-columns:repeat(${m.reels.length},1fr)">
         ${Array.from({ length: m.rows }, (_, row) => rows.map(rr => `<i class="${rr === row ? 'on' : ''}"></i>`).join('')).join('')}

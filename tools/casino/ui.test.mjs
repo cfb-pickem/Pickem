@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { meterNote, recentLine } from '../../js/casino/jackpot.js';
+import { meterNote, recentLine, metersFor, byNote, fmt as meterFmt } from '../../js/casino/jackpot.js';
 import { describe, foldSession, lostRounds } from '../../js/casino/history.js';
 import { winCells, chipsFor, paytableRows, freeCounts } from '../../js/casino/videoslots.js';
 import { againBets, betForTap, betName, findSpin, sameBet } from '../../js/casino/roulette.js';
@@ -25,6 +25,20 @@ test('jackpot meter notes and the last-hit line', () => {
   assert.equal(recentLine([]), '');
   assert.equal(recentLine(null), '');
   assert.equal(recentLine([{ name: 'Kev', tier: 'minor', amount: 12345 }]), 'Last hit: Kev took the Minor for 12,345');
+});
+
+test('jackpot meters: a bet over 1,000 shows the Mini and Minor of its own size', () => {
+  const tiers = [{ tier: 'mini', name: 'Mini', amount: 1200, must_hit_by: 2500 }, { tier: 'minor', name: 'Minor', amount: 12000, must_hit_by: 25000 },
+    { tier: 'major', name: 'Major', amount: 146000 }, { tier: 'grand', name: 'Grand', amount: 558000 }];
+  const sizes = [10, 100, 1000].map(s => ({ max_bet: s * 1000, tiers: [{ tier: 'mini', amount: 1100 * s, must_hit_by: 2500 * s }, { tier: 'minor', amount: 11000 * s, must_hit_by: 25000 * s }] }));
+  const minis = bet => metersFor({ tiers, sizes }, bet).map(t => t.amount);
+  assert.deepEqual([0, 1000, 1001, 10000, 10001, 600000, 5e9].map(b => minis(b)[0]), [1200, 1200, 11000, 11000, 110000, 1100000, 1100000]);
+  assert.deepEqual(minis(600000), [1100000, 11000000, 146000, 558000], 'one Major and one Grand for everybody');
+  assert.deepEqual(metersFor({ tiers, sizes: [] }, 600000).map(t => t.amount), minis(1), 'sizes off, or a server without them: the small pair');
+  assert.deepEqual(metersFor(null, 5), []);
+  assert.deepEqual([25e3, 25e4, 25e5, 25e8].map(c => meterNote({ tier: 'mini', must_hit_by: c })), ['Must hit by 25,000', 'Must hit by 250K', 'Must hit by 2.5M', 'Must hit by 2.5B']);
+  assert.deepEqual([250000, 2500000, 25e9].map(byNote), [' by 250K', ' by 2.5M', ' by 25B']);
+  assert.deepEqual([9999999, 17519999, 1754999999].map(meterFmt), ['9,999,999', '17.51M', '1.75B'], 'never shown higher than it is');
 });
 
 test('history: session tally counts each settled row once, in order, and keeps the best net', () => {
