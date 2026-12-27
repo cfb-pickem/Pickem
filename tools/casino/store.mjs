@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Picky's Store (docs/casino.md, "Picky's Store"): from an empty shop on Printify to an open one. Production, at once.
 //   node tools/casino/store.mjs plan           what would be made, and the art against its sizes; asks nobody anything
+//   node tools/casino/store.mjs load [ID ...]  makes the products (or only those) and stops: nothing is published, connected or opened.
+//                                              Works before the shop is a Pop-Up Store. `go` finds these again and makes no second one
 //   node tools/casino/store.mjs go [--hold]    makes the products, connects the orders, tries an unpaid one and the real
 //                                              checkout, then opens the store and the lounge (--hold: all but opening).
 //                                              Safe to run again: it picks up where it stopped. Tells nobody.
@@ -54,7 +56,7 @@ export function place(a, [fw, fh, x, y], W, H) {
 /** Left for the seller, in dollars, counting everything against us: 10.25% tax on making and mailing it, 2.9% + 30c for the card. */
 export const profit = (price, cost, ship) => price - cost - 0.1025 * (cost + ship) - 0.029 * (price + ship) - 0.3;
 
-async function product(shop, it, have) {
+async function product(shop, it, have, draft) {
   const cat = await api('GET', `/catalog/blueprints/${it.blueprint}/print_providers/${it.provider}/variants.json`);
   const vs = cat.variants.filter(v => Object.entries(it.only).every(([k, re]) => v.options[k] == null || new RegExp(re).test(v.options[k].replace(/[″”]/g, '"'))));
   if (!vs.length) stop(`${it.name}: nothing matches ${JSON.stringify(it.only)}; they have ${[...new Set(cat.variants.map(v => v.title))].slice(0, 60).join(', ')}`);
@@ -82,6 +84,7 @@ async function product(shop, it, have) {
   if (!priced) await api('PUT', `/shops/${shop}/products/${p.id}.json`, { variants: variants.map(({ id, price }) => ({ id, price, is_enabled: true })) });
   const out = p.variants.some(v => v.is_enabled && v.is_available === false);
   if (out) say(`  ${it.name}: some sizes are out of stock right now`);
+  if (draft) return { it };
   if (!priced || !live()) {   // a new price is on its page only once it's published again
     await api('POST', `/shops/${shop}/products/${p.id}/publish.json`, { title: true, description: true, images: true, variants: true, tags: true, keyFeatures: true, shipping_template: true })
       .catch(e => say(`  ${it.name}: ${e.message}`));
@@ -143,13 +146,24 @@ async function connect(shop) {
   for (const topic of ['order:created', 'order:updated', 'order:sent-to-production', 'order:refunded']) await api('POST', `/shops/${shop}/webhooks.json`, { topic, url, secret: word });
 }
 
-async function go(hold) {
+async function shopOf() {
   token = E.PRINTIFY_TOKEN || (() => { try { return key('CFB_PICKEM__PRINTIFY_TOKEN'); } catch { return stop('no shop key yet: security add-generic-password -U -a drake -s CFB_PICKEM__PRINTIFY_TOKEN -w'); } })();
   const shops = await api('GET', '/shops.json'), mine = shops.filter(s => /pop|storefront/i.test(s.sales_channel));
   const shop = mine.length === 1 ? mine[0] : shops.length === 1 ? shops[0] : stop(`which shop? ${JSON.stringify(shops)}`);
+  return { shop, have: (await api('GET', `/shops/${shop.id}/products.json?limit=50`)).data };
+}
+async function load(ids) {
+  const list = ids.length ? items.filter(i => ids.includes(i.id)) : items;
+  if (!list.length || list.length < ids.length) stop(`items.json has ${items.map(i => i.id).join(', ')}`);
+  const { shop, have } = await shopOf(); say(`Shop: ${shop.title} (${shop.sales_channel})`);
+  for (const it of list) await product(shop.id, it, have, true);
+  say(`${list.length} in the shop. Nothing is published or open.`);
+}
+
+async function go(hold) {
+  const { shop, have } = await shopOf(), made = [];
   if (/disconnected|custom/i.test(shop.sales_channel)) stop(`"${shop.title}" isn't a Pop-Up Store yet (${shop.sales_channel})`);
   say(`Shop: ${shop.title} (${shop.sales_channel})`);
-  const have = (await api('GET', `/shops/${shop.id}/products.json?limit=50`)).data, made = [];
   for (const it of items) made.push(await product(shop.id, it, have));
   const stuck = made.filter(m => m.stuck).map(m => m.it.name);
   if (stuck.length) stop(`made but not on sale yet: ${stuck.join(', ')}. Tap Publish on each in the Printify app, then run this again.`);
@@ -162,14 +176,15 @@ async function go(hold) {
   say(hold ? 'Ready. Nothing is open: tools/casino/lounge.sh open' : "Picky's Store and the Members' Lounge are open. Nobody was told.");
 }
 
-const [cmd, flag] = process.argv.slice(2);
+const [cmd, ...rest] = process.argv.slice(2);
 if (import.meta.url === `file://${process.argv[1]}`) try {
-  if (cmd === 'plan' || cmd === 'go') ({ about, items } = JSON.parse(readFileSync(itemsFile, 'utf8')));
+  if (['plan', 'load', 'go'].includes(cmd)) ({ about, items } = JSON.parse(readFileSync(itemsFile, 'utf8')));
   if (cmd === 'plan') for (const it of items) { const a = art(it); say(`${it.name}  $${it.price}  ${it.art} ${a.w}x${a.h}${a.clear ? '' : ' NOT TRANSPARENT'}`); }
-  else if (cmd === 'go') await go(flag === '--hold');
+  else if (cmd === 'load') await load(rest);
+  else if (cmd === 'go') await go(rest[0] === '--hold');
   else if (cmd === 'check') {
     const bad = await buyable(sql('select name, price, url from public.casino_store_items'));
     if (bad.length) { sql('select public.casino_store_shut() as x'); stop(`store closed: ${bad.join('. ')}`); }
     say('Everything can be bought');
-  } else say(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 9).join('\n'));
+  } else say(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 11).join('\n'));
 } catch (e) { console.error(`Stopped: ${e.message}`); process.exitCode = 1; }

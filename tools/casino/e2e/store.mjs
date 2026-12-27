@@ -98,6 +98,13 @@ const fails = async (what, h, re, l) => { Object.assign(how, h); const r = await
 const many = (process.env.STORE_ITEMS ? 4 : 3);
 try {
   if (!process.env.STORE_ITEMS) {
+    how.channel = 'disconnected'; let l = await run(['load', 'shirt']); const first = shop.products[0]?.id;
+    ok(l.code === 0 && shop.products.length === 1 && shop.products[0].title === 'Made-up Shirt', `load one item before the Pop-Up Store: only that one is made ${l.code ? l.t : ''}`);
+    l = await run(['load', 'nope']); ok(l.code === 1 && shop.products.length === 1, 'an item that isn\'t on the list: it says so and makes nothing');
+    l = await run(['load']); l = await run(['load']); how.channel = null;
+    ok(l.code === 0 && shop.products.length === 3 && shop.products[0].id === first && shop.products[0].variants.find(v => / 3XL$/.test(v.title)).price === 2500, `load the rest, twice: three products, the first one kept, big sizes priced ${l.code ? l.t : ''}`);
+    ok(!shop.calls.some(c => /publish|webhooks|orders/.test(c[1])) && !isOpen() && sql('select count(*) from casino_store_items') === '0', 'and nothing is published, connected, ordered or open');
+    shop.products = [];
     await fails('no Pop-Up Store yet', { channel: 'disconnected' }, /isn't a Pop-Up Store/);
     await fails('art too small', {}, /too small/, [{ ...list[0], art: 'small.png' }]);
     await fails('it costs more than it sells for', { dear: 68 }, /Made-up Mug would leave \$-/); shop.products = shop.products.filter(x => x.blueprint_id !== 68);

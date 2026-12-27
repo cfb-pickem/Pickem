@@ -1509,6 +1509,7 @@ the menu link shows only when `casino_status()` has `store`. Names, words and pr
 2. `security add-generic-password -U -a drake -s CFB_PICKEM__PRINTIFY_TOKEN -w` (it asks for the key), then `node tools/casino/store.mjs go` (`go --hold` does everything but opening).
    It checks the art against Printify's print areas, makes the products, refuses anything that would leave under $1, connects the orders, sends one unpaid order and cancels it, walks every item to the card form, and only then opens
    the store and the lounge. Any step fails: it says which and everything stays shut. Run it again after fixing; nothing is made twice.
+   Before there's a Pop-Up Store, `store.mjs load [ID ...]` makes the products and stops (Printify won't connect a Pop-Up Store until the account has one product). `go` finds them by name and makes no second one.
 3. `node tools/casino/store.mjs check` any time: closes the store if something can't be bought. The key lasts a year.
 
 **The rules question.** Printify's terms don't mention games, but its card processor is Stripe, whose restricted list includes casino games and contests "with a monetary or material prize". These games have no prize, and whether the wording
