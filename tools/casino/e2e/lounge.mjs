@@ -71,6 +71,7 @@ for (const [risk, balls] of [['low', 1], ['high', 5], ['medium', 10]]) {
   await p.waitForFunction(b => Number(document.querySelector('[data-testid="casino-balance"]').textContent.replace(/\D/g, '')) === b, bal(A), { timeout: 9000 });
   if (await T('slot-bigwin').isVisible()) { await T('slot-bigwin').tap({ timeout: 4000 }).catch(() => {}); await T('slot-bigwin').waitFor({ state: 'detached' }); }
 }
+await T('drop-history').locator('.chi-pill').nth(2).waitFor({ timeout: 5000 }).catch(() => {});   // the last one lands a moment after the balance
 ok(await T('drop-history').locator('.chi-pill').count() === 3, 'three drops in the history');
 // one after another without waiting
 await T('drop-balls-3').tap(); const r0 = Number(sql(`select count(*) from casino_results where user_id = '${A.id}' and game = 'plinko'`));
