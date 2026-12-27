@@ -532,7 +532,8 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
 - After the full coronation the page shows the $10M tease (`tenm.js`). Millionaires see the locked Club door on
   the main floor; at 10,000,000 it opens (`casino_room('tenm')`), with Picky's snooty welcome. Inside: no chips,
   bets are built from items (`tenmItems.js`: diamond 100K, gold bar 250K, gold watch 500K, supercar key 1M,
-  island deed 5M, superyacht 10M), the balance shows in Club terms, wins pour gold bars and diamonds, no max,
+  AMC share 2.5M, island deed 5M, superyacht 10M; the server only sees the number), the balance shows in Club terms
+  (on a phone a line of its own in the room bar, as many things as fit: `showTerms` in `clubs.js`, both Clubs), wins pour gold bars and diamonds, no max,
   100,000 minimum. Under 10,000,000 the room closes (toast + reload).
   Since 20261223165000 `casino_vip_sync` also sets the room back to main, so climbing
   back over 10M means the door again.
@@ -858,6 +859,8 @@ spin"). Every casino message goes through ONE line that never covers the game.
 - The room bar on a phone (12-24): two rows inside 66 px. The room's name takes two lines, or the short part of it (the
   `<i>` in `ROOM_TITLES` goes) when "1 here" needs the second one; what's riding stacks in two short lines. Never set
   `position` on it from JS: an inline style beats `sticky` and the bar scrolls away.
+- Nothing in the bar overlaps with a 5 to 10 digit balance, chips riding or a notice up, 320 to 430 px: `header.mjs`
+  (12-26). On a short phone a notice is only as tall as Picky's row.
 - The chest tag is one word in the room bar's own row; while chips ride at another game, that shows instead.
 - Pop-ups cover the site bar and hold the page behind still. That lock has to be on `html` as well as `body`: `html` has
   an overflow of its own, so Chrome ignores the one on `body`.
@@ -906,7 +909,7 @@ Charlie: "formatting on mobile of the chat really sucks, kind of hard to use". D
   stays in the list with its reason and "Tap to retry".
 - Rows are kept, not rebuilt: new lines never move you when you've scrolled back ("N new messages" jumps down).
 - Table scrolled so its top bar is under the tabs: a copy of the button (with the unread count) takes the place of
-  Picky's face on the room bar. A line from Picky, or from a seat out of sight, pops beside it with the name.
+  Picky on the room bar (he moves over for it). A line from Picky, or from a seat out of sight, pops beside it with the name.
 - Desktop: the same list in a small drawer at the top right, no backdrop.
 - Lock order (20261224010000): the send locks the table and then the seat, like every other table call. The other way
   round it deadlocked with the sender's own refresh (a second's stall, now and then a lost line). `sql/chat_lock.test.sql`.

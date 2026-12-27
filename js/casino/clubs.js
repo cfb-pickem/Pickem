@@ -43,3 +43,18 @@ export function worth(room, n, most = 3) {
   if (n >= CLUBS[room].items.at(-1).value * 100) return parts[0];
   return parts.length ? parts.slice(0, most).join(' + ') + (parts.length > most || left > 0 ? ' and change' : '') : `not even one ${CLUBS[room].items[0].one}`;
 }
+
+/** The balance in things: under it on a wide screen, a line of its own across the bar on a phone (tenm.js has the rows), where it's
+ *  as many things as fit on one line. say(most) = the words with at most that many things. */
+let again = null;
+export function showTerms(t, say) {
+  const phone = matchMedia('(max-width:480px)').matches;
+  const home = document.querySelector(phone ? '#cz-casino .cz-hero' : '#cz-casino .cz-bal');
+  if (home && t.parentNode !== home) { if (phone) home.append(t); else document.getElementById('cz-balance').after(t); }
+  for (let most = 3; most > 0; most--) {
+    t.textContent = say(most);
+    if (!phone || t.scrollWidth <= t.clientWidth) break;
+  }
+  if (!again) addEventListener('resize', () => again());
+  again = () => { if (t.isConnected) showTerms(t, say); };
+}

@@ -101,6 +101,7 @@
     .cz-tabbal { display: flex; align-items: center; justify-content: flex-end; padding: 0 .8rem 0 .9rem; border-left: 1px solid var(--cz-line);
       font: 600 1.2rem/1 'Oswald', sans-serif; color: var(--cz-ivory); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .cz-tabbal[hidden] { display: none; }
+    .cz-bal-riding i { font-style: normal; }
     .cz-bal-riding { font-size: .72rem; color: var(--cz-muted); max-width: 9.5rem; margin-left: auto; overflow-wrap: anywhere; }
     @media (max-width: 480px) { .cz-title { font-size: 1.02rem; } .cz-picky { width: 50px; height: 34px; } .cz-bal-num { font-size: 1.2rem; } }
     /* Picky's line changes length every time he talks; on a phone it gets its own
@@ -224,10 +225,11 @@
       body[data-cz-tab] .cz-title { font-size: .8rem; line-height: 1; }
       body[data-cz-tab] .cz-bal-label { display: none; }
       body[data-cz-tab] .cz-bal-num { font-size: 1.55rem; line-height: 1; letter-spacing: .01em; }
-      body[data-cz-tab] .cz-bal-riding { max-width: 4.2rem; line-height: 1.05; text-align: right; }
+      body[data-cz-tab] .cz-bal-riding { max-width: 4.6rem; min-width: 2rem; line-height: 1.05; text-align: right; }
       .cz-tabbal { display: none !important; }
       body[data-cz-tab] .cz-bal-riding { font-size: .62rem; }
       body[data-cz-tab] .cz-bal-riding.is-short { width: min-content; overflow-wrap: normal; }   /* two short lines: the room's name keeps its space */
+      .cz-bal-riding span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cz-bal-riding i { display: none; }
       /* the balance, what's riding and the daily-chest flame share one line */
       body[data-cz-tab] .cz-bal { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; min-width: 0; }
       /* one short line ("Chest", "Day 3") inside the row; the tap area is bigger than it looks */
@@ -266,11 +268,12 @@
       body[data-cz-tab]:not([data-cz-tab="leaderboard"]) .cz-panel:not([hidden]) { padding: .3rem; }
     }
     @media (max-width: 380px) {
-      body[data-cz-tab] .cz-title { font-size: .76rem; letter-spacing: .02em; } body[data-cz-tab] .cz-bal-num { font-size: 1.45rem; }
+      body[data-cz-tab] .cz-title { font-size: .76rem; letter-spacing: .02em; } body[data-cz-tab] .cz-bal-num { font-size: 1.45rem; } body[data-cz-tab] .cz-bal-num.is-long { font-size: 1.2rem; }
     }
     @media (max-width: 350px) {
       body[data-cz-tab] .cz-hero { column-gap: .3rem; }
       body[data-cz-tab] .cz-title { font-size: .7rem; letter-spacing: 0; } body[data-cz-tab] .cz-bal-num { font-size: 1.25rem; }
+      body[data-cz-tab] .cz-bal-num.is-long { font-size: 1rem; } body[data-cz-tab] .cz-bal-riding { font-size: .56rem; } body[data-cz-tab] .cz-bal { gap: .25rem; }
     }
     /* A phone in Safari with its bars showing (iPhone X, 11 Pro, mini: 629 px): one line for
        Picky, so Deal and Spin are on screen too. */

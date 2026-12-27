@@ -15,6 +15,7 @@
 
 import { cinematic, skyline } from './vegas.js';
 import { ITEMS, ITEM_SVG, clubTerms } from './tenmItems.js';
+import { showTerms } from './clubs.js';
 import { travel, land, warm } from './travel.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -170,9 +171,8 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
       terms.id = 'cz-club-terms';
       terms.className = 'tm-terms';
       terms.dataset.testid = 'casino-tenm-terms';
-      document.getElementById('cz-balance')?.after(terms);
     }
-    terms.textContent = clubTerms(casino.balance());
+    showTerms(terms, most => clubTerms(casino.balance(), most));
   } else terms?.remove();
 }
 
@@ -186,7 +186,7 @@ function listen() {
 function onBalance(e) {
   const n = Number(e.detail);
   const t = document.getElementById('cz-club-terms');
-  if (t) t.textContent = clubTerms(n);
+  if (t && document.body.classList.contains('cz-tenm')) showTerms(t, most => clubTerms(n, most));
   if (document.body.classList.contains('cz-tenm') && lastBal !== null && n > lastBal && !reduced()) pour();
   lastBal = n;
 }
@@ -257,8 +257,17 @@ const CSS = `
 .tm-inside small{color:var(--cz-muted,#a29d8e);font-size:.8rem}
 .tm-dealer{flex:0 0 40px;height:60px;display:block}
 .tm-terms{font:500 .7rem/1.2 'Oswald',sans-serif;letter-spacing:.04em;color:var(--cz-muted,#a29d8e);text-align:right;max-width:15rem;font-variant-numeric:tabular-nums}
+@media (max-width:480px){
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-hero{height:80px;grid-template-rows:25px 12px 1fr;grid-template-areas:"picky title bal" "terms terms terms" "says says says"!important}
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-tabs{top:80px}
+  .cz-hero>.tm-terms{grid-area:terms;min-width:0;max-width:none;font-size:.65rem;line-height:9px;margin-top:-1px;letter-spacing:.02em;white-space:nowrap}
+}
+@media (max-width:480px) and (max-height:659px){
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-hero{height:64px;grid-template-rows:26px 14px 1fr;row-gap:0!important}
+  body:is(.cz-tenm,.cz-club100)[data-cz-tab] .cz-tabs{top:64px}
+}
 body.cz-tenm{background:radial-gradient(120% 60% at 50% 0%,#1a2230,#05070b 65%) fixed,#05070b}
-body.cz-tenm .cz-wrap{position:relative;z-index:1;padding-top:clamp(64px,18vw,110px)}
+body.cz-tenm .cz-wrap{position:relative;z-index:1;padding-top:calc(clamp(150px,44vw,240px)*.52)}   /* the whole chandelier, down to its last crystal */
 body.cz-tenm .cz-panel{border-radius:var(--cz-r,10px);padding:.5rem;
   background:radial-gradient(ellipse at 50% 20%,#7a5c16,#4a370c 60%,#2a1f07);border:2px solid rgba(207,239,255,.7);
   box-shadow:inset 0 0 40px rgba(0,0,0,.45)}   /* gold-leaf felt with a crystal rim (the table, not chrome) */

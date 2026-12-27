@@ -1059,8 +1059,9 @@ VIP_FACTS = (
     f"robs the casino joins Evil Picky's Players Club for life (the same automatic {_n(REFILL)} (1k) reload, 'loaned', "
     "he'll be collecting); holding both clubs still pays only once per bankruptcy.",
     f"The $10 Million Club: a members-only penthouse for anyone holding {_n(TENM_AT)} (10M) Picky Bucks. No chips: "
-    "you bet diamonds (100,000 / 100k), gold bars (250k), gold watches (500k), supercar keys (1M), private island "
-    "deeds (5M) and superyachts (10M); the smallest bet is one diamond, there's no max bet and no extra odds. Fall "
+    "you bet diamonds (100,000 / 100k), gold bars (250k), gold watches (500k), supercar keys (1M), AMC shares (2.5M each, "
+    "a joke with a fixed value, not the real stock), private island deeds (5M) and superyachts (10M); the smallest "
+    "bet is one diamond, there's no max bet and no extra odds. Fall "
     "under 10M and the Club quietly shows you out. The first million-crossing coronation ends with a tease of it.",
     "Leaderboard badges: Vegas VIP, Players Club, Evil Picky's, Evil Club, $10M Club.",
 )

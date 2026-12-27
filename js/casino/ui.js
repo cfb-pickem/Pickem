@@ -6,7 +6,7 @@
 // refuses a bet the wallet can't cover, or one over the 50,000 max outside the
 // High Roller Room. The max is shown under every bet picker (.cbet-cap).
 // In the $10 Million Club there are no chips: the picker builds the bet out of
-// diamonds, gold bars, watches, keys, island deeds and superyachts (tenmItems.js),
+// diamonds, gold bars, watches, keys, AMC shares, island deeds and superyachts (tenmItems.js),
 // smallest bet one diamond (100,000), no max.
 // The box remembers the bet the player chose and, whenever the balance moves
 // (a loss, a broke reload, a club reload, page load), shows the most of it they
@@ -39,12 +39,15 @@ const CSS = `
 .cbet :disabled{opacity:.45;cursor:not-allowed}
 .cbet-cap{font:500 .66rem/1 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
 .cbet-input.cbet-flash{outline:2px solid var(--cz-loss,#e07b6e);outline-offset:1px;color:var(--cz-loss,#e07b6e)}
-.cbet-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;width:min(100%,21rem)}
-.cbet-item{display:flex;align-items:center;gap:.3rem;min-height:44px;padding:.2rem .45rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;color:var(--cz-ivory,#efe8d6);
-  font:500 .74rem/1.05 'Oswald',sans-serif;letter-spacing:.04em;text-align:left;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
+/* Two rows: three and three, or with seven things four and then the three big ones. The picture and the value on top, the name under them on one line. */
+.cbet-items{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.35rem;width:min(100%,21rem)}
+.cbet-items .cbet-item{grid-column:span 4;display:grid;grid-template-columns:auto auto;grid-template-rows:22px auto;place-content:center;place-items:center;gap:1px .25rem;min-width:0;min-height:44px;padding:.1rem;border-radius:var(--cz-r-sm,6px);cursor:pointer;color:var(--cz-ivory,#efe8d6);
+  font:500 .62rem/1.15 'Oswald',sans-serif;letter-spacing:0;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));
   background:var(--cz-panel-2,#1a201c)}
-.cbet-item i{flex:0 0 26px;height:26px;display:block}
-.cbet-item small{display:block;font-weight:500;font-size:.62rem;color:var(--cz-muted,#a29d8e);letter-spacing:.06em}
+.cbet-items.is-seven .cbet-item:nth-child(-n+4){grid-column:span 3}
+.cbet-item i{width:22px;height:22px;display:block}
+.cbet-item small{font-size:.74rem;line-height:1;letter-spacing:.02em}
+.cbet-item span{grid-column:1/-1;white-space:nowrap}
 .cbet-item:active{transform:translateY(1px)}
 /* iPhone portrait: two tight rows so the game above and its Deal / Spin still fit one screen */
 @media (max-width:480px){
@@ -58,6 +61,11 @@ const CSS = `
   .cz-vegas .cbet-chips,.cz-evil .cbet-chips{gap:.15rem}
   .cbet-mini,.cbet-chip{position:relative}.cbet-mini::after,.cbet-chip::after{content:"";position:absolute;inset:-3px 0}
   .cbet-cap{font-size:.58rem}
+  .cbet-items .cbet-item{min-height:38px;grid-template-rows:20px auto;row-gap:0}.cbet-item i{width:20px;height:20px}
+}
+@media (max-width:350px){
+  .cbet-items{gap:.2rem}.cbet-items .cbet-item{font-size:.56rem;grid-template-rows:18px auto;column-gap:.15rem}
+  .cbet-item i{width:18px;height:18px}.cbet-item small{font-size:.66rem;letter-spacing:0}
 }
 `;
 
@@ -132,8 +140,8 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
         ${!rebet || club ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
         <button type="button" class="cbet-mini" data-act="max" data-testid="${testid}-max">Max</button>
       </div>
-      ${club ? `<div class="cbet-items" data-testid="${testid}-items">
-        ${club.items.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add a ${it.one} (${fmt(it.value)})"><i>${club.svg[it.key]}</i><span>${it.one}<small>${it.short}</small></span></button>`).join('')}
+      ${club ? `<div class="cbet-items${club.items.length > 6 ? ' is-seven' : ''}" data-testid="${testid}-items">
+        ${club.items.map(it => `<button type="button" class="cbet-chip cbet-item" data-v="${it.value}" aria-label="Add 1 ${it.one} (${fmt(it.value)})"><i>${club.svg[it.key]}</i><small>${it.short}</small><span>${it.chip || it.one}</span></button>`).join('')}
       </div>` : `<div class="cbet-chips">
         ${chipButtons(chipRoom, chipBy)}
         ${rebet ? '<button type="button" class="cbet-mini" data-act="clear">Clear</button>' : ''}
@@ -235,3 +243,6 @@ export function betInput(el, casino, { min = 1, initial = 100, testid = 'bet', n
 export function fmt(n) {
   return Number(n || 0).toLocaleString('en-US');
 }
+
+/** "+500 riding at blackjack" for the room bar. A phone shows two short lines: the amount, "at blackjack". */
+export const ridingHtml = (n, where) => `<span>+${fmt(n)}</span> <span><i>riding </i>at ${where.join(', ')}</span>`;

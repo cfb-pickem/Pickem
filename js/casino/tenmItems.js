@@ -17,24 +17,28 @@ export const ITEM_SVG = {
   deed: g(`<rect x="6" y="6" width="28" height="28" rx="3" fill="#f5ecd9" stroke="#a16207"/><path d="M10 28 Q20 24 30 28" fill="none" stroke="#38bdf8" stroke-width="2"/>
     <path d="M20 26 Q19 18 22 12" fill="none" stroke="#7c5a3a" stroke-width="2"/><path d="M22 12 Q16 10 13 13 M22 12 Q27 9 29 13 M22 12 Q22 7 25 7" fill="none" stroke="#16a34a" stroke-width="2"/>
     <circle cx="28" cy="10" r="2" fill="#facc15"/>`),
+  // a tub of popcorn
+  amc: g(`<g fill="#fde68a" stroke="#d9a520" stroke-width=".8"><circle cx="11" cy="14" r="4.5"/><circle cx="29" cy="14" r="4.5"/><circle cx="17" cy="9" r="5"/><circle cx="24" cy="9" r="5"/><circle cx="20" cy="14" r="5"/></g>
+    <path d="M8 16 L32 16 L28.5 37 L11.5 37 Z" fill="#f8fafc" stroke="#991b1b" stroke-width="1.2"/><path d="M12.8 16 L17.6 16 L18.4 37 L15 37 Z M22.4 16 L27.2 16 L25 37 L21.6 37 Z" fill="#dc2626"/>`),
   yacht: g(`<path d="M3 24 L37 24 L32 32 L8 32 Z" fill="#f8fafc" stroke="#94a3b8"/><path d="M10 24 L12 17 L28 17 L31 24 Z" fill="#e2e8f0" stroke="#94a3b8"/>
     <path d="M14 17 L16 12 L25 12 L26 17 Z" fill="#cbd5e1"/><path d="M13 21 L28 21" stroke="#0ea5e9" stroke-width="2"/><path d="M2 35 Q8 33 14 35 Q20 37 26 35 Q32 33 38 35" fill="none" stroke="#38bdf8" stroke-width="1.5"/>`),
 };
 
-// Smallest first. one/many name the thing in the balance line.
+// Smallest first. one/many name the thing in the balance line, chip on its button (one, when there's no chip).
 export const ITEMS = [
   { key: 'diamond', value: 100000, one: 'diamond', many: 'diamonds', short: '100K' },
   { key: 'bar', value: 250000, one: 'gold bar', many: 'gold bars', short: '250K' },
   { key: 'watch', value: 500000, one: 'gold watch', many: 'gold watches', short: '500K' },
   { key: 'key', value: 1000000, one: 'supercar key', many: 'supercar keys', short: '1M' },
-  { key: 'deed', value: 5000000, one: 'private island deed', many: 'private island deeds', short: '5M' },
+  { key: 'amc', value: 2500000, one: 'AMC share', many: 'AMC shares', chip: 'AMC shares', short: '2.5M' },   // a joke with a fixed value: no live price, ever
+  { key: 'deed', value: 5000000, one: 'private island deed', many: 'private island deeds', chip: 'island deed', short: '5M' },
   { key: 'yacht', value: 10000000, one: 'superyacht', many: 'superyachts', short: '10M' },
 ];
 
 export const TENM_MIN = 100000;
 
-// "1 superyacht + 4 supercar keys + 1 gold bar" (the biggest three, then "and change").
-export function clubTerms(n) {
+// "1 superyacht + 4 supercar keys + 1 gold bar" (the biggest three, then "and change"; fewer on a narrow bar).
+export function clubTerms(n, most = 3) {
   let left = Math.max(0, Math.floor(Number(n) || 0));
   const parts = [];
   for (const it of [...ITEMS].reverse()) {
@@ -42,5 +46,5 @@ export function clubTerms(n) {
     if (k > 0) { parts.push(`${k.toLocaleString('en-US')} ${k === 1 ? it.one : it.many}`); left -= k * it.value; }
   }
   if (!parts.length) return 'not even one diamond';
-  return parts.slice(0, 3).join(' + ') + (parts.length > 3 || left > 0 ? ' and change' : '');
+  return parts.slice(0, most).join(' + ') + (parts.length > most || left > 0 ? ' and change' : '');
 }

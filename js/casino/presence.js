@@ -87,7 +87,7 @@ const CSS = `
   .cz-hero.has-here .cz-title i{display:none}
   .cz-hero.has-here .cz-title{align-self:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* under the room's name or the bowl score, one short line each: the row is 26 to 28 px tall, too short for faces */
-  .cz-hero .cz-here{grid-area:title;align-self:end;justify-self:start;min-width:0;min-height:0;line-height:12px}
+  .cz-hero .cz-here{grid-area:title;align-self:end;justify-self:start;min-width:max-content;min-height:0;line-height:12px}
   .cz-hero .czh-avs{display:none}
   body[data-cz-tab] .cz-hero.has-here .cz-title{font-size:.78rem;padding-top:1px}
 }

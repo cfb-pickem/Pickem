@@ -69,7 +69,7 @@ body.cz-high{background-color:#14030a;background-image:${NOISE},radial-gradient(
   background:linear-gradient(90deg,rgba(0,0,0,.5),transparent 40%,rgba(0,0,0,.35)),${FOLDS};box-shadow:0 0 26px rgba(0,0,0,.7)}
 .chh-drape.l{left:0;border-right:3px solid #b8892b}
 .chh-drape.r{right:0;border-left:3px solid #b8892b}
-body.cz-high .cz-wrap{position:relative;padding-top:clamp(70px,20vw,118px)}
+body.cz-high .cz-wrap{position:relative;padding-top:calc(clamp(150px,44vw,240px)*.6)}   /* the whole chandelier */
 .chh-chandelier{position:absolute;top:-.4rem;left:50%;width:clamp(150px,44vw,240px);aspect-ratio:240/150;transform:translateX(-50%);pointer-events:none;z-index:1;
   filter:drop-shadow(0 0 14px rgba(255,214,120,.55))}   /* the chandelier's own light (art) */
 .chh-glow{position:absolute;top:0;left:50%;width:min(130vw,820px);height:min(90vw,520px);transform:translateX(-50%);pointer-events:none;z-index:0;

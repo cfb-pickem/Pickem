@@ -45,8 +45,11 @@ const STYLE = `
 .czc-btn svg{width:18px;height:18px}
 .czc-btn.czc-float{position:fixed;float:none;right:max(.5rem,env(safe-area-inset-right));top:max(4rem,env(safe-area-inset-top));z-index:56;box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
 .czc-btn.czc-peek{position:fixed;float:none;margin:0;z-index:56;transform:translate(-50%,-50%);border-color:transparent;background:none}
-.czc-peek::before{content:"";position:absolute;inset:4px;z-index:-1;border-radius:50%;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel,#131815)}   /* 44px to tap, smaller to look at: clear of Picky's line */
-.czc-peek .czc-badge{top:0}
+.czc-peek::before{content:"";position:absolute;inset:10px;z-index:-1;border-radius:50%;border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-panel,#131815)}   /* 44px to tap, smaller to look at: in the balance's row, clear of Picky and his line */
+.czc-peek svg{width:15px;height:15px}
+.czc-peek .czc-badge{top:3px;right:3px}
+.cz-hero.has-peek .cz-picky{margin-left:34px}   /* Picky moves over for it */
+@media (max-width:350px){.cz-hero.has-peek .czs-flame{display:none!important}}
 .chr-top .czc-btn{margin:0 .5rem 0 auto}                   /* next to Leave, not adrift mid-bar */
 .czc-btn[aria-expanded="true"]{background:var(--cz-brass,#c9a24a);border-color:var(--cz-brass,#c9a24a);color:#17130a}
 .czc-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:var(--cz-brass,#c9a24a);color:#17130a;
@@ -264,12 +267,13 @@ export function openChat(tableId, poke = () => {}, game = '', live = () => false
   }
   // the button itself is under the sticky tabs: a copy where nothing is tapped
   function paintPeek() {
-    const home = btn.getBoundingClientRect(), at = document.querySelector('.cz-hero .cz-picky')?.getBoundingClientRect();
+    const hero = document.querySelector('.cz-hero'), face = hero?.querySelector('.cz-picky'), home = btn.getBoundingClientRect(), at = hero?.getBoundingClientRect();
     const under = document.querySelector('.cz-tabs')?.getBoundingClientRect().bottom || 0;
-    peek.hidden = shown || !sheet.matches || !home.width || !at?.width || at.top < 0 || home.top + home.height / 2 > under;
+    peek.hidden = shown || !sheet.matches || !home.width || !face?.offsetWidth || at.top < -2 || home.top + home.height / 2 > under;
+    hero?.classList.toggle('has-peek', !peek.hidden);
     if (peek.hidden) return;
-    peek.style.left = `${at.left + at.width / 2}px`;
-    peek.style.top = `${Math.max(24, at.top + at.height / 2)}px`;
+    peek.style.left = `${at.left + hero.clientLeft + face.offsetLeft - 20}px`;   // offsets, not his box: he bobs when he talks
+    peek.style.top = `${at.top + hero.clientTop + face.offsetTop + face.offsetHeight / 2}px`;
   }
   function paintClock() {
     const t = (shown && CLOCKS[game]?.()) || '', mine = !!(shown && TURNS[game]?.());
@@ -663,6 +667,7 @@ export function openChat(tableId, poke = () => {}, game = '', live = () => false
       bubbles.clear();
       btn.remove();
       peek.remove();
+      document.querySelector('.cz-hero')?.classList.remove('has-peek');
       scrim.remove();
       panel.remove();
     },

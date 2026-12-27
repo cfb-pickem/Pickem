@@ -7,7 +7,7 @@
 
 import { supabase } from '../supabaseClient.js';
 import { trail } from '../bugTrail.js';
-import { betInput, fmt } from './ui.js';
+import { betInput, fmt, ridingHtml } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
 import { vipUpdate, vipHolding } from './vegas.js';
@@ -219,7 +219,7 @@ function showBalance(n) {
   }
   const was = state.balance;
   state.balance = n;
-  if (el) { el.textContent = fmt(n); rollBalance(el, state.balShown ? was : n, n); state.balShown = true; }
+  if (el) { el.textContent = fmt(n); el.classList.toggle('is-long', n >= 1e8); rollBalance(el, state.balShown ? was : n, n); state.balShown = true; }
   const mini = $('cz-tabbal');
   if (mini) mini.textContent = fmt(n);
   lordText();
@@ -281,7 +281,8 @@ function showRiding(r) {
   const bets = state.riding > 0 && state.tickets >= state.riding;
   el.classList.toggle('is-short', bets || !where.length);
   if (bets) { state.rideGames.clear(); el.textContent = `+${fmt(state.riding)} in bets`; return; }
-  el.textContent = !state.riding ? '' : where.length ? `+${fmt(state.riding)} riding at ${where.join(', ')}` : `+${fmt(state.riding)} riding`;
+  if (state.riding && where.length) el.innerHTML = ridingHtml(state.riding, where);
+  else el.textContent = state.riding ? `+${fmt(state.riding)} riding` : '';
 }
 
 // THE BROKE CHECK. Only at exactly zero with nothing riding on a table or an
