@@ -427,6 +427,14 @@ balance that rolls. No chat-bubble spam, no sound.
   dealer everywhere, faces + stacks, ring + dealer names you, identical result line,
   +/- floats, shift change, chat still opens, no page errors), `layout.mjs`.
 
+### The shoe as a chapter (2026-12-26, `blackjack.js`, display only)
+
+- Solo, the top bar says what this shoe has done for me: net and won-lost-pushed ("This shoe +400, 4-0-0"), kept in sessionStorage, and the
+  shuffle sums it up. A run of wins shows from three and the dealer remarks at 5, 7 and 10 (`casino:bjrun`). A push leaves a run alone. Losing runs are never counted or mentioned.
+- A solo double lands face down for half a second before it turns, whatever the card is. Shared tables don't (everybody's clock is running).
+- The sound button is the slots' one (same setting). About ten lines per outcome, none twice in a shoe. The rules show the side bets' house edge.
+- Tests: `node tools/casino/e2e/bj-table.mjs local`, `node --test tools/casino/blackjack.test.mjs`.
+
 ## Picky's Casino Las Vegas, the Players Clubs, the heist, Evil Picky's Casino (migration 20261212130000)
 
 All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 100,000, `gift` 50,000,
