@@ -42,7 +42,7 @@ let n = 0, me;
 const answer = async (q, path, b) => {
   const p = path.replace(/^\/v1\/shops\/777/, ''), m = q.method; let x;
   if (path === '/v1/shops.json') return [{ id: 777, title: 'Made-up', sales_channel: how.channel || 'pop-up store' }];
-  if (x = path.match(/blueprints\/(\d+)\//)) return { variants: variants.map(v => ({ ...v, placeholders: [{ position: x[1] === '1447' ? 'front_embroidery' : 'front', decoration_method: x[1] === '1447' ? 'embroidery' : 'dtg', width: area[x[1]][0], height: area[x[1]][1] }] })) };
+  if (x = path.match(/blueprints\/(\d+)\//)) return { variants: variants.map(v => ({ ...v, placeholders: [...(x[1] === '1447' ? [{ position: 'front_dtf', decoration_method: 'dtf', width: 1500, height: 600 }] : []), { position: 'front', decoration_method: x[1] === '1447' ? 'embroidery' : 'dtg', width: area[x[1]][0], height: area[x[1]][1] }] })) };
   if (path === '/v1/uploads/images.json') return { id: `img${++n}` };
   if (p.startsWith('/products.json')) {
     if (m === 'GET') return { data: shop.products };
@@ -120,6 +120,7 @@ try {
   ok(sql("select string_agg(id || ' ' || split_part(img, '=', 2), ', ' order by id) from casino_store_items where id in ('mug', 'shirt')") === 'mug left, shirt front', 'the mug shows the side with the art on it');
   const tee = shop.products[0], p = t => tee.variants.find(v => t.test(v.title)).price; ok(p(/ S$/) === 2200 && p(/ 3XL$/) === 2500, 'the big sizes carry what they cost');
   ok(tee.print_areas.length === 1 && tee.print_areas[0].variant_ids.length === 6 && shop.products[1].print_areas[0].placeholders[0].images.length === 2, 'six shirts share a print, the mug has it on both sides');
+  ok(shop.products.filter(p => p.blueprint_id === 1447).every(p => p.print_areas.every(z => z.placeholders.every(h => h.decoration_method === 'embroidery'))), 'a hat is stitched, not a heat transfer');
   ok(!/secret|token/i.test(r.t) && !r.t.includes(shop.hooks[0].secret), 'and no key in what it says');
   ok(sql("select count(*) from zz_store where o->>'status' <> 'canceled'") === '0' || !!process.env.STORE_ITEMS === false && sql("select count(*) from zz_store where o->>'status' <> 'canceled'") === '1', 'no test order left standing but the one nobody could cancel');
   ok(sql('select count(*) from casino_lounge_passes') === '0', 'and no test order gave a pass');
