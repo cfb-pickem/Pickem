@@ -1513,7 +1513,7 @@ Four switches, `tools/casino/tiers.sh status | on|off tax|prizes|tower|ladder`: 
 
 **Where it stands (12-27, 2:00 AM Central): all four are live and on.** Migrations on both databases, checked on the live site with one throwaway player (`e2e/tiers-smoke.mjs prod`).
 - Finished: Tax the Rich, both clubs' new rooms (penthouse, throne room), the ladder, Picky Tower, the prize windows.
-- The tax pop-up is waiting for Chuck P and Ackbar (both over 10,000,000 when it went on, neither had seen it at 2:00 AM). **Nobody has been billed.** The first real charge is the first 5 AM Central
+- The tax pop-up is waiting for Chuck P and Ackbar (both over 10,000,000 when it went on, neither had seen it at 5:03 AM). **Nobody has been billed**: the 5 AM run on 12-27 went through and took nothing, as it should. The first real charge is the first 5 AM Central
   at least 24 hours after each one's pop-up: seen on Sunday 12-27 after 5 AM means **Tuesday 12-29, 5 AM**, 500,000 each. Ackbar has 49,655 to spare: under 10,000,000 at that moment and he isn't billed.
 - Not proven on production, only on test copies: a real 5 AM charge, a real prize win, and being inside the clubs (that would take somebody's real money or login).
 - Known and small: on a short phone (Safari's bars showing) Deal in the two club rooms is about 45 px under the screen, as it was before this; `adv-money.mjs` hasn't been told about newer functions and fails on that list everywhere.
