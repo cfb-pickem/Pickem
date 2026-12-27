@@ -9,4 +9,4 @@ export const LADDER = {
 /** Pure: which of the three a blackjack table is playing, from the rules the server sent for this hand (or the next one). */
 export const tableLevel = r => (!r || r.s17 !== false ? 'main' : r.surrender === false ? 'club100' : 'tenm');
 /** Pure: the line on the felt, before anybody bets. Empty on the main floor's rules. */
-export const feltLine = r => { const l = tableLevel(r); return l === 'main' ? '' : `Club rules: ${LADDER[l].rule.toLowerCase().replace('. no', ', no')}. House edge ${LADDER[l].edge}% (main floor ${LADDER.main.edge}%)`; };
+export const feltLine = r => { const l = tableLevel(r); return l === 'main' ? '' : `Club rules: ${LADDER[l].rule.toLowerCase().replace('. no', ', no')}. House edge ${LADDER[l].edge}%, main floor ${LADDER.main.edge}%`; };

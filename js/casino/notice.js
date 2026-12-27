@@ -62,7 +62,7 @@ const CSS = `
 .czn-amt:empty{display:none}
 .czn[data-tier]{border-color:var(--tier-lo);background:linear-gradient(178deg,var(--tier-hi) 0 5%,var(--tier) 40%);color:var(--tier-ink)}
 .czn[data-tier] .czn-text{font:600 .88rem/1.2 'Oswald',sans-serif;letter-spacing:.03em}
-.czn[data-tier] .czn-x{color:inherit}
+.czn[data-tier] :is(.czn-x,.czn-more){color:inherit}
 .czn-more,.czn-clock{flex:none;height:22px;padding:0 .4rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line,rgba(233,222,193,.14));background:none;
   color:var(--cz-ivory,#efe8d6);font:500 .66rem/20px 'Oswald',sans-serif;letter-spacing:.04em;white-space:nowrap;cursor:pointer}
 .czn-clock{cursor:default;color:var(--cz-brass-hi,#dfbd6e);font-variant-numeric:tabular-nums}

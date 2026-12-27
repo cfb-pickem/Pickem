@@ -11,6 +11,8 @@ import { CLUBS, worth } from './clubs.js';
 import { TEASE, ROYAL, draw } from './palaceLines.js';
 import { travel, land } from './travel.js';
 import { till } from './hold.js';
+import { LADDER } from './ladder.js';
+import { ranks } from './rank.js';
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -100,13 +102,13 @@ export function palaceUpdate(d, casino, { settled = false } = {}) {
     setTimeout(() => land('club100', to), 2600);
   }
   was = d.room;
-  const bar = document.getElementById('cz-room'), key = [d.room, c?.open, c?.no, c?.members?.length, ls.get(HUSH)].join('|');
+  const bar = document.getElementById('cz-room'), key = [d.room, ranks()?.ladder, c?.open, c?.no, c?.members?.length, ls.get(HUSH)].join('|');
   if (bar && key !== drawn) {
     drawn = key;
     document.getElementById('cz-club100-door')?.remove();
     if (inside) {
       bar.innerHTML = `<div class="cpl-in" data-testid="casino-club100-inside"><div class="cpl-pic">${hall('cplB', 390, 190, `<g transform="translate(262 72) scale(.92)">${HOST}</g>`)}</div>
-        <div class="cpl-bar"><div><h2>${NAME}</h2><small>${c?.no ? `Member No. ${fmt(c.no)}. ` : ''}No max bet. The smallest is a castle (1,000,000). Same odds as every other room.</small></div>
+        <div class="cpl-bar"><div><h2>${NAME}</h2><small>${c?.no ? `Member No. ${fmt(c.no)}. ` : ''}No max bet. The smallest is a castle (1,000,000). The cards, reels and wheels are the ones everybody gets.${ranks()?.ladder ? ` At your own blackjack table: ${LADDER.club100.rule.toLowerCase().replace('. no', ', no')}.` : ''}</small></div>
         <button type="button" class="chh-out" data-testid="casino-club100-leave">Main floor</button></div><div id="cz-club100-games" hidden></div></div>`;
       const out = bar.querySelector('.chh-out');
       out.addEventListener('click', async () => { out.disabled = true; try { await travel('club100', 'main', () => casino.rpc('casino_room', { p_room: 'main' })); } catch (e) { out.disabled = false; casino.toast('Finish your hand first.'); } });
@@ -124,8 +126,8 @@ export function palaceUpdate(d, casino, { settled = false } = {}) {
   }
   let t = document.getElementById('cz-club-terms');
   if (inside) {
-    if (!t) { t = document.createElement('div'); t.id = 'cz-club-terms'; t.className = 'tm-terms is-100'; t.dataset.testid = 'casino-club100-terms'; document.getElementById('cz-balance')?.after(t); }
-    t.textContent = worth('club100', casino.balance(), 2);
+    if (!t) { t = document.createElement('div'); t.id = 'cz-club-terms'; t.className = 'tm-terms is-100'; t.dataset.testid = 'casino-club100-terms'; (document.querySelector('.cpl-in .cpl-bar > div') || bar)?.append(t); }
+    t.textContent = `In here you're worth ${worth('club100', casino.balance(), 2)}`;
   }
   talk();
 }
@@ -151,7 +153,7 @@ function listen(casino) {
   document.addEventListener('casino:balance', e => {
     const n = Number(e.detail), t = document.getElementById('cz-club-terms');
     if (stung(lastBal, n)) sting = Date.now();
-    if (document.body.classList.contains('cz-club100')) { if (t) t.textContent = worth('club100', n, 2); if (n > lastBal && !still()) liftoff(); }
+    if (document.body.classList.contains('cz-club100')) { if (t) t.textContent = `In here you're worth ${worth('club100', n, 2)}`; if (n > lastBal && !still()) liftoff(); }
     lastBal = n;
   });
 }
@@ -189,7 +191,7 @@ body.cz-club100 .cz-panel>:first-child{background:radial-gradient(ellipse at 50%
 body.cz-club100 .cbj{--felt:#3f2270}
 body.cz-club100 :is(.cbj-table,.crl-felt,.ccr-felt){background:radial-gradient(ellipse 58% 42% at 50% 0%,rgba(255,255,255,.2),rgba(255,255,255,0) 72%),radial-gradient(ellipse at 50% 30%,#6b3fae 0%,#472579 45%,#2a1350 100%)}
 body.cz-club100 .cbj-table::after{border-bottom-color:#d9d6e3;box-shadow:0 2px 0 #8d879c,0 6px 10px rgba(0,0,0,.45)}
-#cz-club-terms.is-100{max-height:2.4em;overflow:hidden}
+#cz-club-terms.is-100{margin-top:.35rem;color:#d9d6e3}
 @media (max-width:430px){body.cz-club100 .cz-panel{border-width:6px;padding:0}}
 body.cz-club100 .cz-tab[aria-selected="true"]{border-bottom-color:#e6e4ec}
 @media (min-width:900px){body.cz-club100::before,body.cz-club100::after{content:"";position:fixed;top:0;bottom:0;width:54px;background:linear-gradient(90deg,rgba(60,54,84,.75),transparent 40%,transparent 60%,rgba(60,54,84,.8)),repeating-linear-gradient(90deg,#f1eff6 0 9px,#c3bed2 9px 12px)}body.cz-club100::before{left:10px}body.cz-club100::after{right:10px}}

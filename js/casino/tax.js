@@ -28,15 +28,15 @@ export function words(n, v = {}) {
   if (n.kind === 'under') return {
     kicker: `What the ${CLUB.tenm} costs now`, rate,
     body: `Anybody worth ${at} or more now pays Picky ${rate} a day, straight off their balance, for income equality.`,
-    rows: [['You today', `Under ${at}. Nothing is being taken`], ['Get back over it', 'And you see this again first, then it starts'], ['Who gets the money', 'Nobody. That\'s the equality']], ok: 'Good to know' };
+    rows: [['You today', `Under ${at}. Nothing is being taken`], ['Get back over it', 'And you see this again first, then it starts'], ['Who gets it', 'Nobody. That\'s the equality']], ok: 'Good to know' };
   return {
     kicker: `${n.back ? 'Back in' : n.new ? 'New in' : 'Welcome to'} the ${CLUB[n.tier]}`, rate,
     body: `As long as you're worth ${at} or more, I'm taking ${rate} out of your balance every day, whether you show up or not. For income equality.${top ? ` It replaces the ${fmt(t.tenm)} you were paying downstairs.` : ''}`,
-    rows: [['First bill', `${dayName(n.first)}, 5 AM Central`], ['It stops', `When you're under ${at}`], ['He can\'t touch', `A live bet, or your last ${fmt(t.keep)}`], ['Who gets the money', 'Nobody. That\'s the equality']],
+    rows: [['First bill', `${dayName(n.first)}, 5 AM Central`], ['It stops', `When you're under ${at}`], ['I won\'t touch', `A live bet, or your last ${fmt(t.keep)}`], ['Who gets it', 'Nobody. That\'s the equality']],
     level: level(n.tier, v), ok: 'Fine. Take it' };
 }
 /** Pure: the note afterwards. */
-export const billLine = b => (b.days > 1 ? `Picky collected ${fmt(b.amount)} while you were out: ${b.days} days of Tax the Rich` : `Picky collected ${fmt(b.amount)}${b.today ? ' this morning' : ''}. Income equality`);
+export const billLine = b => (b.days > 1 ? `Picky collected ${fmt(b.amount)}: ${b.days} days of tax` : `Picky collected ${fmt(b.amount)}${b.today ? ' this morning' : ''}`);
 
 // Picky, on tax business: the visor, the little glasses, the pencil
 const TAXMAN = `<svg viewBox="0 -6 120 82" aria-hidden="true"><ellipse cx="60" cy="42" rx="52" ry="28" fill="#8B4A1C" stroke="#2b1709" stroke-width="2.500"/><path d="M12 36Q30 20 60 18" stroke="#b9743a" stroke-width="5" opacity=".45" fill="none" stroke-linecap="round"/>
@@ -67,7 +67,7 @@ const CSS = `
 .tx-p.is-100{box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 0 3px #d9d6e3,0 0 0 7px #4b2a78}
 @media (max-width:359px){.tx-h h2{font-size:1.7rem}.tx-h svg{width:4.2rem}}
 `;
-const BUSY = '.cv-cine,.czt,.cv-modal,.cv-hold,.cpu,.pz-bg,.pz-win,.pt-sheet,.tm-modal,.cz-modal:not([hidden])';
+const BUSY = '.cv-cine,.czt,.cv-modal,.cv-hold,.cpu,.pz-bg,.pz-win,.pt-bg,.tm-modal,.cz-modal:not([hidden])';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let showing = false;
 const shown = new Set();   // on this page: an answer that was already on its way doesn't open it twice

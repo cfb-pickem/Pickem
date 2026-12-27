@@ -10,6 +10,7 @@ import { every, BACKGROUND_MS } from './pulse.js';
 import { afterReveal } from './hold.js';
 import { face } from './live.js';
 import { startTax } from './tax.js';
+import { LADDER } from './ladder.js';
 import { ranks, loadRanks, plate, itemImg, TIERS } from './rank.js';
 import { turntable, openPrize, startPrizes, title } from './prizes.js';
 
@@ -83,6 +84,8 @@ const CSS = `
 .pt-bg{position:fixed;inset:0;z-index:400;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,6,8,.7)}
 .pt-sh{width:min(100%,30rem);max-height:86vh;overflow:auto;padding:1rem 1rem calc(env(safe-area-inset-bottom) + 1rem);border-radius:14px 14px 0 0;background:var(--cz-panel,#131815);color:var(--cz-ivory,#efe8d6);border-top:3px solid var(--tier,var(--cz-brass,#c9a24a))}
 .pt-sh h2{margin:0;font:600 1.35rem/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--tier,var(--cz-ivory,#efe8d6))}
+.pt-sh p.pt-hard{margin:1rem 0 0;font:500 .74rem 'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
+.pt-sh .pt-hard+ul{margin-top:.2rem}
 .pt-sh .pt-far{margin:.35rem 0 0;font-size:.95rem}
 .pt-sh ul{margin:.7rem 0 0;padding:0;list-style:none;font-size:.92rem;line-height:1.35}
 .pt-sh li{padding:.45rem 0;border-top:1px solid var(--cz-line,rgba(233,222,193,.14))}
@@ -101,6 +104,13 @@ const lights = () => document.querySelectorAll('#cz-tower .pt-p').forEach(p => p
 function person(p, v, i) {
   const own = (v.shelf || []).filter(s => s.owner === p.name);
   return `<span class="pt-p${p.me ? ' is-me' : ''}" data-name="${esc(p.name)}"${own.length ? ` style="--own:${Math.min(2, own.length)}"` : ''}><span class="pt-n">${plate(p.name, { items: false })}</span>${face(p.name)}<i></i>${own.length ? `<span class="pt-own">${own.slice(-3).map(s => `<img src="${itemImg(s.item, true)}" data-item="${s.item}" alt="">`).join('')}</span>` : ''}</span>`;
+}
+/** Pure: what's harder up there (docs/casino.md, "The ladder"): the day's tax and the dealer's rule. */
+export function costs(k, v) {
+  const out = [];
+  if (v.tax?.[k]) out.push(`Tax the Rich: Picky takes ${fmt(v.tax[k])} a day off your balance, for income equality`);
+  if (v.ladder && LADDER[k]?.rule) out.push(`${LADDER[k].rule.replace('. N', ', n')} at your own blackjack table. House edge ${LADDER[k].edge}%, not ${LADDER.main.edge}%`);
+  return out;
 }
 const LIMIT = { club100: 3, tenm: 3, vegas: 5, main: 3, evil: 5 };   // names fit up to here, then it's faces
 function floorHtml(k, ps, v) {
@@ -123,7 +133,7 @@ function draw() {
   st.key = key;
   st.spins.forEach(s => s.stop());
   const fl = byFloor(v.tower ? v.people : []), me = v.people?.find(p => p.me), lord = v.people?.find(p => p.lord), win = v.prizes ? v.windows : null;
-  const street = win && v.shelf.find(s => s.item === win.street), sh = AT.shaft;
+  const club = ['tenm', 'club100'].includes(st.casino?.room?.()), street = win && v.shelf.find(s => s.item === (club ? win.club : win.street)), sh = AT.shaft;
   const carAt = k => { const f = AT.floors[k]; return `top:${pc(f.br[1] - 0.074)}`; };
   el.innerHTML = `<div class="pt pt-sky" style="--ar:${AT.w}/${AT.h}"><img class="pt-b" src="${url('tower.webp')}" alt="Picky Tower with its front off, a casino on every floor" width="${AT.w}" height="${AT.h}">
     ${fl.club100.length ? `<img class="pt-b" src="${url('lit.webp')}" alt="" style="clip-path:inset(${pc(AT.floors.club100.tl[1])} 0 ${pc(1 - AT.floors.club100.br[1])} 0)">` : ''}
@@ -132,7 +142,7 @@ function draw() {
     ${me && v.tower ? `<span class="pt-car" data-testid="tower-car" style="left:${pc(sh.x0 + 0.006)};width:${pc(sh.x1 - sh.x0 - 0.012)};height:7%;${carAt(me.floor)}"></span>` : ''}
     ${['street', 'club'].map(w => (win ? `<button type="button" class="pt-w" data-win="${w}" data-item="${win[w]}" data-testid="tower-window-${w}" aria-label="${esc(`In the window: ${v.shelf.find(s => s.item === win[w]).name}`)}" style="left:${pc(AT.stands[w][0])};top:${pc(AT.stands[w][1] + 0.018)};width:${pc(STAND_W[w])};aspect-ratio:1"><canvas aria-hidden="true"></canvas></button>`
       : w === 'street' ? `<span class="pt-shut" style="left:${pc(AT.stands.street[0] - 0.15)};width:30%;top:${pc(AT.floors.main.tl[1])};height:3.6%">Closed</span>` : '')).join('')}</div>
-    ${street ? `<button type="button" class="pt-line" data-testid="tower-line"><span><b>${esc(title(street.name))}</b><br>${v.today ? "You've won your prize for today. The next shot is tomorrow." : `Any hand, spin or roll of ${fmt(v.min)} or more has a 1 in ${fmt(v.odds)} shot at it.`}</span></button>` : ''}`;
+    ${street ? `<button type="button" class="pt-line" data-testid="tower-line" data-item="${street.item}"><span><b>${esc(title(street.name))}</b><br>${v.today ? "You've won your prize for today. The next shot is tomorrow." : `Any hand, spin or roll ${club ? 'in here' : `of ${fmt(v.min)} or more`} has a 1 in ${fmt(v.odds)} shot at it.`}</span></button>` : ''}`;
   st.spins = [...el.querySelectorAll('.pt-w')].map(w => turntable(w.querySelector('canvas'), w.dataset.item, { small: true }));
   lights();
   if (me && v.tower) ride(el, me.floor);
@@ -158,6 +168,7 @@ function openFloor(k) {
     <p class="pt-far" data-testid="tower-far">${there ? 'This is your floor.' : k === 'evil' ? 'Nobody asks to go down there.' : away ? `Opens at ${fmt(TIERS[k].at)}. You're ${fmt(away)} away.` : 'You can walk right in.'}</p>
     ${ps.length ? `<div class="pt-who">${ps.map(p => `<span>${plate(p.name)}</span>`).join('')}</div>` : ''}
     <ul>${f.gets.map(g => `<li>${esc(g)}</li>`).join('')}</ul>
+    ${costs(k, v).length ? `<p class="pt-hard">A little harder up here</p><ul data-testid="tower-costs">${costs(k, v).map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
     ${door ? '<button type="button" class="is-go" data-go data-testid="tower-go">Go in</button>' : ''}${club ? `<button type="button" data-prize="${club.item}">See ${esc(club.name)}</button>` : ''}
     <button type="button" data-x data-testid="tower-close">Close</button></div>`;
   const was = document.activeElement, bye = () => { w.remove(); was?.focus?.({ preventScroll: true }); };
@@ -191,7 +202,7 @@ export function startTower(casino) {
   el.addEventListener('click', e => {
     const w = e.target.closest('.pt-w'), f = e.target.closest('.pt-f');
     if (w) openPrize(w.dataset.item);
-    else if (e.target.closest('.pt-line')) openPrize(ranks().windows.street);
+    else if (e.target.closest('.pt-line')) openPrize(e.target.closest('.pt-line').dataset.item);
     else if (f) openFloor(f.dataset.floor);
   });
   let at = 0;

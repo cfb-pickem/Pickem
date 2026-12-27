@@ -480,7 +480,7 @@ export function startPresence(casino, { openTab }) {
     walked.add(p.name);
     try { sessionStorage.setItem(walkKey, JSON.stringify([...walked])); } catch (_) { /* private mode */ }
     const t = tierOf(p.name);   // the big money gets announced (rank.js)
-    casino.notify(t && t !== 'vegas' ? { key: `walkin:${p.name}`, text: `${p.name} just walked in. ${TIERS[t].name}`, tier: t, ttl: 4500 }
+    casino.notify(t && t !== 'vegas' ? { key: `walkin:${p.name}`, text: `${t === 'club100' ? '$100M' : '$10M'} Club: ${p.name} just walked in`, tier: t, ttl: 4500 }
       : { key: `walkin:${p.name}`, text: `${p.name} just walked in`, ttl: 2600 });
   }
   async function connect() {

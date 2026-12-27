@@ -709,8 +709,8 @@ export default function mount(el, casino) {
         </div>
         <div class="cbj-result" data-testid="bj-result"></div>
         <div class="cbj-msg"></div>
+        <p class="cbj-club" data-testid="bj-club-rules" hidden></p>
         <div class="cbj-ctrl">
-          <p class="cbj-club" data-testid="bj-club-rules" hidden></p>
           <div class="cbj-row">
             <button type="button" class="cbj-btn cbj-hit" data-act="hit" data-testid="bj-hit" disabled>Hit</button>
             <button type="button" class="cbj-btn cbj-stand" data-act="stand" data-testid="bj-stand" disabled>Stand</button>

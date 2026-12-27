@@ -30,7 +30,7 @@ await open(pc); await pc.waitForTimeout(1200);
 ok(!(await pc.T('casino-tower').isVisible()) && !(await pc.locator('.rk-plate').count()), 'both off: no picture, plain names');
 give(C); await open(pc); await pc.waitForTimeout(1200);
 ok(!(await pc.T('prize-win').count()), 'off: not even a prize I already have says anything');
-sql('delete from casino_prize_wins; update casino_tier_cfg set enabled = true');
+sql('delete from casino_prize_wins; update casino_tier_cfg set enabled = true where part in (\'prizes\', \'tower\')');
 
 // ---- the tower
 await Promise.all([open(pc), open(pa)]); await Promise.all([pc.T('tower-line').waitFor(), pa.T('tower-line').waitFor()]);
