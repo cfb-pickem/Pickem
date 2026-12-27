@@ -1395,7 +1395,8 @@ come back when somebody else is on: a visit with a friend playing runs half agai
 have it. Going broke is the most common thing that happens in here and it was the dullest (a refill every 7 seconds, 98 in 100 bet all of it at once), and there was
 nothing above ten million. So: something happens when you're broke a lot, something happens when you fall from the top, and there's a top to fall from.
 **Where it stands (12-27, for the morning roundup).** Finished and live: Picky Punishment, Margin Call, the $100 Million Club, Too Big to Fail, the fixes from the attack review, Grudge Match (below). Not built: "Call a Game" (saying "hold'em at 9"
-inside the casino; the group text already does that). Open: the 100M club's place for its own games is there but empty until the caper game is done, and nobody has reached 100,000,000 yet, so the room has only been seen by test players.
+inside the casino; the group text already does that). Open: the 100M club's place for its own games is there but empty until the caper game is done, and nobody has reached 100,000,000 yet, so the room has only been seen by test players. Picky's chat doesn't know about any of these
+yet, and nothing was said to the group: both wait for Charlie.
 
 Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout|grudge`. Off = the page never mentions it; nothing anybody has is touched.
 
