@@ -209,7 +209,7 @@ export function startTower(casino) {
   let at = 0;
   const look = () => { at = Date.now(); loadRanks(casino); };
   look();
-  every(BACKGROUND_MS, () => { if (inLobby()) look(); });
+  every(BACKGROUND_MS, () => { if (inLobby() || ranks()?.prizes) look(); });   // on a table too: a prize I won, if the shout about it got lost
   document.querySelector('[data-tab="leaderboard"]')?.addEventListener('click', () => { if (Date.now() - at > 8000) look(); else draw(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && inLobby() && Date.now() - at > 30000) look(); });
 }

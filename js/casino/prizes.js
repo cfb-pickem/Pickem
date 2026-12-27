@@ -205,9 +205,10 @@ function mineUp(casino) {
   }, { hand: true });
 }
 // The server says somebody won (presence.js hears it). It only means "ask": what's true comes from casino_prizes().
-let asked = 0;
+let asked = 0, again = 0;
 export async function prizeCalled(casino) {
-  if (Date.now() - asked < 4000) return;
+  const gap = 4000 - (Date.now() - asked);   // several at once: one look now, one after the last
+  if (gap > 0) { again ||= setTimeout(() => { again = 0; prizeCalled(casino); }, gap + 50); return; }
   asked = Date.now();
   const was = new Map((ranks()?.shelf || []).map(s => [s.item, s.id]));
   const v = await loadRanks(casino);
