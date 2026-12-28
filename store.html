@@ -125,7 +125,7 @@
     @media (max-width: 899px) {   /* two across; an odd one out goes first, all the way across */
       .st-item:not(:first-child:nth-last-child(odd)) .st-blurb { display: none; }   /* half a phone is for the picture; the words are on the page it opens */
       .st-sized .st-row { flex-wrap: wrap; } .st-sized .st-buy { flex: 1 0 100%; text-align: center; }   /* "$22 to $27" and "Pick size" don't fit side by side */
-      .st-item:first-child:nth-last-child(odd) { grid-column: span 2; } .st-item:first-child:nth-last-child(odd) .st-pic { aspect-ratio: 4 / 3; } .st-item:first-child:nth-last-child(odd).st-on-stickers img { object-fit: contain; }
+      .st-item:first-child:nth-last-child(odd) { grid-column: span 2; } .st-item:first-child:nth-last-child(odd) .st-pic { aspect-ratio: 4 / 3; } .st-item:first-child:nth-last-child(odd):is(.st-on-stickers, .st-on-trinkets) img { object-fit: contain; }
     }
     @media (min-width: 900px) {   /* four across; when the last row would be short, the first ones are bigger */
       .st-grid { grid-template-columns: repeat(4, 1fr); gap: 1rem; }
@@ -133,7 +133,7 @@
       .st-item:first-child:nth-last-child(4n + 3), .st-item:first-child:nth-last-child(4n + 6), .st-item:nth-child(2):nth-last-child(4n + 5) { grid-column: span 2; }
       .st-item:first-child:nth-last-child(4n + 5) .st-pic { aspect-ratio: auto; flex: 1; position: relative; } .st-item:first-child:nth-last-child(4n + 5) img { position: absolute; }
       .st-item:first-child:nth-last-child(4n + 3) .st-pic { aspect-ratio: 2.06; } .st-item:first-child:nth-last-child(4n + 6) .st-pic, .st-item:nth-child(2):nth-last-child(4n + 5) .st-pic { aspect-ratio: 1.5; }
-      .st-item:first-child:nth-last-child(4n + 3):not(.st-on-shirts, .st-cap) img { object-fit: contain; }
+      .st-item:first-child:nth-last-child(4n + 3):not(.st-on-shirts, .st-cap) img, .st-item:first-child:nth-last-child(4n + 5).st-on-trinkets img { object-fit: contain; }
     }
     @media (hover: hover) { .st-item a:hover .st-buy { background: var(--cz-brass-hi); } }
     .st-more { margin: 1.75rem 0 2rem; padding: 1rem; background: var(--cz-panel); border: 1px solid var(--cz-line); border-radius: var(--cz-r); }
