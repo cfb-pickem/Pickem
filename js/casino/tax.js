@@ -1,7 +1,8 @@
 // js/casino/tax.js: Tax the Rich (Charlie, 2026-12-26). docs/casino.md, "Tax the Rich".
 // Worth 10,000,000 or more: Picky takes 500,000 a day out of the wallet at 5 AM. 100,000,000 or more: 1,000,000 a day. Postgres does all
 // of it (casino_tax_*); this shows the pop-up on the way into the club, which is also the "you moved up a level" note (what's harder,
-// what you got), and "Picky collected" afterwards. Both arrive with casino_prizes() (rank.js), so there's nothing extra to ask for.
+// what you got), and "Picky collected" afterwards. Whoever is under 10,000,000 gets an equal share of it (Charlie, 2026-12-28) and a note
+// about it. All of it arrives with casino_prizes() (rank.js), so there's nothing extra to ask for.
 import { ranks, midHand } from './rank.js';
 import { LADDER } from './ladder.js';
 import { afterReveal, till } from './hold.js';
@@ -25,18 +26,24 @@ export function level(tier, { ladder = false, prizes = false } = {}) {
 /** Pure: everything the paper says. n: the notice (casino_tax_view), v: the whole answer, b: a bill that came before the paper did (tiers.sh tax-start). */
 export function words(n, v = {}, b = null) {
   const t = v.tax || {}, at = fmt(t.at?.[n.tier]), rate = fmt(n.rate), top = n.tier === 'club100', took = b && fmt(b.amount), since = b?.today && b.days === 1 ? ' today' : '';
+  const who = t.share ? `Everybody under ${fmt(t.at?.tenm)}, in equal shares` : 'Nobody. That\'s the equality';
   if (n.kind === 'under') return {
     kicker: `What the ${CLUB.tenm} costs now`, rate,
     body: `Anybody worth ${at} or more now pays Picky ${rate} a day, straight off their balance, for income equality.`,
-    rows: [['You today', b ? `I took ${took}${since}. Under ${at} now, so that's it` : `Under ${at}. Nothing is being taken`], ['Get back over it', 'And you see this again first, then it starts'], ['Who gets it', 'Nobody. That\'s the equality']], ok: 'Good to know' };
+    rows: [['You today', b ? `I took ${took}${since}. Under ${at} now, so that's it` : `Under ${at}. Nothing is being taken`], ['Get back over it', 'And you see this again first, then it starts'], ['Who gets it', t.share ? `${who}. You too` : who]], ok: 'Good to know' };
   return {
     kicker: `${n.back ? 'Back in' : n.new ? 'New in' : 'Welcome to'} the ${CLUB[n.tier]}`, rate,
     body: `As long as you're worth ${at} or more, I'm taking ${rate} Picky Bucks out of your balance every day, whether you show up or not. For income equality.${top ? ` It replaces the ${fmt(t.tenm)} you were paying downstairs.` : ''}${b ? ` I already took ${took}${since}.` : ''}`,
-    rows: [[b ? 'Next bill' : 'First bill', `${dayName(n.first)}, 5 AM Central`], top ? [`Under ${at}`, `Back to ${fmt(t.tenm)} a day`] : ['It stops', `Under ${at}, live bets counted`], ['I won\'t touch', `A live bet, or the last ${fmt(t.keep)} in your wallet`], ['Who gets it', 'Nobody. That\'s the equality']],
+    rows: [[b ? 'Next bill' : 'First bill', `${dayName(n.first)}, 5 AM Central`], top ? [`Under ${at}`, `Back to ${fmt(t.tenm)} a day`] : ['It stops', `Under ${at}, live bets counted`], ['I won\'t touch', `A live bet, or the last ${fmt(t.keep)} in your wallet`], ['Who gets it', who]],
     level: level(n.tier, v), ok: 'Fine. Take it' };
 }
 /** Pure: the note afterwards. */
 export const billLine = b => (b.days > 1 ? `Picky collected ${fmt(b.amount)}: ${b.days} days of tax` : `Picky collected ${fmt(b.amount)}${b.today ? ' this morning' : ''}`);
+/** Pure: tap it for where it went. Nothing to say when it wasn't split (switched off, or everybody is rich). */
+export const billDetail = b => (b.heads ? `I split it between the ${b.heads > 1 ? `${b.heads} players` : 'one player'} under ten million, ${fmt(Math.floor(b.amount / b.heads))} each. You're a giver now.` : undefined);
+/** Pure: the note for everybody who got a share. */
+export const cutLine = 'I taxed the rich. Your cut';
+export const cutDetail = (c, line) => `I took ${fmt(c.pot)} off the rich${c.days > 1 ? ` over ${c.days} days` : c.today ? ' this morning' : ''} and split it evenly between everybody under ${fmt(line)}. You did nothing for it. You're welcome.`;
 
 // Picky, on tax business: the visor, the little glasses, the pencil
 const TAXMAN = `<svg viewBox="0 -6 120 82" aria-hidden="true"><ellipse cx="60" cy="42" rx="52" ry="28" fill="#8B4A1C" stroke="#2b1709" stroke-width="2.500"/><path d="M12 36Q30 20 60 18" stroke="#b9743a" stroke-width="5" opacity=".45" fill="none" stroke-linecap="round"/>
@@ -99,16 +106,22 @@ export function taxPaper(n, v, { seen = () => {}, bill = null } = {}) {
 /** After every casino_prizes() answer. */
 function look(casino) {
   const t = ranks()?.tax;
-  if (!t || showing || !(t.notice || t.bill)) return;
+  if (!t || showing || !(t.notice || t.bill || t.cut)) return;
   showing = true;
   afterReveal('tax', async () => {
     try {
       while (document.hidden || till.busy() || midHand() || document.querySelector(BUSY)) await wait(400);
-      const v = ranks(), n = v?.tax?.notice, b = v?.tax?.bill, said = what => casino.rpc('casino_tax_seen', { p_what: what }).catch(() => {});
+      const v = ranks(), n = v?.tax?.notice, b = v?.tax?.bill, c = v?.tax?.cut, said = what => casino.rpc('casino_tax_seen', { p_what: what }).catch(() => {});
       if (b) {
         delete v.tax.bill;
-        casino.notify({ key: 'tax-bill', text: billLine(b), ttl: 7000, testid: 'tax-bill' });
+        casino.notify({ key: 'tax-bill', text: billLine(b), detail: billDetail(b), ttl: 7000, testid: 'tax-bill' });
         said('bill');
+      }
+      if (c) {
+        delete v.tax.cut;
+        casino.notify({ key: 'tax-cut', text: cutLine, amount: c.amount, detail: cutDetail(c, v.tax.at.tenm), ttl: 7000, testid: 'tax-cut' });
+        said('cut');
+        casino.rpc('casino_status').then(s => casino.setBalance(s.balance, { bg: true })).catch(() => {});   // it may have come in while the page was open
       }
       const id = n && [n.kind, n.tier].join();
       if (n) delete v.tax.notice;

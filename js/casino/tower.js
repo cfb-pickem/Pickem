@@ -109,7 +109,7 @@ function person(p, v, i) {
 /** Pure: what's harder up there (docs/casino.md, "The ladder"): the day's tax and the dealer's rule. */
 export function costs(k, v) {
   const out = [];
-  if (v.tax?.[k]) out.push(`Tax the Rich: Picky takes ${fmt(v.tax[k])} a day off your balance, for income equality`);
+  if (v.tax?.[k]) out.push(`Tax the Rich: Picky takes ${fmt(v.tax[k])} a day off your balance, ${v.tax.share ? `and splits it between everybody under ${fmt(v.tax.at.tenm)}` : 'for income equality'}`);
   if (v.ladder && LADDER[k]?.rule) out.push(`${LADDER[k].rule.replace('. N', ', n')} at your own blackjack table. House edge ${LADDER[k].edge}%, not ${LADDER.main.edge}%`);
   return out;
 }

@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { words, billLine, dayName, level } from '../../js/casino/tax.js';
+import { words, billLine, billDetail, cutLine, cutDetail, dayName, level } from '../../js/casino/tax.js';
+import { costs } from '../../js/casino/tower.js';
 import { tableLevel, feltLine, LADDER } from '../../js/casino/ladder.js';
 
 const v = { ladder: true, prizes: true, tax: { tenm: 500000, club100: 1000000, keep: 100000, at: { tenm: 10000000, club100: 100000000 } } };
@@ -27,6 +28,19 @@ test('billed before the paper was up: it says so, and when the next one is', () 
 test('the note adds the days up', () => {
   assert.equal(billLine({ amount: 500000, days: 1, today: true }), 'Picky collected 500,000 this morning');
   assert.equal(billLine({ amount: 500000, days: 1 }), 'Picky collected 500,000'); assert.equal(billLine({ amount: 1500000, days: 3 }), 'Picky collected 1,500,000: 3 days of tax');
+});
+test('who gets it: everybody under ten million once it is shared, in both clubs, and the truth while it is off', () => {
+  const on = { ...v, tax: { ...v.tax, share: true } }, row = w => w.rows.find(r => r[0] === 'Who gets it')[1];
+  const join = tier => ({ kind: 'join', tier, rate: v.tax[tier], first: '2026-12-29T11:00:00Z' });
+  for (const t of ['tenm', 'club100']) { assert.equal(row(words(join(t), on)), 'Everybody under 10,000,000, in equal shares'); assert.match(row(words(join(t), v)), /^Nobody/); }
+  assert.equal(row(words({ kind: 'under', tier: 'tenm', rate: 500000 }, on)), 'Everybody under 10,000,000, in equal shares. You too');
+  assert.match(costs('club100', on)[0], /takes 1,000,000 a day off your balance, and splits it between everybody under 10,000,000$/); assert.match(costs('tenm', v)[0], /for income equality$/);
+});
+test('the notes: the payer hears where it went, everybody else what they got and why', () => {
+  assert.match(billDetail({ amount: 500000, days: 1, heads: 11 }), /the 11 players under ten million, 45,454 each/); assert.equal(billDetail({ amount: 500000, days: 1 }), undefined);
+  assert.match(cutDetail({ amount: 45454, days: 1, today: true, pot: 500000 }, 10000000), /took 500,000 off the rich this morning and split it evenly between everybody under 10,000,000/);
+  assert.match(cutDetail({ amount: 90908, days: 2, pot: 1000000 }, 10000000), /1,000,000 off the rich over 2 days/);
+  for (const x of [cutLine, cutDetail({ pot: 1, days: 1 }, 1), billDetail({ amount: 9, heads: 1 })]) assert.doesNotMatch(x, /\u2014/);
 });
 test('days are Chicago days', () => assert.equal(dayName('2026-12-29T05:30:00Z'), 'Monday, Dec 28'));
 test('the ladder: off says nothing about the dealer, the felt says what the server sent', () => {
