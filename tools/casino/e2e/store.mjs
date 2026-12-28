@@ -72,7 +72,7 @@ const answer = async (q, path, b) => {
   return null;
 };
 const page = o => `<title>${o.title}</title><h1>${o.title}</h1><p>$${o.shown}</p><button onclick="out.hidden=false">Add to cart</button>
-  <button id="out" hidden onclick="document.body.insertAdjacentHTML('beforeend', '${how.dead || how.deadPage === o.title ? '<p>Checkout is not available</p>' : `<iframe src=${me}/card></iframe>`}')">Checkout</button>`;
+  <button id="out" hidden onclick="document.body.insertAdjacentHTML('beforeend', '${how.dead || how.deadPage === o.title || how.deadOnce === o.title && delete how.deadOnce ? '<p>Checkout is not available</p>' : `<iframe src=${me}/card></iframe>`}')">Checkout</button>`;
 const srv = createServer(async (q, r) => {
   let t = ''; for await (const c of q) t += c;
   const path = q.url.split('?')[0], b = t && JSON.parse(t); shop.calls.push([q.method, path, b]);
@@ -147,6 +147,7 @@ try {
 
   if (!process.env.STORE_ITEMS) {
     r = await run(['check']); ok(r.code === 0 && isOpen(), 'check: everything can be bought');
+    how.deadOnce = 'Made-up Mug'; r = await run(['check']); ok(r.code === 0 && isOpen() && !how.deadOnce, `one item fails once: it gets another try, the store stays open ${r.t.trim()}`);
     how.dead = true; r = await run(['check']); ok(r.code === 1 && sql('select store from casino_lounge_cfg') === 'f' && await inside(B), 'the checkout breaks: the store closes itself, the lounge stays open for who paid');
   }
   if (!process.env.STORE_ITEMS) {   // the caps: many, and none of them can shut the store

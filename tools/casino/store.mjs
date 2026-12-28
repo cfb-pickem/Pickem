@@ -120,7 +120,7 @@ async function buyable(list) {
   const { chromium, devices } = await import('./e2e/node_modules/playwright/index.mjs');
   const b = await chromium.launch();
   try {
-    return (await pool(list, 6, async ({ id, url, name, price }) => {
+    const one = async ({ id, url, name, price }) => {
       const c = await b.newContext({ ...devices['iPhone 13'] }), p = await c.newPage(), t = 20_000;
       try {
         const r = await p.goto(E.STORE_PAGES ? E.STORE_PAGES + new URL(url).pathname : url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
@@ -134,7 +134,9 @@ async function buyable(list) {
         for (let i = 0; i < (E.STORE_DB ? 12 : 80); i++) { if (p.frames().some(f => f.url().startsWith(E.STRIPE || 'https://js.stripe.com/'))) return null; await wait(250); }
         return { id, why: `${name}: the checkout never got to a card form` };
       } catch (e) { return { id, why: `${name}: ${e.message.split('\n')[0]}` }; } finally { await c.close(); }
-    })).filter(Boolean);
+    };
+    const bad = (await pool(list, 6, one)).filter(Boolean);   // a busy Mac is too slow for a good item too: a few that failed get another try, one at a time
+    return bad.length > 10 ? bad : (await pool(list.filter(x => bad.some(b => b.id === x.id)), 1, one)).filter(Boolean);
   } finally { await b.close(); }
 }
 
