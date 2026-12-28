@@ -13,12 +13,12 @@ const PICKY = `<svg viewBox="0 0 120 74" aria-hidden="true"><ellipse cx="60" cy=
 export function deck(items, shown, esc, tell) {
   const first = featured(items, shown), have = new Set(first.map(f => f.i.id)), more = rest(items.filter(i => !shown?.hide?.includes(i.id)), have, today());
   let at = 0;
-  const card = ({ i, why }) => { const n = at++, sized = i.url.includes('#');
+  const card = ({ i, why }) => { const n = at++, sized = i.url.includes('#'), name = i.name.replace(/ Performance Cap$/, ' Cap');
     return `<li class="st-card" data-id="${esc(i.id)}" data-testid="deck-${esc(i.id)}">
       <button type="button" class="st-shot" aria-pressed="false" aria-label="A closer look: ${esc(i.name)}"><img src="${esc(i.img)}" alt="" width="800" height="800" decoding="async"${n ? '' : ' fetchpriority="high"'}${n > 1 ? ' loading="lazy"' : ''}><span>Look closer</span></button>
       ${why ? `<span class="st-why">${esc(why)}</span>` : ''}
       <div class="st-side"><p class="st-picky">${PICKY}<span class="st-says" aria-live="polite">${esc(says(i, 0))}</span></p>
-        <h3>${esc(i.name.replace(/ Performance Cap$/, ' Cap'))}</h3>
+        <h3${name.length > 25 ? ' class="st-long"' : ''}>${esc(name)}</h3>
         <a class="st-go" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" aria-label="${sized ? 'Pick size' : 'Buy'}: ${esc(i.name)}, ${esc(i.price)}"><span>${esc(i.price)}</span><b>${sized ? 'Pick size' : 'Buy'}</b></a></div></li>`; };
   const left = () => more.length ? `<p>${more.length === 1 ? "One more thing I haven't shown you." : `${more.length} more things I haven't shown you.`}</p><button type="button" class="st-again" data-testid="deck-more">Show me ${more.length > MORE ? 'five more' : 'the rest'}</button>`
     : `<p>That's everything I own.</p><button type="button" class="st-again" data-back data-testid="deck-back">Back to the first one</button>`;

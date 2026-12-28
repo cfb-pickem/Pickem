@@ -94,12 +94,13 @@
     .st-says::before { content: ''; position: absolute; left: -7px; bottom: 1.2rem; border: 7px solid transparent; border-left: 0; border-right-color: #fffdf7; }
     @media (max-width: 389px) { .st-picky svg { width: 3.9rem; } .st-says { font-size: .86rem; padding: .45rem .6rem; } .st .st-card h3 { font-size: 1.3rem; } }
     .st-card h3 { margin: .6rem 0 .65rem; font: 600 1.4rem/1.15 'Oswald', sans-serif; }
+    .st .st-card .st-long { font-size: 1.2rem; line-height: 1.34; }
     .st-go { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: auto; min-height: 52px; padding: 0 .3rem 0 .95rem; border-radius: var(--cz-r-sm); background: #f5efe4; color: #17130a; font: 600 1.15rem/1 'Oswald', sans-serif; text-decoration: none; }
     .st-go b { padding: .8rem 1.15rem; border-radius: 4px; background: #17130a; color: #f5efe4; font-weight: 600; }
     .st-end { justify-content: center; align-items: center; gap: 1rem; padding: 1.5rem; text-align: center; font: 500 1.25rem/1.3 'Oswald', sans-serif; } .st-end svg { width: 9rem; }
     .st-again { margin-top: 1rem; min-height: 52px; padding: 0 1.4rem; border-radius: var(--cz-r-sm); background: #f5efe4; color: #17130a; font: 600 1.15rem/1 'Oswald', sans-serif; }
     .st button:focus-visible, .st-deck:focus-visible { outline: 2px solid var(--cz-ivory); outline-offset: 2px; } .st-shot:focus-visible { outline: 3px solid #17130a; outline-offset: -5px; }
-    @media (min-width: 900px) { .st-arrows { display: flex; } .st-card { flex-basis: 46rem; flex-direction: row; } .st-shot { flex: 0 0 25rem; aspect-ratio: 1; } .st-side { justify-content: center; padding: 1.5rem; } .st-shot span { right: 4rem; } .st-picky { margin: 0 0 0 -4rem; } .st-card h3 { margin: 1.4rem 0 1.5rem; font-size: 2.3rem; } .st-go { margin-top: 0; } }
+    @media (min-width: 900px) { .st-arrows { display: flex; } .st-card { flex-basis: 46rem; flex-direction: row; } .st-shot { flex: 0 0 25rem; aspect-ratio: 1; } .st-side { justify-content: center; padding: 1.5rem; } .st-shot span { right: 4rem; } .st-picky { margin: 0 0 0 -4rem; } .st .st-card h3 { margin: 1.4rem 0 1.5rem; font-size: 2.3rem; line-height: 1.1; } .st-go { margin-top: 0; } }
     @media (prefers-reduced-motion: no-preference) {
       .st-shot img { transition: transform .45s cubic-bezier(.2,1.35,.4,1); } .st-go { transition: transform .12s; } .st-go:active, .st-again:active { transform: scale(.97); }
       .st-hop svg { animation: st-hop .5s cubic-bezier(.3,0,.4,1); transform-origin: 50% 100%; } .st-hop .st-says { animation: st-pop .3s cubic-bezier(.2,1.5,.4,1); transform-origin: 0 80%; }
