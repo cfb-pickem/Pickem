@@ -59,6 +59,7 @@ const CSS = `
   padding:calc(env(safe-area-inset-top) + .6rem) 1rem calc(env(safe-area-inset-bottom) + .8rem)}
 .cpt:focus{outline:none}.cpt>*{flex:none;width:min(100%,27rem)}
 .cpt-from{margin:0 0 .5rem;text-align:center;font:500 .85rem/1.2 'Oswald',sans-serif;letter-spacing:.08em;color:var(--cz-muted,#a29d8e)}
+.cpt-evil{margin:0 0 .5rem;padding:.5rem .7rem;border-radius:var(--cz-r-sm,6px);text-align:center;background:#8e2626;color:#fffdf5;font:600 1rem/1.25 'Oswald',sans-serif;letter-spacing:.02em}   /* locked in Evil Picky's (vegas.js) */
 .cpt .cpt-pic{flex:0 1 27rem;min-height:9rem;display:block;overflow:hidden;border-radius:12px;background:#f3f1eb}
 .cpt-pic img{display:block;width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply}
 .cpt-cap img{transform:scale(1.18);transform-origin:50% 42%}.cpt-fit{background:#f2f1ec}.cpt-fit img{object-fit:contain;mix-blend-mode:darken}
@@ -98,6 +99,7 @@ export function showPitch({ item: i, preview }, why, casino) {
     el.className = 'cpt'; el.tabIndex = -1; el.dataset.testid = 'casino-pitch'; el.dataset.item = i.id;
     for (const [k, v] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-labelledby', 'cpt-h'], ['aria-describedby', 'cpt-w']]) el.setAttribute(k, v);
     el.innerHTML = `<p class="cpt-from">${preview ? "Picky's Store. A preview: only you see this." : "An ad from Picky's Store"}</p>
+      ${document.body.classList.contains('cz-evil-lock') ? '<p class="cpt-evil" data-testid="casino-pitch-evil">Part of your punishment: an ad every 5 minutes.</p>' : ''}
       <a class="cpt-pic${/^cap-/.test(i.id) ? ' cpt-cap' : ''}${/^(stickers|more)$/.test(shelfOf(i)) ? ' cpt-fit' : ''}" ${link} tabindex="-1" aria-hidden="true"><img src="${esc(i.img)}" alt=""></a>
       <div class="cpt-say">${PICKY}<h2 id="cpt-h">${esc(line(i, why))}</h2></div>
       <p class="cpt-what" id="cpt-w"><span>${esc(i.name)}</span><b>${esc(i.price)}</b></p>

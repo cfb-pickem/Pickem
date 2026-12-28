@@ -517,6 +517,30 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   Cinematics skip after the first viewing (localStorage) and show still frames under prefers-reduced-motion.
 - Tests: `tools/casino/run.sh vegas`, `node tools/casino/e2e/vegas.mjs local --shots DIR` (local only).
 
+## Locked in Evil Picky's (2026-12-27, migration 20261231140000, `tools/casino/evil-lock.sh`)
+
+Charlie, about the players who had collected the Vegas gift over and over: "punished to 1 day in evil Picky's casino and you can't leave for 24 hours",
+"it should happen next time they try to play a game a security cut scene", "I like it as a surprise", "ads every 5 mins for them too and make sure it's clear
+it's part of their punishment."
+
+- One row per lock in `casino_evil_locks` (closed to players). **Armed** (`locked_at` null): nothing on the page or in any answer hints at it. The next time he puts chips
+  down on anything (`casino_evil_gate`, called by `casino_require_loser`), that bet is refused with hint `evil_lock_scene`. A hand or round already open finishes first.
+- **Caught:** the page (`toEvil` in shell.js) calls `casino_evil_caught()` first, which starts the 24 hours, then plays the scene (`lockScene` in vegas.js: security, the demons, Evil
+  Picky, then the pop-up with the warning, which stays until he closes it). Closing the page, a refresh or another phone changes nothing: he's in, and gets the pop-up without the scene.
+  A page that never asks can't bet either.
+- **Locked** while `now() < until` and nobody let him out, so it ends by itself; the page then opens by itself. `casino_my_room` is `evil` and `casino_room_ok` says no to every other
+  room, at any balance: no Vegas invitation, no heist, no way up at 10M or 100M, and going under 100,000 doesn't throw him out. Hosted tables in other rooms are shut to him; an open
+  table isn't (his own odds, as always).
+- Nothing is paid, given or taken: no gift, no loot, no Evil club for life, and no offers from Picky meanwhile. The Players Club's 1,000 at zero and typing the statement work as always.
+- **Ads:** Picky's Store every 5 minutes of play instead of 30 (`casino_ad_every(uid)`), and at the third refill of a night instead of the sixth, each marked as part of the
+  punishment. Everybody else's, and his afterwards, are as before.
+- Underneath, `casino_vip.status` and the wallet's room carry on by the normal rules and are what he comes back to. The badges on the Leaderboard read that
+  status, and the floor list says 'main' for him, so nobody else is told.
+- The room's 5,000 minimum drops to 1 while he has under 100,000 (`casino_vip_min`), so he's never stuck without a bet.
+- **Let somebody out early, or call it off:** `tools/casino/evil-lock.sh free "<team>"`. Where they stand: `evil-lock.sh status`. Arm it: `WHY="..." SAY="..." evil-lock.sh arm "<team>" <key> [hours]`.
+- His one private text from Evil Picky goes out right after the scene: `server/casino_evil_lock.py tick`, from com.pickem.casino-evil-lock every minute, which removes itself when there's nobody left to text.
+- Tests: `tools/casino/run.sh evil_lock`, `node tools/casino/e2e/evil-lock.mjs local`, `evil-lock-smoke.mjs prod`, `server/test_casino_evil_lock.py`.
+
 ## The live Lord and the $10 Million Club (migration 20261212140000)
 
 - The first wallet of an era to cross 1,000,000 is crowned on the spot (`casino_lord_crowning` →

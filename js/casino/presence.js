@@ -458,7 +458,7 @@ export function startPresence(casino, { openTab }) {
     const g = floorGame();
     const t = tables[g] && tables[g].table ? tables[g] : null;
     return { name: me.name, game: g, table: t ? t.table : null, solo: t ? !!t.solo : false,
-      seats: t ? t.seats || 0 : 0, max: t ? t.max || 6 : 0, room: casino.room ? casino.room() : null };
+      seats: t ? t.seats || 0 : 0, max: t ? t.max || 6 : 0, room: document.body.classList.contains('cz-evil-lock') ? 'main' : casino.room ? casino.room() : null };   // locked in Evil Picky's: nobody else's business
   }
   function track() {
     clearTimeout(trackT);

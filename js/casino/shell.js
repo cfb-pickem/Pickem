@@ -10,7 +10,7 @@ import { trail } from '../bugTrail.js';
 import { betInput, fmt, ridingHtml } from './ui.js';
 import { diamondUpdate, watchTables, wireBrokeTap, isDiamond, isBlack, setPhrase } from './diamond.js';
 import { roomUpdate } from './highroller.js';
-import { vipUpdate, vipHolding } from './vegas.js';
+import { vipUpdate, vipHolding, lockScene } from './vegas.js';
 import { tenmUpdate, showTenmTease } from './tenm.js';
 import { showCoronation, setLordFlair } from './coronation.js';
 import { startPresence, isTest } from './presence.js';
@@ -158,6 +158,8 @@ async function rpc(fn, args, again = false) {
   // Sitting one out (backroom.js): the scene or the rest of the clock; when time's up the same move goes in.
   if (error && error.hint === 'backroom' && again !== 'scene'
     && await security().catch(() => false)) return rpc(fn, args, 'scene');
+  // Armed for Evil Picky's (vegas.js lockScene): the server starts the clock, then security comes. That bet never went in.
+  if (error && error.hint === 'evil_lock_scene') { await toEvil(); throw new Error('Security has you. No chips were taken.'); }
   if (error) {
     trail(`${fn}: ${error.message || error}`);   // goes with a bug report
     if (!/^casino_(status|feed|enter|leaderboard)$|_state$/.test(fn)) resyncSoon();
@@ -177,6 +179,15 @@ let inBackRoom = null;
 function backRoom() {
   inBackRoom = inBackRoom || rpc('casino_arrest').then(a => playArrest(a, casinoApi)).finally(() => { inBackRoom = null; });
   return inBackRoom;
+}
+
+let going = null;
+function toEvil() {
+  going = going || rpc('casino_evil_caught').then(async r => {
+    if (r?.scene) await lockScene(r.diamond, casinoApi).catch(() => location.reload());   // no scene, then: the card
+    else resyncSoon();
+  }).finally(() => { going = null; });
+  return going;
 }
 
 // Picky's security desk (backroom.js): what the server has to say to me, if anything, and who wears the small tag today.

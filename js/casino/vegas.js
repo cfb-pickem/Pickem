@@ -101,6 +101,14 @@ const EVIL_SCENES = [
 // evil_only: he didn't break in, he was sent
 const EVIL_ESCORTED = EVIL_SCENES.map((s, i) => (i ? s : { ...s, cap: () => "Evil Picky's Casino. The only door in town still open to you." }));
 
+// Locked in Evil Picky's (casino_evil_locks): security walks him over, and the warning is the last stop. c.lock = the server's two lines.
+const LOCK_SCENES = [
+  { id: 'escort', ms: 3800, cam: 'pan', cap: () => 'Casino security. Step away from the table.' },
+  { id: 'escort-evil', ms: 3800, cam: 'pan', cap: () => 'Evil Picky asked for you by name.' },
+  { id: 'evil-greet', ms: 5800, cam: 'push', bubble: c => c.lock.why },
+  { id: 'evil-lobby', hold: true, ms: 4400, cam: 'pan' },
+];
+
 const KICK_SCENES = evil => [
   { id: 'escort', clip: evil ? 'escort-evil' : 'escort', ms: 3800, cam: 'pan', cap: () => (evil ? 'Two of his demons would like a word.' : 'Two gentlemen from security would like a word.') },
   { id: 'toss', clip: evil ? 'toss-evil' : 'toss', ms: 3800, cam: 'push', cap: () => (evil ? EVIL_KICK_TEXT : KICK_TEXT) },
@@ -359,8 +367,65 @@ function vipDoor(v, casino) {
     <button type="button" class="cv-gold-btn" data-testid="casino-vip-enter">Go in</button></div>`;
 }
 
+// Locked in Evil Picky's for a while (casino_evil_locks): the server holds the door, this says until when.
+const until = l => new Date(l.until).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', hour: 'numeric', minute: '2-digit' });
+function timeLeft(l) {
+  const m = Math.max(1, Math.ceil((lockEnds - Date.now()) / 60000)), h = Math.floor(m / 60), n = (x, w) => `${x} ${w}${x === 1 ? '' : 's'}`;
+  return `${[h && n(h, 'hour'), m % 60 && n(m % 60, 'minute')].filter(Boolean).join(' ')} left. The door opens ${until(l)} (Central).`;
+}
+let lockEnds = 0, lockTimer = 0, lockShown = null;
+function lockTick(l, casino) {
+  document.body.classList.toggle('cz-evil-lock', !!l);
+  clearInterval(lockTimer);
+  if (!l) return;
+  lockEnds = Date.now() + Number(l.left_s) * 1000;   // the server's clock, not the phone's
+  const tick = () => {
+    if (Date.now() > lockEnds + 1000) { clearInterval(lockTimer); document.querySelector('.cv-modal.is-lock')?.remove(); casino.sync(); return; }
+    document.querySelectorAll('[data-lock-left]').forEach(x => { x.textContent = timeLeft(l); });
+  };
+  tick();
+  lockTimer = setInterval(tick, 5000);
+}
+// The pop-up with the warning: at the end of the scene, or by itself if he left in the middle of it. It stays until he closes it.
+function lockCard(l, into, onClose) {
+  const m = document.createElement('div');
+  m.className = 'cv-modal is-lock';
+  m.dataset.testid = 'casino-evil-lock';
+  m.innerHTML = `<div class="cv-card" role="dialog" aria-modal="true" aria-labelledby="cv-lock-h">
+    <p class="cv-card-kicker">A warning from Evil Picky</p>
+    <h2 id="cv-lock-h" class="cv-card-h">You're not going anywhere</h2>
+    ${l.why ? `<p class="cv-card-body">${esc(l.why)}</p>` : ''}
+    <p class="cv-card-body" data-testid="casino-evil-lock-say"><b>${esc(l.say)}</b></p>
+    ${l.ads_every ? `<p class="cv-card-body" data-testid="casino-evil-lock-ads">Also part of your punishment: an ad every ${l.ads_every} minutes.</p>` : ''}
+    <p class="cv-lock-left" data-lock-left data-testid="casino-evil-lock-left">${esc(timeLeft(l))}</p>
+    <div class="cv-card-actions"><button type="button" class="cv-gold-btn" data-testid="casino-evil-lock-ok">Understood</button></div></div>`;
+  into.appendChild(m);
+  const b = m.querySelector('button');
+  b.addEventListener('click', () => { b.disabled = true; onClose(m); });
+}
+const lockSeen = casino => casino.rpc('casino_vip_seen', { p_kick: 0 }).catch(() => { /* the card comes back next visit */ });
+// Caught (shell.js, on the server's say-so): the clock is already running, so a closed page dodges nothing.
+export async function lockScene(d, casino) {
+  const v = d.vip, l = v.lock;
+  lockShown = l.id;
+  lockEnds = Date.now() + Number(l.left_s) * 1000;
+  document.querySelectorAll('.cv-modal').forEach(x => x.remove());
+  await new Promise(done => cinematic({
+    key: 'cz-cine-evil-lock', scenes: LOCK_SCENES, ctx: { ...ctxOf(v), lock: l }, theme: 'evil', onDone: done,
+    onHold: (id, me) => { me.el.querySelector('.cv-skip').hidden = true; lockCard(l, me.el, async () => { await lockSeen(casino); me.finish(); }); },
+  }));
+  land('main', 'evil');
+}
+function showLock(l, casino) {
+  lockShown = l.id;
+  lockCard(l, document.body, m => { m.remove(); lockSeen(casino); });
+}
+
 function insideBar(v, room) {
   const evil = room === 'evil';
+  if (evil && v.lock) return `<div class="cv-inside is-inside is-evil" style="--plate:${plate('evil-lobby')}" data-testid="casino-vip-inside" data-room="evil">
+    <div><h2 class="cv-sign">Evil Picky's Casino</h2>
+      <small>Locked in. <span data-lock-left data-testid="casino-evil-lock-bar">${esc(timeLeft(v.lock))}</span> Wins pay ${v.evil_pct}%.</small></div></div>`;
   return `<div class="cv-inside is-inside ${evil ? 'is-evil' : ''}" style="--plate:${plate(evil ? 'evil-lobby' : 'strip')}" data-testid="casino-vip-inside" data-room="${room}">
     <div><h2 class="cv-sign">${evil ? "Evil Picky's Casino" : "Picky's Casino Las Vegas"}</h2>
       <small>${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Wins pay +${v.vegas_pct}%. No max bet.`}</small></div>
@@ -621,15 +686,16 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false, ridi
   }
   const room = VEGAS_ROOMS.includes(d.room) ? d.room : '';
   decorate(room);
+  lockTick(v.lock, casino);
   const b = bar();
   if (b) {
-    const key = [d.room, v.status].join('|');
+    const key = [d.room, v.status, v.lock?.id].join('|');
     if (b.dataset.vipKey !== key) {
       b.dataset.vipKey = key;
       if (room) {
         b.innerHTML = insideBar(v, room);
         const out = b.querySelector('[data-testid="casino-vip-leave"]');
-        out.addEventListener('click', () => go('main', out, casino));
+        out?.addEventListener('click', () => go('main', out, casino));   // no way out while he's locked in
         warm(room);
       } else {
         document.getElementById('cz-vip-door')?.remove();
@@ -664,6 +730,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false, ridi
     casino.notify(clubNotice(v.last_auto.club, v.last_auto.amount));
   }
   if (active || kickBusy || !settled) return;
+  if (v.lock && !v.lock.seen && lockShown !== v.lock.id && !document.querySelector('.cv-modal')) { showLock(v.lock, casino); return; }
   if (v.status === 'out' && v.kick.unseen) { showKick(v, casino, v.kick.from === 'evil'); return; }
   if (v.status === 'out' && v.kick.curb && (curbShownFor !== v.kick.no || (curbOwed && !riding))) { showCurb(v, casino, v.kick.from === 'evil'); return; }
   if (v.status === 'invited' && inviteShown !== inviteKey(v) && !document.querySelector('.cv-modal')) showInvite(v, casino);
@@ -744,6 +811,7 @@ const CSS = `
 .cv-modal{position:fixed;inset:0;z-index:390;display:grid;place-items:center;padding:1rem;background:rgba(5,6,5,.8)}
 .cv-card{position:relative;width:min(100%,27rem);max-height:calc(100dvh - 2rem);overflow:auto;padding:1.5rem 1.25rem 1.25rem;border-radius:var(--cz-r,10px);text-align:center;
   background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));box-shadow:var(--cz-shadow,0 8px 24px rgba(0,0,0,.4))}
+.cv-cine .cv-modal.is-lock{z-index:6}.cv-lock-left{margin:.25rem 0 1rem;font-size:.85rem;line-height:1.4;color:var(--cz-muted,#a29d8e)}
 .cv-card-kicker{margin:0;font:500 .7rem 'Oswald',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--cz-muted,#a29d8e)}
 .cv-card-h{margin:.25rem 0 .75rem;font:600 clamp(1.3rem,6vw,1.6rem)/1.1 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--cz-brass-hi,#dfbd6e)}
 .cv-card-body{margin:0 0 .75rem;color:var(--cz-ivory,#efe8d6);font-size:.95rem;line-height:1.5}

@@ -116,7 +116,7 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
   wasIn = inside;
   const bar = document.getElementById('cz-room');
   const total = Number(v.total || 0);
-  const key = [d.room, v.tenm, total >= 1000000, inside ? '' : Math.floor(total / 100000)].join('|');
+  const key = [d.room, v.tenm, !!v.lock, total >= 1000000, inside ? '' : Math.floor(total / 100000)].join('|');
   if (bar && key !== lastKey) {
     lastKey = key;
     document.getElementById('cz-tenm-door')?.remove();
@@ -137,7 +137,7 @@ export function tenmUpdate(d, casino, { settled = false } = {}) {
         try { await travel('tenm', 'main', () => casino.rpc('casino_room', { p_room: 'main' })); }
         catch (e) { out.disabled = false; casino.toast('Finish your hand first.'); }
       });
-    } else if (total >= 1000000 || v.tenm) {
+    } else if (!v.lock && (total >= 1000000 || v.tenm)) {
       const w = document.createElement('div');
       w.id = 'cz-tenm-door';
       w.innerHTML = v.tenm
