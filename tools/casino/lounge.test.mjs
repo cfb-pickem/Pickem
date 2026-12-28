@@ -41,8 +41,8 @@ test('the best picture goes first, the others stay, and nothing is asked twice',
 });
 test('every item has a shelf, new ones too', () => {
   const on = (id, name) => shelfOf({ id, name });
-  assert.deepEqual([on('a', 'Lord Shirt'), on('b', 'A Hoodie'), on('c', 'Never Crewneck'), on('d', 'Loser Hat'), on('cap-casino', 'Casino Cap'), on('cap-07', 'Spud Cap'), on('e', 'A Mug'), on('f', 'A Sticker'), on('g', 'Beach Towel')],
-    ['shirts', 'shirts', 'shirts', 'hats', 'hats', 'bowl', 'mugs', 'stickers', 'more']);
+  assert.deepEqual([on('a', 'Lord Shirt'), on('b', 'A Hoodie'), on('c', 'Never Crewneck'), on('d', 'Loser Hat'), on('cap-casino', 'Casino Cap'), on('cap-07', 'Spud Cap'), on('e', 'A Mug'), on('f', 'A Sticker'), on('g', 'Beach Towel'), on('h', 'Clubhouse Quarter-Zip')],
+    ['shirts', 'shirts', 'shirts', 'hats', 'hats', 'bowl', 'mugs', 'stickers', 'more', 'shirts']);
 });
 test('a search finds the hat somebody means first', () => {
   const l = [['Fruit Slice Cap', 'citrus orange White'], ['Juggler Cap', 'orange miami Olive'], ['Jester Cap', 'new orleans beads'], ['Sweet Tooth Cap', 'sugar new orleans Navy'], ['Pastry Cap', 'tart breakfast'], ['Taco Cap', 'sun el paso'], ['House Shirt', 'Black']].map(([name, find]) => ({ name, find }));

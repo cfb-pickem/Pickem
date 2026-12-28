@@ -2,7 +2,7 @@
 
 /** Key, the word on its button, its heading, and what goes there: the first one that fits. The bowl hats go by id (cap-01 and up). */
 export const SHELVES = [
-  ['shirts', 'Shirts', 'Shirts and hoodies', i => /shirt|hoodie|crewneck/i.test(i.name)],
+  ['shirts', 'Shirts', 'Shirts and hoodies', i => /shirt|hoodie|crewneck|quarter-zip/i.test(i.name)],
   ['hats', 'Hats', 'Hats', i => !/^cap-\d/.test(i.id) && /\b(hat|cap)\b/i.test(i.name)],
   ['mugs', 'Mugs', 'Mugs', i => /\bmug\b/i.test(i.name)],
   ['stickers', 'Stickers', 'Stickers', i => /sticker/i.test(i.name)],
