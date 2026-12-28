@@ -1506,6 +1506,8 @@ Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_ho
 - The search reads the name, the color and `find` in `items.json` (sent to `casino_store_items.find`, migration 20261231090000): what he's wearing, then the town. The hats' names still say no bowl or sponsor, so "ReliaQuest" finds nothing and "Tampa" does; typing any other real bowl's name puts its hat first or second.
 - `view` in `items.json` names the picture that leads, on Printify's page too (`left` for the mugs, whose first one is the blank middle, `hanging-1` for the shirts). `go` sets it.
 
+- Charlie has had a preview pass since 12-27 (`lounge.sh preview "Chuck P"`), so https://cfb-pickem.github.io/Pickem/store.html opens for him, signed in, and for nobody else. `end` takes it back.
+
 **Printify's own page**, https://pickys-store.printify.me: the API can change words, prices and which picture leads (12-27: yes, `mockup-selection.json`, main one first). It can't take our photos, or change the order, theme, welcome text or footer:
 republishing keeps a product's place. Those are Charlie's, in the app: https://printify.com/app/storefront/collections, "All products", drag (help.printify.com, "How do I rearrange products in my Pop-Up store?"). Don't unpublish to reorder: it could change an item's address (not tried).
 
