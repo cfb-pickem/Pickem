@@ -61,7 +61,7 @@ test('a search finds the hat somebody means first', () => {
 test('nothing on the public site gives the lounge or the store away', () => {
   const page = readFileSync(new URL('../../store.html', import.meta.url), 'utf8').replace(/<style>[\s\S]*?<\/style>/, '').replace(/<!--[\s\S]*?-->/g, '');
   assert.ok(!/merch|picky's store|lounge|\$\d/i.test(page.replace(/<script[\s\S]*?<\/script>/g, '')), 'the empty page says nothing');
-  for (const f of ['store.html', 'js/store.js', 'js/storeFind.js', 'js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js', 'js/casino/dropLogic.js', 'js/casino/rocketLogic.js'])
+  for (const f of ['store.html', 'js/store.js', 'js/storeFind.js', 'js/storeFeatured.js', 'js/storeDeck.js', 'js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js', 'js/casino/dropLogic.js', 'js/casino/rocketLogic.js'])
     assert.ok(!readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').includes('\u2014'), `${f}: no em dash`);
 });
 test('a big size carries its own cost to the dollar, and cents never change a price', () => {

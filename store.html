@@ -64,17 +64,49 @@
     body[data-page="store"] .navbar-where { font: 500 1rem/1 'Oswald', sans-serif; letter-spacing: .08em; color: var(--cz-muted); text-shadow: none; }
     #site-nav:empty { min-height: 69px; } @media (min-width: 768px) { #site-nav:empty { min-height: 67px; } }
     .st { max-width: 72rem; margin: 0 auto; color: var(--cz-ivory); font: 400 1rem/1.45 'Roboto', sans-serif; }
-    .st h1 { font: 600 1.75rem/1.1 'Oswald', sans-serif; letter-spacing: .02em; color: var(--cz-brass-hi); margin-top: 1rem; }
+    .st h1 { flex: none; font: 600 1.75rem/1.1 'Oswald', sans-serif; letter-spacing: .02em; color: var(--cz-brass-hi); }
+    .st-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .25rem; }
     .st h2 { font: 600 1.1rem/1.2 'Oswald', sans-serif; letter-spacing: .02em; color: var(--cz-ivory); }
-    .st-lead { margin: .35rem 0 .25rem; max-width: 38rem; } .st-q { color: var(--cz-muted); font-size: .9rem; max-width: 44rem; }
+    .st-lead { margin: 1.25rem 0 .25rem; max-width: 38rem; } .st-q { color: var(--cz-muted); font-size: .9rem; max-width: 44rem; }
     /* the buttons stay on screen under the menu bar; they slide sideways if a phone is too narrow for them */
-    .st-chips { position: sticky; top: 0; z-index: 20; display: flex; gap: .3rem; margin: 0 -1rem; padding: .6rem 1rem; overflow-x: auto; scrollbar-width: none; background: var(--cz-bg); }
+    .st-chips { position: sticky; top: 0; z-index: 20; display: flex; gap: .3rem; margin: 0 -1rem; padding: .5rem 1rem; overflow-x: auto; scrollbar-width: none; background: var(--cz-bg); }
     .st-chips::-webkit-scrollbar { display: none; }
     .st-chips a { flex: none; display: flex; align-items: center; min-height: 44px; padding: 0 .55rem; border: 1px solid var(--cz-line); border-radius: var(--cz-r-sm); background: var(--cz-panel); color: var(--cz-ivory);
       font: 500 1rem/1 'Oswald', sans-serif; text-decoration: none; }
     .st-chips a[aria-current] { background: var(--cz-ivory); border-color: var(--cz-ivory); color: #17130a; }
-    .st-find { display: block; width: 100%; max-width: 30rem; min-height: 46px; margin: .25rem 0 0; padding: 0 .85rem; border: 1px solid var(--cz-line); border-radius: var(--cz-r-sm); background: var(--cz-input); color: var(--cz-ivory); font: 400 1rem/1 'Roboto', sans-serif; }
+    .st-find { flex: 0 1 18rem; min-width: 0; min-height: 44px; padding: 0 .85rem; border: 1px solid var(--cz-line); border-radius: var(--cz-r-sm); background: var(--cz-input); color: var(--cz-ivory); font: 400 1rem/1 'Roboto', sans-serif; }
     .st-find::placeholder { color: var(--cz-muted); opacity: 1; }
+    /* the Featured deck (js/storeDeck.js): one big card at a time, the next one showing at the edge */
+    .st-bar { display: flex; align-items: center; justify-content: space-between; } .st .st-bar h2 { font-size: 1.35rem; }
+    .st-arrows { display: none; gap: .4rem; } .st-arrows button { width: 44px; height: 44px; border: 1px solid var(--cz-line); border-radius: var(--cz-r-sm); background: var(--cz-panel); color: var(--cz-ivory); font-size: 1.15rem; } .st-arrows button:disabled { opacity: .35; }
+    .st-deck { display: flex; gap: .7rem; margin: .4rem -1rem 0; padding: 0 1rem .25rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 1rem; scrollbar-width: none; list-style: none; }
+    .st-deck::-webkit-scrollbar { display: none; }
+    .st-card { --on: #f5efe4; --card: #14432f; position: relative; flex: 0 0 min(86%, 23rem); display: flex; flex-direction: column; overflow: hidden; scroll-snap-align: start; border-radius: var(--cz-r); background: var(--card); color: var(--on); }
+    .st-card:nth-child(4n + 2) { --card: #7a2222; } .st-card:nth-child(4n + 3) { --card: #1f3358; } .st-card:nth-child(4n) { --card: #d3ab52; --on: #17130a; }
+    .st-shot { display: block; width: 100%; aspect-ratio: 1.2; overflow: hidden; background: #f3f1eb; cursor: zoom-in; } .st-shot[aria-pressed="true"] { cursor: zoom-out; }
+    .st-shot img { display: block; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; transform-origin: 50% 46%; }
+    .st-shot[aria-pressed="true"] img { transform: scale(1.7); }
+    .st-why { position: absolute; z-index: 1; top: .7rem; left: .7rem; padding: .35rem .55rem; border-radius: var(--cz-r-sm); background: #17130a; color: #f5efe4; font: 500 .85rem/1 'Oswald', sans-serif; letter-spacing: .02em; pointer-events: none; }
+    .st-shot { position: relative; } .st-shot span { position: absolute; top: .7rem; right: .7rem; padding: .35rem .55rem; border-radius: var(--cz-r-sm); background: #fffdf7; color: #17130a; font: 500 .85rem/1 'Oswald', sans-serif; box-shadow: 0 1px 6px rgba(0,0,0,.16); }
+    .st-side { flex: 1; display: flex; flex-direction: column; padding: 0 .9rem .9rem; }
+    .st-picky { display: flex; align-items: flex-end; gap: .5rem; margin-top: -1.35rem; } .st-picky svg { flex: none; width: 4.6rem; margin-bottom: .35rem; }
+    .st-says { position: relative; flex: 1; align-self: stretch; display: flex; align-items: center; min-height: 4.6rem; padding: .45rem .7rem; border-radius: var(--cz-r); background: #fffdf7; color: #17130a; font-size: .9rem; line-height: 1.3; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+    .st-says::before { content: ''; position: absolute; left: -7px; bottom: 1.2rem; border: 7px solid transparent; border-left: 0; border-right-color: #fffdf7; }
+    .st-card h3 { margin: .6rem 0 .65rem; font: 600 1.55rem/1.08 'Oswald', sans-serif; text-wrap: balance; }
+    .st-go { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: auto; min-height: 52px; padding: 0 .3rem 0 .95rem; border-radius: var(--cz-r-sm); background: #f5efe4; color: #17130a; font: 600 1.15rem/1 'Oswald', sans-serif; text-decoration: none; }
+    .st-go b { padding: .8rem 1.15rem; border-radius: 4px; background: #17130a; color: #f5efe4; font-weight: 600; }
+    .st-end { justify-content: center; align-items: center; gap: 1rem; padding: 1.5rem; text-align: center; font: 500 1.25rem/1.3 'Oswald', sans-serif; } .st-end svg { width: 9rem; }
+    .st-again { margin-top: 1rem; min-height: 52px; padding: 0 1.4rem; border-radius: var(--cz-r-sm); background: #f5efe4; color: #17130a; font: 600 1.15rem/1 'Oswald', sans-serif; }
+    .st button:focus-visible, .st-deck:focus-visible { outline: 2px solid var(--cz-ivory); outline-offset: 2px; } .st-shot:focus-visible { outline: 3px solid #17130a; outline-offset: -5px; }
+    @media (min-width: 900px) { .st-arrows { display: flex; } .st-card { flex-basis: 46rem; flex-direction: row; } .st-shot { flex: 0 0 25rem; aspect-ratio: 1; } .st-side { justify-content: center; padding: 1.5rem; } .st-shot span { right: 4rem; } .st-picky { margin: 0 0 0 -4rem; } .st-card h3 { margin: 1.4rem 0 1.5rem; font-size: 2.3rem; } .st-go { margin-top: 0; } }
+    @media (prefers-reduced-motion: no-preference) {
+      .st-shot img { transition: transform .45s cubic-bezier(.2,1.35,.4,1); } .st-go { transition: transform .12s; } .st-go:active, .st-again:active { transform: scale(.97); }
+      .st-hop svg { animation: st-hop .5s cubic-bezier(.3,0,.4,1); transform-origin: 50% 100%; } .st-hop .st-says { animation: st-pop .3s cubic-bezier(.2,1.5,.4,1); transform-origin: 0 80%; }
+      @keyframes st-hop { 0% { transform: scale(1.08,.86); } 35% { transform: translateY(-16px) rotate(-7deg); } 75% { transform: scale(1.06,.92); } } @keyframes st-pop { from { transform: scale(.86); } }
+      @supports (animation-timeline: view()) {   /* a card settles as it slides in; older phones just slide it */
+        .st-card .st-shot, .st-card .st-side { animation: st-in linear both; animation-timeline: view(inline); animation-range: entry 0% entry 100%; } @keyframes st-in { from { transform: translateX(14%); } }
+      }
+    }
     .st .st-head { font-size: 1.35rem; margin: 1.4rem 0 .6rem; } .st-head + .st-q { margin: -.25rem 0 .8rem; } .st-none { margin: 1.5rem 0 3rem; }
     .st-grid { display: grid; gap: .7rem; grid-template-columns: 1fr 1fr; list-style: none; margin: 0; padding: 0; }
     .st-item { overflow: hidden; background: var(--cz-panel); border: 1px solid var(--cz-line); border-radius: var(--cz-r); }

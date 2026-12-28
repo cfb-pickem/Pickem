@@ -224,7 +224,7 @@ end $$;
 -- grants
 do $$ declare f record; begin
   for f in select p.oid::regprocedure::text as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^casino_(lounge|plinko|rocket|merch|store)(_|$)' loop
-    perform pg_temp.check(has_function_privilege('authenticated', f.sig, 'execute') = (f.proname in ('casino_plinko_bet', 'casino_rocket_bet', 'casino_rocket_cash', 'casino_rocket_state', 'casino_store')), 'a player: ' || f.sig);
+    perform pg_temp.check(has_function_privilege('authenticated', f.sig, 'execute') = (f.proname in ('casino_plinko_bet', 'casino_rocket_bet', 'casino_rocket_cash', 'casino_rocket_state', 'casino_store', 'casino_store_tap', 'casino_store_shown')), 'a player: ' || f.sig);
     perform pg_temp.check(not has_function_privilege('anon', f.sig, 'execute'), 'anybody: ' || f.sig);
     perform pg_temp.check(has_function_privilege('service_role', f.sig, 'execute') = (f.proname = 'casino_merch_hook'), 'the edge function: ' || f.sig);
   end loop;
