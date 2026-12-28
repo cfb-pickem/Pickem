@@ -30,7 +30,7 @@ try {
     ok(rows.every(r => /^https:\/\/pickys-store\.printify\.me\/product\/\d+(#|$)/.test(r.url)) || target === 'local', 'all of them to an item in the shop');
     for (const c of await page.locator('[data-testid^="store-chip-"]').all()) { await c.tap(); await page.waitForTimeout(250); const n = (await cards()).length; ok(n > 0 && !(await page.getByTestId('store-featured').isVisible()), `${await c.innerText()}: ${n}`); }
     const box = page.getByTestId('store-find');
-    for (const [q, id] of [['genius', 'cap-genius'], ["picky's casino", 'casino-shirt'], ['quarter zip', 'zip'], ['turf', 'turf'], ['trinket', 'tk-magnet'], ['ball marker', 'tk-marker'], ['Tampa', null], ['zzzz', undefined]]) { await box.fill(q); await page.waitForTimeout(150); const c = (await cards()).map(x => x[0]);
+    for (const [q, id] of [['genius', 'cap-genius'], ["picky's casino", 'casino-shirt'], ['quarter zip', 'zip'], ['turf', 'turf'], ['trinket', 'tk-magnet'], ['bumper sticker', 'tk-bumper'], ['Tampa', null], ['zzzz', undefined]]) { await box.fill(q); await page.waitForTimeout(150); const c = (await cards()).map(x => x[0]);
       ok(id === undefined ? await page.getByTestId('store-none').isVisible() : id ? c.includes(id) : c.length > 0, `search "${q}": ${c.length > 6 ? c.length : c}`); if (q === 'genius') await shot(page, 'search'); }
     await box.fill(''); await page.waitForTimeout(200);
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'nothing hangs off the side'); ok(!/lounge|bonus|perk|unlock|picky bucks|\u2014/i.test(await page.locator('#store').innerText()), 'no word of a perk');
