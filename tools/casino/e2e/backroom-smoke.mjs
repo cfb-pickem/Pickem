@@ -46,6 +46,15 @@ try {
       await page.getByTestId('warning-ok').click(); await page.locator('.cv-cine').waitFor({ state: 'detached', timeout: 20000 });
       ok((await spin()) === 'played', 'read: he plays on');
     }
+    // the bouncers, when theirs is on: they show up on his page, and the server makes something of a bigger bet after a loss
+    if ((await sql('select bouncers and doubling b from casino_security_cfg'))[0].b) {
+      const plan = { minutes: 10, quiet: 9, first: 25, look: [25, 25], away: [12, 12], lo: 2, hi: 9, jump: 9, pause: 600, warn: 99, toss: 99, cool: 99, stands: 1, grace_in: 2, grace_out: 1 };
+      const v = (await sql(`select casino_watch_start('${JSON.stringify({ uid: u.id, reason: 'double', test: true, plan })}'::jsonb) v`))[0].v, col = async c => (await sql(`select ${c} v from casino_watch where user_id = '${u.id}'`))[0].v;
+      await page.goto(`${cfg.base}casino.html?n=${Date.now()}`); await page.getByTestId('bouncers').waitFor({ timeout: 100000 }); await page.waitForTimeout(2500); if (SHOTS) await page.screenshot({ path: `${SHOTS}/live-bouncers.png` });
+      ok(v.id && await col('shown_at is not null'), `the bouncers are at the table (${await page.getByTestId('bouncers-state').innerText()})`);
+      for (let i = 0; i < 12 && !(await col('seen + snuck')); i++) { for (const p_bet of [10, 30]) await call('casino_slot_spin', { p_machine: 'classic', p_bet }); }
+      ok(await col('seen + snuck') > 0, `and the server judges his rounds (${await col("seen || ' seen, ' || snuck || ' not'")})`);
+    }
     ok(!page._errors.length, `page errors: ${page._errors.join(' | ')}`);
   }
 } catch (e) { ok(false, String(e?.message || e)); } finally { console.log(await cleanup(cfg)); await b.close(); }
