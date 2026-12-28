@@ -1404,7 +1404,7 @@ nothing above ten million. So: something happens when you're broke a lot, someth
 inside the casino; the group text already does that). Open: the 100M club's own game (Creative Accounting) comes with the story games and has their switch (`tools/casino/story.sh`), and nobody has reached 100,000,000 yet, so the room has only been seen by test players. Picky's chat doesn't know about any of these
 yet, and nothing was said to the group: both wait for Charlie.
 
-Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout|grudge`. Off = the page never mentions it; nothing anybody has is touched.
+Switches: `tools/casino/friends.sh status`, `on|off punish|margin|club100|bailout|grudge|ad`. Off = the page never mentions it; nothing anybody has is touched.
 
 **Picky Punishment** (`punish.js`). The 6th refill of a night (noon to noon Chicago): Picky, full screen, once a player a night. "Nah I'm good" works from the first
 moment. It never holds up a refill, and it costs and pays nothing. `casino_broke_nights`: one row a player a night.
@@ -1417,6 +1417,25 @@ moment. It never holds up a refill, and it costs and pays nothing. `casino_broke
   second tab changes nothing. Empty at the start: nobody was charged for time before it went live.
 - It waits (`casino_mid_round`): chips riding on a table, a round open and touched in the last five minutes, or a seat at hold'em, where the next hand would take a blind while they're away. On the
   page also for the reels, the ball and any other full screen. `casino_punish_take()` says why ('broke' or 'long') and gives it to one tab only; `casino_punish_show()` stays for old pages.
+- **All of this is the wife version, and it's what players get only while Picky's Store is closed to them** (or with `friends.sh off ad`). Open, it's the ad below.
+
+### The store's ad
+
+Charlie, 12-27: "when people go bankrupt or play for 30 mins we send them an ad instead of the wife notif", then "make the ads so we can actually try to get them to buy it. Every 30 mins of total gameplay". `js/casino/pitch.js` (loaded only when one is due), migration 20261231120000.
+- **It switches by itself, player by player,** the moment `casino_store_on()` says yes: the store is open, or they have a preview pass. No deploy, no other switch. Store closed again: the wife version and its own rules are back at once.
+- **When:** the sixth refill of a night, once a night (the trigger that was there: "go bankrupt" is read as that one, not every refill), and every **30 minutes of play in all**, added up over visits and days (`casino_play_streaks.ad_secs`: the time from one bet to the next when it's under
+  5 minutes, so an open tab or a break counts for nothing). It comes at a bet, never to somebody who only opened the page. Every ad puts the count back to zero, and no two come within 10 minutes of each other (`casino_ad_gap()`), whatever brought them.
+- **Everybody starts at zero when the store opens:** a trigger (`casino_ad_zero` on `casino_lounge_cfg`) sets every `ad_secs` to 0 when `store` goes from off to on, and nothing is counted for anybody the store isn't open to. So the first ad can come after 30 minutes of play from then on. To check:
+  `select count(*), max(ad_secs) from casino_play_streaks` right after opening is all 0. Opening it twice changes nothing.
+- **It waits for the hand** exactly as the Punishment does (`casino_mid_round`, the till, any other full screen). One tab gets it. "Nah, I'm good" is as big as Buy and works at once; Escape too. No clock, no wait.
+- **Which one:** 14 with a line of their own (`ADS`, the Clubhouse Quarter-Zip first), plus whatever people go for in the Featured deck or is pinned there. What this player hasn't seen yet goes first, then the one they closed longest ago; liked ones come around three ads sooner; never the same one twice in a
+  row (`order()`, the server keeps their list in `ad_seen`). Hidden from the deck (`featured.sh hide ID`) is hidden from the ads. Not for sale any more, or its picture is gone: the next one. No picture loads at all: nothing at the half hour, the wife version at the sixth refill.
+- **Buy** is a plain link to that item's own page, at its sizes, and counts as a tap in the Featured deck.
+- **What it may say:** a joke, the name, the price, "plus shipping". Nothing in return, no luck, no hurry, no stock, nobody's name (`tools/casino/pitch.test.mjs`). It isn't kinder or meaner to somebody who's losing: at the sixth refill the joke is "Lost your shirt? I sell shirts."
+- **To look at it:** `casino.html?ad` signed in as somebody the store is open to (Charlie's preview counts); load it again for the next one, `?ad=broke` for the other joke, `?ad=turf` for one item. It doesn't use up anybody's real one.
+- Off, wife version back: `tools/casino/friends.sh off ad`. Neither: `off punish`. `friends.sh status` says which ad people saw last.
+- Tests: `tools/casino/run.sh store_ad`, `node --test tools/casino/pitch.test.mjs`, on a lite stack `pitch.mjs` (`--only closed|open|fit`), live `pitch-smoke.mjs prod` (works with the store open or closed; `punish-smoke.mjs` only while it's closed).
+
 
 **Margin Call** (`margin.js` decides when, `marginTable.js` is the screen). Had 10,000,000 or more on this run, now at true zero (nothing riding): one hand of blackjack.
 - Win: exactly 10,000,000, whatever the high was. Push: dealt again. Lose or no thanks: zero, nothing owed. After a lost hand every refill is 5,000 for good, "your rich
@@ -1507,7 +1526,7 @@ Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just w
 - 12-27, later: a performance hoodie and a stretch quarter-zip (`tech-hoodie`, `stretch-zip`), one item each in four colors. One card per item: its `pic` shows all the colors, the words name them, and the buyer picks color and size on Printify's page. A color that costs cents more to make
   doesn't move the price (`extra` in `store.mjs`). With several colors, set which pictures show by API, one `mockup-selection` group a color, and leave `view` out of the row: `view` puts them all in one group.
 - Later that evening: the CFB Genius line (cap, shirt, crewneck, mug, sticker; each on its own shelf, all five by typing "genius") went in and the Loser Hat came off, 68 items.
-- 12-27, night: the Picky's Casino line (`casino-shirt`, `casino-crewneck`, `casino-mug`, `casino-sticker`, `cap-casino-sign`): one logo on all five, normal Picky (no hat) with his arms up on a red chip over the name; it replaced the Tax the Rich drawing the same evening, same links. Each on its own shelf, all five by typing "picky's casino". Just a design: no perk, offer or play in any word. Art and rows: `~/picky-merch/casino-line/`.
+- 12-27, night: the Picky's Casino line (`casino-shirt`, `casino-crewneck`, `casino-mug`, `casino-sticker`, `cap-casino-sign`): the Tax the Rich drawing with only the name on it, each on its own shelf, all five by typing "picky's casino". Just a design: no perk, offer or play in any word. Art and rows: `~/picky-merch/casino-line/`.
 - **Taking an item off sale without deleting it** (12-27, the Loser Hat): PUT `{ "visible": false }` on the product, publish it again, and its page on Printify answers 404 within seconds. Take its row out of `items.json`, then `go --hold`. `visible: true` and publish undoes it.
 - The search reads the name, the color and `find` in `items.json` (sent to `casino_store_items.find`, migration 20261231090000): what he's wearing, then the town. The hats' names still say no bowl or sponsor, so "ReliaQuest" finds nothing and "Tampa" does; typing any other real bowl's name puts its hat first or second.
 - `view` in `items.json` names the picture that leads, on Printify's page too (`left` for the mugs, whose first one is the blank middle, `hanging-1` for the shirts). `go` sets it.

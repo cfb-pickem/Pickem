@@ -19,6 +19,7 @@ const sql = async q => {
 const b = await launch();
 try {
   const u = await makeUser(cfg, 1), s = await session(cfg, u), call = (fn, a) => rpcAs(cfg, s, fn, a);
+  if (await call('casino_pitch')) throw new Error('the store is open: it is an ad now, run pitch-smoke.mjs');
   const due = async () => (await call('casino_status')).diamond.punish;
   const began = min => sql(`update casino_play_streaks set started_at = now() - interval '${min} minutes', last_at = now() where user_id = '${u.id}'`);
   await call('casino_enter');

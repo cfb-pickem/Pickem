@@ -3,6 +3,7 @@
 // second, the refill is already in the wallet, and the server lets it show once a night (casino_punish_take), whatever phone
 // or tab asks. It waits for the hand, and for any other full-screen scene, to be over. Off: tools/casino/friends.sh off punish.
 // Also after 30 minutes of play without a 5 minute break (Charlie, 2026-12-27), once a day: the server times it from the bets.
+// Once Picky's Store is open to a player, an ad comes instead (pitch.js), and after every 30 minutes of play in all. This one back: friends.sh off ad.
 import { till } from './hold.js';
 
 export const SECONDS = 180;
@@ -100,18 +101,25 @@ export function showPunish({ seconds = SECONDS, why = 'broke' } = {}) {
 }
 
 const BUSY = '.czl,.cv-cine,.czt,.cv-modal,.cv-hold,.pz-bg,.pz-win,.pt-bg,.tx-bg,.tm-modal,.cz-modal:not([hidden])';   // a scene or a form of the casino's own goes first
-let waiting = false;
+const ask = () => new URLSearchParams(location.search).get('ad');   // casino.html?ad (or ?ad=broke, ?ad=zip): a look at the store's ad now, for whoever the store is open to
+let waiting = false, asked = false;
 /** Every balance the page reads says if it's due (diamond view, `punish`). Shows once the table is at rest. */
 export async function punishUpdate(d, casino) {
-  if (!d?.punish || waiting) return;
+  asked ||= ask() === null;
+  if (!d || waiting || (asked && !d.punish)) return;
   waiting = true;
   const free = () => !document.hidden && !till.busy() && !document.querySelector(BUSY);
   const rest = async () => { while (!free()) await new Promise(r => setTimeout(r, 400)); };
   await rest();
-  let why = null;
-  try { why = await casino.rpc('casino_punish_take'); } catch (e) { /* it's a joke: never in the way */ }
+  let why = null, ad = null;
+  const look = !asked; asked = true;
+  try { why = look ? (ask() === 'broke' ? 'broke' : 'total') : await casino.rpc('casino_punish_take'); } catch (e) { /* it's a joke: never in the way */ }
+  if (why && why !== 'long') try {   // Picky's Store is open to them: an ad instead (pitch.js). 'long' is the server saying it isn't
+    const m = await import('./pitch.js'), next = await m.nextPitch(casino, look ? ask() : null); if (next) ad = () => m.showPitch(next, why, casino);
+  } catch (e) { /* no ad, then */ }
   if (why) await rest();   // a bet that went in while we asked is played out first
-  if (why && await showPunish({ why }) === 'served') {
+  if (ad) await ad();
+  else if (why && !look && why !== 'total' && await showPunish({ why }) === 'served') {
     const line = 'Three whole minutes. She says you owe her a dinner.';
     casino.say(line);
     casino.notify({ text: 'Time served', detail: line });
