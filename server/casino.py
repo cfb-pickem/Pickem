@@ -1038,9 +1038,10 @@ ROB_LOOT = 150_000
 TENM_AT = 10_000_000
 VIP_FACTS = (
     f"Picky's Casino Las Vegas: every time a wallet goes over {_n(VEGAS_AT)} (100k) Picky Bucks (the first time, and "
-    "again after each throw-out) the player gets a gold invitation to an all-inclusive trip. The first trip ever pays a "
-    f"{_n(VEGAS_GIFT)} (50k) Picky Bucks welcome gift, once per player for life: every trip after that is the ride and the "
-    "room with no gift, so never promise 50k to somebody who already had a trip. Accepting flies them in (private jet, caviar, a car down the Strip, and "
+    "again after each throw-out) the player gets a gold invitation to an all-inclusive trip. Accepting pays a "
+    f"{_n(VEGAS_GIFT)} (50k) Picky Bucks gift, at most once every 24 hours per player, counted from that player's last one: a trip "
+    "sooner than that is the ride and the room with no gift. You don't know when anybody's last one was, so never promise "
+    "50k: the invitation itself says when the gift comes with it. Accepting flies them in (private jet, caviar, a car down the Strip, and "
     "you, Picky, shaking their hand at the door). In the Vegas room every win pays 2% more on top of Diamond's 5% or "
     f"Black Diamond's 10% (so 7% or 12%); no max bet there (bet the whole wallet), but a 5,000 (5k) table minimum. Drop under "
     f"{_n(VEGAS_AT)} (100k) and security throws them out onto the Strip: \"Security has informed us that you are no "

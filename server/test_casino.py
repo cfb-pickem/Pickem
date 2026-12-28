@@ -443,7 +443,7 @@ def test_lord_lore():
     assert "1,000,000" in pre and "the Lord keeps it, even dead broke" in pre
     for must in ("Picky's Casino Las Vegas", "50,000 (50k)", "100,000 (100k)", "Picky's Players Club", "odds are a house secret",
                  "150,000 (150k)", "Evil Picky's Casino", "The house always wins. Here it wins a little more.",
-                 "Evil Picky's Players Club", "The $10 Million Club", "10,000,000 (10M)", "superyachts (10M)", "AMC shares (2.5M"):
+                 "at most once every 24 hours per player", "never promise 50k", "Evil Picky's Players Club", "The $10 Million Club", "10,000,000 (10M)", "superyachts (10M)", "AMC shares (2.5M"):
         assert must in pre, (must, pre)
     assert "\u2014" not in pre
     for leak in ("1 in 5", "20%", "one in five", "0.2"):

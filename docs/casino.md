@@ -483,11 +483,11 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   out; losing it does once the hand settles. `casino_vip_sync(uid)` runs from deferred constraint triggers on
   `casino_wallets`, `casino_seats` and `casino_rounds` (end of each transaction) and moves `casino_vip.status`:
   none/out → invited at 100,000; invited → none below it; vegas/evil → out below it (kick_no + 1, room back to main). It never raises (a warning instead), so a VIP hiccup can't break a bet.
-- `casino_vip_accept()` opens the Vegas room, makes the player a Players Club member for life, and pays the gift **once a
-  player, ever** (`casino_vip.gift_at`; Charlie, 2026-12-27, migration 20261231130000). Re-crossing after a kick-out is a new
-  invitation, the trip and the room, without the gift: the trigger `casino_vip_gift_limit` marks that invitation as paid
-  (`paid_invite`), and the card then doesn't mention the money. It used to pay every time, which could be farmed by dipping
-  just under 100,000 and climbing back. Everybody with a gift in the ledger was marked when it went live. Test: `tools/casino/run.sh vegas_gift`.
+- `casino_vip_accept()` opens the Vegas room, makes the player a Players Club member for life, and pays the gift **at most
+  once every 24 hours**, the same for everybody (Charlie, 2026-12-28, migration 20261231150000), counted from his last one (`casino_vip.gift_at`,
+  `casino_vip_gift_due`). Sooner than that, re-crossing after a kick-out is a new invitation, the trip and the room, without the gift, and the
+  card doesn't mention the money: `paid` in `casino_vip_view` is worked out when he looks, so an invitation left waiting past the 24 hours has it. It used
+  to pay every time, which could be farmed by dipping just under 100,000 and climbing back, and for one night it was once a player, ever. Test: `tools/casino/run.sh vegas_gift`.
   Nothing else pays for crossing a line: the $10 Million and $100 Million Clubs pay no chips for getting in, the margin hand and
   the bailout only come at true zero, and a heist risks everything in the wallet.
 - Room odds fold into the Diamond bonus (`casino_diamond_bonus`): tier pct + room pct (Vegas 5→7, 10→12; Evil
@@ -1706,7 +1706,7 @@ again; a rule that sees three players in a day stops itself. Test players ("zz")
 **Switches:** `tools/casino/security.sh detect-off` (nothing is looked at, and nothing from meanwhile is judged later), `punish-off` (cases are only written
 down, every time-out and tag ends at once), `status`, `show <case>`.
 
-**The Vegas gift** used to be paid on every new trip and was collected over and over. Since 12-27 it's once a player (Las Vegas, above), so there's
+**The Vegas gift** used to be paid on every new trip and was collected over and over. It's at most once every 24 hours now (Las Vegas, above), so there's
 nothing left to limit: `security.sh gift` is gone and `casino_security_cfg.gift_days` isn't read any more.
 
 **Tests:** `tools/casino/run.sh security`, `e2e/backroom.mjs` (local), and in the private folder `test_rules.py` (a staged cheat and an honest lookalike per rule),

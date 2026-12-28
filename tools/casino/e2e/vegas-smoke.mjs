@@ -4,7 +4,8 @@
 //
 // One fixture user: 120,000 (service key) -> invited -> accept (+50,000, Vegas room,
 // Players Club) -> 40,000 -> thrown out -> throw-out seen -> back to the regular
-// casino -> 100,001 -> Las Vegas again, and no second 50,000 (once a player, ever). No heist here (prod's roll is real). The user is removed afterwards.
+// casino -> 100,001 -> Las Vegas again, and no second 50,000 (once every 24 hours); a day later,
+// one more. No heist here (prod's roll is real). The user is removed afterwards.
 import { config, makeUser, cleanup, session, rpcAs, log } from './lib.mjs';
 
 const argv = process.argv.slice(2);
@@ -49,6 +50,14 @@ try {
   must(v.status === 'invited' && v.paid === true, 'invited again, no gift promised: ' + JSON.stringify(v).slice(0, 160));
   const two = await rpcAs(cfg, S, 'casino_vip_accept');
   must(two.balance === 100001 && two.diamond.room === 'vegas' && two.diamond.vip.trips === 2, 'second trip, no gift: ' + JSON.stringify(two).slice(0, 200));
+  const lastGift = async hours => { const r = await fetch(`${cfg.api}/rest/v1/casino_vip?user_id=eq.${A.id}`, { method: 'PATCH', body: JSON.stringify({ gift_at: new Date(Date.now() - hours * 36e5).toISOString() }),
+    headers: { apikey: cfg.service, Authorization: `Bearer ${cfg.service}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' } }); must(r.ok, `gift_at: ${r.status} ${await r.text()}`); };
+  const again24 = async () => { await setBalance(A.id, 99999); await setBalance(A.id, 100001); const p = (await rpcAs(cfg, S, 'casino_status')).diamond.vip.paid; return `${p} ${(await rpcAs(cfg, S, 'casino_vip_accept')).balance}`; };
+  await lastGift(23.9);
+  for (let i = 0; i < 3; i++) { const got = await again24(); must(got === 'true 100001', 'under 24 hours: ' + got); }
+  await lastGift(24);
+  let got = await again24(); must(got === 'false 150001', 'a day on: ' + got);
+  got = await again24(); must(got === 'true 100001', 'and only one: ' + got);
   let rig = ''; try { await rpcAs(cfg, S, 'casino_rob_resolve', { p_uid: A.id, p_roll: 0 }); } catch (e) { rig = String(e); }
   must(/permission denied|not find|42501|PGRST202/i.test(rig), 'no rigged roll from a session: ' + rig);
   ok = true;
