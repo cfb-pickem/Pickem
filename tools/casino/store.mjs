@@ -68,6 +68,9 @@ export function place(a, [fw, fh, x, y], W, H) {
 /** Left for the seller, in dollars, counting everything against us: 10.25% tax on making and mailing it, 2.9% + 30c for the card. */
 export const profit = (price, cost, ship) => price - cost - 0.1025 * (cost + ship) - 0.029 * (price + ship) - 0.3;
 
+/** What a size that costs more to make adds to the price, in cents: whole dollars. Under a dollar is ours (one color was 47 cents off in one size). */
+export const extra = more => more < 100 ? 0 : Math.ceil(more / 100) * 100;
+
 /** The pictures shown for an item, best one first: `view` in items.json names it (a mug's own first one is the blank middle). Null: they already are. */
 export function views(it, images) {
   const shown = images.filter(i => i.is_selected_for_publishing), best = it.view && shown.find(i => i.src.includes(`camera_label=${it.view}`) && !i.is_default);
@@ -111,7 +114,7 @@ async function product(shop, it, have, draft) {
   if (order) { await api('PATCH', `/shops/${shop}/products/${p.id}/mockup-selection.json`, { groups: [{ variant_ids: order[0].variant_ids, mockup_ids: order.map(i => i.mockup_id) }] }); p = await api('GET', `/shops/${shop}/products/${p.id}.json`); }
   // big sizes cost more to make: they carry their own difference, to the dollar
   const on = p.variants.filter(v => v.is_enabled), least = Math.min(...on.map(v => v.cost));
-  const first = opensOn(on), variants = on.map(v => ({ id: v.id, price: it.price * 100 + Math.ceil((v.cost - least) / 100) * 100, is_enabled: true, cost: v.cost, title: v.title }));
+  const first = opensOn(on), variants = on.map(v => ({ id: v.id, price: it.price * 100 + extra(v.cost - least), is_enabled: true, cost: v.cost, title: v.title }));
   const worst = Math.min(...variants.map(v => profit(v.price / 100, v.cost / 100, it.ship)));
   say(`  ${it.name}: costs $${(least / 100).toFixed(2)} and up, sells for $${it.price}, leaves at least $${worst.toFixed(2)}`);
   if (worst < 1) stop(`${it.name} would leave $${worst.toFixed(2)}. Raise its price in items.json.`);

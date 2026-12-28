@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as D from '../../js/casino/dropLogic.js';
 import * as R from '../../js/casino/rocketLogic.js';
-import { opensOn, pageOf, place, profit, views } from './store.mjs';
+import { extra, opensOn, pageOf, place, profit, views } from './store.mjs';
 import { shelfOf, find } from '../../js/storeFind.js';
 
 test('The Drop: every risk gives back 96%, and the page says so', () => {
@@ -63,4 +63,8 @@ test('nothing on the public site gives the lounge or the store away', () => {
   assert.ok(!/merch|picky's store|lounge|\$\d/i.test(page.replace(/<script[\s\S]*?<\/script>/g, '')), 'the empty page says nothing');
   for (const f of ['store.html', 'js/store.js', 'js/storeFind.js', 'js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js', 'js/casino/dropLogic.js', 'js/casino/rocketLogic.js'])
     assert.ok(!readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').includes('\u2014'), `${f}: no em dash`);
+});
+
+test('a big size carries its own cost to the dollar, and cents never change a price', () => {
+  assert.deepEqual([0, 47, 99, 100, 165, 373].map(extra), [0, 0, 0, 100, 200, 400]);
 });
