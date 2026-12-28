@@ -8,7 +8,7 @@ if (!/127\.0\.0\.1/.test(process.env.CASINO_PG) || !/127\.0\.0\.1/.test(cfg.api)
 const sql = q => execFileSync('psql', [process.env.CASINO_PG, '-v', 'ON_ERROR_STOP=1', '-qAtc', q], { encoding: 'utf8' }).trim();
 const tool = (...a) => execFileSync('bash', [new URL('../featured.sh', import.meta.url).pathname, ...a], { encoding: 'utf8', env: { ...process.env, FEATURED_DB: process.env.CASINO_PG } });
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log(c ? 'PASS' : 'FAIL', m); };
-const made = [['turf', 'Fake Turf Rug'], ['tax-shirt', 'Tax Shirt'], ['cap-genius', 'Genius Cap'], ['other-team-sticker', 'Other Sticker'], ['never-quiet-crewneck', 'Quiet Crewneck'], ['lock-mug', 'Lock Mug'], ['shirt', 'Lord Shirt'], ['mug', 'A Mug'], ['picky-hat', 'Picky Hat'], ...[1, 2, 3, 4, 5].map(n => [`cap-0${n}`, `Cap ${n}`])]
+const made = [['turf', 'Fake Turf Rug'], ['zip', 'Quarter-Zip'], ['tax-shirt', 'Tax Shirt'], ['cap-genius', 'Genius Cap'], ['other-team-sticker', 'Other Sticker'], ['never-quiet-crewneck', 'Quiet Crewneck'], ['lock-mug', 'Lock Mug'], ['shirt', 'Lord Shirt'], ['mug', 'A Mug'], ['picky-hat', 'Picky Hat'], ...[1, 2, 3, 4, 5].map(n => [`cap-0${n}`, `Cap ${n}`])]
   .map(([id, name]) => ({ id, name, blurb: 'Printed on both sides, sober on neither.', price: '$15', url: `https://shop.example.test/${id}${/shirt|crew/.test(id) ? '#:~:text=Size%20guide' : ''}`, img: `https://img.example.test/${id}.svg`, find: id === 'cap-02' ? 'peach town' : null }));
 const list = (opt('--items') ? JSON.parse(readFileSync(opt('--items'), 'utf8')) : made).map((i, sort) => ({ ...i, sort }));
 const pic = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#fff"/><circle cx="4.5" cy="4.5" r="2.5" fill="#14432f"/></svg>';
@@ -30,7 +30,7 @@ const open = async (u, { vp = 'iphone', size, calm, block, hash = '' } = {}) => 
   await page.go(); return page;
 };
 const seen = (page, l) => page.evaluate(s => s.every(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }), l);
-const first = l => l.slice(0, 5).join(' '), STARTERS = 'turf tax-shirt cap-genius other-team-sticker never-quiet-crewneck';
+const first = l => l.slice(0, 5).join(' '), STARTERS = 'turf zip tax-shirt cap-genius other-team-sticker';
 try {
   const U = []; for (let i = 0; i < 5; i++) { const u = await makeUser(cfg, 400 + i); sql(`update teams set team_name = 'Buyer ${i}' where user_id = '${u.id}'`); U.push(u); }   // real players' names: test players don't count
   const [A, B, C, D, BOSS] = U; sql(`update teams set commissioner = true where user_id = '${BOSS.id}'`);

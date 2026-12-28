@@ -3,7 +3,7 @@
 import { SHELVES, shelfOf } from './storeFind.js';
 
 /** Picked by hand, for a store nobody has touched yet. One that isn't for sale is skipped. */
-export const STARTERS = ['turf', 'tax-shirt', 'cap-genius', 'other-team-sticker', 'never-quiet-crewneck', 'lock-mug'];
+export const STARTERS = ['turf', 'zip', 'tax-shirt', 'cap-genius', 'other-team-sticker', 'lock-mug', 'never-quiet-crewneck'];
 export const SIZE = 7;
 const LIKED = 3, SAME = 2, NEW_DAYS = 14, DAY = 864e5;
 

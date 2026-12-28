@@ -6,8 +6,8 @@ import { featured, rest, says, today, STARTERS, SIZE } from '../../js/storeFeatu
 import { shelfOf } from '../../js/storeFind.js';
 
 const it = (id, name, more) => ({ id, name, blurb: 'It is a thing. It does nothing.', url: 'https://x.test', ...more });
-const START = [it('turf', 'Fake Turf Rug'), it('tax-shirt', 'Tax Shirt'), it('cap-genius', 'Genius Cap'), it('other-team-sticker', 'Other Sticker'), it('never-quiet-crewneck', 'Quiet Crewneck'), it('lock-mug', 'Lock Mug')];
-const REST = [it('shirt', 'Lord Shirt'), it('zip', 'Quarter-Zip'), it('hoodie', 'A Hoodie'), it('mug', 'A Mug'), it('picky-hat', 'Picky Hat'), it('sticker', 'Broke Sticker'), ...Array.from({ length: 12 }, (_, n) => it(`cap-${10 + n}`, `Cap ${n}`))];
+const START = [it('turf', 'Fake Turf Rug'), it('zip', 'Quarter-Zip'), it('tax-shirt', 'Tax Shirt'), it('cap-genius', 'Genius Cap'), it('other-team-sticker', 'Other Sticker'), it('never-quiet-crewneck', 'Quiet Crewneck'), it('lock-mug', 'Lock Mug')];
+const REST = [it('shirt', 'Lord Shirt'), it('hoodie', 'A Hoodie'), it('mug', 'A Mug'), it('picky-hat', 'Picky Hat'), it('sticker', 'Broke Sticker'), ...Array.from({ length: 12 }, (_, n) => it(`cap-${10 + n}`, `Cap ${n}`))];
 const ALL = [...REST, ...START], NOW = Date.parse('2026-12-28T18:00:00Z'), DAY = 864e5;
 const ids = (shown, now = NOW, items = ALL) => featured(items, shown, now).map(f => f.i.id), why = (id, shown, now = NOW, items = ALL) => featured(items, shown, now).find(f => f.i.id === id)?.why;
 const days = n => Array.from({ length: n }, (_, d) => NOW + d * DAY);
@@ -17,12 +17,12 @@ test('nobody has touched anything, or the counting is broken: the starters lead'
     const l = ids(none); assert.equal(l.length, SIZE); assert.deepEqual(l.slice(0, 5), STARTERS.slice(0, 5));
     assert.ok(!featured(ALL, none, NOW).some(f => f.why === 'Popular'), 'and nothing is called popular');
   }
-  assert.deepEqual(ids(null, NOW, ALL.filter(i => i.id !== 'turf')).slice(0, 2), ['tax-shirt', 'cap-genius'], 'one that is off sale is skipped');
+  assert.deepEqual(ids(null, NOW, ALL.filter(i => i.id !== 'turf')).slice(0, 2), ['zip', 'tax-shirt'], 'one that is off sale is skipped');
   assert.equal(ids(null, NOW, REST).length, SIZE, 'no starter left at all: still a full deck'); assert.equal(ids(null, NOW, REST.slice(0, 3)).length, 3);
 });
 test('what people like goes first, three at most, and a hand-picked one always stays', () => {
   const l = ids({ liked: ['mug', 'picky-hat', 'zip', 'sticker', 'hoodie'] });
-  assert.deepEqual(l.slice(0, 3), ['mug', 'picky-hat', 'zip']); assert.ok(l.some(i => STARTERS.includes(i))); assert.equal(l.length, SIZE);
+  assert.deepEqual(l.slice(0, 3), ['mug', 'picky-hat', 'zip']); assert.ok(l.includes('turf')); assert.equal(l.length, SIZE);
   assert.deepEqual(ids({ liked: ['shirt', 'zip', 'hoodie', 'mug'] }).slice(0, 3), ['shirt', 'zip', 'mug'], 'no more than two from one shelf');
   assert.equal(ids({ liked: ['gone', 'mug'] })[0], 'mug', 'something no longer for sale is skipped');
 });
