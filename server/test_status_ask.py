@@ -31,8 +31,12 @@ def test_status_ask_detection():
               "did everybody pick the same team", "who won the last game I picked?", "is TG in the playoffs?",
               "The guys above me already picked, you should be able to figure this out", "when do picks lock?"):
         assert not status_ask.asks(q, who), q
+    for q, want in (("if you had to guess TG's picks from what he submitted, what would you guess", True),
+                    ("guess Clam\u2019s picks", True), ("guess my picks", False), ("guess who wins Utah Miami", False),
+                    ("any guess on Clam's record?", False)):
+        assert status_ask.asks_guess(q, who) is want, q
     rail = chat.submission_claim_check({}, "has Clam submitted yet?")
-    for line in status_ask.DODGES:  # never reads as a yes or a no, and the rail agrees
+    for line in [*status_ask.DODGES, status_ask.GUESS_DODGE]:  # never reads as a yes or a no, and the rail agrees
         assert not re.match(r"(?i)\W*(yes|no|nope|yep)\b", line) and rail(line), line
 
 
@@ -43,6 +47,8 @@ def test_status_ask_answered_in_code_until_reveal():
             q = ("" if dm else "@Picky ") + "has Clam submitted yet?"
             out, seen = ask(q, dm=dm, revealed=False)
             assert out["lane"] == "status_hidden" and out["reply"] in status_ask.DODGES and not seen, out
+        out, seen = ask("if you had to guess Clam's picks, what would you guess", dm=True, revealed=False)
+        assert out["lane"] == "status_hidden" and out["reply"] == status_ask.GUESS_DODGE and not seen, out
         out, seen = ask("has Ackbar submitted yet?", dm=True, revealed=False)
         assert out["lane"] != "status_hidden", "his own status is his to hear"
         out, seen = ask("has Clam submitted yet?", dm=True, revealed=True)

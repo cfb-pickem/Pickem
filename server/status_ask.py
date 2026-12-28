@@ -22,6 +22,7 @@ _SUB_ANY = re.compile(
     rf"\bwho(?:'s|\s+all)?(?:\s+(?:still|else|has|have|hasn'?t|haven'?t|didn'?t|not|already))+\s+{_SUB_VERB}{_SUB_END}"
     r"|\bsubmission\s+status\b|\b(?:list|names?)\s+of\s+(?:who'?s|who\s+is|everyone)\s+(?:still\s+)?missing\b", re.I)
 
+GUESS_DODGE = "I don't guess other people's cards. Everybody's picks show when they lock at kickoff."
 DODGES = [
     "I don't give out who's in and who isn't. Ask me about your own card and I'll talk all day.",
     "Not telling. Who's in and who isn't stays with me. Worry about your own card.",
@@ -41,6 +42,13 @@ def asks(q: str, members: list[str] | set[str]) -> bool:
     who = "|".join([re.escape(m) for m in sorted(members, key=len, reverse=True) if m] + [_SUB_GROUP])
     return bool(re.search(rf"(?<!what )(?<!which )(?<!who )\b(?:has|have|hasn'?t|haven'?t|did|didn'?t|is|isn'?t)\s+(?:{who})\s+"
                           rf"(?:(?:even|already|not|still)\s+)?{_SUB_VERB}{_SUB_END}", q, re.I))
+
+
+def asks_guess(q: str, members: list[str] | set[str]) -> bool:
+    """'if you had to guess Rettino's picks from what he submitted ...': a side door to the same hidden picks."""
+    who = "|".join(re.escape(m) for m in sorted(members, key=len, reverse=True) if m)
+    q = (q or "").replace("\u2019", "'")
+    return bool(who) and not _SUB_OLD.search(q) and bool(re.search(rf"\bguess\s+(?:at\s+)?(?:{who})'s?\s+(?:\w+\s+)?picks?\b", q, re.I))
 
 
 def dodge(key: str = "") -> str:

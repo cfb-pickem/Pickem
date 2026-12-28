@@ -1786,8 +1786,9 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             await save_turn(key, q_hist, reply, who, lane="banter:tone_q")
             return {"reply": reply, "image": None, "mode": mode, "lane": "banter:tone_q"}
         others = {n for t, nick in chat.member_nicknames().items() if t != s.team for n in (t, nick)}
-        if status_ask.asks(q, others) and not (await asyncio.to_thread(picky_reveal.group_status))["revealed"]:
-            reply = status_ask.dodge(f"{key or chat_id}:{q}")  # 'has Clam submitted yet?': nobody else's status
+        guess = status_ask.asks_guess(q, others)  # 'has Clam submitted yet?', 'guess his picks': nobody else's card
+        if (guess or status_ask.asks(q, others)) and not (await asyncio.to_thread(picky_reveal.group_status))["revealed"]:
+            reply = status_ask.GUESS_DODGE if guess else status_ask.dodge(f"{key or chat_id}:{q}")
             await save_turn(key, q_hist, reply, who, lane="status_hidden")
             return {"reply": reply, "image": None, "mode": mode, "lane": "status_hidden"}
         if mode == "group" and picky_reveal.PICK_ASK.search(q):  # 'who you got in Iowa?' before the lock

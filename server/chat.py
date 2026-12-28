@@ -5376,6 +5376,8 @@ _SUB_CLAIM = re.compile(
     r"put (?:them|it) in|(?:made|submitted|entered|saved) (?:them|those)|locked them in|got them in)(?=\s*(?:[.,!?;:]|$)|\s+(?:yet|already|for\s+(?:the\s+|this\s+|next\s+)?"
     r"(?:playoff|week|round|first|semi)))"
     r"|\bpicks?\s+(?:are|is|were|was)\s+(?:all\s+)?(?:in|submitted|made|done|entered)(?=\s*(?:[.,!?;:]|$)|\s+(?:for|yet|already))"
+    r"|(?<!your )(?<!your own )(?<!my )\bpicks?(?:\s+[a-z]+){0,4}?\s+(?:haven'?t|have not|hasn'?t|has not|aren'?t|are not)\s+"
+    r"(?:(?:yet|all|even|been)\s+){0,3}(?:made|submitted|entered|locked in|saved|in)(?=\s*(?:[.,!?;:]|$)|\s+(?:yet|or|for|anyway)\b)"
     r"|\b(?:his|her|their)\s+picks?(?:\s+[a-z]+){0,4}?\s+(?:are|is|were|was)\s+(?:all\s+|already\s+)?(?:in|locked in|submitted|made|"
     r"done|entered)(?=\s*(?:[.,!?;:]|$)|\s+(?:for|yet|already|and|but|so)\b)"
     rf"|\b{_SUB_CUE}\s+{_SUB_GAP}(?:put|got|gotten|turned|handed)\s+(?:his|her|their|your|my|the)\s+"
