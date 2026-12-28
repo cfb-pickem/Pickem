@@ -227,6 +227,25 @@ select pg_temp.eq(public.casino_sports_health()->'problems', '[]'::jsonb, 'over 
 -- close to the start a line has to be fresh
 select pg_temp.check(public.casino_sports_open(g, now() + interval '14 minutes') and not public.casino_sports_open(g, now() + interval '16 minutes'), 'within 3 hours of the start: 15 minutes old at most') from public.casino_sports_games g where id = 21;
 
+-- games against small schools: ESPN gives those teams no conference and no odds, and no book prices them (12-28: ten in one morning, a text)
+create or replace function pg_temp.conf(e jsonb, h text, a text) returns jsonb language sql as $$
+  select jsonb_set(jsonb_set(e, '{competitions,0,competitors,0,team,conferenceId}', coalesce(to_jsonb(h), 'null')), '{competitions,0,competitors,1,team,conferenceId}', coalesce(to_jsonb(a), 'null')) $$;
+create or replace function pg_temp.cbb(h text, a text, bad_odds boolean default false) returns jsonb language plpgsql as $$
+declare t timestamptz := now() + interval '2 hours';
+begin
+  perform pg_temp.serve('cbb', pg_temp.day(t), (select jsonb_agg(pg_temp.conf(pg_temp.ev(40 + n, t, line => bad_odds, k => 'spreadLine'), h, a)) from generate_series(1, 12) n));
+  perform pg_temp.pass(31); perform public.casino_sports_feed_tick();
+  return public.casino_sports_health()->'problems';
+end $$;
+select pg_temp.eq(pg_temp.cbb('10', null), '[]'::jsonb, 'twelve small-school games without a line are nobody''s problem');
+select pg_temp.eq(pg_temp.cbb('10', '2'), '["College basketball: 12 games in the next 4 hours and no lines"]'::jsonb, 'twelve real games without one are');
+select pg_temp.eq(pg_temp.cbb(null, null), '["College basketball: 12 games in the next 4 hours and no lines"]'::jsonb, 'ESPN stops sending conferences: the alarm still works');
+select pg_temp.eq(pg_temp.cbb('10', null, true), '["College basketball: 12 games in the next 4 hours and no lines"]'::jsonb, 'odds are there and we can''t read them: a problem, small school or not');
+select pg_temp.serve('cbb', pg_temp.day(now() + interval '2 hours'), (select jsonb_agg(pg_temp.conf(pg_temp.ev(40 + n, now() + interval '2 hours', line => n > 4), '10', case when n > 4 then '2' end)) from generate_series(1, 12) n));
+select pg_temp.pass(31); select public.casino_sports_feed_tick();
+select pg_temp.eq(public.casino_sports_health()->'problems', '[]'::jsonb, 'the lines come: over');
+select pg_temp.eq((select count(*) filter (where small) || ' small, ' || count(*) filter (where spread_home is not null) || ' with a line' from public.casino_sports_games where league = 'cbb'), '4 small, 8 with a line', 'and each game is what it is');
+
 -- ---------- 7. only the service may heal ----------
 select pg_temp.check(not has_function_privilege('authenticated', 'public.casino_sports_heal()', 'execute') and not has_function_privilege('anon', 'public.casino_sports_heal()', 'execute')
   and not has_function_privilege('authenticated', 'public.casino_sports_read(int, int, int)', 'execute') and has_function_privilege('service_role', 'public.casino_sports_heal()', 'execute'), 'players can''t touch it');

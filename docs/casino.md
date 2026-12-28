@@ -1087,12 +1087,14 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   as a changed page: last good lines stay with their own age and run out; one pulled line is hidden at once. A price that says OFF
   was taken down by the book: hidden at once and never put back, a whole day of them too, and the read counts as good (20261231080000;
   12-27 at noon the book took down every NFL game of the next week, and the guard called it a changed page). They return by
-  themselves; with none 4 hours before the games, that's a problem as always. One bad game,
+  themselves; with none 4 hours before the games, that's a problem as always. **Games against small schools** (20261231170000, 12-28:
+  ten in one morning set off the alarm) never get a line anywhere: `small` = ESPN sends no odds and exactly one team has no conference
+  there. They aren't on the board and don't count for the alarm, which for college basketball is five other games and not one line. One bad game,
   board or ticket never stops the others. A game with money on it that left its day is asked for by id (`/scoreboard/<id>`).
   `casino_sports_heal()` (service role, idempotent) ends a read hung on its lock for 5+ minutes, puts back missing job
   rows, re-reads days with overdue bets, and does the minute tick's work when that has stopped. The Mac's uptime watchdog
-  calls it whenever `casino_sports_health()` isn't clean, and texts Charlie, once per problem, only when `problems` is
-  still not empty 30 minutes later. New days, seasons, bowls and moved games come from the calendar and ESPN; nothing to maintain.
+  calls it whenever `casino_sports_health()` isn't clean. Still not clean 20 minutes later, the watchdog starts a repair job by itself
+  (Charlie, 12-28: "don't bring me these things just fix them yourself"); he hears only if that job tried and failed. New days, seasons, bowls and moved games come from the calendar and ESPN; nothing to maintain.
 - **Betting** (`casino_sports_bet` -> `casino_sports_place`): the page sends the line and price the player saw; if either
   moved, or a game closed, nothing is taken and the current quotes come back. Closes at the scheduled kickoff by server
   time, or at once when ESPN or the pool's own `all_games` says the game started. `key` makes a double tap one ticket. The
@@ -1129,7 +1131,7 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   parlay; nothing left = the stake back. Overtime counts. No result 48 hours after kickoff = refund, but not while our own
   reads are failing. All web reads come before any write in the feed job, so a known start is committed at once. A final that changes after payout is flagged (`casino_sports_health()`), never clawed back.
 - **Watchdog**: uptime services `sportsbook` (`casino_sports_health()->'problems'`: ticket overdue 8+ hours, no good read in an hour,
-  the minute tick dead 30+ minutes, a day unreadable for over an hour, games in 4 hours with no lines at all) and `sportsbook-scores`
+  the minute tick dead 30+ minutes, a day unreadable for over an hour, games that should have lines in 4 hours and not one) and `sportsbook-scores`
   (a corrected final that would have graded a bet differently).
 - **In-game betting** (20261224120000, Charlie: "pull in a poly market api or something ... live sports odds for free").
   Spread, to win and total while a game is played, singles only, NFL, CFB, NBA and college basketball: whatever the market lists.
