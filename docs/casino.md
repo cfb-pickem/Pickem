@@ -1774,6 +1774,7 @@ Real cheating (bots, late sports bets, bets that skip the page, overpayments, lo
   free. Reduced motion: the same without movement. Only his own page is told (in the `casino_backroom` it reads once a minute anyway), plus one read after a round with a bigger bet.
 - **Every number is private** (`PLAN` in `doubling.py`) and travels with the visit; the ones in the tests and the preview are made up.
 - **Try it:** `casino.html?bouncers`, pretend bets, nothing is sent and nothing goes on anybody's record.
+- **Live since 2026-12-28**, turned on together with the doubling rule.
 - **Switch:** `security.sh bouncers-off` (they leave at once, doubling gets the plain warning and time-out again) and `bouncers-on`. They also need `doubling-on`. `status` shows the last visits.
 
 **How it's held** (`casino_cases`, closed to players): one case per thing that happened, with what set it off. By itself only if punishing is

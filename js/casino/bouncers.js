@@ -216,7 +216,7 @@ export function preview(casino, { playBackroom }) {
   document.body.appendChild(box); W.box = box;
   let seen = 0, calm = 0, bet = 100, busy = false;
   const end = () => { box.remove(); leave(true); history.replaceState(null, '', location.pathname + location.hash); };
-  const stub = { ...casino, notify: () => {}, rpc: async () => ({ now: new Date().toISOString(), case: { until: new Date(Date.now() + 15 * 60000).toISOString() } }) };
+  const stub = { ...casino, notify: () => {}, rpc: async () => ({ now: new Date().toISOString(), case: { until: new Date(Date.now() + 15 * 60000 - 1500).toISOString() } }) };
   const scene = c => playBackroom({ now: new Date().toISOString(), case: { id: `try-${Date.now()}`, seen: false, until: null, ...c } }, stub);
   const on = (id, fn) => box.querySelector(`[data-testid="bouncers-try-${id}"]`).addEventListener('click', async () => { if (busy || !W) return; busy = true; try { await fn(); } finally { busy = false; } });
   on('end', end);
