@@ -15,13 +15,25 @@ export function sameTeam(pm, es, college) {
   return name === nick;
 }
 
-/** The one market event for an ESPN game: both teams, both ways round checked, and a start within 3 hours. Two candidates: none. */
+/** Which of the event's two teams is ESPN's home team (0 or 1), or -1 when this isn't that game. Both teams have to match. In college one
+ *  full match is enough when the other has the same nickname: the two pages spell a sixth of the schools differently ("NC State" and "North
+ *  Carolina State", 12-28), and a team doesn't play twice within the 3 hours matchEvent allows. */
+export function homeOf(event, game, college) {
+  const [a, b] = event.teams || [], is = (t, g) => sameTeam(t, g, college), nick = (t, g) => norm(g?.name) !== '' && norm(t?.name).endsWith(norm(g.name));
+  if (is(a, game.home) && is(b, game.away)) return 0;
+  if (is(b, game.home) && is(a, game.away)) return 1;
+  if (!college) return -1;
+  const straight = (is(a, game.home) && nick(b, game.away)) || (is(b, game.away) && nick(a, game.home));
+  const turned = (is(b, game.home) && nick(a, game.away)) || (is(a, game.away) && nick(b, game.home));
+  return straight === turned ? -1 : straight ? 0 : 1;
+}
+
+/** The one market event for an ESPN game: both teams (homeOf), and a start within 3 hours. Two candidates: none. */
 export function matchEvent(game, events, college) {
   const hits = events.filter(e => {
     if (!String(e.slug).startsWith(`${game.league}-`) || !e.gameId || !e.startTime || (e.teams || []).length !== 2) return false;
     if (Math.abs(new Date(e.startTime) - new Date(game.start)) > 3 * 36e5) return false;
-    const [a, b] = e.teams;
-    return (sameTeam(a, game.home, college) && sameTeam(b, game.away, college)) || (sameTeam(b, game.home, college) && sameTeam(a, game.away, college));
+    return homeOf(e, game, college) >= 0;
   }).filter(e => (e.markets || []).some(m => m.sportsMarketType === 'moneyline'));
   return hits.length === 1 ? hits[0] : null;
 }
@@ -30,10 +42,10 @@ const list = x => { try { return Array.isArray(x) ? x : JSON.parse(x); } catch {
 
 /** The event's usable markets seen from the ESPN home side: [{kind: ml|spread|total, line, token, flip}]. flip: the token is the away side's. */
 export function marketsOf(event, game, college) {
-  const out = [], side = label => {   // which team is this outcome? Exactly one must fit.
+  const out = [], home = homeOf(event, game, college), side = label => {   // which team is this outcome? Exactly one must fit.
     const t = event.teams.filter(x => [x.name, x.alias, x.abbreviation].map(norm).includes(norm(label)));
     if (t.length !== 1) return null;
-    return sameTeam(t[0], game.home, college) ? 'home' : sameTeam(t[0], game.away, college) ? 'away' : null;
+    return home < 0 ? null : t[0] === event.teams[home] ? 'home' : 'away';
   };
   for (const m of event.markets || []) {
     if (!m.acceptingOrders || m.closed) continue;

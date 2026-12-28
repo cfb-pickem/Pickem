@@ -8,7 +8,7 @@
 // casino_sports_live_push(). It decides nothing about money. If it stops, in-game betting is off within 15 seconds.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take, nextRound, mark } from './logic.mjs';
+import { homeOf, matchEvent, marketsOf, top, seen, mainLine, alive, pause, fair, take, nextRound, mark } from './logic.mjs';
 import { pregame } from './pregame.mjs';
 import { cash } from './cash.mjs';
 
@@ -105,7 +105,7 @@ async function find() {
       const game = { league: key, start: g.start, home: g.homeTeam, away: g.awayTeam }, ev = matchEvent(game, evs, L.college);
       if (!ev) { g.markets = null; log(`no market ${g.id}`, `${g.league} ${g.awayTeam.displayName} at ${g.homeTeam.displayName}`); continue; }
       g.markets = marketsOf(ev, game, L.college); g.pmId = String(ev.gameId);
-      g.pmFlip = sameTeam(ev.teams.find(x => x.ordering === 'home'), game.away, L.college);   // their score reads away-home, by their own idea of home
+      g.pmFlip = ev.teams[1 - homeOf(ev, game, L.college)].ordering === 'home';   // their score reads away-home, by their own idea of home
       g.wide = true;                        // look at the whole ladder once
     }
   }));

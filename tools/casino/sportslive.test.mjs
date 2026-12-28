@@ -1,7 +1,7 @@
 // The in-game feed's decisions (tools/casino/sportslive/logic.mjs). Names and shapes are from real events of 2026-12-23.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sameTeam, matchEvent, marketsOf, top, seen, mainLine, alive, closing, agree, pause, fair, chanceAt, take } from './sportslive/logic.mjs';
+import { sameTeam, homeOf, matchEvent, marketsOf, top, seen, mainLine, alive, closing, agree, pause, fair, chanceAt, take } from './sportslive/logic.mjs';
 import { reading } from './sportslive/pregame.mjs';
 
 const team = (displayName, name, location, abbreviation) => ({ displayName, name, location, shortDisplayName: location, abbreviation });
@@ -33,6 +33,26 @@ test('an event is a game only with both teams, the league, the start time and on
   assert.equal(matchEvent(game, [ev({ slug: 'cwbb-sdst-unlv-2026-12-24' })], true), null);
   assert.equal(matchEvent({ ...game, away: AUB }, [ev()], true), null);
   assert.equal(matchEvent(game, [ev({ markets: [{ ...ml, sportsMarketType: 'props' }] })], true), null);
+});
+
+test('the two pages spell a school differently: one full match, the same nickname and the same start are enough', () => {
+  const MIA = team('Miami Hurricanes', 'Hurricanes', 'Miami', 'MIA'), NCSU = team('NC State Wolfpack', 'Wolfpack', 'NC State', 'NCSU');
+  const g = { league: 'cbb', start: '2026-12-30T01:00Z', home: MIA, away: NCSU };
+  const e = (a, b, x) => ({ slug: 'cbb-ncst-mia-2026-12-29', gameId: 7, startTime: '2026-12-30T01:00:00Z', teams: [{ name: a, alias: null, abbreviation: 'x' }, { name: b, alias: null, abbreviation: 'y' }],
+    markets: [{ sportsMarketType: 'moneyline', acceptingOrders: true, outcomes: JSON.stringify([a, b]), clobTokenIds: '["t1", "t2"]' }], ...x });
+  const ok = e('North Carolina State Wolfpack', 'Miami Hurricanes');
+  assert.equal(matchEvent(g, [ok], true)?.gameId, 7);
+  assert.deepEqual(marketsOf(ok, g, true), [{ kind: 'ml', line: null, token: 't1', flip: true }]);          // the first price is the away team's
+  assert.deepEqual(marketsOf(ok, { ...g, home: NCSU, away: MIA }, true), [{ kind: 'ml', line: null, token: 't1', flip: false }]);
+  assert.equal(homeOf(e('Miami Hurricanes', 'North Carolina State Wolfpack'), g, true), 0);
+  assert.equal(matchEvent(g, [e('Nevada Wolf Pack', 'Boise State Broncos')], true), null, 'nobody matches in full');
+  assert.equal(matchEvent(g, [e('North Carolina State Wolfpack', 'Tulsa Golden Hurricane')], true), null, 'two near misses are not a match');
+  assert.equal(matchEvent(g, [e('Clemson Tigers', 'Miami Hurricanes')], true), null, 'another opponent');
+  assert.equal(matchEvent(g, [{ ...ok, startTime: '2026-12-31T01:00:00Z' }], true), null, 'another day');
+  assert.equal(matchEvent(g, [ok, { ...ok, gameId: 8 }], true), null, 'two candidates');
+  const T = team('Auburn Tigers', 'Tigers', 'Auburn', 'AUB'), U = team('Missouri Tigers', 'Tigers', 'Missouri', 'MIZ');
+  assert.equal(homeOf(e('Mizzou Tigers', 'Auburn Tigers'), { home: T, away: U }, true), 1, 'the same nickname on both sides');
+  assert.equal(homeOf(e('New York Football Giants', 'New York Jets'), { home: NYJ, away: team('New York Giants', 'Giants', 'New York', 'NYG') }, false), -1, 'the pros are spelled the same everywhere');
 });
 
 test('markets are turned to the ESPN home side; anything unclear is left out', () => {

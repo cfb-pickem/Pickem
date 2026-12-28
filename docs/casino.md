@@ -1154,7 +1154,9 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
     program is alive (35 seconds). The page gives an answer 6 seconds, then asks again (one lost answer used to stop the prices until a
     reload), a finger counts for 10 seconds at most, prices nobody confirmed for 20 seconds go off with "no connection", and My bets
     follows the board every 5 seconds while a bet of yours is being played. Test: `tools/casino/e2e/sportsfresh.mjs`.
-  - *Matching*: both teams (nickname and, in college, school) and the start time, exactly one candidate, and then the
+  - *Matching* (`homeOf()` in `sportslive/logic.mjs`, before games too): both teams (nickname and, in college, school) and the start time, exactly one
+    candidate. The two pages spell a sixth of the college teams differently ("NC State", "North Carolina State"), and until 12-28 those games
+    quietly had no prices (51 of the next 287); now one school matching in full, the other's nickname and the start time are enough. Then the
     market's own score has to agree with ESPN's (football: the same; basketball: within 4).
   - *Price*: what that side costs on the market + 2 cents (`live_margin`), rounded against the player. Not offered: a gap over
     4 cents, no quote in 90 seconds or since the last score, a side under 4% or over 95%.
@@ -1167,7 +1169,7 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
     moment, so knowing about a touchdown first is worth nothing. Undecided after 45 seconds: dead. Measured 12-23: the market
     moved 10 to 66 seconds before ESPN's scoreboard showed a score.
   - *Switches*: `tools/casino/sportsbook.sh live-off | live-on [league]`; one game: `casino_sports_games.live_off`.
-    Watchdog: uptime service `sportsbook-live` restarts the program, and texts only if that didn't help for 30 minutes.
+    Watchdog: uptime service `sportsbook-live` restarts the program; if that doesn't help, a repair job starts.
 - **Fair prices** (20261224160000, Charlie: "make sure all the odds are working perfectly so that no one arbitrages it").
   - *Before a game* every price is checked against the betting market (`casino_sports_refs`, read by `sportslive/pregame.mjs`
     every 20 seconds within 6 hours of a start, every minute further out or with nobody in the casino). A price more than half a cent better for the player
@@ -1184,7 +1186,7 @@ Charlie: "Add sports betting to Picky's casino." Play money, no real books, no b
   - *Not covered on purpose*: two friends taking opposite sides at different times (each pays the margin), and hedging a parlay
     across several games.
   - Switch: `tools/casino/sportsbook.sh check-off | check-on`. Watchdog: uptime service `sportsbook-prices` (`casino_sports_price_health()`)
-    restarts the program, and texts only if that didn't help for 30 minutes. Test: `tools/casino/run.sh sportsbook_fair`.
+    restarts the program; if that doesn't help, a repair job starts. Test: `tools/casino/run.sh sportsbook_fair`.
 - **Never reads picks**: of the pool's tables only `all_games."Status"`.
 - Tests: `tools/casino/sportslive.test.mjs`, `tools/casino/sql/sportsbook_live.test.sql` (the touchdown attack, seven ways),
   `tools/casino/e2e/sportslive.mjs`, and `tools/casino/run.sh 'sportsbook*'` (`sportsbook_heal` breaks the feed, the lock, the tick, the job rows and a payout, and checks the money), `tools/casino/sports.test.mjs`, `tools/casino/e2e/sportsbook.mjs` (lite stack).
@@ -1283,8 +1285,8 @@ about futures, other sports, movies, politics, money, crypto and tech.
   Mania's tiebreak still reads the wallet only, so chips in a ticket don't count there. Cash-out is the market's buying price
   less 2 cents, never in the last hour or once a result is in review.
 - **Shared code touched**: `casino_riding` and `casino_house`, two lines each. Ledger game `sportsbook`, ticket `m<number>`.
-- **Watchdog**: `casino_mkt_health()`, service `markets` in `~/uptime`: restarts the reader, and texts Charlie after 30
-  minutes if that didn't help.
+- **Watchdog**: `casino_mkt_health()`, service `markets` in `~/uptime`: restarts the reader; if that didn't help, a repair job starts (12-28, all casino
+  checks: Charlie hears only when that job tried and failed).
 - Tests: `tools/casino/markets.test.mjs`, `sql/markets.test.sql`, `e2e/markets.mjs` (lite stack), and by hand
   `node tools/casino/markets/run.mjs --dry --bad` (reads everything, writes nothing, prints what it hid and why).
 
