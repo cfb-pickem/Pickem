@@ -199,6 +199,10 @@ def test_submission_claim_rail():
               "I can tell you Bravo has made his picks.", "Bravo has not yet made his picks.",
               "It's too late to make any picks since the games are over, but his picks for this week are locked in."):
         assert f(s) is False, s
+    for s in ("No, Wedge Mulshine, Clam hasn't locked his picks yet.", "He hasn't submitted this week's picks as of now."):  # 12-27
+        assert f(s) is False, s
+    for s in ("I can't see whether any other member has locked their picks yet.", "You haven't locked your picks yet."):
+        assert f(s) is True, s
     for s in ("Picks show at kickoff.", "This week's pool picks lock at the first kickoff of any game.",
               "You haven't picked against Georgia all year.", "Alpha has already locked up the 1 seed.",
               "Since you're all locked in, I'd put my money on Alpha.", "Delta has made 60 picks this season.",

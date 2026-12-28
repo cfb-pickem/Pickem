@@ -245,6 +245,15 @@ check(rr.lock_wait(0, 79, now=100) == 14400, "lock wait: 4 h without a deadline"
 check(rr.lock_wait(10000, 79, now=0) == 10000 - 79 * rr.PASS_SECS_PER_FIXTURE,
       "lock wait: stops early enough for one full pass before the deadline")
 check(rr.lock_wait(3000, 79, now=0) == 0, "lock wait: 0 = no time for even one pass")
+# 12-19..12-27: a fixed 60 s a fixture said 156+ fixtures never fit a night, though they took ~14 s each
+rr.write_private(rr.REPORTS / "replay-20990101-000000.json", json.dumps(
+    {"mode": "replay", "rows": [{"id": str(i), "secs": 14.0} for i in range(149)] + [{"id": "err", "secs": None}]}))
+rr.write_private(rr.REPORTS / "replay-20990102-000000.json", json.dumps(
+    {"mode": "replay", "rows": [{"id": "x", "secs": 300.0}] * 4}))
+check(round(rr.pass_secs(172)) == round(172 * 14 * 1.2), "pass length: measured on the last near-full replay, not on a few ids")
+check(rr.lock_wait(9300, 172, now=0) > 6000, "lock wait: 172 fixtures at 14 s fit a night")
+for x in ("replay-20990101-000000.json", "replay-20990102-000000.json"):
+    (rr.REPORTS / x).unlink()
 rr.update_quarantine("2026-12-07", ["z"], {"z": ["PASS", "FAIL", "PASS"]})
 for d in ("2026-12-08", "2026-12-09", "2026-12-10"):
     q5 = rr.update_quarantine(d, [], {"z": ["PASS"]})

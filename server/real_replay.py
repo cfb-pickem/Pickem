@@ -320,9 +320,23 @@ def _keychain(service: str) -> str:
 
 
 LOCK_WAIT_MAX = 14400
-# measured 12-04/12-05 nights: 45-68 s of model time per fixture per pass (74-79 fixtures, 56-90 min a pass)
-PASS_SECS_PER_FIXTURE = 60
+PASS_SECS_PER_FIXTURE = 60  # only until a replay report says how long a fixture really takes (pass_secs)
 RUN_SLACK = 1.2  # a run can take longer than the one before it (12-04: 67 then 76 min; a live chat preempts)
+
+
+def pass_secs(n_fixtures: int) -> float:
+    """How long one pass should take: the seconds per fixture of the newest near-full replay, +20%. A fixed 60 s (gemma,
+    12-05) outlived the brain it was measured on (~14 s on MiniCPM5): past 155 fixtures "no time for one pass" was
+    always true, and no night from 12-19 to 12-27 replayed anything."""
+    for p in sorted(REPORTS.glob("replay-*.json"), reverse=True):
+        try:
+            rep = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        secs = [float(r["secs"]) for r in rep.get("rows") or [] if r.get("secs")]
+        if rep.get("mode") == "replay" and secs and len(secs) * 2 >= n_fixtures:  # not a few --ids
+            return n_fixtures * sum(secs) / len(secs) * RUN_SLACK
+    return n_fixtures * PASS_SECS_PER_FIXTURE
 
 
 def lock_wait(deadline: float, n_fixtures: int, now: float | None = None) -> int:
@@ -332,7 +346,7 @@ def lock_wait(deadline: float, n_fixtures: int, now: float | None = None) -> int
     if not deadline:
         return LOCK_WAIT_MAX
     now = time.time() if now is None else now
-    return max(0, min(LOCK_WAIT_MAX, int(deadline - now - n_fixtures * PASS_SECS_PER_FIXTURE)))
+    return max(0, min(LOCK_WAIT_MAX, int(deadline - now - pass_secs(n_fixtures))))
 
 
 def _relock(argv: list[str], wait: int = LOCK_WAIT_MAX) -> int:
@@ -725,9 +739,10 @@ def cmd_nightly(a, argv: list[str]) -> int:
         wait = lock_wait(a.deadline, len(load_fixtures()))
         rc = _relock(argv, wait) if wait else 75
         if rc == 75:  # lockf timed out (or no time to try): say so instead of leaving no summary at all
+            why = ("the exam lock stayed busy (another job's eval) until there was no room left for one pass" if wait else
+                   f"one pass (~{round(pass_secs(len(load_fixtures())) / 60)} min) doesn't fit before the deadline")
             write_private(FLUB_DIR / f"replay-{date}.json", json.dumps(
-                {"date": date, "status": "error", "error": "out of time: the exam lock stayed busy (another job's "
-                 "eval) until there was no room left for one pass"}, indent=1))
+                {"date": date, "status": "error", "error": f"out of time: {why}"}, indent=1))
         return rc
     fixtures = load_fixtures()
     summary = {"date": date, "status": "ok"}

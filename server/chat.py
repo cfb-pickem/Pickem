@@ -5369,7 +5369,8 @@ _SUB_CUE = r"(?:has|have|had|hasn'?t|haven'?t|hadn'?t|didn'?t|did not|has not|ha
 _SUB_GAP = r"(?:(?:not|already|still|yet|even|just|never|finally|all|also|now|been)\s+){0,3}"  # 'has not yet made'
 _SUB_CLAIM = re.compile(
     rf"\b{_SUB_CUE}\s+{_SUB_GAP}(?:made|make|submitted|submit|entered|enter|turned in|turn in|put in|"
-    r"locked in|lock in|saved|gotten in|got in)\s+(?:in\s+)?(?:(?:his|her|their|your|my|our|the|a|an|any|all|its)\s+)?"
+    r"locked in|lock in|(?<!'s )locked|locked(?=\s+(?:his|her|their|any|the|this)\b)|saved|gotten in|got in)\s+(?:in\s+)?(?:(?:his|her|their|your|my|our|the|a|an|any|all|its)\s+)?"
+    r"(?:(?:this|the|next)\s+week'?s\s+)?"
     r"(?:[a-z]+\s+){0,2}?picks?\b"
     rf"|\b{_SUB_CUE}\s+(?:already\s+|all\s+|even\s+)?(?:picked|submitted|locked in|locked|turned (?:them|it) in|"
     r"put (?:them|it) in|(?:made|submitted|entered|saved) (?:them|those)|locked them in|got them in)(?=\s*(?:[.,!?;:]|$)|\s+(?:yet|already|for\s+(?:the\s+|this\s+|next\s+)?"
@@ -5384,9 +5385,9 @@ _SUB_CLAIM = re.compile(
 _YES_NO = re.compile(r"^\W*(?:yes|yep|yeah|yup|nope|nah)\b|^\W*no[,.!]?\s+(?:he|she|they|not yet)\b|^\W*no\W*$", re.I)
 # not another member's status: the caller's own ('you still haven't made a pick'), or the week's lock ('the picks are
 # already locked'; not on a status ask, where it reads as the answer)
-_SUB_OWN = re.compile(r"\b(?:you|ya|u)(?:'re|'ve)?(?:\s+(?:still|already|just|even))?\s*$", re.I)
+_SUB_OWN = re.compile(r"\b(?:you|ya|u)(?:'re|'ve|\s+\([^()]*\))?(?:\s+(?:still|already|just|even))?\s*$", re.I)
 _SUB_LOCK = re.compile(r"\b(?:picks?|week|games?|it)\s+(?:are|is|were|was|'s|'re)\s*$", re.I)
-_SUB_IF = re.compile(r"\b(?:if|whether)(?:\s+[\w']+){0,2}\s*$", re.I)  # "can't tell you if he's locked them in"
+_SUB_IF = re.compile(r"\b(?:if(?:\s+[\w']+){0,2}|whether(?:\s+[\w']+){0,4})\s*$", re.I)  # "can't tell you if he's locked them in"
 
 
 def submission_claim_check(ctx: dict, question: str = ""):

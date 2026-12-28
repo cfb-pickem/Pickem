@@ -83,6 +83,13 @@ _CONNECT = re.compile(_START + r"(?:additionally|furthermore|moreover),", re.I |
 _NOTE = re.compile(_START + r"it(?:'s| is) (?:worth noting|important to note) that\s+(\w)", re.I | re.M)
 
 
+# --- his data sources by their internal names ("I don't have them in FACTS", "anything in the fact pack", 12-20/12-27)
+_SOURCE = [
+    (re.compile(r"\b([Ii]n|[Ff]rom|[Pp]er|[Oo]utside) (?:the |my |your )?(?:LEAGUE )?(?:FACTS|DATA)\b"), r"\1 my notes"),
+    (re.compile(r"\b(?:the|my|your) fact (?:pack|sheet)\b"), "my notes"),
+]
+
+
 def _cap(m: re.Match) -> str:
     """The word after a dropped lead-in, capitalized only if the lead-in was (a lowercase texter stays lowercase)."""
     return m.group(1).upper() if m.group(0)[:1].isupper() else m.group(1)
@@ -112,6 +119,10 @@ def _scrub(t: str, hits: list) -> str:
     for rx, rep in _FILLER_MID:
         f = rx.sub(rep, f)
     step("filler", f)
+    d = t
+    for rx, rep in _SOURCE:
+        d = rx.sub(rep, d)
+    step("source", d)
     v = _NOTE.sub(_cap, _CONNECT.sub(lambda m: "Also,", t))
     for rx, rep in _VOCAB:
         v = rx.sub(_case(rep), v)

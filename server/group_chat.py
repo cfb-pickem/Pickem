@@ -121,6 +121,7 @@ import freeze  # noqa: E402
 import pictures  # noqa: E402
 import picky_zh  # noqa: E402
 import picky_reveal  # noqa: E402  (Picky's own sides stay hidden in the group till the picks lock at kickoff)
+import status_ask  # noqa: E402  ("has Clam submitted yet?": nobody else's status before the picks show)
 import rare_bits  # noqa: E402
 import router  # noqa: E402
 import playoff_race  # noqa: E402
@@ -1417,9 +1418,9 @@ async def answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
     # the casino Lord's treatment (league chat, DMs, the site; an extra group keeps the old one: casino talk is ours)
     casino.CROWN.set({"lord": None if not dm and not web and extra_group(chat_id) else await casino.load_crown()})
     allowlisted = allowlisted or (dm and is_guest(handle))
-    if dm and not web and not TEST_REQ.get():  # DM trivia (12-09): an answer to his open question never hits a model
-        quiz = await bowl_quiz_dm(handle, strip_trigger(text, dm), chat_id)
-        if quiz:
+    if dm and not web:
+        quiz = None if TEST_REQ.get() else await bowl_quiz_dm(handle, strip_trigger(text, dm), chat_id)
+        if quiz:  # DM trivia (12-09): an answer to his open question never hits a model
             return quiz
         opt = await promo_optout_dm(handle, strip_trigger(text, dm), chat_id)  # "stop promos" (casino_promos.py)
         if opt:
@@ -1665,7 +1666,7 @@ async def promo_optout_dm(handle: str, q: str, chat_id: str) -> dict | None:
         return None
     try:
         import casino_promos
-        reply = await asyncio.to_thread(casino_promos.optout_reply, team, q)
+        reply = await asyncio.to_thread(casino_promos.optout_reply, team, q, dry=TEST_REQ.get())  # a test flips nothing
     except Exception:  # noqa: BLE001  the opt-out never blocks a reply
         log.warning("casino promo opt-out failed", exc_info=True)
         return None
@@ -1784,6 +1785,11 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             reply = armed_bit(reply, q, s, mode, g, chat_id)
             await save_turn(key, q_hist, reply, who, lane="banter:tone_q")
             return {"reply": reply, "image": None, "mode": mode, "lane": "banter:tone_q"}
+        others = {n for t, nick in chat.member_nicknames().items() if t != s.team for n in (t, nick)}
+        if status_ask.asks(q, others) and not (await asyncio.to_thread(picky_reveal.group_status))["revealed"]:
+            reply = status_ask.dodge(f"{key or chat_id}:{q}")  # 'has Clam submitted yet?': nobody else's status
+            await save_turn(key, q_hist, reply, who, lane="status_hidden")
+            return {"reply": reply, "image": None, "mode": mode, "lane": "status_hidden"}
         if mode == "group" and picky_reveal.PICK_ASK.search(q):  # 'who you got in Iowa?' before the lock
             st = await hidden_sides(mode, route)
             if st and picky_reveal.wants_pick(q, st["pool_teams"], other_teams(q)):
@@ -1876,6 +1882,8 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
             reply = router.debot(reply, q, route.lane, picky_asked=bool(chat._PICKY_ASK.search(q)),
                                  group=mode == "group", recall=callbacks.is_recall(q))
             reply = router.nick_names(reply, chat.member_nicknames())  # team names, never real names
+            if s.team:  # 'vs. You (Wedge Mulshine)': the fact sheet's label for the asker
+                reply = re.sub(rf"(?<=[a-z,.] )[Yy]ou \({re.escape(s.team)}\)", "you", reply)
             if route.lane != "fact":  # a code-written fact repeated tomorrow is still the fact (fact exam r3:
                 # 'I'm 0-3 on the season' got screened out as a repeat on the second ask)
                 reply = no_repeat_screen(reply, q, s.team, key or chat_id, route, charlie=charlie)

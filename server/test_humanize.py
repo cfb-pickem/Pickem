@@ -155,6 +155,12 @@ def test_changes_are_logged():
     assert len(got) == 1 and "humanize[group]" in got[0] and "em_dash" in got[0] and "filler" in got[0], got
 
 
+def test_internal_source_names():
+    assert hz("His picks are hidden, and I don't have them in FACTS.") == "His picks are hidden, and I don't have them in my notes."
+    assert hz("I don't have anything in the fact pack about that.") == "I don't have anything in my notes about that."
+    assert hz("That's just FACTS, buddy.") == "That's just FACTS, buddy."
+
+
 def test_texts_helper():
     assert humanize.texts(["A — B", "C"], where="outbox") == ["A, B", "C"]
     assert humanize.texts(None) is None

@@ -219,8 +219,9 @@ for day, seen, fl_n in (("2026-11-30", 10, 1), ("2026-11-27", 20, 2), ("2026-11-
 (TMP / "replay" / "fixtures-flubs.json").write_text(json.dumps([
     {"id": "a", "expect": {"fixed_on": "2026-11-28"}}, {"id": "b", "expect": {"fixed_on": "2026-11-20"}},
     {"id": "c", "expect": {"expected_fail": "c"}}]))
-(TMP / "releases.jsonl").write_text(json.dumps({"ts": time.time() - 3600, "result": "shipped"}) + "\n"
-                                    + json.dumps({"ts": time.time() - 30 * 86400, "result": "shipped"}) + "\n")
+# release times are set against the week under test, not the wall clock ("30 days ago" slid into that week on 12-24)
+rel = [{"ts": pn.dt.datetime(2026, 11, day, 12, tzinfo=pn.CT).timestamp(), "result": "shipped"} for day in (30, 1)]
+(TMP / "releases.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rel))
 with patch.object(pn, "RELEASES", TMP / "releases.jsonl"):
     wl = pn.weekly_line("2026-11-30")
 check(wl == "This week: Picky got 27 of 30 real questions right, 1 slip-up fixed (1 still open), 1 update went live.",

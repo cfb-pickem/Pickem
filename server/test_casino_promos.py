@@ -632,6 +632,10 @@ def test_optout_parser():
         for q in ("stop", "stop it", "no more", "can you stop promos for brian", "what promos do I have", "offers?",
                   "stop picking against me"):
             assert P.optout_reply("Team 1", q) is None, q
+        for q in ("Unsubscribe", "unsubscribe me please", "opt out"):  # TG 12-27: told there's no such button
+            assert P.optout_reply("Team 1", q, dry=True) and "Team 1" not in P.optouts(), "a test request flips nothing"
+            assert "commissioner" in P.optout_reply("Team 1", q) and "Team 1" in P.optouts(), q
+            P.set_optout("Team 1", False)
         assert P.optout_reply(None, "stop promos") is None
         P.optout_reply("Team 1", "stop promos")
         assert P.optout_reply("Team 1", "start promos") and "Team 1" not in P.optouts()

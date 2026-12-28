@@ -71,8 +71,8 @@ RELEASES = PRIVATE / "releases.jsonl"
 CAP = float(os.environ.get("PICKY_NIGHT_CAP", "10800"))  # the wrapper kills the job at 3 h
 MARGIN = 600
 # measured 11-30: one replay pass over ~40 fixtures ~15 min (Phase A does 3), a text exam ~40, a quiz run ~20 + judge
-# replay re-measured 12-04/12-05: one pass over 74-79 fixtures took 56-90 min (the fix gate's pass + suspects)
-EST = {"alltests": 900, "replay": 4800, "text_exam": 2400, "genius_run": 1200, "release": 1800}
+# replay re-measured 12-18 (MiniCPM5): one pass over 149 fixtures took 35 min (the fix gate's pass + suspects)
+EST = {"alltests": 900, "replay": 3000, "text_exam": 2400, "genius_run": 1200, "release": 1800}
 # main's replay stops this long before the cap: the suite failures' reruns, the quiz check and the text still need
 # it (12-04/12-05: 74-79 fixtures at 56-90 min a pass, 3 passes + a 90-min lock wait hit the 3 h kill, no text)
 REPLAY_RESERVE = 900

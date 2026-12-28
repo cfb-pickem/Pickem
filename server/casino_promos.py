@@ -959,18 +959,25 @@ _OPT_IN = re.compile(r"(?:please\s+)?(?:start|resume|turn on|send me|opt in(?: t
                      r"(?: again)?(?: please)?", re.I)
 
 
-def optout_reply(team: str | None, text: str) -> str | None:
-    """A member's whole DM is "stop promos" / "no more offers" (or "start promos"): flip their opt-out, return Picky's
-    reply. Anything else (or an unmapped sender) -> None, and the DM goes down the normal pipeline."""
+# the whole DM is just "unsubscribe" (TG 12-27, 83 min after an offer: the model said there's no such button)
+_UNSUB = re.compile(r"(?:please\s+)?(?:unsubscribe(?: me)?|opt(?: me)? out)(?: please)?", re.I)
+
+
+def optout_reply(team: str | None, text: str, dry: bool = False) -> str | None:
+    """A member's whole DM is "stop promos" / "no more offers" / "unsubscribe" (or "start promos"): flip their opt-out
+    (`dry`: test traffic, the reply only), return Picky's reply. Anything else (or an unmapped sender) -> None, and the DM goes down the normal pipeline."""
     if not team:
         return None
     q = re.sub(r"[\s.!?,'\"]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
     q = re.sub(r"^(?:picky[,:]?\s+)", "", q, flags=re.I)
-    if _OPT_OUT.fullmatch(q):
-        set_optout(team, True)
-        return "Done. No more casino offers from me. Text 'start promos' if you miss me."
+    if _OPT_OUT.fullmatch(q) or _UNSUB.fullmatch(q):
+        if not dry:
+            set_optout(team, True)
+        return ("Done. No more casino offers from me. Text 'start promos' if you miss me."
+                + (" Anything past that is up to the commissioner." if _UNSUB.fullmatch(q) else ""))
     if _OPT_IN.fullmatch(q):
-        set_optout(team, False)
+        if not dry:
+            set_optout(team, False)
         return "You're back on the list. Try not to make me regret it."
     return None
 
