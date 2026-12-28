@@ -1494,9 +1494,11 @@ unless both were at one table at one time. And a 1,000 refill can't be compared 
 - Off: `tools/casino/friends.sh off grudge` (the page doesn't even load the file). Tests: `tools/casino/run.sh grudge`; on a lite stack `e2e/grudge.mjs local`; live `e2e/friends-smoke.mjs prod`.
 - **January 10:** `friends.sh status` lists matches by how they ended. Working: 10 or more taken, by 4 or more people, and at least one rivalry past 3 matches. Fewer than 3 taken: turn it off.
 
-## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, 20261231100000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
+## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, 20261231100000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`): store OPEN, lounge HIDDEN
 
-Two separate things that share a chapter because they once were one. **Both are hidden and shut** until Charlie says so; nobody is told, by the page or by Picky.
+Two separate things that share a chapter because they once were one. **The store has been open to the whole league since 12-27, 9:38 PM CT** (Charlie: "get it all live to everyone"), and the ads with it. The lounge is hidden and shut until he says so. Picky hasn't announced the store: telling the group is Charlie's call.
+
+**To close the store: `tools/casino/lounge.sh store off`** (at once, no deploy: the menu link, the page and the ads go, the wife pop-up is back). `store on` opens it again and puts everybody's 30 minutes back to zero. Printify's own pages keep selling to anybody with a link to them.
 
 ### Merch gives nothing in the casino
 
@@ -1509,7 +1511,7 @@ Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just w
 - **The cost line** on `store.html`: "Every sale helps cover the AI and server bill for Picky and this site. He talks a lot." One line, confident, a fact. Never "please", "support us", "donate" or guilt, and never "all of it goes to": he makes a few dollars an item, so it helps cover.
 - `lounge.test.mjs` fails if any of this comes back.
 
-**Where it stands (12-27).** The store sells by its link; our page is hidden, and nobody has paid for an order yet. The lounge is finished and off. Whether it opens one day, for everybody or by invitation, is Charlie's call.
+**Where it stands (12-27).** The store is open, and nobody has paid for an order yet: the first customer's order is the test (Charlie won't place one). `~/picky-merch/orders/watch.py` (LaunchAgent `com.pickem.store-orders`, one API read an hour from 8 AM to 10 PM, no model) texts him once when that order is paid and in production, and once for any order still not in production after a day; it never names the buyer. The lounge is finished and off. Whether it opens one day, for everybody or by invitation, is Charlie's call.
 
 **The games.** Everybody's odds, on the screen, whatever anybody bought. No Diamond, room, bowl or promo bonus applies, no record or crown help. The table limits are the casino's own (`casino_take_bet`).
 - *The Drop* (`plinko`): 1 to 10 footballs, twelve pegs, thirteen slots, three risks. Gives back 96.01%, 95.99% and 95.99% (exact, from the pay table). Top slot 100x.
@@ -1539,8 +1541,8 @@ Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just w
   `store.js` says "Pick size" for exactly those links. `go` also makes each one open on a large (`opensOn`, `is_default` there): left alone, the shop picks (the hoodie was an M). Both reach new items by themselves.
 - The cart there is one cart: add something, come back, add another. Its shipping is a guess, up to about a dollar low until the address is in. Shipping to Chicago, 12-27: stickers $4.99, shirts $5.35, dad hat $5.49, mugs $7.69, caps $8.19, hoodie, crewneck and quarter-zip $9.19, rug $11.59.
 
-- **Sharp photos** (12-27): Printify shrinks an uploaded picture to 400 px after a while, too soft for a phone. Our own photos (`pic` in `items.json`) live in `img/store`, named after what's in them, and `store.mjs go` uses those when they're there. New or changed photo: `store.mjs pics`, commit and push, then `store.mjs pics use`. No call to Printify.
-- Charlie has had a preview pass since 12-27 (`lounge.sh preview "Chuck P"`), so https://cfb-pickem.github.io/Pickem/store.html opens for him, signed in, and for nobody else. `end` takes it back.
+- **Sharp photos** (12-27): Printify shrinks an uploaded picture to 400 px after a while, too soft for a phone. Our own photos (`pic` in `items.json`) live in `img/store`, named after what's in them, and `store.mjs go` uses those when they're there. New or changed photo: `store.mjs pics`, commit and push, then `store.mjs pics use`. No call to Printify. While the store is open keep a replaced photo in the repo until `pics use` has run (`git checkout` it back): the page still points at it. The performance hoodie's shows the graphite one alone (Charlie wanted the gray one featured; it's pinned first, 12-27); the words name the other colors.
+- Charlie has had a preview pass since 12-27 (`lounge.sh preview "Chuck P"`), from before the store opened; now it only shows him the lounge. `end` takes it back.
 
 **The Featured deck** (12-27, Charlie: "design it to be super addicting to buy from ... have it learn based on how much each item is interacted with"; `js/storeDeck.js` the cards, `js/storeFeatured.js` what's in them, migration 20261231110000, `tools/casino/featured.sh`). The top of All: swipe, tap a picture for a closer look and another line from Picky, Buy, and at the end "Show me five more" until everything has been shown. A shelf or a search puts it away.
 - **What's in it** (7): pins, then up to 3 that people like, the hand-picked starters (`STARTERS`), one item that came in the last 14 days ("New"), one off the shelves and the hat of the day. The last three change at midnight, so everything gets its turn whatever is popular; no more than two from one shelf among the liked and the starters. Nobody has touched anything, or the counting fails or takes over 0.4 s: the starters. A new row in `items.json` is in by itself.
@@ -1576,7 +1578,7 @@ The closest calls, Charlie's to pull or keep: the Pompadour cap ("has left the b
 
 Off, at once: `tools/casino/lounge.sh close`, `off plinko`, `off rocket`, `store off`; also `status`, `preview TEAM`, `gift TEAM`, `end TEAM`.
 Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop that counts every call: no order, cart, checkout or page, and every way opening can fail);
-live `e2e/lounge-smoke.mjs prod`.
+live `e2e/lounge-smoke.mjs prod`; the open store as an ordinary member on a phone, `e2e/store-smoke.mjs prod` (throwaway player, a minute, no Buy link followed), and its ads, `e2e/pitch-smoke.mjs prod`.
 
 ## Being rich: the tax, the clubs, the ladder, the tower, the prizes (2026-12-27, migrations 20261231020000 to 20261231022000)
 
