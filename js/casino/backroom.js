@@ -12,6 +12,7 @@ const art = f => new URL(`../../img/cine/${f}.webp`, import.meta.url).href;
 /** Pure: seconds -> "9:59". */
 export const clock = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 export const LINES = 7;
+const chicago = t => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(t || Date.now()));
 /** Pure: how many lines are on the board with this much of the time still to go. One is there from the start, the last comes with the bell. */
 export const written = (left, total) => (total > 0 ? Math.min(LINES, Math.max(1, 1 + Math.floor((1 - Math.max(0, left) / total) * (LINES - 1)))) : LINES);
 
@@ -74,6 +75,7 @@ const CSS = `
 @keyframes cbrStick{0%,70%,100%{transform:none}78%,90%{transform:rotate(-9deg)}84%{transform:rotate(4deg)}}
 .is-still .cbr-room *{animation:none!important;transition:none!important}
 .cbr-ui{box-sizing:border-box;display:grid;justify-items:center;gap:.45rem;width:min(100%,25rem);margin:0 auto;padding:.8rem 1rem .9rem;border-radius:8px;background:rgba(14,20,17,.94);color:var(--cz-ivory,#efe8d6);text-align:center}
+.cbr-ui strong{font:600 1.25rem/1.1 'Oswald',sans-serif;letter-spacing:.03em;color:var(--cz-brass-hi,#dfbd6e)}
 .cbr-ui p{margin:0;font:400 .95rem/1.4 'Roboto',sans-serif}
 .cbr-ui b{font:600 2.6rem/1 'Oswald',sans-serif;font-variant-numeric:tabular-nums;color:var(--cz-brass-hi,#dfbd6e)}
 .cbr-ui small{font:400 .8rem/1.35 'Roboto',sans-serif;opacity:.82}
@@ -93,19 +95,45 @@ export function paintWatched(teams) {
 }
 
 let open = null;
-/** Plays a case for the player it's about. Resolves true once he may bet again, false if he went for a walk with time left. */
+/** A warning: Picky at his screens, what he saw, one button. It counts as read when he taps it, and the bet it stopped does not go in by itself. */
+let warning = null;
+function warn(r, casino, seen) {
+  const c = r.case, t = c.told || {}, key = `cz-cine-warn-${c.id}`;
+  if (warning && document.querySelector(`.cv-cine[data-cine="${key}"]`)) return warning;
+  style('casino-backroom-css', CSS);
+  warning = new Promise(resolve => {
+    cinematic({
+      key, ctx: {}, scenes: [{ id: 'eye', art: true, hold: true, ms: 4000, html: () => eye({ day: chicago(r.now) }) }],
+      onHold: (id, me) => {
+        me.el.querySelector('.cv-skip').hidden = true;
+        me.ui.innerHTML = `<div class="cbr-ui" data-testid="warning"><strong>Warning from Picky</strong><p data-testid="warning-why">${esc(t.why || 'Picky saw that.')}</p>
+          <small>This is the only warning. Your chips are safe.</small><button type="button" class="cv-gold-btn" data-testid="warning-ok">Got it</button></div>`;
+        const b = me.ui.querySelector('button');
+        b.addEventListener('click', () => {
+          b.disabled = true;
+          seen().then(() => me.finish(), () => { b.disabled = false; b.textContent = 'No signal. Try again'; });
+        });
+      },
+      onDone: () => { casino.say('Picky has one eye on your bets now.'); resolve('That bet didn\'t go in. No chips moved.'); },
+    });
+  });
+  return warning;
+}
+
+/** Plays a case for the player it's about. Resolves true once he may bet again, or what to tell him if he went for a walk with time left. */
 export function playBackroom(r, casino) {
   const c = r?.case;
   if (!c) return Promise.resolve(true);
   const t = c.told || {};
   const seen = () => casino.rpc('casino_backroom', { p_seen: c.id });
+  if (c.scene === 'warn') return warn(r, casino, seen);
   // Nothing to sit out: Picky says it, and that's all.
   if (!c.minutes) {
     return seen().then(() => { const line = t.why || 'Picky has his eye on you.'; casino.say(line); casino.notify(line); return true; }, () => true);
   }
   if (open) return open;
   style('casino-backroom-css', CSS);
-  const ctx = { board: t.board || 'I will play fair.', day: new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(r.now || Date.now())) };
+  const ctx = { board: t.board || 'I will play fair.', day: chicago(r.now) };
   const total = c.minutes * 60;
   // The server's clock, not the phone's: how much is left, counted down from when we heard it.
   let end = c.until ? Date.now() + (new Date(c.until) - new Date(r.now)) : null;
@@ -143,7 +171,7 @@ export function playBackroom(r, casino) {
         clearInterval(tick);
         open = null;
         casino.say(free ? 'Picky is watching you with one eye. The other one is on the game.' : 'Look, don\'t touch. The fellas have a stopwatch.');
-        resolve(free);
+        resolve(free || `Back at the tables in ${Math.max(1, Math.ceil(((end ?? Date.now() + total * 1000) - Date.now()) / 60000))} min.`);
       },
     });
   });

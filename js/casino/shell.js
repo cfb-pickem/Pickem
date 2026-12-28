@@ -156,8 +156,11 @@ async function rpc(fn, args, again = false) {
     return rpc(fn, args, 'scene');
   }
   // Sitting one out (backroom.js): the scene or the rest of the clock; when time's up the same move goes in.
-  if (error && error.hint === 'backroom' && again !== 'scene'
-    && await security().catch(() => false)) return rpc(fn, args, 'scene');
+  if (error && error.hint === 'backroom' && again !== 'scene') {
+    const go = await security().catch(() => false);
+    if (go === true) return rpc(fn, args, 'scene');
+    if (go) error.message = go;   // he has seen it now: what became of this bet, not that Picky wants a word
+  }
   // Armed for Evil Picky's (vegas.js lockScene): the server starts the clock, then security comes. That bet never went in.
   if (error && error.hint === 'evil_lock_scene') { await toEvil(); throw new Error('Security has you. No chips were taken.'); }
   if (error) {

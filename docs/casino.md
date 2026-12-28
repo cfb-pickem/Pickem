@@ -1717,7 +1717,7 @@ Everybody else sees the cards locked, with a preview. How they work, the odds, t
 - **Not checked:** a real iPhone (only phone-size browsers), and nobody has listened to the sounds.
 - **Worth knowing:** nobody is in the $100 Million Club yet, so the caper shows as locked for everyone; two players have the chips for the hunt today. Nothing was announced and Picky posts nothing about either.
 
-## Picky's security desk (2026-12-27, migration 20261231000000, `js/casino/backroom.js`, `tools/casino/security.sh`)
+## Picky's security desk (2026-12-27, migrations 20261231000000, 20261231230000, `js/casino/backroom.js`, `tools/casino/security.sh`)
 
 Charlie: "make sure picky is catching and punishing if anyone tries to do something that would get them kicked out of a real casino."
 A small program on the Mac (com.pickem.casino-security, every five minutes, no Claude) reads the new part of the play log and the
@@ -1734,6 +1734,7 @@ paid correctly, older than the desk's first read). Nothing was shown, taken or t
 | A program that says it's a bot trying to bet on somebody's login | by itself: the back room |
 | Bets that never came from the casino page; poking at the casino's locked parts | Charlie's yes until Jan 3 (only one day of request logs to try them on), then by itself if no case was turned down |
 | A sports bet that got in after kickoff or the result | by itself: called off, stake back. Already paid out: Charlie's yes |
+| Doubling the bet after every loss, clearly and again and again | by itself: a warning first; carrying on after reading it: the back room for 15 minutes (below) |
 | Counting cards with the bets | by itself: one joke and a new shoe for the whole table. Never the odds, never a time-out |
 | Being overpaid by a bug again and again without reporting it | Charlie's yes: exactly the extra, nothing else |
 | Records that don't add up, chips passed between two players at hold'em | Charlie is told, nobody is punished |
@@ -1747,6 +1748,19 @@ the board fills with his line. Ten minutes on the server's clock from the moment
 can walk out and look around; only new chips wait. A hand already dealt is finished, a running bonus clock is played out first, picks are never
 touched. For a day a small "Supervised" tag is by his name on the Leaderboard: everybody sees the tag, only he sees why. The words come from the server.
 
+**Doubling after every loss** (Charlie, 2026-12-28: "Have security warn and toss people out if they are clearly doing a sequence where they double the bet
+every time they lose", migration 20261231230000). The same for everybody, him too. One or two doubles after a loss are ordinary gambling and nothing happens. What counts as clear is
+private (`doubling.py` in the private folder), judged on the first bet of each round at blackjack, roulette, slots, video poker and craps: doubling down, splits, insurance and side bets
+aren't a raise, and bonus bets (`casino_bonus_bets`) are never read.
+- **The warning**: Picky at his screens, what he saw, "Got it". It comes between hands within a minute or at the next bet, whichever is first (`casino_case_gate`). That bet doesn't go in and no
+  chips move. Tapping "Got it" is what counts as read. Charlie isn't texted.
+- **The time-out**: only for bets made after he read it, and only if they are a clear run of their own. 15 minutes in the back room, no "Supervised" tag, no chips; Charlie gets the usual text. The server refuses
+  one without a read warning, whatever the desk says (`casino_case_open`). After it nothing more for 12 hours (the limit below), then it starts with a warning again. A warning is used up after some hours.
+- **When it looks**: after its five-minute round the desk stays for a quick look a minute, only while somebody is playing (`casino_security_bets`, one small read on the shared second). Nothing runs at a bet but the
+  one lookup that was already there.
+- The three-players-a-day stop doesn't apply: every time-out has its own warning in front. An undo does: from then on it only asks, until `doubling-on` again.
+- **Switch:** `tools/casino/security.sh doubling-off` (a warning or time-out from it ends at once) and `doubling-on` (only play from then on counts).
+
 **How it's held** (`casino_cases`, closed to players): one case per thing that happened, with what set it off. By itself only if punishing is
 on, only for things after it was switched on, one time-out per 12 hours, 30 minutes and 24 hours at the very most, and never chips. Chips are only
 ever taken on Charlie's yes, at most the case's amount, never below zero, and an undo returns exactly that. A rule Charlie says no to, or undoes, never acts by itself
@@ -1758,7 +1772,7 @@ down, every time-out and tag ends at once), `status`, `show <case>`.
 **The Vegas gift** used to be paid on every new trip and was collected over and over. It's at most once every 24 hours now (Las Vegas, above), so there's
 nothing left to limit: `security.sh gift` is gone and `casino_security_cfg.gift_days` isn't read any more.
 
-**Tests:** `tools/casino/run.sh security`, `e2e/backroom.mjs` (local), and in the private folder `test_rules.py` (a staged cheat and an honest lookalike per rule),
+**Tests:** `tools/casino/run.sh security doubling`, `e2e/backroom.mjs`, `e2e/doubling.mjs` (local), and in the private folder `test_doubling.py`, `replay_doubling.py` (all of real play), `test_desk_doubling.sh <stack port>`, `test_rules.py` (a staged cheat and an honest lookalike per rule),
 `test_desk.sh <stack port>` (the whole round on a local copy), `dryrun.py` (all of history, and the desk started cold at 59 moments of it), `replay_live.py` (the live
 feed, reads only). On production: `e2e/backroom-smoke.mjs prod` (one zz player, cleans up). The first two and the smoke flip the same switch: one at a time per stack.
 The uptime watchdog restarts the desk if it goes quiet (`casino-security`).
