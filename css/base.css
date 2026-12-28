@@ -1545,6 +1545,8 @@ button.nav-sheet-link{ width: 100%; background: none; border-width: 1px 0 0; cur
   background: rgba(233,185,73,.08);
   box-shadow: inset 3px 0 0 var(--cfp-gold);
 }
+.nav-bag{ display: inline-block; width: 1.1em; height: 1.1em; margin-left: .45em; vertical-align: -.15em; color: var(--cfp-gold-2); }
+@media (min-width: 768px) and (max-width: 1023px){ .nav-bag{ display: none; } }   /* a tablet's menu is full already */
 .nav-sheet-dot{
   width: 7px; height: 7px; flex: none; border-radius: 50%;
   background: var(--cfp-gold); box-shadow: 0 0 8px rgba(218,165,32,.8);

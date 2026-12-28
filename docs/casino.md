@@ -1498,7 +1498,7 @@ unless both were at one table at one time. And a 1,000 refill can't be compared 
 
 Two separate things that share a chapter because they once were one. **The store has been open to the whole league since 12-27, 9:38 PM CT** (Charlie: "get it all live to everyone"), and the ads with it. The lounge is hidden and shut until he says so. Picky hasn't announced the store: telling the group is Charlie's call.
 
-**To close the store: `tools/casino/lounge.sh store off`** (at once, no deploy: the menu link, the page and the ads go, the wife pop-up is back). `store on` opens it again and puts everybody's 30 minutes back to zero. Printify's own pages keep selling to anybody with a link to them.
+**To close the store: `tools/casino/lounge.sh store off`** (at once, no deploy: the links in the menu and the casino lobby, the page and the ads go, the wife pop-up is back). `store on` opens it again and puts everybody's 30 minutes back to zero. Printify's own pages keep selling to anybody with a link to them.
 
 ### Merch gives nothing in the casino
 
@@ -1558,7 +1558,7 @@ Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just w
 republishing keeps a product's place. Those are Charlie's, in the app: https://printify.com/app/storefront/collections, "All products", drag (help.printify.com, "How do I rearrange products in my Pop-Up store?"). Don't unpublish to reorder: it could change an item's address (not tried).
 
 **The store** is a Printify Pop-Up Store: no monthly fee, takes the cards at its own checkout, prints, ships, answers support, pays out monthly. `store.html` lists what `casino_store()` says, and goes home when it says nothing;
-the menu link shows only when `casino_status()` has `store`. Names, words and prices are in `~/picky-merch/print/items.json` (not here: this repo is public).
+its two links, in the site menu on every page (with a bag, `js/nav.js`) and the last row of the casino lobby's rooms (`#cz-store`, `showStore` in `shell.js`), show only when `casino_status()` has `store`. Names, words and prices are in `~/picky-merch/print/items.json` (not here: this repo is public).
 
 **Opening it:**
 1. Charlie, on his phone: printify.com, sign up, My Stores, Add new store, Pop-Up Store, Launch. Then Store settings, Verification: name, birth date, address (it shows on customers' invoices, no PO box), SSN and bank account, straight into Printify. Store settings, order

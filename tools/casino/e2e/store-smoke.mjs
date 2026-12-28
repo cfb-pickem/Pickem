@@ -43,6 +43,7 @@ try {
     const page = await phone(); await page.addInitScript(() => { try { localStorage.setItem('cz-welcomed', '1'); } catch (e) { /* no storage */ } }); await signInFast(cfg, page, u);
     for (const [p, sel] of [['index', '#site-nav nav'], ['picks', '#site-nav nav'], ['cfb-genius', '#site-nav nav'], ['stats', '#site-nav nav'], ['bowlmania', '#site-nav nav'], ['casino', '#cz-casino']]) {
       const r = await page.goto(`${cfg.base}${p}.html`); if (r.status() === 404) { ok(false, `${p}.html is a 404`); continue; } await page.locator(sel).first().waitFor({ state: 'visible', timeout: 25000 }); await page.waitForTimeout(700); await shot(page, p); const e = [...page.threw, ...page._errors]; ok(!e.length, `${p}: ${e.join(' | ') || 'fine'}`); page.threw.length = page._errors.length = 0; }
+    const door = page.getByTestId('casino-store-door'); ok(await door.isVisible() && /store\.html$/.test(await door.getAttribute('href')), "the casino lobby has the store's row");
     ok(await page.locator('[data-panel="lounge"], #cz-lounge-door').count() === 0 && !/members' lounge|moonshot/i.test(await page.evaluate(() => document.body.innerText)), 'the casino says nothing of the lounge'); await page.context().close();
   };
   for (const r of await Promise.allSettled([stranger(), shop(), rest()])) if (r.status === 'rejected') ok(false, String(r.reason?.message || r.reason));

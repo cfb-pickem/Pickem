@@ -569,6 +569,9 @@ function gameIntoView(node) {   // node: this part of the game right under the t
   requestAnimationFrame(go);
 }
 
+// The store's row in the lobby: only while it's open to me (docs/casino.md, "The store page").
+function showStore(on) { const el = $('cz-store'); if (el) el.hidden = on !== true; }
+
 function openTab(want, { scroll = false } = {}) {
   let [tab, sub] = String(want || '').split('/');
   if (!document.querySelector(`[data-panel="${tab}"]`)) tab = 'leaderboard';
@@ -685,6 +688,7 @@ export async function startCasino() {
   if (caught && !caught.seen) arrive({ now: true });
   await playArrest(caught, casinoApi);   // once; the crown and the bail form wait behind it
   if (entered.lounge) { state.lounge = entered.lounge; try { (await import('./lounge.js')).default($('cz-casino'), casinoApi); } catch (e) { console.error('casino: no lounge', e); } }
+  showStore(entered.store);
   wireTabs();
   wireBroke();
   showLord(entered.lord);
@@ -737,6 +741,7 @@ export async function startCasino() {
       // with a hand in play, anything about me waits for roundOver: the table may have just settled it
       if (!till.busy() || !st.lord?.is_me) showLord(st.lord, true);
       applyPhrase(st.phrase);
+      showStore(st.store);
       if (!till.busy()) tierUpdate(st.diamond);
     } catch (e) { /* decoration */ }
   };

@@ -45,7 +45,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Roboto:wght@400;500;700&family=Teko:wght@400;500;600;700&family=Creepster&family=Mountains+of+Christmas:wght@700&family=Rye&family=Bangers&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="./css/base.css?v=9c8e99de">
+  <link rel="stylesheet" href="./css/base.css?v=0d4935b3">
   <link rel="stylesheet" href="./css/theme-halloween.css?v=3087f7f6">
   <link rel="stylesheet" href="./css/theme-thanksgiving.css?v=e6e45cfb">
   <link rel="stylesheet" href="./css/theme-christmas.css?v=2973ba3d">
@@ -192,16 +192,21 @@
     #cz-casino > #cz-room { order: 2; } #cz-casino > #cz-room:has(.is-door) { order: 7; }
     #cz-casino > :is(#cz-escape, #cz-offers, #cz-tower, #cz-ten, #cz-grudge) { order: 3; } #cz-casino > .czb-night { order: 4; }
     #cz-casino > .hv-card { order: 5; width: 100%; max-width: none; margin: 0 0 .75rem; }   /* Santa's card (js/holidayVideo.js) */
-    #cz-casino > .cz-rooms-h { order: 6; } #cz-casino > #cz-stories { order: 5; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, #cz-club100-door) { order: 7; }
+    #cz-casino > .cz-rooms-h { order: 6; } #cz-casino > #cz-stories { order: 5; } #cz-casino > :is(#cz-vip-door, #cz-tenm-door, #cz-club100-door, #cz-store) { order: 7; }
     #cz-casino > .czd-banner { order: 8; } #cz-casino > #cz-lord { order: 9; } #cz-casino > :is(#cz-jackpots, #cz-records) { order: 10; }
     #cz-casino > #cz-playing { order: 11; } #cz-casino > .cz-panel { order: 12; }
     body[data-cz-tab="leaderboard"] #cz-casino > .cz-feed { order: 11; margin: 0 0 .75rem; }   /* in the lobby, what just happened comes before the board */
-    body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-escape, #cz-offers, #cz-tower, #cz-ten, #cz-grudge, #cz-records, #cz-stories, #cz-room, .cz-rooms-h, #cz-vip-door, #cz-tenm-door, #cz-club100-door, .czd-banner, .czb-night, .hv-card) { display: none !important; }
+    body[data-cz-tab]:not([data-cz-tab="leaderboard"]) :is(#cz-lord, #cz-jackpots, #cz-playing, #cz-escape, #cz-offers, #cz-tower, #cz-ten, #cz-grudge, #cz-records, #cz-stories, #cz-room, #cz-store, .cz-rooms-h, #cz-vip-door, #cz-tenm-door, #cz-club100-door, .czd-banner, .czb-night, .hv-card) { display: none !important; }
     /* The way into the other rooms: one list, one row each (highroller.js, vegas.js, tenm.js). */
     .cz-rooms-h { margin: .25rem 0 .4rem; font: 500 .8rem/1 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--cz-muted); }
-    #cz-casino:not(:has(.is-door:not(.st-door))) > .cz-rooms-h { display: none; }
+    #cz-casino:not(:has(.is-door:not(.st-door, .cz-store))) > .cz-rooms-h { display: none; }
     #cz-casino .is-door { display: flex; align-items: center; justify-content: flex-start; gap: .75rem; margin: 0 0 .5rem; padding: .45rem .6rem .45rem .45rem; }
     #cz-room:has(.is-door) { margin-bottom: 0; }
+    .cz-store { border: 1px solid var(--cz-line-strong); border-radius: var(--cz-r); background: var(--cz-panel); color: var(--cz-ivory); text-decoration: none; }
+    .cz-store .cz-plate { background-image: url(img/store-door.webp); }
+    .cz-store h2 { font: 600 1rem/1.15 'Oswald', sans-serif; text-transform: uppercase; color: var(--cz-brass-hi); }
+    .cz-store-go { flex: 0 0 auto; display: flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: var(--cz-r-sm); background: var(--cz-brass); color: #17130a; font: 600 .82rem 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+    .cz-store:focus-visible { outline: 2px solid var(--cz-brass-hi); outline-offset: 2px; }
     .is-door > div { flex: 1 1 auto; min-width: 0; }
     .cz-plate { flex: 0 0 auto; width: 4.5rem; height: 3.25rem; border-radius: var(--cz-r-sm); background: #0b0d1f center/cover no-repeat; }
     .is-door.is-locked .cz-plate { opacity: .55; }
@@ -358,6 +363,8 @@
 
         <section id="cz-stories" class="cz-stories" data-testid="casino-stories" hidden></section>
         <h2 class="cz-rooms-h">Other rooms</h2>
+        <!-- Picky's Store, last in the list; shell.js shows it only while the store is open (casino_status). -->
+        <div id="cz-store" hidden><a class="cz-store is-door" href="./store.html" data-testid="casino-store-door"><i class="cz-plate" aria-hidden="true"></i><div><h2>Picky's Store</h2><p>Things to wear while you lose.</p></div><span class="cz-store-go">Shop</span></a></div>
 
         <nav class="cz-tabs" role="tablist" aria-label="Games">
           <button class="cz-tab" role="tab" data-tab="leaderboard" data-testid="casino-tab-leaderboard">Lobby</button>

@@ -5,6 +5,9 @@ import { initPrefetch } from './prefetch.js';
 import { initSeasonalTreats } from './seasonalTreats.js';
 import './bugTrail.js';
 
+// A shopping bag after the store's name, so it's easy to spot in the list.
+const BAG = '<svg class="nav-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 8h14l1 13H4zM8.5 11V7a3.5 3.5 0 0 1 7 0v4"/></svg>';
+
 const LINKS = [
   { href: './index.html',        key: 'leaderboard',  label: 'Leaderboard' },
   { href: './picks.html',        key: 'picks',        label: 'Make Picks', authOnly: true, id: 'nav-picks' },
@@ -14,7 +17,7 @@ const LINKS = [
   // commissioner). Postgres decides who that is (casino_status); see docs/casino.md.
   { href: './casino.html',       key: 'casino',       label: "Picky's Casino", authOnly: true, id: 'nav-casino', casinoOnly: true },
   // Picky's Store: only while it's open, and Postgres says when (casino_status); docs/casino.md.
-  { href: './store.html',        key: 'store',        label: "Picky's Store", authOnly: true, id: 'nav-store', storeOnly: true },
+  { href: './store.html',        key: 'store',        label: "Picky's Store", authOnly: true, id: 'nav-store', storeOnly: true, icon: BAG },
   // Picky's Bowl Mania: opt-in bowl pick'em, readable by anyone (docs/bowlmania.md).
   { href: './bowlmania.html',    key: 'bowlmania',    label: 'Bowl Mania', id: 'nav-bowlmania' },
   { href: './commissioner.html', key: 'commissioner', label: 'Commissioner', authOnly: true, id: 'nav-commissioner', commissionerOnly: true },
@@ -77,7 +80,7 @@ export default async function initNav(){
   const items = visibleLinks.map(l => {
     const active = l.key === current;
     const idAttr = l.id ? ` id="${l.id}"` : '';
-    return `<li${idAttr}><a href="${l.href}" class="block px-4 py-3 ${clsActive(active)}">${l.label}</a></li>`;
+    return `<li${idAttr}><a href="${l.href}" class="block px-4 py-3 ${clsActive(active)}">${l.label}${l.icon || ''}</a></li>`;
   }).join('');
 
   mount.innerHTML = `
@@ -108,7 +111,7 @@ export default async function initNav(){
         ${visibleLinks.map(l => {
           const active = l.key === current;
           return `<li><a href="${l.href}" class="nav-sheet-link${active ? ' is-active' : ''}">
-            <span>${l.label}</span>
+            <span>${l.label}${l.icon || ''}</span>
             ${active ? '<span class="nav-sheet-dot" aria-hidden="true"></span>' : ''}
           </a></li>`;
         }).join('')}
