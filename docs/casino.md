@@ -539,6 +539,10 @@ it's part of their punishment."
 - The room's 5,000 minimum drops to 1 while he has under 100,000 (`casino_vip_min`), so he's never stuck without a bet.
 - **Let somebody out early, or call it off:** `tools/casino/evil-lock.sh free "<team>"`. Where they stand: `evil-lock.sh status`. Arm it: `WHY="..." SAY="..." evil-lock.sh arm "<team>" <key> [hours]`.
 - His one private text from Evil Picky goes out right after the scene: `server/casino_evil_lock.py tick`, from com.pickem.casino-evil-lock every minute, which removes itself when there's nobody left to text.
+- **The way out: kidnap Mrs. Picky** (`kidnap.js`, migration 20261231160000, Charlie 2026-12-28). Only for a lock with `offer` on (`evil-lock.sh offer "<team>"`), only while it's running, once. Evil Picky
+  makes the offer when the warning is closed, or on the next visit; "No, I'll do my time" keeps the lock, and a button on the room's bar stays. It always works: `casino_evil_kidnap()` ends the lock,
+  and the ads with it, before the scene plays. No chips move and the Las Vegas gift's 24 hours run on. The job above texts him the link (`casino.html?kidnap`) once, after the warning;
+  the link carries no power, it only opens the casino. Test: `node tools/casino/e2e/kidnap.mjs local`.
 - Tests: `tools/casino/run.sh evil_lock`, `node tools/casino/e2e/evil-lock.mjs local`, `evil-lock-smoke.mjs prod`, `server/test_casino_evil_lock.py`.
 
 ## The live Lord and the $10 Million Club (migration 20261212140000)

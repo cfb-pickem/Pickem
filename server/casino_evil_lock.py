@@ -5,6 +5,9 @@ catch if he left. Never while it's only armed, so nothing spoils it. The same tw
 never the group. He was playing a moment ago, so quiet hours only hold it when more than AWAKE_MIN have gone by. Not a
 promo, so the promo opt-out doesn't count.
 
+A lock with "offer" on gets one more, once ever, a minute or so after that one: the link to kidnap Mrs. Picky and get out
+(Charlie, 2026-12-28; js/casino/kidnap.js). Not if he's out already. The link opens the casino; what it offers is up to his own login.
+
   casino_evil_lock.py tick          send what's due (com.pickem.casino-evil-lock, every minute; it removes itself once every
                                     lock has been caught and texted, or called off)
   casino_evil_lock.py tick --dry    say what it would do
@@ -24,6 +27,8 @@ import casino_xmas_club as xc  # noqa: E402
 import group_outbox as ob  # noqa: E402
 
 TEXT = "Evil Picky here. {why} {say}"
+OFFER = ("Evil Picky here. Click this link to kidnap Mrs. Picky and hold her hostage until your sanctions are lifted: "
+         "https://cfb-pickem.github.io/Pickem/casino.html?kidnap")
 CLOSED_MIN = 3
 AWAKE_MIN = 20
 LABEL = "com.pickem.casino-evil-lock"
@@ -43,11 +48,10 @@ def due(r: dict, now: dt.datetime) -> str | None:
     return None
 
 
-def send(r: dict, now: dt.datetime) -> str:
-    handle, key = cp._team_handles().get(r["name"]), f"casino-evil-lock:{r['key']}"
+def send(r: dict, now: dt.datetime, key: str, text: str) -> str:
+    handle = cp._team_handles().get(r["name"])
     if not handle:
         return "no mapped phone"
-    text = TEXT.format(why=r["why"], say=r["say"])
     q = ob.post_dm(r["name"], handle, [text], key=key, expires_s=cp.DM_EXPIRES_S, dry_run=False, now=now)
     cp.log("evil-lock-warning", team=r["name"], key=key, outbox=q, text=text)
     if q != "queued":
@@ -62,8 +66,11 @@ def send(r: dict, now: dt.datetime) -> str:
 def tick(dry: bool = False, now: dt.datetime | None = None) -> tuple[list[str], bool]:
     """What happened, and whether anything is still to come."""
     now, said, left = now or dt.datetime.now(cp.CT), [], False
-    for r in cp.rest_get("casino_evil_locks?select=key,name,why,say,locked_at,until,seen_at&freed_at=is.null&order=id"):
-        if ob.done(f"casino-evil-lock:{r['key']}"):
+    for r in cp.rest_get("casino_evil_locks?select=key,name,why,say,locked_at,until,seen_at,offer&freed_at=is.null&order=id"):
+        key, text = f"casino-evil-lock:{r['key']}", TEXT.format(why=r["why"], say=r["say"])
+        if ob.done(key) and r["offer"]:
+            key, text = f"casino-evil-kidnap:{r['key']}", OFFER
+        if ob.done(key):
             continue
         why = due(r, now)
         if why == "never":
@@ -72,8 +79,8 @@ def tick(dry: bool = False, now: dt.datetime | None = None) -> tuple[list[str], 
             left = True
             said.append(f"{r['name']}: {why or 'would send'}")
             continue
-        got = send(r, now)
-        left = left or got == "paused"
+        got = send(r, now, key, text)
+        left = left or got == "paused" or (r["offer"] and text != OFFER)   # the offer is next
         said.append(f"{r['name']}: {got}")
     return said, left
 

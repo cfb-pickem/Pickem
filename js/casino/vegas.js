@@ -2,7 +2,7 @@
 // EVIL PICKY'S CASINO (Charlie, 2026-12-12).
 //
 // The server owns every rule (migration 20261212130000_casino_vegas.sql): the
-// invite when a wallet crosses 100,000, the 50,000 gift (once a player, ever), the
+// invite when a wallet crosses 100,000, the 50,000 gift (at most once every 24 hours), the
 // Vegas room (+2% on wins, Evil -2%), the kick-out under 100,000, the Players
 // Clubs' automatic 1,000 reloads, and the heist's roll (drawn in Postgres; the
 // odds are a house secret and never reach the page). This module is the show:
@@ -35,7 +35,7 @@ export const VEGAS_ROOMS = ['vegas', 'evil'];
 export const INVITE_TEXT = (gift, pct) => `You have been invited on an all-inclusive trip to Picky's Casino in Las Vegas. `
   + `As a token of our gratitude for your loyalty, we would like to offer you ${fmt(gift)} Picky Bucks `
   + `and a ${pct}% boost on every casino game while you are our guest. Would you like to accept?`;
-// They already had the gift (it's once a player, ever), or Picky's apology topped the
+// They had the gift in the last 24 hours, or Picky's apology topped the
 // wallet up instead: the same card without the money it won't pay.
 export const INVITE_TEXT_PAID = pct => `You have been invited on an all-inclusive trip to Picky's Casino in Las Vegas. `
   + `As our guest you get a ${pct}% boost on every casino game. Would you like to accept?`;
@@ -415,17 +415,26 @@ export async function lockScene(d, casino) {
     onHold: (id, me) => { me.el.querySelector('.cv-skip').hidden = true; lockCard(l, me.el, async () => { await lockSeen(casino); me.finish(); }); },
   }));
   land('main', 'evil');
+  if (l.offer) kidnap(l, casino);
 }
 function showLock(l, casino) {
   lockShown = l.id;
-  lockCard(l, document.body, m => { m.remove(); lockSeen(casino); });
+  lockCard(l, document.body, async m => { m.remove(); await lockSeen(casino); if (l.offer) kidnap(l, casino); });
+}
+// The way out (kidnap.js): offered once the warning is closed, by itself once, then from the bar for as long as he's in. ?kidnap: Picky's text.
+let offered = false;
+const offerDue = l => l?.offer && l.seen && !offered && (new URLSearchParams(location.search).has('kidnap') || !store.get(`cz-kidnap-${l.id}`));
+function kidnap(l, casino) {
+  offered = true;
+  return import('./kidnap.js').then(m => m.offer(casino, () => store.set(`cz-kidnap-${l.id}`, '1'))).catch(() => { offered = false; });
 }
 
 function insideBar(v, room) {
   const evil = room === 'evil';
   if (evil && v.lock) return `<div class="cv-inside is-inside is-evil" style="--plate:${plate('evil-lobby')}" data-testid="casino-vip-inside" data-room="evil">
     <div><h2 class="cv-sign">Evil Picky's Casino</h2>
-      <small>Locked in. <span data-lock-left data-testid="casino-evil-lock-bar">${esc(timeLeft(v.lock))}</span> Wins pay ${v.evil_pct}%.</small></div></div>`;
+      <small>Locked in. <span data-lock-left data-testid="casino-evil-lock-bar">${esc(timeLeft(v.lock))}</span> Wins pay ${v.evil_pct}%.</small></div>
+    ${v.lock.offer ? '<button type="button" class="chh-out" data-testid="casino-kidnap-open">Get out early</button>' : ''}</div>`;
   return `<div class="cv-inside is-inside ${evil ? 'is-evil' : ''}" style="--plate:${plate(evil ? 'evil-lobby' : 'strip')}" data-testid="casino-vip-inside" data-room="${room}">
     <div><h2 class="cv-sign">${evil ? "Evil Picky's Casino" : "Picky's Casino Las Vegas"}</h2>
       <small>${evil ? `${esc(EVIL_SIGN)} Wins pay ${v.evil_pct}%.` : `Wins pay +${v.vegas_pct}%. No max bet.`}</small></div>
@@ -689,13 +698,14 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false, ridi
   lockTick(v.lock, casino);
   const b = bar();
   if (b) {
-    const key = [d.room, v.status, v.lock?.id].join('|');
+    const key = [d.room, v.status, v.lock?.id, v.lock?.offer].join('|');
     if (b.dataset.vipKey !== key) {
       b.dataset.vipKey = key;
       if (room) {
         b.innerHTML = insideBar(v, room);
         const out = b.querySelector('[data-testid="casino-vip-leave"]');
         out?.addEventListener('click', () => go('main', out, casino));   // no way out while he's locked in
+        b.querySelector('[data-testid="casino-kidnap-open"]')?.addEventListener('click', () => { if (!active) kidnap(v.lock, casino); });
         warm(room);
       } else {
         document.getElementById('cz-vip-door')?.remove();
@@ -731,6 +741,7 @@ export function vipUpdate(d, casino, { settled = false, afterRound = false, ridi
   }
   if (active || kickBusy || !settled) return;
   if (v.lock && !v.lock.seen && lockShown !== v.lock.id && !document.querySelector('.cv-modal')) { showLock(v.lock, casino); return; }
+  if (offerDue(v.lock) && !document.querySelector('.cv-modal')) { kidnap(v.lock, casino); return; }
   if (v.status === 'out' && v.kick.unseen) { showKick(v, casino, v.kick.from === 'evil'); return; }
   if (v.status === 'out' && v.kick.curb && (curbShownFor !== v.kick.no || (curbOwed && !riding))) { showCurb(v, casino, v.kick.from === 'evil'); return; }
   if (v.status === 'invited' && inviteShown !== inviteKey(v) && !document.querySelector('.cv-modal')) showInvite(v, casino);

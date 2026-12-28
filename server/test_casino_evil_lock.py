@@ -32,7 +32,7 @@ def setup(**row):
             p.unlink()
     (TMP / "picky_group_config.json").write_text(json.dumps({"dry_run": False, "group_guid": "any;+;x"}))
     r = {"key": "k1", "name": "Somebody", "why": "You did it again and again.", "say": "You can't leave.", "locked_at": ago(1),
-         "until": (NIGHT + dt.timedelta(hours=24)).isoformat(), "seen_at": ago(0)} | row
+         "until": (NIGHT + dt.timedelta(hours=24)).isoformat(), "seen_at": ago(0), "offer": False} | row
     cp.rest_get = lambda path, timeout=20.0: [r]
     cp._team_handles = lambda: {"Somebody": "+13125550100"}
     ob.member_handles = lambda: {ob.norm_handle("+13125550100"): "Somebody"}
@@ -50,6 +50,20 @@ def test_one_private_text_once_after_the_scene():
     assert E.tick(now=NIGHT) == ([], False)   # done: the job can go
     (it,) = items()
     assert it["kind"] == "dm" and it["team"] == "Somebody" and it["texts"] == ["Evil Picky here. You did it again and again. You can't leave."], it
+
+
+def test_the_way_out_comes_after_the_warning_once():
+    setup(offer=True)
+    assert E.tick(now=NIGHT) == (["Somebody: dm-delivered"], True)   # the warning first
+    assert E.tick(now=NIGHT) == (["Somebody: dm-delivered"], False)
+    assert E.tick(now=NIGHT) == ([], False)
+    texts = [i["texts"][0] for i in sorted(items(), key=lambda i: "kidnap" in i["key"])]
+    assert len(texts) == 2 and texts[0].startswith("Evil Picky here. You did it again") and texts[1] == E.OFFER, texts
+    assert all(i["kind"] == "dm" and i["team"] == "Somebody" for i in items())
+    setup(offer=True, locked_at=None, until=None, seen_at=None)
+    assert E.tick(now=NIGHT) == (["Somebody: armed"], True) and items() == []
+    setup(offer=True, until=ago(1))   # his time is up
+    assert E.tick(now=NIGHT) == ([], False) and items() == []
 
 
 def test_nothing_spoils_it():

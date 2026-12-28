@@ -179,3 +179,39 @@ select pg_temp.check(public.casino_punish_why(:A) is null and public.casino_ad_e
 select public.casino_evil_lock('k4', :A, 24, '', '');
 select pg_temp.check(public.casino_evil_free(:A) @> '{"let_out": true}' and pg_temp.gate(:A, 'casino_slot_spin') is null, 'off again');
 select pg_temp.check(not (public.casino_evil_caught()->>'scene')::boolean, 'no scene left');
+
+-- The way out: kidnapping Mrs. Picky (20261231160000). Only with the offer on, only while he's in, once; no chips, and the gift's clock stays.
+\set D '''11111111-1111-1111-1111-111111111111'''
+select casino_test.as_user(:D), public.casino_enter(), pg_temp.set_bal(:D, 400000);
+select public.casino_vip_accept();
+create temp table g0 as select gift_at, pg_temp.bal(:D) b, (select count(*) from public.casino_ledger where user_id = :D) n from public.casino_vip where user_id = :D;
+select pg_temp.check(pg_temp.err('public.casino_evil_kidnap()') like '%already free to go%', 'not punished');
+select public.casino_evil_lock('m', :D, 24, 'w', 's');
+select pg_temp.check(pg_temp.err('public.casino_evil_kidnap()') like '%already free to go%', 'armed: the same answer, so nothing is given away');
+update public.casino_evil_locks set offer = true where key = 'm';
+select pg_temp.check(pg_temp.err('public.casino_evil_kidnap()') like '%already free to go%' and pg_temp.d()::text !~ 'offer', 'armed with the offer: still nothing');
+update public.casino_evil_locks set offer = false where key = 'm';
+select public.casino_evil_caught();
+select pg_temp.check(pg_temp.d()->'vip'->'lock' is not null and not pg_temp.d()->'vip'->'lock' ? 'offer' and pg_temp.err('public.casino_evil_kidnap()') like '%already free to go%', 'a lock without the offer');
+update public.casino_evil_locks set offer = true where key = 'm';
+select pg_temp.check(pg_temp.d()->'vip'->'lock' @> '{"offer": true}', 'offered');
+select pg_temp.check(public.casino_ad_every(:D) = interval '5 minutes', 'ads every 5 minutes');
+select pg_temp.check(public.casino_evil_kidnap() @> '{"ok": true, "diamond": {"room": "vegas", "vip": {"status": "vegas"}}}', 'it works');
+select pg_temp.check(public.casino_evil_locked(:D) is null and not pg_temp.d()->'vip' ? 'lock' and public.casino_ad_every(:D) = public.casino_ad_every(), 'the lock and the ads are gone');
+create temp table k0 as select kidnap_at from public.casino_evil_locks where key = 'm';
+select public.casino_evil_kidnap();
+select pg_temp.check((select kidnap_at from public.casino_evil_locks where key = 'm') = (select kidnap_at from k0), 'again changes nothing');
+select pg_temp.check((select v.gift_at = g.gift_at and pg_temp.bal(:D) = g.b and (select count(*) from public.casino_ledger where user_id = :D) = g.n from g0 g, public.casino_vip v where v.user_id = :D), 'no chips, and the gift''s 24 hours run on');
+do $$ declare u uuid := '11111111-1111-1111-1111-111111111111'; begin
+  for i in 1..5 loop
+    perform pg_temp.set_bal(u, 99999); perform public.casino_vip_sync(u); perform pg_temp.set_bal(u, 100001); perform public.casino_vip_sync(u);
+    perform pg_temp.check(pg_temp.d()->'vip' @> '{"status": "invited", "paid": true}' and (public.casino_vip_accept()->>'balance')::bigint = 100001, 'dipping after the kidnapping pays nothing');
+  end loop;
+end $$;
+-- his time ran out first
+select public.casino_evil_lock('m2', :D, 24, 'w', 's', true);
+update public.casino_evil_locks set offer = true, locked_at = locked_at - interval '1 day', until = until - interval '1 day' where key = 'm2';
+select pg_temp.check((select kidnap_at is null from public.casino_evil_locks where key = 'm2') and pg_temp.d()->'vip'->>'status' = 'vegas', 'out by himself');
+set role anon;
+select pg_temp.check(pg_temp.err('public.casino_evil_kidnap()') like '%permission denied%', 'not for strangers');
+reset role;
