@@ -96,7 +96,8 @@ let shelf; async function photo(it) {
 /** The sharp ones. First run: into img/store, to commit and push. `use`, once they're on the site: the store's page and its ads show them. */
 async function pics(use) {
   mkdirSync(PICS, { recursive: true }); const l = items.filter(i => i.pic).map(i => ({ id: i.id, name: picOf(i).name }));
-  if (!use) { for (const i of items.filter(x => x.pic)) { const f = join(PICS, picOf(i).name); if (!existsSync(f)) execFileSync('sips', ['-Z', '1200', '-s', 'format', 'jpeg', '-s', 'formatOptions', '82', join(dirname(itemsFile), i.pic), '--out', f], { stdio: 'ignore' }); }
+  if (!use) { for (const i of items.filter(x => x.pic)) { const f = join(PICS, picOf(i).name); if (!existsSync(f)) { const from = join(dirname(itemsFile), i.pic), wide = +execFileSync('sips', ['-g', 'pixelWidth', from], { encoding: 'utf8' }).match(/pixelWidth: (\d+)/)[1];
+      execFileSync('sips', [...(wide > 1200 ? ['-Z', '1200'] : []), '-s', 'format', 'jpeg', '-s', 'formatOptions', '75', from, '--out', f], { stdio: 'ignore' }); } }
     for (const f of readdirSync(PICS)) if (!l.some(p => p.name === f)) rmSync(join(PICS, f)); say(`${l.length} pictures in img/store. Commit and push them, then: store.mjs pics use`); return; }
   const there = (await Promise.all(l.map(async p => (await fetch(SITE + p.name, { method: 'HEAD' })).ok && p))).filter(Boolean); if (!there.length) stop('none of them is on the site yet');
   sql(`update public.casino_store_items i set img = p.img from (values ${there.map(p => `(${q(p.id)}, ${q(SITE + p.name)})`).join(', ')}) p(id, img) where i.id = p.id and i.img <> p.img returning i.id`);
