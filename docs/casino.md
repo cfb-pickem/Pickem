@@ -1401,6 +1401,11 @@ an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`)
 - What only that side has (its minute job, football's tables closed) is `tools/casino/own-database.sql`. A free project can be put to sleep after a week without use; the watchdog reads it every 15 minutes.
 - Tests: `tools/casino/sql/home.test.sql`, `tools/casino/home.test.sh` (moves there and back, a broken copy), `tools/casinoHome.test.mjs`, `server/test_casino_db.py`.
 - Watchdog: uptime service `casino-disk`. At zero the casino gets slow and football doesn't notice.
+- **At most 5 database connections for the site** (`db_pool`, 12-28; football has 4). A new project comes with 10, and that is too many here: the server has 432 MB for everything, about 110 free, and a
+  connection that has done some work takes about 10. Supabase's own housekeeping reads hundreds of MB about every 10 minutes; on 12-28 at 12:53 PM CT it met two pages opening (11 calls each) and the server
+  swapped for 2.5 minutes: 10 to 18 s a call, 27 calls failed, about 2,000 disk uses a second. The savings were full, so `casino-disk` was fine. Read it:
+  `curl -H "Authorization: Bearer <token>" https://api.supabase.com/v1/projects/nnbnhtixkjrhwruhnpck/postgrest | jq 'del(.jwt_secret)'`; set it: the same address, `PATCH {"db_pool":5}` (a 2 s blip, so between hands).
+  Not under 5: three of them can be waiting on a rocket (`casino_rocket_state`).
 
 ## Picky's Ten and the House Records (2026-12-26, migration 20261227000000, `js/casino/ten.js`, `wall.js`)
 
