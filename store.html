@@ -86,10 +86,11 @@
     .st-name { font: 600 1.05rem/1.2 'Oswald', sans-serif; } .st-blurb { margin-top: .3rem; color: var(--cz-muted); font-size: .85rem; line-height: 1.4; }
     .st-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: auto; padding-top: .55rem; }
     .st-price { font: 600 1.05rem/1 'Oswald', sans-serif; white-space: nowrap; }
-    .st-buy { padding: .55rem .85rem; border-radius: var(--cz-r-sm); background: var(--cz-brass); color: #17130a; font: 600 .95rem/1 'Oswald', sans-serif; }
+    .st-buy { padding: .55rem .85rem; border-radius: var(--cz-r-sm); background: var(--cz-brass); color: #17130a; font: 600 .95rem/1 'Oswald', sans-serif; white-space: nowrap; }
     .st a:focus-visible, .st-find:focus-visible { outline: 2px solid var(--cz-ivory); outline-offset: 2px; } .st-item a:focus-visible { outline-offset: -3px; }
     @media (max-width: 899px) {   /* two across; an odd one out goes first, all the way across */
       .st-item:not(:first-child:nth-last-child(odd)) .st-blurb { display: none; }   /* half a phone is for the picture; the words are on the page it opens */
+      .st-sized .st-row { flex-wrap: wrap; } .st-sized .st-buy { flex: 1 0 100%; text-align: center; }   /* "$22 to $27" and "Pick size" don't fit side by side */
       .st-item:first-child:nth-last-child(odd) { grid-column: span 2; } .st-item:first-child:nth-last-child(odd) .st-pic { aspect-ratio: 4 / 3; } .st-item:first-child:nth-last-child(odd).st-on-stickers img { object-fit: contain; }
     }
     @media (min-width: 900px) {   /* four across; when the last row would be short, the first ones are bigger */

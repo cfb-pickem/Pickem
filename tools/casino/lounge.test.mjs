@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as D from '../../js/casino/dropLogic.js';
 import * as R from '../../js/casino/rocketLogic.js';
-import { place, profit, views } from './store.mjs';
+import { opensOn, pageOf, place, profit, views } from './store.mjs';
 import { shelfOf, find } from '../../js/storeFind.js';
 
 test('The Drop: every risk gives back 96%, and the page says so', () => {
@@ -38,6 +38,14 @@ test('the best picture goes first, the others stay, and nothing is asked twice',
   const at = (c, d) => ({ src: `x.jpg?camera_label=${c}`, is_default: d, is_selected_for_publishing: c !== 'hidden' }), l = [at('front', true), at('left', false), at('hidden', false)];
   assert.deepEqual(views({ view: 'left' }, l), [l[1], l[0]]);
   for (const v of ['front', 'hidden', 'nope', undefined]) assert.equal(views({ view: v }, l), null);
+});
+test('something with sizes opens at them, on a large; one size opens as it is', () => {
+  const vs = (first, ...t) => t.map(title => ({ title, is_default: title === first })), open = v => opensOn(v)?.title;
+  assert.equal(open(vs('Forest / XL', 'Forest / XL', 'Forest / L', 'Forest / 2XL')), 'Forest / L'); assert.equal(open(vs('2XL / Navy', '2XL / Navy', 'L / Navy')), 'L / Navy');
+  assert.equal(open(vs('Red / L', 'Navy / L', 'Red / L', 'Red / M')), 'Red / L', 'the color it already opens on stays');
+  assert.equal(open([{ title: 'S' }, { title: 'L', is_available: false }]), undefined, 'a large that is out is no place to start');
+  for (const t of [['11oz'], ['ADJ / Green'], ['24" x 36"', '36" x 60"']]) { assert.equal(open(vs(t[0], ...t)), undefined); assert.equal(pageOf('https://x.test/1', vs(t[0], ...t)), 'https://x.test/1'); }
+  assert.equal(pageOf('https://x.test/1', vs('', 'S', 'M')), 'https://x.test/1#:~:text=Size%20guide');
 });
 test('every item has a shelf, new ones too', () => {
   const on = (id, name) => shelfOf({ id, name });

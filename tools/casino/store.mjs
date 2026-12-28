@@ -70,6 +70,12 @@ export function views(it, images) {
   return best ? [best, ...shown.filter(i => i !== best)] : null;
 }
 
+/** Does the buyer have a size to pick? Then its page opens on a large: left alone, the shop picks (one hoodie was an M). Null: no large to be had. */
+const size = /(?:^| )(S|M|L|XL)(?: |$)/, sized = vs => vs.length > 1 && vs.some(v => size.test(v.title));
+export const opensOn = vs => { const large = sized(vs) ? vs.filter(v => v.title.match(size)?.[1] === 'L' && v.is_available !== false) : []; return large.find(v => v.is_default) || large[0] || null; };
+/** An item's page, from our store: with sizes, at the sizes and not at the top, where a phone shows Add to cart and no sizes. A link there can't pick the size or skip a step (12-27). */
+export const pageOf = (url, vs) => sized(vs) ? `${url}#:~:text=Size%20guide` : url;
+
 /** Our own photo of it ("pic" in items.json), on the shop's public shelf of uploads: put there once, named after what's in it. */
 let shelf; async function photo(it) {
   const b = readFileSync(join(dirname(itemsFile), it.pic)), name = `${it.id}-${createHash('sha256').update(b).digest('hex').slice(0, 10)}${extname(it.pic)}`;
@@ -101,23 +107,23 @@ async function product(shop, it, have, draft) {
   if (order) { await api('PATCH', `/shops/${shop}/products/${p.id}/mockup-selection.json`, { groups: [{ variant_ids: order[0].variant_ids, mockup_ids: order.map(i => i.mockup_id) }] }); p = await api('GET', `/shops/${shop}/products/${p.id}.json`); }
   // big sizes cost more to make: they carry their own difference, to the dollar
   const on = p.variants.filter(v => v.is_enabled), least = Math.min(...on.map(v => v.cost));
-  const variants = on.map(v => ({ id: v.id, price: it.price * 100 + Math.ceil((v.cost - least) / 100) * 100, is_enabled: true, cost: v.cost, title: v.title }));
+  const first = opensOn(on), variants = on.map(v => ({ id: v.id, price: it.price * 100 + Math.ceil((v.cost - least) / 100) * 100, is_enabled: true, cost: v.cost, title: v.title }));
   const worst = Math.min(...variants.map(v => profit(v.price / 100, v.cost / 100, it.ship)));
   say(`  ${it.name}: costs $${(least / 100).toFixed(2)} and up, sells for $${it.price}, leaves at least $${worst.toFixed(2)}`);
   if (worst < 1) stop(`${it.name} would leave $${worst.toFixed(2)}. Raise its price in items.json.`);
-  const priced = variants.every(v => p.variants.find(x => x.id === v.id).price === v.price), live = () => /^https:/.test(p.external?.handle || '');
-  if (!priced) await api('PUT', `/shops/${shop}/products/${p.id}.json`, { variants: variants.map(({ id, price }) => ({ id, price, is_enabled: true })) });
+  const priced = variants.every(v => p.variants.find(x => x.id === v.id).price === v.price) && (!first || first.is_default), live = () => /^https:/.test(p.external?.handle || '');
+  if (!priced) await api('PUT', `/shops/${shop}/products/${p.id}.json`, { variants: variants.map(({ id, price }) => ({ id, price, is_enabled: true, ...(first && { is_default: id === first.id }) })) });
   const out = p.variants.some(v => v.is_enabled && v.is_available === false);
   if (out) say(`  ${it.name}: some sizes are out of stock right now`);
   if (draft) return { it };
-  if (!priced || !said || order || !live()) {   // a new price, new words or another first picture is on its page only once it's published again
+  if (!priced || !said || order || !live()) {   // a new price, new words, another first size or picture is on its page only once it's published again
     await api('POST', `/shops/${shop}/products/${p.id}/publish.json`, { title: true, description: true, images: true, variants: true, tags: true, keyFeatures: true, shipping_template: true })
       .catch(e => say(`  ${it.name}: ${e.message}`));
     for (let i = 0; i < 20 && !live(); i++) { await wait(E.STORE_DB ? 50 : 3000); p = await api('GET', `/shops/${shop}/products/${p.id}.json`); }
     if (!live()) return { it, stuck: true };
   }
   const max = Math.max(...variants.map(v => v.price)) / 100;
-  return { it, url: p.external.handle, variant: variants[0].id, product: p.id, img: it.pic ? await photo(it) : (p.images.find(i => i.is_default) || p.images[0]).src, find: [it.find, it.only.color?.replace(/[\^$]/g, '')].filter(Boolean).join(' '), price: max > it.price ? `$${it.price} to $${max}` : `$${it.price}` };
+  return { it, url: pageOf(p.external.handle, on), variant: variants[0].id, product: p.id, img: it.pic ? await photo(it) : (p.images.find(i => i.is_default) || p.images[0]).src, find: [it.find, it.only.color?.replace(/[\^$]/g, '')].filter(Boolean).join(' '), price: max > it.price ? `$${it.price} to $${max}` : `$${it.price}` };
 }
 
 /** A buyer's own steps on a phone, up to the card form, for each item. Types nothing and pays nothing. What's wrong, or null. */

@@ -1507,6 +1507,12 @@ Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_ho
 - The search reads the name, the color and `find` in `items.json` (sent to `casino_store_items.find`, migration 20261231090000): what he's wearing, then the town. The hats' names still say no bowl or sponsor, so "ReliaQuest" finds nothing and "Tampa" does; typing any other real bowl's name puts its hat first or second.
 - `view` in `items.json` names the picture that leads, on Printify's page too (`left` for the mugs, whose first one is the blank middle, `hanging-1` for the shirts). `go` sets it.
 
+- **Fewest steps to buy** (12-27, Charlie: "super super easy for them to place an order"). From our page: a hat or mug is Buy, Add to cart, Go to checkout; something with sizes is Pick size, the size, Add to cart, Go to checkout. Then Printify's form: name, email, phone; address;
+  card; review. A pay button at the top of it (Google Pay seen in Chrome; Apple Pay is only what Printify says) fills that in. Nothing shorter exists there: a link can't pick a size (`?variant=`, `?size=` and five others do nothing), and a checkout opens only in the browser that made it.
+- **Sizes:** their page starts at the picture with Add to cart always on screen and the sizes below, so a link to something with sizes ends in `#:~:text=Size%20guide` (`pageOf` in `store.mjs`): the phone opens at the size buttons (checked in Chrome's and Safari's engines; a browser that doesn't know it opens at the top as before).
+  `store.js` says "Pick size" for exactly those links. `go` also makes each one open on a large (`opensOn`, `is_default` there): left alone, the shop picks (the hoodie was an M). Both reach new items by themselves.
+- The cart there is one cart: add something, come back, add another. Its shipping is a guess, up to about a dollar low until the address is in. Shipping to Chicago, 12-27: stickers $4.99, shirts $5.35, dad hat $5.49, mugs $7.69, caps $8.19, hoodie, crewneck and quarter-zip $9.19, rug $11.59.
+
 - Charlie has had a preview pass since 12-27 (`lounge.sh preview "Chuck P"`), so https://cfb-pickem.github.io/Pickem/store.html opens for him, signed in, and for nobody else. `end` takes it back.
 
 **Printify's own page**, https://pickys-store.printify.me: the API can change words, prices and which picture leads (12-27: yes, `mockup-selection.json`, main one first). It can't take our photos, or change the order, theme, welcome text or footer:

@@ -137,7 +137,7 @@ if (part('door')) {
 sql(`select casino_plinko_resolve('${A.id}', 100, 'high', array[0])`);
 ok((await rpcAs(cfg, B.s, 'casino_feed')).every(r => !/plinko|rocket/.test(r.game)), 'still hidden: what a preview wins is not on the floor feed');
 // Picky's Store: nothing, then a preview, then open
-const item = (id, i) => ({ id, sort: i, name: `Made-up ${id}`, blurb: 'Printed on both sides, sober on neither.', price: '$15', url: `https://shop.example.test/${id}`, img: `${cfg.base.replace('http:', 'https:')}x.png`, find: id === 'cap-02' ? 'peach town' : null });
+const item = (id, i) => ({ id, sort: i, name: `Made-up ${id}`, blurb: 'Printed on both sides, sober on neither.', price: '$15', url: `https://shop.example.test/${id}${id === 'shirt' ? '#:~:text=Size%20guide' : ''}`, img: `${cfg.base.replace('http:', 'https:')}x.png`, find: id === 'cap-02' ? 'peach town' : null });
 const link = page => page.locator('a[href*="store.html"]'), pic = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#e9e2d0"/><circle cx="4.5" cy="4.5" r="2" fill="#14432f"/></svg>`;
 await b.contexts().forEach(c => c.route('https://127.0.0.1:*/x.png', r => r.fulfill({ contentType: 'image/svg+xml', body: pic })));
 const toStore = page => page.goto(`${cfg.base}store.html?n=${++n}`);
@@ -153,6 +153,7 @@ await toStore(pb); await pb.T('store-mug').waitFor(); await pb.waitForTimeout(80
 const shown = async () => (await pb.locator('.st-item').evaluateAll(l => l.map(e => e.dataset.testid.slice(6)))).join(' ');
 ok(await shown() === 'shirt hat mug sticker cap-01 cap-02 cap-03' && await pb.locator('[data-testid=store-shelf-bowl] .st-item').count() === 3, `a shelf each, the bowl hats last: ${await shown()}`);
 ok(await pb.T('store-mug').locator('a').getAttribute('href') === 'https://shop.example.test/mug' && await pb.T('store-preview').count() === 0 && /Members' Lounge/.test(await pb.textContent('main')) && await fits(pb), 'open: each opens its own page to buy it');
+ok(await pb.T('store-shirt').locator('a').getAttribute('href') === 'https://shop.example.test/shirt#:~:text=Size%20guide' && await pb.locator('.st-buy').allInnerTexts().then(t => t.filter(x => x === 'Pick size').length === 1 && t.filter(x => x === 'Buy').length === t.length - 1) && (await pb.textContent('main')).includes(B.email), 'the one with sizes says so and opens at them, and the page names the email that opens the lounge');
 await pb.evaluate(() => scrollTo(0, 9999)); await pb.T('store-chip-mugs').tap(); await pb.waitForTimeout(300);
 ok(await shown() === 'mug' && await pb.T('store-mug').evaluate(e => e.getBoundingClientRect().top > 0 && e.getBoundingClientRect().top < innerHeight / 2), 'one tap from the bottom of the page: the mugs, on screen');
 await pb.T('store-find').fill('peach'); ok(await shown() === 'cap-02', `a search looks everywhere, not only on that shelf: ${await shown()}`); await pb.shot('17-store-found');
