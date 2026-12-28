@@ -28,7 +28,8 @@ select pg_temp.check(pg_temp.warn('old', :L, jsonb_build_object('happened_at', n
 select pg_temp.check(pg_temp.warn('w1', :L) = 'live' and pg_temp.warn('w1b', :L) = 'watch', 'one warning at a time');
 select pg_temp.check(pg_temp.toss('t1', :L) = 'watch', 'not read yet: no time-out');
 -- the warning waits at the next bet, takes nothing, and leaves a hand that is out alone
-select pg_temp.check(pg_temp.call('casino_slots_spin', '10') like '%Picky stopped that bet%' and pg_temp.bal(:L) = 50000 - 10, 'the next bet waits for it');
+create temp table was as select pg_temp.bal(:L) b;
+select pg_temp.check(pg_temp.call('casino_slots_spin', '10') like '%Picky stopped that bet%' and pg_temp.bal(:L) = (select b from was), 'the next bet waits for it');
 select pg_temp.check(pg_temp.call('casino_bj_act', '''stand''') not like '%Picky stopped%' and pg_temp.call('casino_feed', '') = 'ok', 'a hand is finished, looking is free');
 select pg_temp.check(public.casino_backroom() #>> '{case,scene}' = 'warn' and public.casino_backroom() #>> '{case,minutes}' = '0' and public.casino_backroom()->'watched' = '[]', 'he hears it, nobody else');
 select casino_test.as_user(:B);
@@ -38,12 +39,13 @@ do $$ begin perform public.casino_backroom(pg_temp.id('w1')); end $$;
 select pg_temp.check(pg_temp.call('casino_slots_spin', '10') = 'ok' and public.casino_backroom()->'case' = 'null', 'read: he plays on');
 
 -- THE TIME-OUT: only for bets made after he read it
+truncate was; insert into was select pg_temp.bal(:L);
 select pg_temp.check(pg_temp.toss('t2', :L, jsonb_build_object('happened_at', (select seen_at - interval '1 second' from public.casino_cases where key = 'w1'))) = 'watch', 'bets from before he read it do not count');
 select pg_temp.check(pg_temp.toss('t3', :L) = 'live' and pg_temp.call('casino_slots_spin', '10') like '%wants a word%', 'carried on: out');
 do $$ begin perform public.casino_backroom(pg_temp.id('t3')); end $$;
 select pg_temp.check(pg_temp.call('casino_slots_spin', '10') like '%Back at the tables in 15 min%', 'fifteen minutes');
 select pg_temp.check(pg_temp.call('casino_bj_act', '''stand''') not like '%sitting this%', 'a hand on the felt is finished');
-select pg_temp.check(public.casino_backroom()->'watched' = '[]' and (select taken = 0 from public.casino_cases where key = 't3') and pg_temp.bal(:L) = 50000 - 20 + coalesce((select sum(payout) from public.casino_results where user_id = :L), 0), 'no tag, no chips');
+select pg_temp.check(public.casino_backroom()->'watched' = '[]' and (select taken = 0 from public.casino_cases where key = 't3') and pg_temp.bal(:L) = (select b from was), 'no tag, no chips');
 select pg_temp.check(pg_temp.toss('t4', :L) = 'watch', 'one time-out in 12 hours');
 -- UNDO: over at once, and from then on the desk asks
 select pg_temp.check(not (public.casino_security_bets('{}')->>'stopped')::boolean, 'by itself so far');

@@ -1734,7 +1734,7 @@ paid correctly, older than the desk's first read). Nothing was shown, taken or t
 | A program that says it's a bot trying to bet on somebody's login | by itself: the back room |
 | Bets that never came from the casino page; poking at the casino's locked parts | Charlie's yes until Jan 3 (only one day of request logs to try them on), then by itself if no case was turned down |
 | A sports bet that got in after kickoff or the result | by itself: called off, stake back. Already paid out: Charlie's yes |
-| Doubling the bet after every loss, clearly and again and again | by itself: a warning first; carrying on after reading it: the back room for 15 minutes (below) |
+| Doubling the bet after every loss, clearly and again and again | by itself: the bouncers come over; seen doing it: a warning, then the back room for 15 minutes (below) |
 | Counting cards with the bets | by itself: one joke and a new shoe for the whole table. Never the odds, never a time-out |
 | Being overpaid by a bug again and again without reporting it | Charlie's yes: exactly the extra, nothing else |
 | Records that don't add up, chips passed between two players at hold'em | Charlie is told, nobody is punished |
@@ -1761,6 +1761,21 @@ aren't a raise, and bonus bets (`casino_bonus_bets`) are never read.
 - The three-players-a-day stop doesn't apply: every time-out has its own warning in front. An undo does: from then on it only asks, until `doubling-on` again.
 - **Switch:** `tools/casino/security.sh doubling-off` (a warning or time-out from it ends at once) and `doubling-on` (only play from then on counts).
 
+**The bouncers** (Charlie, 2026-12-28: "it should be like you're in the casino doing martingale trying to hide it from the bouncers", migration 20261231234500, `js/casino/bouncers.js`).
+With `bouncers-on` a clear doubler gets Tiny and Moose at the table instead of a warning straight away. They look, wander off (a donut, the phone, a nap), come back. Doubling after a loss
+**while one of them looks** heats things up: first a remark, then the warning above, then the same 15 minutes. While they look away he gets away with it, and some normal bets cool it off. They leave by
+themselves when he stops. The same visit for somebody who looks like they're counting cards: there it's a big jump in the bet, and being seen means the old joke and a new shoe, never a time-out.
+Real cheating (bots, late sports bets, bets that skip the page, overpayments, locked parts) never goes near this.
+- **The server decides** (`casino_watch`, closed to players). It draws up when they look at the start of a visit, before anything happens, and judges each round by the moment its first bet came in
+  (`casino_watch_judge`, a trigger on `casino_results` that is one look at a nearly empty index for everybody else, and can never break a round). The page only draws it.
+- **Fair:** he sees them turn around 3 seconds before every look. The edges of a look don't count, so a slow connection can't make a hidden bet a seen one; nor does anything before they were on his screen
+  (`casino_watch_shown`) or past what his page had been told. A page that never shows them gets the plain warning and time-out from the desk.
+- **On the page:** in Picky's place on the room bar with a sign (Not looking, Turning around, Watching you) and a thin frame around the screen, so nothing moves and nothing is covered; notices leave the sign
+  free. Reduced motion: the same without movement. Only his own page is told (in the `casino_backroom` it reads once a minute anyway), plus one read after a round with a bigger bet.
+- **Every number is private** (`PLAN` in `doubling.py`) and travels with the visit; the ones in the tests and the preview are made up.
+- **Try it:** `casino.html?bouncers`, pretend bets, nothing is sent and nothing goes on anybody's record.
+- **Switch:** `security.sh bouncers-off` (they leave at once, doubling gets the plain warning and time-out again) and `bouncers-on`. They also need `doubling-on`. `status` shows the last visits.
+
 **How it's held** (`casino_cases`, closed to players): one case per thing that happened, with what set it off. By itself only if punishing is
 on, only for things after it was switched on, one time-out per 12 hours, 30 minutes and 24 hours at the very most, and never chips. Chips are only
 ever taken on Charlie's yes, at most the case's amount, never below zero, and an undo returns exactly that. A rule Charlie says no to, or undoes, never acts by itself
@@ -1772,7 +1787,7 @@ down, every time-out and tag ends at once), `status`, `show <case>`.
 **The Vegas gift** used to be paid on every new trip and was collected over and over. It's at most once every 24 hours now (Las Vegas, above), so there's
 nothing left to limit: `security.sh gift` is gone and `casino_security_cfg.gift_days` isn't read any more.
 
-**Tests:** `tools/casino/run.sh security doubling`, `e2e/backroom.mjs`, `e2e/doubling.mjs` (local), and in the private folder `test_doubling.py`, `replay_doubling.py` (all of real play), `test_desk_doubling.sh <stack port>`, `test_rules.py` (a staged cheat and an honest lookalike per rule),
+**Tests:** `tools/casino/run.sh security doubling bouncers`, `bouncers.test.mjs`, `e2e/backroom.mjs`, `e2e/doubling.mjs` and `e2e/bouncers.mjs` (local), and in the private folder `test_doubling.py`, `replay_doubling.py` and `replay_bouncers.py` (all of real play), `test_desk_doubling.sh <stack port>`, `test_rules.py` (a staged cheat and an honest lookalike per rule),
 `test_desk.sh <stack port>` (the whole round on a local copy), `dryrun.py` (all of history, and the desk started cold at 59 moments of it), `replay_live.py` (the live
 feed, reads only). On production: `e2e/backroom-smoke.mjs prod` (one zz player, cleans up). The first two and the smoke flip the same switch: one at a time per stack.
 The uptime watchdog restarts the desk if it goes quiet (`casino-security`).

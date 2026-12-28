@@ -173,6 +173,9 @@ async function rpc(fn, args, again = false) {
     state.closed = data.closed;
   }
   if (fn === 'casino_sports_state') state.tickets = (data.open || []).reduce((n, t) => n + Number(t.stake), 0);
+  if (state.bouncers?.watching() && /(_bet2?|_spin|_roll|_deal|_solo)$/.test(fn)) {   // a bigger bet than the last: worth asking what they made of it
+    const n = Number(args?.p_bet ?? NaN); state.raised = state.raised || !(n <= state.lastBet); state.lastBet = n || 0;
+  }
   if (!/_state$/.test(fn)) for (const [re, name] of RIDE_GAMES) if (re.test(fn)) state.rideGames.add(name);
   return data;
 }
@@ -195,7 +198,10 @@ function toEvil() {
 
 // Picky's security desk (backroom.js): what the server has to say to me, if anything, and who wears the small tag today.
 async function security(quiet = false) {
-  const r = await rpc('casino_backroom');
+  const asked = Date.now(), r = await rpc('casino_backroom'), heard = Date.now();
+  if (r?.watch || state.bouncers) {   // Tiny and Moose at my table (bouncers.js)
+    try { state.bouncers = state.bouncers || await import('./bouncers.js'); state.bouncers.watch(r?.watch || null, [asked, heard], casinoApi, () => security(true)); } catch (e) { console.warn('bouncers:', e); }
+  }
   if (!r?.on && !document.getElementById('casino-watched-css')) return true;
   if (r?.on && !r.case && !r.watched?.length && !document.getElementById('casino-watched-css')) return true;
   const m = await import('./backroom.js');
@@ -315,6 +321,7 @@ const canWait = () => state.line !== undefined && till.balance() > 0 && lineOf(t
 async function roundOver(afterRound, now = false) {
   if (state.brokeOpen) return;
   const mine = afterRound === true;
+  if (mine && state.raised) { state.raised = false; security(true).catch(() => { /* the minute's look has it too */ }); }
   if (mine) state.afterRound = true;
   if (state.brokeChecking || (mine ? till.revealing() : till.busy())) { state.statusDue = true; return; }
   if (mine && !now && canWait()) { state.owed = true; state.afterRound = state.statusDue = false; return; }
@@ -762,6 +769,8 @@ export async function startCasino() {
   every(BACKGROUND_MS, look);
   setTimeout(look, 8000);   // what happened while they were walking in (a club reload)
   if (!entered.first_visit) roundOver();
+  // a try-out of Picky's bouncers with pretend bets: casino.html?bouncers
+  if (new URLSearchParams(location.search).has('bouncers')) Promise.all([import('./bouncers.js'), import('./backroom.js')]).then(([m, k]) => { state.bouncers = m; m.preview(casinoApi, k); }).catch(() => {});
   let waiting = false;   // a bug report of mine without an answer yet (js/bugReport.js)
   try { waiting = !!localStorage.getItem('cfb_bug_news'); } catch (e) { /* private mode */ }
   if (waiting) setTimeout(() => import('../bugReport.js').then(m => m.bugNews(casinoApi)).catch(() => {}), 4000);
