@@ -24,6 +24,8 @@ try {
   const on = (await sql('select punish from casino_security_cfg'))[0].punish;
   const told = { eye: 'Upstairs, Picky is watching TV. One of these players has no elbows. "Fellas. That one."', board: 'I will push my own buttons.', why: 'A computer program tried to place your bets. In here you lose by hand, like everybody else.' };
   const c = (await sql(`select casino_case_open('${JSON.stringify({ key, uid: u.id, rule: 'smoke', want: 'auto', minutes: 10, badge_hours: 24, told, evidence: { test: true }, test: true })}'::jsonb) c`))[0].c;
+  const quiet = async () => target === 'prod' && sql(`update casino_cases set texted_at = now() where key like '${key}%' returning id`);   // Charlie isn't texted about a test
+  await quiet();
   const spin = () => call('casino_slots_spin', { p_bet: 10 }).then(() => 'played', e => String(e?.message || e));
   ok(c.status === (on ? 'live' : 'watch'), `punishing is ${on ? 'on' : 'off'}: the case is ${c.status}`);
   if (!on) ok((await spin()) === 'played' && (await call('casino_backroom')).on === false, 'only written down: he plays on and hears nothing');
@@ -38,6 +40,7 @@ try {
     // the warning about doubling, when that switch is on: it waits at the next bet, and tapped away he plays on
     if ((await sql('select doubling from casino_security_cfg'))[0].doubling) {
       const w = (await sql(`select casino_case_open('${JSON.stringify({ key: `${key}-w`, uid: u.id, rule: 'double', want: 'auto', scene: 'warn', told: { why: 'Picky saw that.' }, evidence: { test: true }, test: true })}'::jsonb) c`))[0].c;
+      await quiet();
       ok(w.status === 'live' && /Picky stopped that bet/.test(await spin()), 'a warning: the next bet waits');
       await page.getByTestId('warning').waitFor({ timeout: 100000 }); await page.waitForTimeout(700); if (SHOTS) await page.screenshot({ path: `${SHOTS}/live-warning.png` });
       await page.getByTestId('warning-ok').click(); await page.locator('.cv-cine').waitFor({ state: 'detached', timeout: 20000 });
