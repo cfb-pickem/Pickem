@@ -192,5 +192,5 @@ if (import.meta.url === `file://${process.argv[1]}`) try {
     if (worst.length) { sql('select public.casino_store_shut() as x'); stop(`store closed: ${worst.map(b => b.why).join('. ')}`); }
     if (bad.length) sql(`delete from public.casino_store_items where id in (${bad.map(b => q(b.id))}) returning id`);
     say(bad.length ? `Taken out of the store: ${bad.map(b => b.why).join('. ')}` : 'Everything is for sale');
-  } else say(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 16).join('\n'));
+  } else say(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 17).join('\n'));
 } catch (e) { console.error(`Stopped: ${e.message}`); process.exitCode = 1; }

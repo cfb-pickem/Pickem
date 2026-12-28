@@ -1474,17 +1474,22 @@ unless both were at one table at one time. And a 1,000 refill can't be compared 
 - Off: `tools/casino/friends.sh off grudge` (the page doesn't even load the file). Tests: `tools/casino/run.sh grudge`; on a lite stack `e2e/grudge.mjs local`; live `e2e/friends-smoke.mjs prod`.
 - **January 10:** `friends.sh status` lists matches by how they ended. Working: 10 or more taken, by 4 or more people, and at least one rivalry past 3 matches. Fewer than 3 taken: turn it off.
 
-## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
+## The Members' Lounge and Picky's Store (2026-12-26, migrations 20261228000000, 20261229025000, 20261231100000, `js/casino/lounge.js`, `drop.js`, `rocket.js`, `store.html`) HIDDEN
 
-Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
+Two separate things that share a chapter because they once were one. **Both are hidden and shut** until Charlie says so; nobody is told, by the page or by Picky.
 
-**Where it stands (12-27).** Finished: both games, the pass, the store page (new look 12-27, checked with all 68 items), the order connection, the print files, the command that opens it all. The Printify account is
-verified and all 68 items get to the card form (`go --hold`, 12-27 evening); nobody has paid for one yet. Waiting on Charlie: his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
-anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
-Checked 12-27 on the live site with throwaway players (`lounge-smoke.mjs prod`): an ordinary one sees and reaches nothing, one with a preview pass plays both games and the money adds up. One small Picky
-change (never counting a rocket in the air as "riding") waits for his next release; it only matters while somebody has a pass.
+### Merch gives nothing in the casino
 
-**Charlie's call before opening:** the cheapest item, the sticker, opens the same door as the shirt and leaves about a dollar and a half. Suggested: price it higher, or sell it without the pass.
+Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just want to sell merch. So be conservative w the casino bonuses". Standing rules:
+- **Buying never gives anything in the casino:** no pass, game, Picky Bucks, bonus or badge, and no word anywhere (our page, Printify's pages, `items.json`, the lounge door, Picky) may suggest it. Themes and names like Picky's Casino or
+  Tax the Rich are designs, that's fine. Until 12-27 a paid order opened the lounge; nobody had bought anything, so nobody lost anything. Migration 20261231100000 makes it impossible: every way an order came in answers "ignored", and a
+  pass for an order is refused by the table itself. The functions `casino_merch_*`, the table of (cancelled, unpaid) test orders and the edge function `merch-order` are still there, dead. The Vault still holds a copy of the shop's key that nothing uses.
+- **Easy on Printify:** its API only, one call at a time, two seconds apart, and only when something changed. No made-up orders, no carts, no checkout walks, and no program opens its pages: its terms (H.9.14, read 12-27) forbid robots on the website,
+  and card-testing patterns are what Stripe bans. Ordering was proven on 12-27 with eleven unpaid orders and a lot of checkouts, which is plenty. Don't schedule `store.mjs`; nothing runs it by itself.
+- **The cost line** on `store.html`: "Every sale helps cover the AI and server bill for Picky and this site. He talks a lot." One line, confident, a fact. Never "please", "support us", "donate" or guilt, and never "all of it goes to": he makes a few dollars an item, so it helps cover.
+- `lounge.test.mjs` fails if any of this comes back.
+
+**Where it stands (12-27).** The store sells by its link; our page is hidden, and nobody has paid for an order yet. The lounge is finished and off. Whether it opens one day, for everybody or by invitation, is Charlie's call.
 
 **The games.** Everybody's odds, on the screen, whatever anybody bought. No Diamond, room, bowl or promo bonus applies, no record or crown help. The table limits are the casino's own (`casino_take_bet`).
 - *The Drop* (`plinko`): 1 to 10 footballs, twelve pegs, thirteen slots, three risks. Gives back 96.01%, 95.99% and 95.99% (exact, from the pay table). Top slot 100x.
@@ -1493,12 +1498,7 @@ change (never counting a rocket in the air as "riding") waits for his next relea
   at the end, none in between; the page asks for the result with one call that waits (4 s at most, three at a time).
 - Checked against the database's own draws, 700,000 a bet: `node tools/casino/rtp/lounge.mjs`.
 
-**The pass** (`casino_lounge_passes`) opens the door and nothing else: no Picky Bucks, no odds. Kinds: `order`, `gift`, `preview` (works while hidden).
-
-**An order becomes a pass** by itself. The shop's message goes to the edge function `merch-order`, which hands it byte for byte to `casino_merch_hook()`: signature (HMAC, key in Vault), is it our shop, then the order is
-read back from the shop's own API, because a message is only a hint. Paid means it went to print. The buyer's email matches a login: pass given. It doesn't: the order waits for its number and email at the lounge door
-(`casino_lounge_claim`, through the casino's own door, ten tries a day). If the shop names no buyer email at all, its own 24-character order id is enough by itself: once, league members only, and `lounge.sh gift`/`end` settles a mix-up. One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
-Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_hook`.
+**The pass** (`casino_lounge_passes`) opens the door and nothing else: no Picky Bucks, no odds. Kinds: `gift` and `preview` (works while hidden), both by hand with `lounge.sh`. While the lounge is open, anybody without one sees the door and "Invite only".
 
 **The store page** (`store.html`, `js/store.js`, `js/storeFind.js`; new look 12-27, Charlie: "way better and easier to see items"). This is the page the league gets; Printify's own shop page is only where a card's Buy opens that one item.
 - Big photos, two across on a phone, buttons that stay on screen (Shirts, Hats, Mugs, Stickers, Bowl hats; `store.html#mugs` works as a link) and a search. The whole card is the link to the item's own page there.
@@ -1529,19 +1529,20 @@ the menu link shows only when `casino_status()` has `store`. Names, words and pr
 1. Charlie, on his phone: printify.com, sign up, My Stores, Add new store, Pop-Up Store, Launch. Then Store settings, Verification: name, birth date, address (it shows on customers' invoices, no PO box), SSN and bank account, straight into Printify. Store settings, order
    approval: 1 hour. Then My Profile, Connections, Generate (all scopes) and text the key.
 2. `security add-generic-password -U -a drake -s CFB_PICKEM__PRINTIFY_TOKEN -w` (it asks for the key), then `node tools/casino/store.mjs go` (`go --hold` does everything but opening).
-   It checks the art against Printify's print areas, makes the products, refuses anything that would leave under $1, connects the orders, sends one unpaid order and cancels it, walks every item to the card form, and only then opens
-   the store and the lounge. Any step fails: it says which and everything stays shut. Run it again after fixing; nothing is made twice.
+   It checks the art against Printify's print areas, makes the products, refuses anything that would leave under $1, publishes what changed, reads it all back through the API, and only then opens
+   the store (never the lounge). Any step fails: it says which and nothing changes. Run it again after fixing; nothing is made twice.
    Before there's a Pop-Up Store, `store.mjs load [ID ...]` makes the products and stops (Printify won't connect a Pop-Up Store until the account has one product). `go` finds them by name and makes no second one.
-   **The caps** (ids `cap-...`, 48 of them on 12-27) are many and alike, so none of them can hold up the store: one that can't be made, priced or bought is left out by name, `check` takes a broken one out instead
+   **The caps** (ids `cap-...`, 48 of them on 12-27) are many and alike, so none of them can hold up the store: one that can't be made or priced is left out by name, `check` takes a broken one out instead
    of closing, and `store.html` gives the 46 bowl hats their own shelf at the end. An item with a `pic` shows that photo on our page (put on the shop's public uploads by itself); Printify's own page shows its
    drawing of the cap, front view only. New words in `items.json` reach products already made on the next `load` or `go`; new art doesn't.
-3. `node tools/casino/store.mjs check` any time: closes the store if something can't be bought. A few that fail get another try, one at a time, so a busy Mac doesn't close it. The key lasts a year.
+3. `node tools/casino/store.mjs check`, by hand and seldom: asks the shop whether each item is still for sale there at our price, and closes the store if not. The key lasts a year.
 
-**The rules question.** Printify's terms don't mention games, but its card processor is Stripe, whose restricted list includes casino games and contests "with a monetary or material prize". These games have no prize, and whether the wording
-still covers them isn't clear. The product pages say openly what the perk is. Ask Printify support before opening; `lounge: open` without a store is also possible (gifts).
+**The rules, read 12-27** (Printify's terms, Pop-Up Store terms, IP policy and API terms; Stripe's restricted list). None of them mentions a gambling theme in the art; Stripe's list is about games "with a monetary or material prize", which merch isn't. So with
+the perk gone there's nothing to ask support. What can get an account suspended is several trademark complaints (IP policy F.3), and Printify also blocks "inspired by" designs of known brands by itself. No name in the store is a bowl, team or sponsor: keep it so, `find` words too.
+The closest calls, Charlie's to pull or keep: the Pompadour cap ("has left the building", Elvis) and the Toaster Pastry cap (Pop-Tarts). On adidas things, never the adidas name or logo in the art. Printify's help pages on forbidden content and adidas prints couldn't be read by a program.
 
 Off, at once: `tools/casino/lounge.sh close`, `off plinko`, `off rocket`, `store off`; also `status`, `preview TEAM`, `gift TEAM`, `end TEAM`.
-Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop: forged, changed, repeated, refunded, and every way opening can fail);
+Tests: `tools/casino/run.sh lounge`; `node --test tools/casino/lounge.test.mjs`; on a lite stack `e2e/lounge.mjs local door|drop|rocket|calm` and `e2e/store.mjs` (a made-up shop that counts every call: no order, cart, checkout or page, and every way opening can fail);
 live `e2e/lounge-smoke.mjs prod`.
 
 ## Being rich: the tax, the clubs, the ladder, the tower, the prizes (2026-12-27, migrations 20261231020000 to 20261231022000)
