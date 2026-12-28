@@ -59,6 +59,7 @@ try {
         const row = document.querySelector('.st-deck'), over = []; let n = 0;
         for (let b; (b = document.querySelector('[data-testid=deck-more]')) && n++ < 40;) b.click();
         for (const c of row.querySelectorAll('.st-card[data-id]')) { const w = c.querySelector('.st-says'), h = w.offsetHeight, s = c.querySelector('.st-shot'); for (let i = 0; i < 11; i++) { s.click(); if (w.offsetHeight !== h) { over.push(`${c.dataset.id}: ${w.textContent}`); } } }
+        for (const h of row.querySelectorAll('h3')) if (h.offsetHeight > 34) over.push(`a long name: ${h.textContent}`);
         return over; });
       const ids = await p.ids(); ok(ids.length === list.length && new Set(ids).size === ids.length, `${width}: "more" goes on until it has shown all ${ids.length} once`);
       ok(!lines.length, `${width}: no line makes a card taller ${lines.slice(0, 3)}`); ok(await p.locator('.st-deck').evaluate(e => e.offsetHeight) - h0 < 60 && !await noHorizontalScroll(p), `${width}: one deck, about one height`);
