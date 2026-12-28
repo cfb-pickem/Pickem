@@ -1,6 +1,6 @@
 // js/casino/lounge.js: the Members' Lounge (docs/casino.md, "The Members' Lounge"). shell.js loads this only when the server says
 // there's a lounge for this player: hidden, nobody's page asks for it. With a pass: the door and the two games. Without one, once
-// it's open: the door, what's behind it, and a place to type an order number.
+// it's open: the door and what's behind it. Passes are given by hand (tools/casino/lounge.sh); nothing anybody buys gets them in.
 import { css, INK } from './loungeArt.js';
 import { soundEnabled, setSoundEnabled, unlock } from '../slotsound.js';
 import { freshShell } from './fresh.js';
@@ -18,14 +18,7 @@ body[data-cz-tab]:not([data-cz-tab="leaderboard"]) #cz-lounge-door{display:none!
 .lo{max-width:34rem;margin:0 auto;padding:1rem;border-radius:var(--cz-r,10px);background:var(--cz-panel,#131815);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6))}
 .lo-art{border-radius:var(--cz-r-sm,6px);overflow:hidden;aspect-ratio:16/7}.lo-art svg{display:block;width:100%;height:100%}
 .lo h2{margin:.9rem 0 .2rem;font:600 1.5rem/1.1 'Oswald',sans-serif;color:var(--cz-brass-hi,#dfbd6e)}
-.lo h3{margin:1.1rem 0 .2rem;font:600 1rem/1.2 'Oswald',sans-serif;color:var(--cz-ivory,#efe8d6)}
 .lo p{margin:.3rem 0 0;line-height:1.45;color:var(--cz-ivory,#efe8d6)}.lo p.q{color:var(--cz-muted,#a29d8e);font-size:.88rem}
-.lo a.cz-btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
-.lo form{display:grid;gap:.5rem;margin-top:.5rem}
-.lo label{display:grid;gap:.25rem;font-size:.85rem;color:var(--cz-muted,#a29d8e)}
-.lo input{min-height:46px;padding:0 .7rem;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:var(--cz-input,#0a0c0b);color:var(--cz-ivory,#efe8d6);font-size:16px}
-.lo form button{min-height:46px;border-radius:var(--cz-r-sm,6px);border:1px solid var(--cz-line-strong,rgba(201,162,74,.6));background:transparent;color:var(--cz-ivory,#efe8d6);font:600 .95rem 'Oswald',sans-serif;cursor:pointer}
-.lo form p{min-height:1.4em}
 `;
 // a ball on its way down the pegs, and the rocket that got away
 const ART = wide => `<svg viewBox="0 0 ${wide ? 320 : 144} ${wide ? 140 : 104}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="320" height="140" fill="#0d2030"/>
@@ -46,11 +39,11 @@ export default function mount(el, casino) {
   const door = document.createElement('div');
   door.id = 'cz-lounge-door';
   door.innerHTML = `<div class="lo-door is-door ${v.in ? '' : 'is-locked'}" data-testid="lounge-door"><i class="cz-plate" aria-hidden="true">${ART(false)}</i>
-    <div><h2>The Members' Lounge</h2><p>${v.in ? 'The Drop and Moonshot. No shirt, no service.' : 'Two games for people wearing the merch.'}</p></div>
+    <div><h2>The Members' Lounge</h2><p>${v.in ? 'The Drop and Moonshot. Wipe your feet.' : 'Two games in the back. Invite only.'}</p></div>
     <button type="button" class="lo-btn" data-testid="lounge-go">${v.in ? 'Go in' : 'Look'}</button></div>`;
   door.querySelector('button').addEventListener('click', () => casino.openTab('lounge'));
   el.append(panel, door);
-  if (v.in) inside(panel, v); else outside(panel, v, casino);
+  if (v.in) inside(panel, v); else outside(panel);
 }
 
 function inside(panel, v) {
@@ -65,27 +58,9 @@ function inside(panel, v) {
   paint();
 }
 
-function outside(panel, v, casino) {
+function outside(panel) {
   panel.innerHTML = `<section class="lo" data-testid="lounge-locked"><div class="lo-art">${ART(true)}</div>
     <h2>The Members' Lounge</h2>
-    <p>Buy a piece of Picky merch and you're in. There are two games back here: <b>The Drop</b>, footballs through a wall of pegs, and <b>Moonshot</b>, a rocket you get off before it blows up.</p>
-    <p class="q">They pay back 96%, a little under the free tables. The pass comes with no Picky Bucks and doesn't change anybody's odds, and every free game stays free.</p>
-    ${v.store ? '<a class="cz-btn" href="./store.html" data-testid="lounge-shop">See the merch</a>' : ''}
-    <h3>Already ordered?</h3>
-    <p class="q">If you ordered with the email you sign in with here, the door opens by itself once your order goes to print. If not:</p>
-    <form data-testid="lounge-claim"><label>Order number<input name="code" autocomplete="off" autocapitalize="characters" required maxlength="80"></label>
-      <label>Email you ordered with<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
-      <button type="submit">Open the door</button><p class="q" role="status" data-testid="lounge-claim-say"></p></form></section>`;
-  const form = panel.querySelector('form'), say = form.querySelector('p'), btn = form.querySelector('button');
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    if (btn.disabled) return;
-    btn.disabled = true; say.textContent = 'Checking';
-    try {
-      const r = await casino.rpc('casino_lounge_claim', { p_code: form.code.value, p_email: form.email.value });
-      if (r.ok) { say.textContent = "You're in."; location.hash = 'lounge'; location.reload(); return; }
-      say.textContent = r.why;
-    } catch (err) { say.textContent = err.message; }
-    btn.disabled = false;
-  });
+    <p>Invite only. There are two games back here: <b>The Drop</b>, footballs through a wall of pegs, and <b>Moonshot</b>, a rocket you get off before it blows up.</p>
+    <p class="q">They pay back 96%, a little under the tables out front, so you're not missing better odds.</p></section>`;
 }

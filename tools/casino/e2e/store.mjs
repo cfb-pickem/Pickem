@@ -1,7 +1,7 @@
 // tools/casino/e2e/store.mjs: Picky's Store from an empty shop to an open one (docs/casino.md, "Picky's Store"), against a made-up
 // shop. LOCAL ONLY.   source /tmp/czlite/PORT/env.sh; node tools/casino/e2e/store.mjs   (STORE_ITEMS=... tries the real list)
-// The made-up shop stands in for Printify's API and its pages; tools/casino/store.mjs and the database are the real ones. It also counts
-// what it was asked: an order, a cart, a checkout or a message hook is a failure, whatever else worked (docs/casino.md, "Easy on Printify").
+// The made-up shop stands in for Printify's API; tools/casino/store.mjs and the database are the real ones. It also counts
+// what it was asked: an order, a cart, a checkout, a message hook or one of its pages opened is a failure, whatever else worked (docs/casino.md, "Easy on Printify").
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ const shop = { products: [], shelf: [], calls: [], at: 0, most: 0 }, how = {};
 const variants = [...['Forest', 'Black', 'White', 'Red', 'Natural', 'Navy', 'Maroon'].flatMap((c, i) => ['S', 'M', 'L', 'XL', '2XL', '3XL', '11oz', '15oz', '3″ × 3″', 'One size'].map((s, j) => ({ id: 100 * i + j + 1, title: `${c} / ${s}`, options: { color: c, surface: c, size: s } })))];
 const area = { 12: [4500, 5400], 49: [3852, 4398], 77: [3531, 2352], 68: [2475, 1155], 479: [2327, 1086], 1447: [1200, 675], 400: [900, 900], 6967: [1800, 750] };
 const cost = id => ({ 12: 1129, 49: 1787, 77: 2158, 68: 644, 479: 711, 1447: 1612, 400: 142, 6967: 3200 }[id] * (how.dear === id ? 3 : 1));
-let n = 0, me; const looks = () => shop.calls.filter(c => c[1].startsWith('/p/')).length;
+let n = 0, me; const wrote = from => shop.calls.slice(from).filter(c => c[0] !== 'GET').length;
 const pages = (path, all) => { const at = +(path.match(/[?&]page=(\d+)/)?.[1] || 1); return { data: all.slice(2 * at - 2, 2 * at), last_page: 1 }; };   // two to a page and a count that's behind, like the real one: it has to read on until there's nothing
 const answer = async (q, path, b) => {
   const p = path.replace(/^\/v1\/shops\/777/, ''), m = q.method; let x;
@@ -30,7 +30,7 @@ const answer = async (q, path, b) => {
   if (path === '/v1/uploads/images.json') { const u = { id: `img${++n}`, file_name: b.file_name, preview_url: `https://img.example.test/${b.file_name}` }; shop.shelf.push(u); return u; }
   if (path.startsWith('/v1/uploads.json')) return pages(path, shop.shelf);
   if (p.startsWith('/products.json')) {
-    if (m === 'GET') return pages(p, shop.products);
+    if (m === 'GET') return pages(p, shop.products.map(o => how.cheap === o.title ? { ...o, variants: o.variants.map(v => ({ ...v, price: 100 })) } : o));
     const o = { id: `prod${++n}`, title: b.title, description: b.description, blueprint_id: b.blueprint_id, print_areas: b.print_areas, images: ['front', 'left'].map(c => ({ mockup_id: `${b.title} ${c}`, src: `https://img.example.test/pic.png?camera_label=${c}`, is_default: c === 'front', is_selected_for_publishing: true })),
       variants: b.variants.map(v => ({ ...v, title: variants.find(z => z.id === v.id).title, cost: cost(b.blueprint_id) * (how.dearCap && b.title === how.dearCap ? 2 : 1) + (/[23]XL/.test(variants.find(z => z.id === v.id).title) ? 240 : 0), is_available: true })) };
     shop.products.push(o); return o;
@@ -40,17 +40,15 @@ const answer = async (q, path, b) => {
     if (m === 'PATCH') { const keep = b.groups.flatMap(g => g.mockup_ids); for (const i of o.images) i.is_selected_for_publishing = keep.includes(i.mockup_id), i.is_default = i.mockup_id === keep[0]; return {}; }
     if (m === 'PUT' && b.description) o.description = b.description;
     if (m === 'PUT') for (const v of b.variants || []) Object.assign(o.variants.find(z => z.id === v.id), v);
-    if (/publish/.test(p) && !how.stuck) o.shown = Math.min(...o.variants.map(v => v.price)) / 100, o.external = { id: o.id, handle: `https://shop.example.test/${o.id}` }, o.lead = o.images.find(i => i.is_default).src;
+    if (/publish/.test(p) && !how.stuck) o.visible = true, o.shown = Math.min(...o.variants.map(v => v.price)) / 100, o.external = { id: o.id, handle: `https://shop.example.test/${o.id}` }, o.lead = o.images.find(i => i.is_default).src;
     return o;
   }
   return null;
 };
-const page = o => how.dead || how.deadPage === o.title ? '<title>Nothing here</title>' : `<title>${o.title}</title><h1>${o.title}</h1><p>$${o.shown}</p><button>Add to cart</button>`;
 const srv = createServer(async (q, r) => {
   let t = ''; for await (const c of q) t += c;
   const path = q.url.split('?')[0], b = t && JSON.parse(t); shop.calls.push([q.method, path, b]);
   shop.most = Math.max(shop.most, ++shop.at); r.on('close', () => shop.at--); await new Promise(d => setTimeout(d, 2));   // how many at once
-  const o = shop.products.find(x => path === `/p/${x.id}`); if (o) { r.setHeader('content-type', 'text/html'); return r.end(page(o)); }
   const a = q.headers.authorization === 'Bearer made-up-token' ? await answer(q, q.url, b) : null;
   r.writeHead(a ? 200 : 404, { 'content-type': 'application/json' }); r.end(JSON.stringify(a || { error: 'no' }));
 });
@@ -63,7 +61,7 @@ const list = [{ id: 'shirt', name: 'Made-up Shirt', blurb: "It's a shirt.", blue
   { id: 'sticker', name: 'Made-up Sticker', blurb: 'A sticker.', blueprint: 400, only: { size: '^3"', color: 'White' }, area: '^front$', art: 'sticker.png', fit: [1, 1, 0.5, 0.5], price: 4, ship: 4.29 }].map(i => ({ ...i, provider: 99 }));
 const items = (l = list) => { writeFileSync(join(dir, 'items.json'), JSON.stringify({ about: 'Made up.', items: l })); return join(dir, 'items.json'); };
 items();
-const run = (args, l) => new Promise(d => { const c = spawn('node', [join(root, 'tools/casino/store.mjs'), ...args], { env: { ...process.env, STORE_DB: PG, PRINTIFY_API: me, STORE_ITEMS: (l && items(l)) || process.env.STORE_ITEMS || join(dir, 'items.json'), PRINTIFY_TOKEN: 'made-up-token', STORE_PAGES: me + '/p' } });
+const run = (args, l) => new Promise(d => { const c = spawn('node', [join(root, 'tools/casino/store.mjs'), ...args], { env: { ...process.env, STORE_DB: PG, PRINTIFY_API: me, STORE_ITEMS: (l && items(l)) || process.env.STORE_ITEMS || join(dir, 'items.json'), PRINTIFY_TOKEN: 'made-up-token' } });
   let t = ''; for (const s of [c.stdout, c.stderr]) s.on('data', x => { t += x; }); c.on('close', code => d({ code, t })); });
 const isOpen = () => sql("select store or open from casino_lounge_cfg") === 't';
 const fails = async (what, h, re, l) => { Object.assign(how, h); const r = await run(['go'], l); for (const k of Object.keys(h)) delete how[k]; items(); ok(r.code === 1 && re.test(r.t) && !isOpen(), `${what}: it stops and stays closed. ${r.t.trim().split('\n').pop()}`); };
@@ -75,19 +73,19 @@ try {
     l = await run(['load', 'nope']); ok(l.code === 1 && shop.products.length === 1, 'an item that isn\'t on the list: it says so and makes nothing');
     l = await run(['load']); l = await run(['load']); how.channel = null;
     ok(l.code === 0 && shop.products.length === 3 && shop.products[0].id === first && shop.products[0].variants.find(v => / 3XL$/.test(v.title)).price === 2500, `load the rest, twice: three products, the first one kept, big sizes priced ${l.code ? l.t : ''}`);
-    ok(!shop.calls.some(c => /publish|^\/p\//.test(c[1])) && !isOpen() && sql('select count(*) from casino_store_items') === '0', 'and nothing is published, looked at or open');
+    ok(!shop.calls.some(c => /publish/.test(c[1])) && !isOpen() && sql('select count(*) from casino_store_items') === '0', 'and nothing is published or open');
     shop.products = [];
     await fails('no Pop-Up Store yet', { channel: 'disconnected' }, /isn't a Pop-Up Store/);
     await fails('art too small', {}, /too small/, [{ ...list[0], art: 'small.png' }]);
     await fails('it costs more than it sells for', { dear: 68 }, /Made-up Mug would leave \$-/); shop.products = shop.products.filter(x => x.blueprint_id !== 68);
     await fails('on sale only by hand', { stuck: true }, /Tap Publish/);
-    await fails('its page is broken', { dead: true }, /its page doesn't say so/);
+    await fails('the shop has another price than ours', { cheap: 'Made-up Mug' }, /Made-up Mug: \$1 there, \$15 here/);
   }
-  let was = looks(), r = await run(['go', '--hold']); ok(r.code === 0 && /Nothing is open/.test(r.t) && !isOpen() && Number(sql('select count(*) from casino_store_items')) === many, `ready, and held: ${r.t.trim()}`);
-  ok(shop.products.length === many && looks() - was === many, `${shop.products.length} products, nothing twice, one look at each new page`);
-  was = looks(); let asked = shop.calls.length; r = await run(['go', '--hold']); ok(r.code === 0 && looks() === was && /Looked once at 0 /.test(r.t) && shop.calls.slice(asked).every(c => c[0] === 'GET'), `again, nothing changed: no page opened, nothing written, ${shop.calls.length - asked} reads`);
+  let r = await run(['go', '--hold']); ok(r.code === 0 && /Nothing is open/.test(r.t) && !isOpen() && Number(sql('select count(*) from casino_store_items')) === many, `ready, and held: ${r.t.trim()}`);
+  ok(shop.products.length === many , `${shop.products.length} products, nothing twice`);
+  let asked = shop.calls.length; r = await run(['go', '--hold']); ok(r.code === 0 && !wrote(asked), `again, nothing changed: nothing written, ${shop.calls.length - asked} reads`);
   r = await run(['go']); ok(r.code === 0 && sql('select store from casino_lounge_cfg') === 't' && shop.products.length === many, 'go: open, still nothing twice');
-  if (!process.env.STORE_ITEMS) { was = looks(); r = await run(['go'], list.map(i => i.id === 'mug' ? { ...i, price: 16, blurb: 'Another mug.' } : i)); items(); ok(r.code === 0 && sql("select price from casino_store_items where id = 'mug'") === '$16' && shop.products.some(o => o.description.startsWith('Another mug.')) && shop.products.length === many && looks() - was === 1, `a new price and new words: on the shop's page and ours, one look at that page ${r.code ? r.t : ''}`); }
+  if (!process.env.STORE_ITEMS) { r = await run(['go'], list.map(i => i.id === 'mug' ? { ...i, price: 16, blurb: 'Another mug.' } : i)); items(); ok(r.code === 0 && sql("select price from casino_store_items where id = 'mug'") === '$16' && shop.products.some(o => o.description.startsWith('Another mug.')) && shop.products.length === many, `a new price and new words: on the shop's page and ours ${r.code ? r.t : ''}`); }
   ok(sql("select string_agg(id || ' ' || split_part(img, '=', 2), ', ' order by id) from casino_store_items where id in ('mug', 'shirt')") === 'mug left, shirt front', 'the mug shows the side with the art on it');
   if (!process.env.STORE_ITEMS) ok(/left/.test(shop.products.find(o => o.title === 'Made-up Mug').lead) && shop.products.find(o => o.title === 'Made-up Mug').images.every(i => i.is_selected_for_publishing), 'on the shop\'s own page too, with the other views still there');
   ok(sql("select find from casino_store_items where id = 'shirt'") === 'Forest', 'a color can be searched for');
@@ -98,15 +96,15 @@ try {
   ok(!/secret|token/i.test(r.t), 'and no key in what it says');
 
   if (!process.env.STORE_ITEMS) {
-    was = looks(); r = await run(['check']); ok(r.code === 0 && isOpen() && looks() === was, 'check: everything is for sale, and not one page opened');
+    asked = shop.calls.length; r = await run(['check']); ok(r.code === 0 && isOpen() && !wrote(asked), `check: everything is for sale, ${shop.calls.length - asked} reads`);
     const mug = shop.products.find(o => o.title === 'Made-up Mug'); mug.variants.forEach(v => { v.is_available = false; });
     r = await run(['check']); ok(r.code === 1 && /Made-up Mug: out of stock/.test(r.t) && sql('select store from casino_lounge_cfg') === 'f', `an item runs out: the store closes itself ${r.t.trim()}`); mug.variants.forEach(v => { v.is_available = true; });
   }
   if (!process.env.STORE_ITEMS) {   // the caps: many, and none of them can shut the store
     const capRow = (n, c) => ({ id: `cap-${n}`, name: `Made-up Cap ${n}`, blurb: 'A cap.', blueprint: 6967, provider: 491, only: { color: `^${c}$`, size: '^One size$' }, area: '^front_embroidery$', art: 'tee.png', pic: 'sticker.png', fit: [4 / 6, 0.8, 0.5, 0.5], find: `town${n}`, price: 42, ship: 7.79 });
     const more = [...list, capRow('01', 'Forest'), capRow('02', 'Black'), capRow('03', 'White'), { ...capRow('04', 'Red'), art: 'small.png' }], sold = () => sql('select string_agg(id, \' \' order by sort) from casino_store_items');
-    how.dead = false; how.dearCap = 'Made-up Cap 02'; how.deadPage = 'Made-up Cap 03'; r = await run(['go'], more); how.dearCap = how.deadPage = null;
-    ok(r.code === 0 && isOpen() && sold() === 'shirt mug sticker cap-01' && sql("select find from casino_store_items where id = 'cap-01'") === 'town01 Forest' && /Cap 02 would leave/.test(r.t) && /Cap 03: its page doesn't/.test(r.t) && /Cap 04: small.png is too small/.test(r.t), `one cap costs too much, one has a broken page, one has bad art: the store opens without them and says so ${r.t.trim().split('\n').slice(-3).join(' | ')}`);
+    how.dearCap = 'Made-up Cap 02'; how.cheap = 'Made-up Cap 03'; r = await run(['go'], more); how.dearCap = how.cheap = null;
+    ok(r.code === 0 && isOpen() && sold() === 'shirt mug sticker cap-01' && sql("select find from casino_store_items where id = 'cap-01'") === 'town01 Forest' && /Cap 02 would leave/.test(r.t) && /Cap 03: \$1 there/.test(r.t) && /Cap 04: small.png is too small/.test(r.t), `one cap costs too much, one has the wrong price there, one has bad art: the store opens without them and says so ${r.t.trim().split('\n').slice(-3).join(' | ')}`);
     shop.products = shop.products.filter(o => o.title !== 'Made-up Cap 02');
     r = await run(['load'], more.slice(0, -1)); ok(r.code === 0 && shop.products.length === 6 && new Set(shop.products.map(o => o.title)).size === 6, `load again, over three pages of products: six, nothing twice ${r.code ? r.t : ''}`);
     r = await run(['go'], more.slice(0, -1)); shop.products.find(o => o.title === 'Made-up Cap 01').visible = false; const c = await run(['check'], more);
@@ -116,7 +114,7 @@ try {
     items();
   }
   const all = shop.calls.map(c => c[1]).join('\n');
-  ok(!/order|cart|checkout|webhook/i.test(all) && shop.most === 1, `in ${shop.calls.length} calls: not one order, cart, checkout or message hook, and never two at once`);
+  ok(!/order|cart|checkout|webhook/i.test(all) && shop.calls.every(c => c[1].startsWith('/v1/')) && shop.most === 1, `in ${shop.calls.length} calls: not one order, cart, checkout, message hook or page, and never two at once`);
   ok(sql('select count(*) from casino_lounge_passes') === '0' && sql('select count(*) from casino_merch_orders') === '0', 'and no pass from any of it');
   if (process.env.STORE_ITEMS) console.log(shop.products.map(x => `${x.title}: ${x.variants.map(v => `${v.title} $${v.price / 100}`).join(', ')}`).join('\n'));
 } finally { srv.close(); srv.closeAllConnections(); rmSync(dir, { recursive: true }); }

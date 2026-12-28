@@ -64,7 +64,15 @@ test('nothing on the public site gives the lounge or the store away', () => {
   for (const f of ['store.html', 'js/store.js', 'js/storeFind.js', 'js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js', 'js/casino/dropLogic.js', 'js/casino/rocketLogic.js'])
     assert.ok(!readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').includes('\u2014'), `${f}: no em dash`);
 });
-
 test('a big size carries its own cost to the dollar, and cents never change a price', () => {
   assert.deepEqual([0, 47, 99, 100, 165, 373].map(extra), [0, 0, 0, 100, 200, 400]);
+});
+test('merch gives nothing in the casino: no word on the store page says it does, nor at the lounge door, nor in the tool', () => {
+  const code = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').replace(/ {2,}\/\/ .*$/gm, '');
+  const store = code('js/store.js').replace(/^import .*$/gm, '').replace("rpc('casino_store')", '');
+  assert.ok(!/lounge|casino|unlock|\bpass\b|bonus|perk|picky bucks|members|order number|play.money/i.test(store), store.match(/.{40}(lounge|casino|unlock|\bpass\b|bonus|perk|members).{40}/i)?.[0]);
+  assert.ok(!/merch|store\.html|\bbuy|\border|shirt/i.test(code('js/casino/lounge.js').replace(/order:7/, '')));
+  assert.ok(!/orders\.json|webhooks|playwright|casino_merch|printify\.me/i.test(code('tools/casino/store.mjs')), 'no made-up orders, no order messages, none of its pages');
+  assert.match(store, /helps cover the AI and server bill/);
+  assert.ok(!/please|donat|support us|support the|tip jar|chip in|all proceeds/i.test(store), 'not begging');
 });

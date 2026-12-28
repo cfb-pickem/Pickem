@@ -1,6 +1,7 @@
 // js/store.js: Picky's Store (docs/casino.md, "Picky's Store"). Everything on it, prices too, comes from casino_store(), which
 // answers nothing until the store is open: then this page is an empty room and sends the visitor home. The shop itself
 // (Printify's Pop-Up Store) takes the money, prints, ships and answers for it, on its own pages: a card here opens the item there.
+// Buying gives nothing in the casino, and no word here may suggest it does (docs/casino.md, "Merch gives nothing in the casino").
 import { supabase } from './supabaseClient.js';
 import { SHELVES, shelfOf, find } from './storeFind.js';
 
@@ -25,15 +26,13 @@ export async function openStore(el) {
   const shelves = SHELVES.map(([key, chip, title]) => [key, chip, title, data.items.filter(i => shelfOf(i) === key)]).filter(s => s[3].length);
   el.innerHTML = `<h1>Picky's Store</h1>
     ${data.preview ? '<p class="st-q" data-testid="store-preview">A preview: nobody else can see this page yet.</p>' : ''}
-    <p class="st-lead">Things to wear while you lose.${data.lounge ? ` Any one of them gets you into the <b>Members' Lounge</b>, a back room in the casino with two more games.` : ''}</p>
+    <p class="st-lead">Things to wear while you lose.</p>
+    <p class="st-q" data-testid="store-costs">Every sale helps cover the AI and server bill for Picky and this site. He talks a lot.</p>
     <p class="st-q" data-testid="store-how">Tap one, add it to the cart, check out. Most things ship for $5 to $9.</p>
     <nav class="st-chips" aria-label="What to show" data-testid="store-chips"><a href="#all">All</a>${shelves.map(([key, chip]) => `<a href="#${key}" data-testid="store-chip-${key}">${chip}</a>`).join('')}</nav>
     <input class="st-find" type="search" placeholder="Search: taco, peach, black..." aria-label="Search the store" autocomplete="off" enterkeyhint="search" data-testid="store-find">
     <div id="st-list"></div>
     <section class="st-more">
-      ${data.lounge ? `<h2>The Members' Lounge</h2>
-      <p>Order with ${esc(session.user.email)}, the email you sign in with here, and the door opens by itself, usually within a day, once your order goes to print. Used another one, or a pay button that filled it in for you? Type your order number at the lounge door in <a href="./casino.html">the casino</a>. One order lets one person in, and a refund closes the door again.</p>
-      <p>The games are for play money, like the rest of the casino: no prizes, nothing to cash out. The pass comes with no Picky Bucks and better odds for nobody.</p>` : ''}
       <h2>Checking out</h2>
       <p>Checkout asks for your name, email, phone, address and card. If your phone shows a pay button at the top, it fills those in for you. Want two things? Add the first, come back here for the second: the cart keeps both.</p>
       <h2>Shipping</h2>

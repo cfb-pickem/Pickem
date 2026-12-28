@@ -3,17 +3,18 @@
 //   node tools/casino/store.mjs plan           what would be made, and the art against its sizes; asks nobody anything
 //   node tools/casino/store.mjs load [ID ...]  makes the products (or only those) and stops: nothing is published or opened.
 //                                              Works before the shop is a Pop-Up Store. `go` finds these again and makes no second one
-//   node tools/casino/store.mjs go [--hold]    makes what's missing, publishes what changed, looks once at the page of anything new
-//                                              or newly priced, then opens the store (--hold: all but opening). Safe to run again:
-//                                              it picks up where it stopped. Tells nobody.
+//   node tools/casino/store.mjs go [--hold]    makes what's missing, publishes what changed, reads it all back from the shop, then
+//                                              opens the store (--hold: all but opening). Safe to run again: it picks up where it
+//                                              stopped. Tells nobody.
 //   node tools/casino/store.mjs check          asks the shop whether every item is still for sale; the store closes itself if not
-// EASY ON PRINTIFY (Charlie, 12-27: "Don't do anything that'll get us banned"): one call at a time with a pause between them, no made-up
-// orders, no carts, no checkouts, ever. The checkout was proven on 12-27; doing it over and over looks like card testing. Don't put it back.
+// EASY ON PRINTIFY (Charlie, 12-27: "Don't do anything that'll get us banned"): its API only, one call at a time with a pause between them.
+// No made-up orders, no carts, no checkouts, and none of its pages opened by a program: their terms (H.9.14) forbid robots on the website.
+// The checkout was proven on 12-27; doing it over and over looks like card testing. Don't put it back.
 // Buying gives nothing in the casino, so nothing here knows about orders.
 // The caps (ids cap-...) are many and alike: one that can't be made, priced or shown is left out by name, it never stops or closes the store.
 // The shop's key is in the keychain (CFB_PICKEM__PRINTIFY_TOKEN). What's for sale, with prices, is ~/picky-merch/print/items.json:
 // this repo is public and nobody sees a price before the store is open. lounge.sh turns the store and the lounge off and on.
-// STORE_DB, STORE_ITEMS, STORE_PAGES, PRINTIFY_API, PRINTIFY_TOKEN point it at a made-up shop (e2e/store.mjs).
+// STORE_DB, STORE_ITEMS, PRINTIFY_API, PRINTIFY_TOKEN point it at a made-up shop (e2e/store.mjs).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -39,7 +40,7 @@ function sql(text) {
     const r = JSON.parse(out); return Array.isArray(r) ? r : r.rows;
   } finally { rmSync(dir, { recursive: true }); }
 }
-let token, last = 0; const pause = E.STORE_DB ? 0 : 2000, page = E.STORE_DB ? 0 : 8000;   // between two calls to its API, and before opening one of its pages
+let token, last = 0; const pause = E.STORE_DB ? 0 : 2000;   // between two calls
 async function api(method, path, body) {
   await wait(Math.max(0, last + pause - Date.now())); last = Date.now();
   const ask = () => fetch((E.PRINTIFY_API || 'https://api.printify.com') + '/v1' + path, { method, signal: AbortSignal.timeout(60_000),
@@ -118,7 +119,7 @@ async function product(shop, it, have, draft) {
   const worst = Math.min(...variants.map(v => profit(v.price / 100, v.cost / 100, it.ship)));
   say(`  ${it.name}: costs $${(least / 100).toFixed(2)} and up, sells for $${it.price}, leaves at least $${worst.toFixed(2)}`);
   if (worst < 1) stop(`${it.name} would leave $${worst.toFixed(2)}. Raise its price in items.json.`);
-  const priced = variants.every(v => p.variants.find(x => x.id === v.id).price === v.price) && (!first || first.is_default), live = () => /^https:/.test(p.external?.handle || '');
+  const priced = variants.every(v => p.variants.find(x => x.id === v.id).price === v.price) && (!first || first.is_default), live = () => /^https:/.test(p.external?.handle || '') && p.visible !== false;
   if (!priced) await api('PUT', `/shops/${shop}/products/${p.id}.json`, { variants: variants.map(({ id, price }) => ({ id, price, is_enabled: true, ...(first && { is_default: id === first.id }) })) });
   const out = p.variants.some(v => v.is_enabled && v.is_available === false);
   if (out) say(`  ${it.name}: some sizes are out of stock right now`);
@@ -132,15 +133,6 @@ async function product(shop, it, have, draft) {
   return { it, url: pageOf(p.external.handle, on), img: it.pic ? await photo(it) : (p.images.find(i => i.is_default) || p.images[0]).src, find: [it.find, it.only.color?.replace(/[\^$]/g, '')].filter(Boolean).join(' '), price: priceOf(variants) };
 }
 
-/** One look at an item's page, the way anybody's browser asks for it. What's wrong, or null. */
-async function look({ it, url, price }) {
-  await wait(page);
-  try {
-    const r = await fetch(E.STORE_PAGES ? E.STORE_PAGES + new URL(url).pathname : url, { signal: AbortSignal.timeout(30_000) }), t = await r.text();
-    if (!r.ok) return `${it.name}: its page answers ${r.status}`;
-    return !t.includes(it.name) ? `${it.name}: its page doesn't say so` : !t.includes(price.split(' ')[0]) ? `${it.name}: its page doesn't say ${price}` : null;
-  } catch (e) { return `${it.name}: ${e.message}`; }
-}
 /** Is it still for sale, as the shop's API tells it? What's wrong, or null. */
 function gone({ name, price, url }, have) {
   const p = have.find(x => x.external?.handle === url.split('#')[0]), on = (p?.variants || []).filter(v => v.is_enabled);
@@ -178,13 +170,10 @@ async function go(hold) {
   const stuck = made.filter(m => m.stuck).map(m => m.it.name);
   if (stuck.length) stop(`made but not on sale yet: ${stuck.join(', ')}. Tap Publish on each in the Printify app, then run this again.`);
   const more = await caps(items, it => product(shop.id, it, have)), out = more.out; made.push(...more.made);
-  // what our store already has, name, price and link alike, was looked at when it went in
-  const saved = sql('select id, name, price, url from public.casino_store_items'), bad = [];
-  const fresh = made.filter(m => !saved.some(s => s.id === m.it.id && s.name === m.it.name && s.price === m.price && s.url === m.url));
-  for (const m of fresh) { const why = await look(m); if (why) bad.push({ m, why }); }
-  say(`Looked once at ${fresh.length} new or newly priced page${fresh.length === 1 ? '' : 's'}. No order, no cart, no checkout`);
+  const now = await all(`/shops/${shop.id}/products.json`), bad = made.map(m => ({ m, why: gone({ name: m.it.name, price: m.price, url: m.url }, now) })).filter(b => b.why);
+  say('Read back from the shop. No order, no cart, no checkout, no page opened');
   const worst = bad.filter(b => !cap(b.m.it));
-  if (worst.length) stop(`not right on the shop's page yet, so nothing changes here. ${worst.map(b => b.why).join('. ')}. Its pages can be a few minutes behind: run this again later.`);
+  if (worst.length) stop(`not right in the shop yet, so nothing changes here. ${worst.map(b => b.why).join('. ')}. Run this again in a few minutes.`);
   out.push(...bad.map(b => b.why)); const good = made.filter(m => !bad.some(b => b.m === m));
   say(`${good.length} items for sale`);
   if (out.length) say(`Left out of the store, run this again once fixed: ${out.join('. ')}`);

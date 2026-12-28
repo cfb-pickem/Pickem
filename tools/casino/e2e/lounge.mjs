@@ -45,7 +45,7 @@ ok(await pb.locator('[data-panel="lounge"], #cz-lounge-door').count() === 0 && a
 await pb.waitForTimeout(7000);   // past the page's quiet preloads
 const asked = pb.asked.map(u => u.replace(/#.*/, '')).filter(u => /lounge|drop\.js|dropLogic|rocket/i.test(u)), word = (await pb.evaluate(() => document.body.innerText)).match(/.*(lounge|moonshot|the drop).*/i);
 ok(!asked.length && !word, `hidden: the page never asks for it or says a word ${asked.join(' ')} ${word?.[0] || ''}`);
-for (const [fn, a] of [['casino_plinko_bet', { p_bet: 10, p_balls: 1, p_risk: 'low' }], ['casino_rocket_bet', { p_bet: 10 }], ['casino_lounge_claim', { p_code: 'a', p_email: 'b' }]]) ok(await rpcAs(cfg, B.s, fn, a).then(() => false, e => /no such game/.test(String(e))), `hidden: ${fn} says no such game`);
+for (const [fn, a] of [['casino_plinko_bet', { p_bet: 10, p_balls: 1, p_risk: 'low' }], ['casino_rocket_bet', { p_bet: 10 }], ['casino_lounge_claim', { p_code: 'a', p_email: 'b' }]]) ok(await rpcAs(cfg, B.s, fn, a).then(() => false, e => (fn === 'casino_lounge_claim' ? /permission denied/ : /no such game/).test(String(e))), `hidden: ${fn} is refused`);
 ok(await rpcAs(cfg, B.s, 'casino_merch_hook', { p_body: '{}', p_sig: 'x' }).then(() => false, () => true) && await rpcAs(cfg, B.s, 'casino_lounge_set', { p_team: 'x', p_kind: 'gift' }).then(() => false, () => true), "and the store's door and Picky's list aren't his to call");
 
 }
@@ -152,24 +152,25 @@ pb.errors.length = 0;   // the lite stack's leaderboard has no season to load
 await toStore(pb); await pb.T('store-mug').waitFor(); await pb.waitForTimeout(800); await pb.shot('17-store', true);
 const shown = async () => (await pb.locator('.st-item').evaluateAll(l => l.map(e => e.dataset.testid.slice(6)))).join(' ');
 ok(await shown() === 'shirt hat mug sticker cap-01 cap-02 cap-03' && await pb.locator('[data-testid=store-shelf-bowl] .st-item').count() === 3, `a shelf each, the bowl hats last: ${await shown()}`);
-ok(await pb.T('store-mug').locator('a').getAttribute('href') === 'https://shop.example.test/mug' && await pb.T('store-preview').count() === 0 && /Members' Lounge/.test(await pb.textContent('main')) && await fits(pb), 'open: each opens its own page to buy it');
-ok(await pb.T('store-shirt').locator('a').getAttribute('href') === 'https://shop.example.test/shirt#:~:text=Size%20guide' && await pb.locator('.st-buy').allInnerTexts().then(t => t.filter(x => x === 'Pick size').length === 1 && t.filter(x => x === 'Buy').length === t.length - 1) && (await pb.textContent('main')).includes(B.email), 'the one with sizes says so and opens at them, and the page names the email that opens the lounge');
-await pb.evaluate(() => scrollTo(0, 9999)); await pb.T('store-chip-mugs').tap(); await pb.waitForTimeout(300);
-ok(await shown() === 'mug' && await pb.T('store-mug').evaluate(e => e.getBoundingClientRect().top > 0 && e.getBoundingClientRect().top < innerHeight / 2), 'one tap from the bottom of the page: the mugs, on screen');
+ok(await pb.T('store-mug').locator('a').getAttribute('href') === 'https://shop.example.test/mug' && await pb.T('store-preview').count() === 0 && !/lounge|casino|unlock|play money/i.test(await pb.textContent('main')) && /helps cover the AI and server bill/.test(await pb.T('store-costs').innerText()) && await fits(pb), 'open: each opens its own page to buy it, with a line on what sales pay for and not a word about the casino');
+ok(await pb.T('store-shirt').locator('a').getAttribute('href') === 'https://shop.example.test/shirt#:~:text=Size%20guide' && await pb.locator('.st-buy').allInnerTexts().then(t => t.filter(x => x === 'Pick size').length === 1 && t.filter(x => x === 'Buy').length === t.length - 1), 'the one with sizes says so and opens at them');
+await pb.evaluate(() => scrollTo({ top: 9999, behavior: 'instant' })); await pb.T('store-chip-mugs').tap(); await pb.waitForTimeout(300);
+ok(await shown() === 'mug' && await pb.T('store-mug').evaluate(e => e.getBoundingClientRect().top > 0 && e.getBoundingClientRect().top < innerHeight / 2), `one tap from the bottom of the page: the mugs, on screen ${await pb.evaluate(() => [document.querySelector('[data-testid=store-mug]').getBoundingClientRect().top, innerHeight, scrollY, document.documentElement.scrollHeight].map(Math.round).join(' '))}`);
 await pb.T('store-find').fill('peach'); ok(await shown() === 'cap-02', `a search looks everywhere, not only on that shelf: ${await shown()}`); await pb.shot('17-store-found');
 await pb.T('store-find').fill('zebra'); ok(await pb.T('store-none').isVisible() && await shown() === '', 'nothing like it: it says so');
 await pb.T('store-chip-mugs').tap(); ok(await shown() === 'mug' && await pb.T('store-find').inputValue() === '', 'a button clears the search');
 ok(!/\u2014/.test(await pb.textContent('main')) && !pb.errors.length, `no em dash, no page errors ${pb.errors.join(' | ')}`);
 await link(pb).first().waitFor({ state: 'attached' }); ok(true, 'and a link in the menu');
 await pb.open('leaderboard'); await pb.T('lounge-door').waitFor(); await pb.T('lounge-go').tap(); await pb.T('lounge-locked').waitFor(); await pb.waitForTimeout(500); await pb.shot('15-locked', true);
-ok(await pb.T('drop-go').count() === 0 && await pb.T('lounge-shop').getAttribute('href') === './store.html' && await fits(pb), `open, no pass: what it is and where to get it, no games`);
-const f = pb.T('lounge-claim'); await f.locator('[name=code]').fill('PK-1001'); await f.locator('[name=email]').fill('someone@example.test'); await f.locator('button').tap(); await pb.says('lounge-claim-say', 'No order with that');
-sql("select casino_merch_order('test', 'order1001', array['PK-1001'], 'Someone@example.test', 'paid')");
-await f.locator('button').tap(); await pb.T('drop-go').waitFor({ timeout: 15000 }); ok(true, 'a made-up order, claimed: in');
+ok(await pb.T('drop-go').count() === 0 && await pb.locator('[data-testid=lounge-locked] a, [data-testid=lounge-locked] form').count() === 0 && !/merch|buy|order/i.test(await pb.T('lounge-locked').innerText()) && await fits(pb), 'open, no pass: what it is, by invitation, nothing to buy and no games');
+sql("select casino_merch_order('test', 'order1001', array['PK-1001'], (select email from auth.users where id = '" + B.id + "'), 'paid')");
+await pb.reload(); await pb.T('lounge-locked').waitFor(); ok(await pb.T('drop-go').count() === 0, 'a paid order with his own login: still outside');
+sql(`insert into casino_lounge_passes (user_id, kind) values ('${B.id}', 'gift')`);
+await pb.reload(); await pb.T('drop-go').waitFor({ timeout: 15000 }); ok(true, 'a gift: in');
 b0 = bal(B); ok(b0 === 10000, 'and not one chip came with it');
 await pb.T('drop-go').tap(); await pb.says('drop-msg', 'Paid'); await pb.shot('16-member');
-sql("select casino_merch_order('test', 'order1001', '{}', null, 'refunded')");
-await pb.waitForTimeout(1500); if (await pb.T('slot-bigwin').isVisible()) await pb.T('slot-bigwin').tap(); await pb.waitForTimeout(900); await pb.T('drop-go').tap(); await pb.locator('text=/for the Members/').first().waitFor({ timeout: 5000 }); ok(true, 'refunded: the next drop is refused');
+sql(`update casino_lounge_passes set ended_at = now(), ended_why = 'by hand' where user_id = '${B.id}'`);
+await pb.waitForTimeout(1500); if (await pb.T('slot-bigwin').isVisible()) await pb.T('slot-bigwin').tap(); await pb.waitForTimeout(900); await pb.T('drop-go').tap(); await pb.locator('text=/for the Members/').first().waitFor({ timeout: 5000 }); ok(true, 'the gift taken back: the next drop is refused');
 sql("update casino_lounge_cfg set open = false, store = false"); await toStore(pb); await pb.waitForURL(/index\.html/); await pb.open('leaderboard'); ok(await pb.locator('#cz-lounge-door').count() === 0, 'closed: the door is gone');
 }
 await b.close();

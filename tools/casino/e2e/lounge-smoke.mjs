@@ -26,9 +26,9 @@ try {
     const page = await open(N, '#lounge/drop'); await page.waitForTimeout(7000);
     ok(await page.locator('[data-panel="lounge"], #cz-lounge-door, a[href*="store.html"]').count() === 0, 'an ordinary player: no room, no door, no link');
     ok(!page.asked.some(u => /lounge|\/drop|rocket/i.test(u.replace(/#.*/, ''))) && !/lounge|moonshot|the drop|merch/i.test(await page.evaluate(() => document.body.innerText)), 'the page loads nothing of it and says nothing of it');
-    for (const [fn, a] of [['casino_plinko_bet', { p_bet: 10, p_balls: 1, p_risk: 'low' }], ['casino_rocket_bet', { p_bet: 10 }], ['casino_lounge_claim', { p_code: 'a', p_email: 'b' }]]) ok(await no(rpcAs(cfg, n, fn, a), /no such game/), `${fn}: no such game`);
+    for (const [fn, a] of [['casino_plinko_bet', { p_bet: 10, p_balls: 1, p_risk: 'low' }], ['casino_rocket_bet', { p_bet: 10 }]]) ok(await no(rpcAs(cfg, n, fn, a), /no such game/), `${fn}: no such game`);
     ok(await no(rpcAs(cfg, n, 'casino_store'), /x^/), 'casino_store: nothing');
-    for (const [fn, a] of [['casino_merch_hook', { p_body: '{}', p_sig: 'x' }], ['casino_lounge_set', { p_team: 'x', p_kind: 'gift' }], ['casino_store_put', { p_items: [], p_open: true }], ['casino_store_shop', { p_id: 'x' }], ['casino_merch_get', { p_path: '/x' }]]) ok(await no(rpcAs(cfg, n, fn, a), /permission denied|not find|PGRST202|42501|403|404/), `${fn}: not theirs to call`);
+    for (const [fn, a] of [['casino_lounge_claim', { p_code: 'a', p_email: 'b' }], ['casino_merch_hook', { p_body: '{}', p_sig: 'x' }], ['casino_lounge_set', { p_team: 'x', p_kind: 'gift' }], ['casino_store_put', { p_items: [], p_open: true }], ['casino_store_shop', { p_id: 'x' }], ['casino_merch_get', { p_path: '/x' }]]) ok(await no(rpcAs(cfg, n, fn, a), /permission denied|not find|PGRST202|42501|403|404/), `${fn}: not theirs to call`);
     await page.goto(`${cfg.base}store.html`); await page.waitForURL(/index\.html/, { timeout: 15000 }); ok(true, 'the store page sends them home');
     await page.context().close();
   }

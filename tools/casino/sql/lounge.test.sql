@@ -1,11 +1,11 @@
 -- The Members' Lounge (20261228000000). Run: tools/casino/run.sh lounge
---   1. hidden: no player sees or can call anything, whatever pass an order gave them; a preview can
+--   1. hidden: no player sees or can call anything, gift or not; a preview can
 --   2. open: a pass opens it, without one the door says members, a game can be off, a revoked pass is over
 --   3. The Drop: every path pays its slot, exact return per risk, money and limits
 --   4. Moonshot: exact chance of every height, the clock decides, never a hint of the crash in flight, once only
 --   5. two cash outs at once, two launches at once (dblink)
 --   6. what other players see, and nothing from the bonus systems
---   7. merch, with made-up orders: forged, repeated, unpaid, refunded, out of order, claimed twice, guessed
+--   7. merch gives nothing: a paid order makes no pass by any road, and gifts and previews still work (20261231100000)
 --   8. Picky's Store: nobody hears of it until it's open
 create extension if not exists dblink;
 create or replace function pg_temp.check(cond boolean, what text) returns void language plpgsql as $$
@@ -30,10 +30,10 @@ begin
   select team_name into ta from public.teams where user_id = A; select team_name into tc from public.teams where user_id = C;
   -- 1. hidden
   perform pg_temp.check(not (select open from public.casino_lounge_cfg), 'it starts hidden');
-  insert into public.casino_lounge_passes (user_id, kind) values (B, 'order');
-  foreach q in array array['casino_plinko_bet(10, 1, ''low'')', 'casino_rocket_bet(10)', 'casino_lounge_claim(''x'', ''y'')'] loop
+  insert into public.casino_lounge_passes (user_id, kind) values (B, 'gift');
+  foreach q in array array['casino_plinko_bet(10, 1, ''low'')', 'casino_rocket_bet(10)'] loop
     perform pg_temp.check(pg_temp.as(A, 'public.' || q)->>'err' ~ 'no such game', 'hidden, no pass: ' || q);
-    perform pg_temp.check(pg_temp.as(B, 'public.' || q)->>'err' ~ 'no such game', 'hidden, bought a pass: ' || q);
+    perform pg_temp.check(pg_temp.as(B, 'public.' || q)->>'err' ~ 'no such game', 'hidden, has a gift: ' || q);
     perform pg_temp.check(pg_temp.as(N, 'public.' || q)->>'err' ~ 'league members', 'no team: ' || q);
     perform pg_temp.check(pg_temp.as(null, 'public.' || q)->>'err' ~ 'sign in|league members', 'signed out: ' || q);
   end loop;
@@ -49,11 +49,11 @@ begin
   r := pg_temp.as(B, 'public.casino_feed()');
   perform pg_temp.check((select (x->>'net')::int from jsonb_array_elements(r) x where x->>'game' = 'plinko' and x->>'delta' = '10000') = 9900, 'open: the feed says what was won: ' || r::text);
   -- 2. open
-  perform pg_temp.check(pg_temp.as(C, 'public.casino_status()')->'lounge' = '{"in": false, "store": false}', 'open: a member without a pass sees a door, and no store that isn''t there');
+  perform pg_temp.check(pg_temp.as(C, 'public.casino_status()')->'lounge' = '{"in": false}', 'open: a member without a pass sees a door, and no word of a store');
   perform pg_temp.check(pg_temp.as(C, 'public.casino_plinko_bet(10, 1, ''low'')')->>'err' ~ 'Members', 'and can''t play');
   perform pg_temp.check(pg_temp.as(C, 'public.casino_rocket_bet(10)')->>'err' ~ 'Members', 'neither game');
   perform pg_temp.check(pg_temp.bal(C) = 100000, 'and no chip moved');
-  perform pg_temp.check((pg_temp.as(B, 'public.casino_status()')->'lounge'->>'in')::boolean, 'open: the bought pass works');
+  perform pg_temp.check((pg_temp.as(B, 'public.casino_status()')->'lounge'->>'in')::boolean, 'open: the gift works');
   update public.casino_lounge_cfg set rocket = false where id;
   perform pg_temp.check(pg_temp.as(B, 'public.casino_rocket_bet(10)')->>'err' ~ 'Moonshot is closed' and pg_temp.as(B, 'public.casino_plinko_bet(10, 1, ''low'')') ? 'payout', 'one game off, the other on');
   update public.casino_lounge_cfg set rocket = true where id;
@@ -163,104 +163,40 @@ select * from dblink_get_result('b') as t(x text) \g /dev/null
 select pg_temp.check((select count(*) from public.casino_ledger where user_id = 'a0000000-0000-0000-0000-000000000008' and game = 'rocket' and delta > 0) = 1
   and pg_temp.bal('a0000000-0000-0000-0000-000000000008') = 9000 + (select payout from public.casino_rounds where id = :rid), 'two cash outs at once: paid once') \g /dev/null
 
--- 7. merch. The store's API is a table of ours here; the signature check is the real one
+-- 7. merch. Everything an order used to come in by, as the database's owner calls it: more than anybody outside can
 create schema if not exists extensions; create extension if not exists pgcrypto schema extensions;
 create schema if not exists vault; create table if not exists vault.decrypted_secrets (name text, decrypted_secret text);
-delete from vault.decrypted_secrets where name in ('casino_merch_secret', 'casino_merch_token');
-create table public.zz_store (id text primary key, o jsonb);   -- gone with the test database
-create or replace function public.casino_merch_get(p_path text) returns jsonb language plpgsql as $$ begin
-  if exists (select 1 from public.zz_store where id = 'down') then raise exception 'casino_merch: the store answered 503'; end if;
-  if p_path like '/orders.json%' then return (select jsonb_build_object('data', coalesce(jsonb_agg(o), '[]')) from public.zz_store); end if;
-  return (select o from public.zz_store where id = substr(p_path, 9, length(p_path) - 13));
-end $$;
-create or replace function pg_temp.order(p_id text, p_email text, p_status text, p_meta jsonb default '{}') returns void language sql as $$
-  insert into public.zz_store values (p_id, jsonb_build_object('id', p_id, 'app_order_id', '77.' || right(p_id, 3), 'status', p_status, 'address_to', jsonb_build_object('email', p_email),
-    'metadata', '{"order_type": "external"}'::jsonb || jsonb_build_object('shop_order_id', 'S-' || p_id) || p_meta)) on conflict (id) do update set o = excluded.o $$;
-create or replace function pg_temp.body(p_id text, p_type text, p_shop int default 4242) returns text language sql as $$
-  select jsonb_build_object('id', gen_random_uuid(), 'type', p_type, 'resource', jsonb_build_object('id', p_id, 'type', 'order', 'data', jsonb_build_object('shop_id', p_shop)))::text $$;
-create or replace function pg_temp.sig(b text, k text default repeat('s', 40)) returns text language sql as $$ select 'sha256=' || encode(extensions.hmac(convert_to(b, 'UTF8'), convert_to(k, 'UTF8'), 'sha256'), 'hex') $$;
-create or replace function pg_temp.hook(p_id text, p_type text) returns text language plpgsql as $$ declare b text := pg_temp.body(p_id, p_type); begin return public.casino_merch_hook(b, pg_temp.sig(b)); end $$;
-create or replace function pg_temp.passes(u uuid) returns bigint language sql as $$ select count(*) from public.casino_lounge_passes where user_id = u and ended_at is null $$;
 do $$
-declare D uuid := 'a0000000-0000-0000-0000-000000000009'; E uuid := 'a0000000-0000-0000-0000-00000000000a'; N uuid := '33333333-3333-3333-3333-333333333333'; b text; r jsonb; em text; b0 bigint; i int;
+declare D uuid := 'a0000000-0000-0000-0000-000000000009'; E uuid := 'a0000000-0000-0000-0000-00000000000a'; r jsonb; b text; td text; te text; b0 bigint; n bigint;
 begin
   perform pg_temp.fund(D, 1000); perform pg_temp.fund(E, 1000);
   delete from public.casino_lounge_passes where user_id in (D, E);
-  update auth.users set email = 'Dee@Example.test' where id = D; update auth.users set email = 'eve@example.test' where id = E; update auth.users set email = 'noteam@example.test' where id = N;
-  perform pg_temp.order('order0001', ' dee@example.TEST', 'in-production');
-  b := pg_temp.body('order0001', 'order:created');
-  perform pg_temp.check(public.casino_merch_hook(b, pg_temp.sig(b)) = 'refused', 'no store connected: nothing is believed');
-  insert into vault.decrypted_secrets values ('casino_merch_secret', 'short'); 
-  perform pg_temp.check(public.casino_merch_hook(b, pg_temp.sig(b, 'short')) = 'refused', 'a weak secret is no secret');
-  update vault.decrypted_secrets set decrypted_secret = repeat('s', 40) where name = 'casino_merch_secret';
-  perform pg_temp.check(public.casino_merch_hook(b, pg_temp.sig(b)) = 'ignored', 'no shop set: ignored');
-  perform pg_temp.check((select heard_at is null from public.casino_lounge_cfg), 'nothing believed, nothing heard');
+  update auth.users set email = 'dee@example.test' where id = D;
+  select team_name into td from public.teams where user_id = D; select team_name into te from public.teams where user_id = E;
+  select count(*) into n from public.casino_lounge_passes; b0 := pg_temp.bal(D);
+  delete from vault.decrypted_secrets where name in ('casino_merch_secret', 'casino_merch_token');
+  insert into vault.decrypted_secrets values ('casino_merch_secret', repeat('s', 40)), ('casino_merch_token', 't');
   perform public.casino_store_shop('4242');
-  -- forged
-  perform pg_temp.check(public.casino_merch_hook(b, pg_temp.sig(b, repeat('x', 40))) = 'refused' and public.casino_merch_hook(b, null) = 'refused' and public.casino_merch_hook(b, '') = 'refused'
-    and public.casino_merch_hook(b || ' ', pg_temp.sig(b)) = 'refused' and public.casino_merch_hook(null, pg_temp.sig(b)) = 'refused' and public.casino_merch_hook(b, 'sha256=') = 'refused', 'forged, unsigned or changed on the way');
-  perform pg_temp.check((select heard_at is null from public.casino_lounge_cfg), 'a forged one isn''t the shop');
-  b := pg_temp.body('order0001', 'order:created', 9999);
-  perform pg_temp.check(public.casino_merch_hook(b, pg_temp.sig(b)) = 'ignored', 'another shop''s order');
-  b := pg_temp.body('../../../x', 'order:created');
-  perform pg_temp.check(public.casino_merch_hook(b, pg_temp.sig(b)) = 'ignored' and pg_temp.hook('order9999', 'order:created') = 'ignored' and pg_temp.hook('order0001', 'product:deleted') = 'ignored', 'an id that isn''t one, an order the store doesn''t know, another kind of message');
-  perform pg_temp.check(not exists (select 1 from public.casino_merch_orders) and pg_temp.passes(D) = 0, 'none of it left a trace');
-  -- paid, with the buyer's login: the pass is theirs, once
-  b0 := pg_temp.bal(D);
-  perform pg_temp.check(pg_temp.hook('order0001', 'order:sent-to-production') = 'pass given' and pg_temp.passes(D) = 1, 'a paid order opens the door by itself');
-  perform pg_temp.check(pg_temp.bal(D) = b0 and not exists (select 1 from public.casino_ledger where user_id = D and game <> 'test'), 'and gives no chips');
-  for i in 1..5 loop perform pg_temp.check(pg_temp.hook('order0001', 'order:updated') = 'known', 'repeated'); end loop;
-  perform pg_temp.check(pg_temp.passes(D) = 1 and (select count(*) from public.casino_merch_orders) = 1, 'six messages, one order, one pass');
-  perform pg_temp.check((select email_sum !~ '@' and codes @> '{SORDER0001}' from public.casino_merch_orders), 'the address itself isn''t kept');
-  -- not paid yet, or not a sale
-  perform pg_temp.order('order0002', 'eve@example.test', 'on-hold'); perform pg_temp.check(pg_temp.hook('order0002', 'order:created') = 'ignored', 'on hold');
-  perform pg_temp.order('order0002', 'eve@example.test', 'payment-not-received'); perform pg_temp.check(pg_temp.hook('order0002', 'order:updated') = 'ignored', 'the money didn''t come');
-  perform pg_temp.order('order0003', 'eve@example.test', 'in-production', '{"order_type": "sample"}'); perform pg_temp.check(pg_temp.hook('order0003', 'order:created') = 'ignored', 'a sample');
-  perform pg_temp.order('order0004', 'eve@example.test', 'in-production', '{"is_reprint": true}'); perform pg_temp.check(pg_temp.hook('order0004', 'order:created') = 'ignored' and pg_temp.passes(E) = 0, 'a reprint');
-  -- the store is down: an error, so it sends it again
-  insert into public.zz_store values ('down', '{}');
-  begin perform pg_temp.hook('order0001', 'order:updated'); raise exception 'FAIL: swallowed'; exception when others then perform pg_temp.check(sqlerrm ~ '503', sqlerrm); end;
-  delete from public.zz_store where id = 'down';
-  -- another email: wait for its owner
-  perform pg_temp.order('order0005', 'eves.wife@example.test', 'in-production');
-  perform pg_temp.check(pg_temp.hook('order0005', 'order:created') = 'waiting to be claimed', 'nobody''s login');
-  r := pg_temp.as(E, 'public.casino_lounge_claim(''s-order0005'', ''eve@example.test'')'); perform pg_temp.check(not (r->>'ok')::boolean, 'the number alone isn''t enough');
-  r := pg_temp.as(E, 'public.casino_lounge_claim(''S ORDER 0005'', '' Eves.Wife@example.test '')'); perform pg_temp.check((r->>'ok')::boolean and (r->'lounge'->>'in')::boolean and pg_temp.passes(E) = 1, 'claimed: ' || r::text);
-  r := pg_temp.as(D, 'public.casino_lounge_claim(''S-order0005'', ''eves.wife@example.test'')'); perform pg_temp.check(r->>'why' ~ 'already' and pg_temp.passes(D) = 1, 'one order, one player');
-  r := pg_temp.as(E, 'public.casino_lounge_claim(''S-order0005'', ''eves.wife@example.test'')'); perform pg_temp.check((r->>'ok')::boolean and pg_temp.passes(E) = 1, 'asked twice by its owner: still one');
-  perform pg_temp.check(pg_temp.as(N, 'public.casino_lounge_claim(''S-order0005'', ''eves.wife@example.test'')')->>'err' ~ 'league', 'league only');
-  -- the claim goes through the casino's own door, like a bet
-  update public.casino_door_cfg set enabled = true where id;
-  perform set_config('request.path', '/rpc/casino_lounge_claim', true); perform set_config('request.headers', '{"user-agent": "python-requests/2.32"}', true);
-  perform pg_temp.check(pg_temp.as(D, 'public.casino_lounge_claim(''x'', ''y'')')->>'err' ~ 'No bots', 'a robot claims nothing');
-  perform set_config('request.path', '', true); perform set_config('request.headers', '', true); update public.casino_door_cfg set enabled = false where id;
-  -- refunded: over, for good, however the messages come
-  perform pg_temp.check(pg_temp.hook('order0005', 'order:refunded') = 'refunded' and pg_temp.passes(E) = 0, 'refunded: the pass is off');
-  perform pg_temp.check(pg_temp.as(E, 'public.casino_plinko_bet(10, 1, ''low'')')->>'err' ~ 'Members', 'and the door is shut');
-  perform pg_temp.check(pg_temp.hook('order0005', 'order:updated') = 'refunded' and pg_temp.hook('order0005', 'order:refunded') = 'refunded' and pg_temp.passes(E) = 0, 'a late "paid" doesn''t bring it back');
-  r := pg_temp.as(E, 'public.casino_lounge_claim(''S-order0005'', ''eves.wife@example.test'')'); perform pg_temp.check(r->>'why' ~ 'refunded', 'nor does the claim');
-  perform pg_temp.order('order0006', 'eve@example.test', 'in-production');
-  perform pg_temp.check(pg_temp.hook('order0006', 'order:refunded') = 'refunded' and pg_temp.hook('order0006', 'order:created') = 'refunded' and pg_temp.passes(E) = 0, 'the refund arrives first');
-  perform pg_temp.order('order0001', 'dee@example.test', 'canceled');
-  perform pg_temp.check(pg_temp.hook('order0001', 'order:updated') = 'cancelled' and pg_temp.passes(D) = 0, 'cancelled');
-  perform pg_temp.order('order0007', 'dee@example.test', 'fulfilled'); perform pg_temp.order('order0008', 'dee@example.test', 'fulfilled');
-  perform pg_temp.check(pg_temp.hook('order0007', 'order:created') = 'pass given' and pg_temp.hook('order0008', 'order:created') = 'pass given' and pg_temp.hook('order0007', 'order:refunded') = 'refunded' and pg_temp.passes(D) = 1, 'two orders, one sent back: still in');
-  -- a message that never came: the claim asks the store
-  perform pg_temp.order('order0009', 'eves.wife@example.test', 'in-production');
-  r := pg_temp.as(E, 'public.casino_lounge_claim(''77.009'', ''eves.wife@example.test'')'); perform pg_temp.check((r->>'ok')::boolean and pg_temp.passes(E) = 1, 'found by asking: ' || r::text);
-  -- the store kept no email: its own long order number is enough, a short one never is
-  perform pg_temp.order('0123456789abcdef01234567', null, 'in-production');
-  perform pg_temp.check(pg_temp.hook('0123456789abcdef01234567', 'order:created') = 'waiting to be claimed' and (select heard_at is not null from public.casino_lounge_cfg), 'no email on it');
-  r := pg_temp.as(E, 'public.casino_lounge_claim(''77.567'', ''eve@example.test'')'); perform pg_temp.check(not (r->>'ok')::boolean, 'a short number can be guessed: ' || r::text);
-  r := pg_temp.as(E, 'public.casino_lounge_claim(''0123456789ABCDEF-01234567'', ''eve@example.test'')'); perform pg_temp.check((r->>'ok')::boolean, 'the long one: ' || r::text);
-  -- guessing
-  for i in 1..12 loop r := pg_temp.as(E, format('public.casino_lounge_claim(''%s'', ''dee@example.test'')', i)); end loop;
-  perform pg_temp.check(r->>'why' ~ 'enough tries' and (select count(*) from public.casino_lounge_tries where user_id = E) = 10, 'ten tries a day');
-  update public.casino_home set here = false where id;
-  begin perform pg_temp.hook('order0007', 'order:updated'); raise exception 'FAIL: took an order in the wrong house'; exception when others then perform pg_temp.check(sqlerrm ~ 'moved', sqlerrm); end;
-  update public.casino_home set here = true where id;
+  perform pg_temp.check((select open from public.casino_lounge_cfg), 'the lounge is open, so a pass would show');
+  -- paid, by the player's own login: what used to open the door
+  perform pg_temp.check(public.casino_merch_order('printify', 'order0001', array['S-1'], 'dee@example.test', 'paid') = 'ignored', 'a paid order: ignored');
+  perform pg_temp.check(public.casino_merch_take('{"id": "order0002", "status": "fulfilled", "address_to": {"email": "dee@example.test"}, "metadata": {"order_type": "external"}}') = 'ignored', 'the same as the shop tells it');
+  b := '{"type": "order:sent-to-production", "resource": {"id": "order0003", "type": "order", "data": {"shop_id": 4242}}}';
+  perform pg_temp.check(public.casino_merch_hook(b, 'sha256=' || encode(extensions.hmac(convert_to(b, 'UTF8'), convert_to(repeat('s', 40), 'UTF8'), 'sha256'), 'hex')) = 'ignored', 'its message, signed right');
+  -- even an order that is somehow in the table, handed over by hand
+  insert into public.casino_merch_orders (store, ref, codes, email_sum, status) values ('printify', 'order0004', '{ORDER0004}', public.casino_merch_sum('dee@example.test'), 'paid');
+  perform public.casino_merch_give((select id from public.casino_merch_orders where ref = 'order0004'), D);
+  begin perform public.casino_lounge_claim('order0004', 'dee@example.test'); raise exception 'FAIL: claimed'; exception when others then perform pg_temp.check(sqlerrm ~ 'no such game', sqlerrm); end;
+  perform pg_temp.check(pg_temp.as(D, 'public.casino_lounge_claim(''order0004'', ''dee@example.test'')')->>'err' ~ 'permission denied', 'a player can''t even ask');
+  begin insert into public.casino_lounge_passes (user_id, kind) values (D, 'order'); raise exception 'FAIL: a pass for an order'; exception when check_violation then null; end;
+  begin insert into public.casino_lounge_passes (user_id, kind, order_id) values (D, 'gift', 1); raise exception 'FAIL: a gift for an order'; exception when check_violation then null; end;
+  perform pg_temp.check((select count(*) from public.casino_lounge_passes) = n and not (pg_temp.as(D, 'public.casino_status()')->'lounge'->>'in')::boolean, 'no pass came of any of it');
+  perform pg_temp.check(pg_temp.as(D, 'public.casino_plinko_bet(10, 1, ''low'')')->>'err' ~ 'Members' and pg_temp.bal(D) = b0, 'the door is shut, and not one chip');
+  -- a gift and a preview are Charlie's, by hand, and work
+  perform pg_temp.check(public.casino_lounge_set(td, 'gift') ~ 'given' and pg_temp.as(D, 'public.casino_plinko_bet(10, 1, ''low'')') ? 'payout', 'a gift works');
   update public.casino_lounge_cfg set open = false where id;
-  perform pg_temp.check(pg_temp.as(D, 'public.casino_status()')->'lounge' is null and pg_temp.as(D, 'public.casino_plinko_bet(10, 1, ''low'')')->>'err' ~ 'no such game', 'closed again: gone for everybody');
+  perform pg_temp.check(public.casino_lounge_set(te, 'preview') ~ 'given' and pg_temp.as(E, 'public.casino_plinko_bet(10, 1, ''low'')') ? 'payout', 'a preview works while it''s hidden');
+  perform pg_temp.check(pg_temp.as(D, 'public.casino_status()')->'lounge' is null and pg_temp.as(D, 'public.casino_plinko_bet(10, 1, ''low'')')->>'err' ~ 'no such game', 'closed again: gone for everybody else');
 end $$;
 
 -- 8. Picky's Store
@@ -279,10 +215,8 @@ begin
   perform pg_temp.check((r->>'preview')::boolean and r->'items'->0->>'id' = 'hat' and not r->'items'->0 ? 'sort' and (pg_temp.as(A, 'public.casino_status()')->>'store')::boolean, 'a preview sees it early: ' || r::text);
   perform public.casino_store_put(jsonb_build_array(item), true);
   r := pg_temp.as(D, 'public.casino_store()');
-  perform pg_temp.check(not (r->>'preview')::boolean and (r->>'lounge')::boolean and jsonb_array_length(r->'items') = 1 and (pg_temp.as(D, 'public.casino_status()')->>'store')::boolean, 'open: every member, and the lounge with it: ' || r::text);
+  perform pg_temp.check(not (r->>'preview')::boolean and not r ? 'lounge' and not (select open from public.casino_lounge_cfg) and jsonb_array_length(r->'items') = 1 and (pg_temp.as(D, 'public.casino_status()')->>'store')::boolean, 'open: every member, not a word of a lounge, and the lounge stays shut: ' || r::text);
   perform pg_temp.check(pg_temp.as(N, 'public.casino_store()') is null and pg_temp.as(null, 'public.casino_store()') is null, 'but nobody from outside the league');
-  update public.casino_lounge_cfg set open = false where id;
-  perform pg_temp.check(not (pg_temp.as(D, 'public.casino_store()')->>'lounge')::boolean, 'lounge shut, store open: no promise of a lounge');
   perform public.casino_store_shut();
   perform pg_temp.check(pg_temp.as(D, 'public.casino_store()') is null and exists (select 1 from public.casino_store_items), 'shut again, still stocked');
 end $$;
@@ -290,7 +224,7 @@ end $$;
 -- grants
 do $$ declare f record; begin
   for f in select p.oid::regprocedure::text as sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^casino_(lounge|plinko|rocket|merch|store)(_|$)' loop
-    perform pg_temp.check(has_function_privilege('authenticated', f.sig, 'execute') = (f.proname in ('casino_plinko_bet', 'casino_rocket_bet', 'casino_rocket_cash', 'casino_rocket_state', 'casino_lounge_claim', 'casino_store')), 'a player: ' || f.sig);
+    perform pg_temp.check(has_function_privilege('authenticated', f.sig, 'execute') = (f.proname in ('casino_plinko_bet', 'casino_rocket_bet', 'casino_rocket_cash', 'casino_rocket_state', 'casino_store')), 'a player: ' || f.sig);
     perform pg_temp.check(not has_function_privilege('anon', f.sig, 'execute'), 'anybody: ' || f.sig);
     perform pg_temp.check(has_function_privilege('service_role', f.sig, 'execute') = (f.proname = 'casino_merch_hook'), 'the edge function: ' || f.sig);
   end loop;
