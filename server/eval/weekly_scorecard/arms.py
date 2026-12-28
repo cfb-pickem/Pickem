@@ -47,7 +47,7 @@ _orig_env = R.side_env
 
 def side_env(arm: str, d: Path) -> dict:
     e = _orig_env("local", d)  # local gemma, PICKY_NO_ANTHROPIC=1, every state file in the run dir
-    e["PICKY_GROUP_PORT"] = str(PORTS[arm])
+    e["PICKY_GROUP_PORT"] = str(R.PORTS[arm])
     e.update(FLAGS[arm])
     return e
 

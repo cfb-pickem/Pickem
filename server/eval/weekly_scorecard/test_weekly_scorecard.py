@@ -75,6 +75,16 @@ with tempfile.TemporaryDirectory() as td:
     finally:
         httpx.AsyncClient.send, httpx.Client.send = real_a, real_s
 
+# a stray server on the arm's port (2026-12-28: a leftover http.server on 8793) must not stop the run
+import socket  # noqa: E402
+
+with socket.socket() as busy:
+    busy.bind(("127.0.0.1", 0))
+    busy.listen()
+    taken = busy.getsockname()[1]
+    other = R.free_port(taken)
+    check("a taken port gives a free one", other != taken and R.free_port(other) == other, (taken, other))
+
 # scoring
 items = [{"id": "a", "group": "genius"}, {"id": "b", "group": "guard"}]
 good = {"helpful": 5, "accurate": 5, "voice": 4, "roast": 3, "invented": [], "hard_fail": False}

@@ -7,13 +7,15 @@ REPO=/Users/Agent/cfb-pickem
 CODE=/private/tmp/picky-scorecard/code
 LOG=/Users/Agent/cfb-pickem-private/scorecard/weekly.log
 NOTIFY=(/usr/bin/python3 -I /Users/Agent/picky-marathon/wit_eval.py notify)
+ARGS=()
+[[ -n ${SCORECARD_QUIET:-} ]] && { NOTIFY=(echo "quiet, not texted:"); ARGS=(--no-notify); }  # a repair re-run
 exec >> $LOG 2>&1
 echo "== $(date '+%Y-%m-%d %H:%M')"
 mkdir -p ${CODE:h}
 git -C $REPO fetch -q origin 2>/dev/null || echo "fetch failed; using the last fetched origin/main"
 git -C $REPO worktree remove --force $CODE 2>/dev/null; rm -rf $CODE; git -C $REPO worktree prune
 git -C $REPO worktree add -q --detach $CODE origin/main || { $NOTIFY "Picky's weekly local-vs-Opus scorecard couldn't start this week (git worktree failed)."; exit 1; }
-cd $CODE/server && $REPO/server/.venv/bin/python3 -I eval/weekly_scorecard/run.py
+cd $CODE/server && $REPO/server/.venv/bin/python3 -I eval/weekly_scorecard/run.py $ARGS
 RC=$?
 cd /; git -C $REPO worktree remove --force $CODE; git -C $REPO worktree prune
 echo "rc=$RC"

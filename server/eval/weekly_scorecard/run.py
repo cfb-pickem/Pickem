@@ -35,6 +35,7 @@ import os
 import random
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -152,10 +153,22 @@ def arm_switch(d: Path) -> None:
                                                  "raw": False, "why": "weekly scorecard opus arm"}))
 
 
+def free_port(port: int) -> int:
+    """`port`, or any free one when something else is already listening there."""
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 def ask_arm(arm: str, wt: Path, items: list[dict], meta: dict, mode: str, d: Path) -> dict:
     import httpx
     d.mkdir(parents=True, exist_ok=True)
     (d / "flags").mkdir(exist_ok=True)
+    PORTS[arm] = free_port(PORTS[arm])
     live = SNAP / "cache" / "live_games.json"
     if live.exists():
         shutil.copy2(live, d / "live_games.json")
