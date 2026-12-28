@@ -20,6 +20,8 @@ import { historyPanel } from './history.js';
 import { quip } from './standing.js';
 import { balanceAfterResult } from './pace.js';
 import { FX } from './fx.js';
+import { bonusBox, setBonus } from './bonus.js';
+import { loadRanks } from './rank.js';
 import { injectReelCss, spinColumn, smear, anticipate, meters as makeMeters, ladder, ring, bigWin, smallWin, windowY, paidOut } from './reelfx.js';
 
 // --- symbols ---------------------------------------------------------------
@@ -318,6 +320,7 @@ export default function mount(el, casino) {
         </div>
         <div class="csl-meters"></div>
         <div class="csl-result" data-testid="slots-result" aria-live="polite">Pull it, loser</div>
+        <div class="csl-bonus"></div>
         <div class="csl-bet"></div>
         <div class="csl-row">
           <button type="button" class="csl-spin" data-testid="slots-spin">Spin</button>
@@ -351,6 +354,8 @@ export default function mount(el, casino) {
   const hist = historyPanel(root.querySelector('.csl-hist'), casino, 'slots', { testid: 'slots-history' });
   const meter = makeMeters(root.querySelector('.csl-meters'), casino, { testid: 'slots-meters' });
   meter.bet(bet.value);
+  let bonus = null;                      // bonus bets (bonus.js): the stake is Picky's, a win is real chips
+  const stake = () => (bonus?.on ? bonus.stake : bet.value);
   const cab = root.querySelector('.csl-cab');
   const payline = root.querySelector('.csl-payline');
 
@@ -434,11 +439,11 @@ export default function mount(el, casino) {
 
   // Same guard for the button and the lever: not while the reels run, not
   // broke, not without a bet. The server still refuses anything bad.
-  const ready = () => !spinning && Math.floor(casino.balance() || 0) >= 1 && bet.value >= 1;
+  const ready = () => !spinning && (bonus?.on || Math.floor(casino.balance() || 0) >= 1) && stake() >= 1;
   const leverEl = root.querySelector('.csl-lever');
   function paintReady() {
     const ok = ready();
-    if (!spinning) meter.bet(bet.value);
+    if (!spinning) meter.bet(stake());
     if (!spinning) spinBtn.disabled = !ok;
     leverEl.classList.toggle('is-off', !ok);
     leverEl.setAttribute('aria-disabled', String(!ok));
@@ -446,15 +451,17 @@ export default function mount(el, casino) {
   const betHost = root.querySelector('.csl-bet');
   ['input', 'change', 'click'].forEach(ev => betHost.addEventListener(ev, () => setTimeout(paintReady, 0)));
   document.addEventListener('casino:balance', paintReady);
+  bonus = bonusBox(root.querySelector('.csl-bonus'), { chips: betHost, testid: 'slots-bonus', note: 'No jackpots on these.', change: paintReady });
 
   async function doSpin() {
     if (!ready()) { paintReady(); return; }
-    const amount = bet.value;
-    bet.placed(amount);
+    const amount = stake(), free = bonus.on;
+    if (!free) bet.placed(amount);
     keys = document.activeElement === spinBtn;   // Space or Enter spins again without a new click
     spinning = true;
     spinBtn.disabled = true;
     bet.disable(true);
+    bonus.busy(true);
     paintReady();
     root.dataset.state = 'spinning';
     root.classList.remove('csl-win', 'csl-jackpot');
@@ -469,22 +476,24 @@ export default function mount(el, casino) {
     setChase(true);
 
     let res;
-    const held = casino.hold(amount);   // the bet leaves the header now; the rest waits for the reels (hold.js)
+    const held = casino.hold(free ? 0 : amount);   // the bet leaves the header now; the rest waits for the reels (hold.js)
     try {
       // casino_slot_spin('classic') = the same strips and paytable, plus the progressive slice
-      res = await casino.rpc('casino_slot_spin', { p_machine: 'classic', p_bet: amount });
+      res = free ? await casino.rpc('casino_bonus_bet', { p_game: 'slots', p_bet: amount })
+        : await casino.rpc('casino_slot_spin', { p_machine: 'classic', p_bet: amount });
     } catch (err) {
       held.release();
       casino.toast(err.message);
       [resultEl.className, resultEl.textContent] = prev;
-      if (!err.code) hist.lost('spin');   // no answer: it may have gone through
+      if (free) loadRanks(casino);   // no answer: it may have gone in, so ask what's left (the shell asks for the balance)
+      else if (!err.code) hist.lost('spin');   // no answer: it may have gone through
       finish();
       return;
     }
 
     held.land(res.balance);
     try { await perform(res, amount, held); }
-    finally { held.release(); finish(); }
+    finally { held.release(); if (free) setBonus(res.bonus); finish(); }
     casino.roundOver();
   }
 
@@ -513,7 +522,7 @@ export default function mount(el, casino) {
 
     const jackpotParty = !!(res.jackpots && res.jackpots.length);
     const party = jackpotParty ? celebrate(res.jackpots, casino) : null;
-    hist?.refresh(true, res.history);
+    if (!bonus.on) hist?.refresh(true, res.history);
     // Everything about the result plays at its real size: what the reels paid against the bet (reelfx.js ladder)
     const pay = paidOut(res);
     const rung = ladder(pay, amount);
@@ -549,7 +558,8 @@ export default function mount(el, casino) {
 
   function finish() {
     spinning = false;
-    meter.bet(bet.value);
+    bonus.busy(false);
+    meter.bet(stake());
     bet.disable(false);
     root.dataset.state = 'idle';
     setChase(false);

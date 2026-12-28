@@ -22,6 +22,8 @@ import { historyPanel } from './history.js';
 import { scheduleClick, winStop, soundEnabled, unlock, sfx } from '../slotsound.js';
 import { pop } from './fx.js';
 import { ladder, ring } from './reelfx.js';
+import { bonusBox, setBonus } from './bonus.js';
+import { loadRanks } from './rank.js';
 
 const CSS = `
 .crl{position:relative;isolation:isolate;max-width:640px;margin:0 auto;color:var(--cz-ivory,#efe8d6)}
@@ -207,6 +209,7 @@ export default function mount(el, casino) {
   let bets = [];
   let last = [];
   let busy = false;
+  let bonus = { on: false };
   let resultUp = false;      // the last round's dolly, winners and payouts are still on the felt
   let camMode = 'box';
   let mute = null;
@@ -230,6 +233,7 @@ export default function mount(el, casino) {
         <div class="crl-split" aria-hidden="true"></div>
       </div>
     </div>
+    <div class="crl-bonus"></div>
     <div class="crl-bet"></div>
     <div class="crl-modes" role="group" aria-label="Bet type"></div>
     <div class="crl-felt">
@@ -443,14 +447,15 @@ export default function mount(el, casino) {
 
   function add(bet) {
     if (busy) return;
-    const amount = chip.value;
+    const amount = bonus.on ? bonus.stake : chip.value;
     if (!Number.isInteger(amount) || amount < 1) { casino.toast('Pick a chip amount first.'); return; }
     const b = { ...bet, amount };
     try { coverage(wheel, b); } catch (e) { casino.toast(e.message.replace(/^./, c => c.toUpperCase()) + '.'); return; }
     const ex = bets.find(x => sameBet(x, b));
     if (!ex && bets.length >= MAX_BETS) { casino.toast(`${MAX_BETS} bets a spin is the limit.`); return; }
     clearResult();
-    if (ex) ex.amount += amount;
+    if (bonus.on) bets = [b];   // one spot: the chip moves
+    else if (ex) ex.amount += amount;
     else bets.push(b);
     unlock();
     if (soundEnabled()) { scheduleClick(0, 0.6, 0); scheduleClick(0.035, 0.35, 0.2); }
@@ -550,30 +555,33 @@ export default function mount(el, casino) {
     msg.className = 'crl-msg'; msg.textContent = 'No more bets';
     unlock();
     winStop();
-    const sent = bets.map(b => ({ ...b }));
+    const sent = bets.map(b => ({ ...b })), free = bonus.on;
+    bonus.busy(true);
     if (!reduce) { view.push(); call(''); camOn(); }
     if (soundEnabled()) scheduleClick(0, 0.5, 0.7);
     let res;
-    const held = casino.hold(sent.reduce((a, b) => a + b.amount, 0));   // the bets leave the header now; the rest waits for the ball (hold.js)
+    const held = casino.hold(free ? 0 : sent.reduce((a, b) => a + b.amount, 0));   // the bets leave the header now; the rest waits for the ball (hold.js)
     try {
-      res = await casino.rpc('casino_roulette_spin', { p_wheel: wheel, p_bets: sent });
+      if (free) { const { amount, ...spot } = sent[0]; res = await casino.rpc('casino_bonus_bet', { p_game: 'roulette', p_bet: amount, p_spot: { ...spot, wheel } }); }
+      else res = await casino.rpc('casino_roulette_spin', { p_wheel: wheel, p_bets: sent });
     } catch (err) {
       held.release();
       casino.toast(err.message);
       msg.textContent = 'Place your bets';
       view.cancel(); camOff();
-      if (!/^[0-9A-Z]{5}$/.test(err.code || '')) {   // not a refusal from the database: no answer
+      if (free) loadRanks(casino);   // no answer: it may have gone in, so ask what's left (the shell asks for the balance)
+      else if (!/^[0-9A-Z]{5}$/.test(err.code || '')) {   // not a refusal from the database: no answer
         lost = { wheel, total: sent.reduce((a, b) => a + b.amount, 0), after: seen, sent };
         await sleep(400);
         await findLost();
       }
-      busy = false; spinBtn.disabled = false;
+      busy = false; spinBtn.disabled = false; bonus.busy(false);
       return;
     }
     held.land(res.balance);
     try { await perform(res, sent, held); }
-    finally { held.release(); busy = false; spinBtn.disabled = false; }
-    hist.refresh(true, res.history);
+    finally { held.release(); busy = false; spinBtn.disabled = false; if (free) setBonus(res.bonus); bonus.busy(false); }
+    if (!free) hist.refresh(true, res.history);
     casino.roundOver();
   }
 
@@ -605,13 +613,13 @@ export default function mount(el, casino) {
     const paid = Number(res.paid ?? pay);   // what reached the balance: the winners and the room's bonus
     msg.className = msgClass(paid, total);
     if (pay > 0) {
-      msg.textContent = `${res.label} ${res.color}. Paid ${fmt(paid)} (${paid === total ? 'even' : `${paid > total ? '+' : ''}${fmt(paid - total)}`})`;
+      msg.textContent = bonus.on ? `${res.label} ${res.color}. Paid ${fmt(paid)}, real chips` : `${res.label} ${res.color}. Paid ${fmt(paid)} (${paid === total ? 'even' : `${paid > total ? '+' : ''}${fmt(paid - total)}`})`;
       ring(ladder(paid, total));   // the slots' ladder: a few notes for a win, longer from 10x; the stake or less is silent
       if (pay >= total * 20) casino.say(`${res.label}! Straight up. Somebody check the wheel.`);
     } else {
       msg.textContent = `${res.label} ${res.color}. The house thanks you.`;
     }
-    last = sent;
+    if (!bonus.on) last = sent;
     bets = [];
     $('.crl-tot').textContent = pay > 0 ? `Paid ${fmt(paid)} on ${fmt(total)}` : `${fmt(total)} swept`;
     paintChips();
@@ -633,6 +641,7 @@ export default function mount(el, casino) {
   $('[data-act="clear"]').addEventListener('click', () => { if (!busy) { clearResult(); bets = []; picked = []; paintSel(); paintChips(); } });
   // Rebet, and Double when the felt is empty after a spin: the last bets, once or twice over.
   function again(times) {
+    if (bonus.on) { casino.toast('Bonus bets: tap one spot a spin.'); return; }
     if (!last.length) { casino.toast('Nothing to rebet yet.'); return; }
     const next = againBets(wheel, last, times);
     if (!next.length) { casino.toast("Those bets aren't on this wheel."); return; }
@@ -644,11 +653,17 @@ export default function mount(el, casino) {
   $('[data-act="rebet"]').addEventListener('click', () => { if (!busy) again(1); });
   $('[data-act="double"]').addEventListener('click', () => {
     if (busy) return;
-    if (!bets.length) { again(2); return; }
+    if (!bets.length || bonus.on) { again(2); return; }
     bets.forEach(b => { b.amount *= 2; });
     paintChips();
   });
   spinBtn.addEventListener('click', spin);
+  // bonus bets (bonus.js): one spot a spin, the stake is Picky's, a win is real chips. Going in or out clears the felt.
+  bonus = bonusBox($('.crl-bonus'), { chips: $('.crl-bet'), testid: 'roulette-bonus', note: 'One spot a spin.', change: flip => {
+    if (busy) return;
+    if (flip) bets = []; else if (bonus?.on && bets[0]) bets[0].amount = bonus.stake;
+    if (bonus) paintChips();
+  } });
   drawWheel(); drawModes(); drawFelt();
   layoutView();
   if (typeof ResizeObserver === 'function') {

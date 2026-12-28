@@ -1637,7 +1637,7 @@ live `e2e/lounge-smoke.mjs prod`; the open store as an ordinary member on a phon
 ## Being rich: the tax, the clubs, the ladder, the tower, the prizes (2026-12-27, migrations 20261231020000 to 20261231022000)
 
 Charlie, 12-26: "his prizes and shit make people watch", "the upper tiers really need to feel special", "tax the rich", "slightly harder as you get more money".
-Five switches, `tools/casino/tiers.sh status | on|off tax|share|prizes|tower|ladder`: at once, no deploy, on whichever database the casino lives on. Off takes nothing away from anybody.
+Six switches, `tools/casino/tiers.sh status | on|off tax|share|bonus|prizes|tower|ladder`: at once, no deploy, on whichever database the casino lives on. Off takes nothing away from anybody.
 
 **Where it stands (12-27, 2:00 AM Central): all four are live and on.** Migrations on both databases, checked on the live site with one throwaway player (`e2e/tiers-smoke.mjs prod`).
 - Finished: Tax the Rich, both clubs' new rooms (penthouse, throne room), the ladder, Picky Tower, the prize windows.
@@ -1646,7 +1646,7 @@ Five switches, `tools/casino/tiers.sh status | on|off tax|share|prizes|tower|lad
 - Not proven on production, only on test copies: a real 5 AM charge, a real prize win, and being inside the clubs (that would take somebody's real money or login).
 - Known and small: on a short phone (Safari's bars showing) Deal in the two club rooms is about 45 px under the screen, as it was before this; `adv-money.mjs` hasn't been told about newer functions and fails on that list everywhere.
 
-**Tax the Rich** (`tax.js`, `casino_tax_*`). Worth 10,000,000 or more (wallet and felt, as the crown counts it): 500,000 a day. 100,000,000 or more, while that club is open: 1,000,000 instead. Everybody under 10,000,000 gets it, in equal shares (next).
+**Tax the Rich** (`tax.js`, `casino_tax_*`). Worth 10,000,000 or more (wallet and felt, as the crown counts it): 500,000 a day. 100,000,000 or more, while that club is open: 1,000,000 instead. Picky keeps half; everybody under 10,000,000 gets the other half, in equal shares, as bonus bets (next).
 - The pop-up comes first. It says the amount, every day, until when, and the day of the first bill, and it's also the "you moved up" note (what's harder, what you got). **Nobody is billed until a whole
   day after it was on their screen**: the first 5 AM Central at least 24 hours later. Until it's seen there is no bill at all. The big club has its own; until that one is a day old, the small rate goes on.
 - `casino_tax_run()` is asked every hour by `pg_cron` ("casino-tax"). The first time at or after 5 AM decides who owes that day (`casino_tax_days`, one row a day), the other times only finish what a hand held up.
@@ -1657,16 +1657,30 @@ Five switches, `tools/casino/tiers.sh status | on|off tax|share|prizes|tower|lad
   call or a bailout (`casino_taxed_out`). "Picky collected 500,000 this morning" shows once, on the next visit.
 - `tiers.sh tax-start` (`casino_tax_start()`, 20261231050000) skips the free day for everybody who's in a club that minute: today's bill now (still one a day), then every 5 AM. The pop-up still shows once and says what was
   already taken and when the next bill is. It ends when they fall out of the club; anybody who joins later has the pop-up and the free day.
-- **Shared out** (20261231210000, Charlie 12-28: "Picky's rich tax should be redistributed to the rest of the league members", "Once they hit 10m they don't get any of the split tho"). `casino_tax_split()`, at the end of every
-  `casino_tax_run()`: every bill taken since the last time, split evenly, rounded down, between the league members with a team and a wallet who are worth **under 10,000,000** at that moment (wallet and felt). At 10,000,000 or more: nothing,
-  taxed that day or not. Whoever paid a bill gets none of that one (taxed out of the club, they do get a share of the others'). Not in: test players (a zz name), and somebody under arrest, whose custody would end at their next ledger row.
-  Somebody timed out, locked in Evil Picky's or mid-hand gets theirs like anybody.
-  - Once a bill: `casino_tax.split_at`, and one row a bill a player in `casino_tax_shares`. A bill a hand held up is split when it comes in, between whoever is under the line then. The few chips that don't divide, and all of it when nobody
-    is under the line, leave the game. All or nothing: if somebody's wallet is busy for half a second, the bill stands and the split waits for the next hour.
-  - One ledger row a player a run, game `taxshare`: not a win (records, biggest win, Diamond, the feed), not in `casino_house()`. It's real money otherwise, so it can invite to Vegas, move the crown, and put somebody in the club (pop-up and free day first, as always).
-    At 0 it isn't a refill; a margin call or a bailout that was waiting is back the next time they're at 0.
-  - "I taxed the rich. Your cut +$45,454", once, on the next visit or within a minute on an open page. The payer's own note says between how many it went (tap it). Every place that said nobody gets it reads `share` from the server.
-  - Off: `tiers.sh off share` (the tax leaves the game again) or `off tax` (no bills, no shares). What's collected while it's off has no `pot` and is never paid out later. Same for 1,500,000 from before it went on: Chuck P 500,000 on 12-27 and on 12-28, Ackbar 500,000 on 12-27.
+- **Shared out** (20261231210000 and 20261231220000, Charlie 12-28: "Picky's rich tax should be redistributed to the rest of the league members", "Once they hit 10m they don't get any of the split tho", "Actually 50-50 but it's only in the form of
+  bonus bets that they have to bet that day"). `casino_tax_split()`, at the end of every `casino_tax_run()`: half of every bill taken since the last time (`shared` in `casino_tax_cfg()`; a bill's `pot`, rounded down), split evenly, rounded down, between the
+  league members with a team and a wallet who are worth **under 10,000,000** at that moment (wallet and felt). At 10,000,000 or more: nothing, taxed that day or not. Whoever paid a bill gets none of that one (taxed out of the club, they do get a share of
+  the others'). Not in: test players (a zz name), and somebody under arrest. Somebody timed out, locked in Evil Picky's or mid-hand gets theirs like anybody. 500,000 between 11: 22,727 each, 249,997 in all, and Picky's cut is 250,003.
+  - Picky's half, the few chips that don't divide, and all of it when nobody is under the line, leave the game: not in `casino_house()`, like the tax itself. `tiers.sh status` shows it as "Picky's cut".
+  - Once a bill: `casino_tax.split_at`, and one row a bill a player in `casino_tax_shares`. A bill a hand held up is split when it comes in, between whoever is under the line then. All or nothing: if somebody's wallet is busy for half a second, the bill
+    stands and the split waits for the next hour.
+  - "Your bonus bets +$22,727", with a Bet them button, once, on the next visit or within a minute on an open page (not if they ran out first). The payer's own note says what Picky kept, what went out and between how many (tap it). "That's how government
+    works" is Charlie's line, in both. Every place that says who gets it reads the percentage (`share`) from the server.
+  - Off: `tiers.sh off share` or `off bonus` (all of the tax leaves the game again) or `off tax` (no bills, no shares). What's collected while it's off has no `pot` and is never handed out later. Same for 1,500,000 from before it went on: Chuck P 500,000
+    on 12-27 and on 12-28, Ackbar 500,000 on 12-27.
+- **Bonus bets** (`casino_bonus`, one row a player; `casino_bonus_bet`; `bonus.js`; 12-28). Not chips: not in the wallet, `casino_total` or `casino_riding`, so having them doesn't move the crown, Vegas or the 10,000,000 line, isn't a hand in play, and doesn't
+  stop the 1,000 reload, a margin call or a bailout.
+  - **Gone at the next 5 AM Central** (`casino_bonus_until`): what's left disappears, nothing runs to do it. Handed out with under 4 hours to go (only `tax-start` at night can), it's the 5 AM after. The next morning's starts from zero; a late bill's adds to that day's.
+    Closing the casino doesn't stop that clock.
+  - **Good on two games**, in pieces of 1 to 50,000, whatever the room's minimum: Picky's Loser Slots (the classic machine) and **one roulette spot a spin**. Both are over in one transaction, so there's nothing to cancel, take down, surrender, cash out or walk
+    away from. Blackjack isn't in: splits, doubles, surrender and shared tables would each need their own rule.
+  - **A win pays what the game always pays, the stake too, in real chips** (Charlie: "No you keep bonus and winnings"). A loss takes the stake. Neither game has a push or pays less than the bet, so there's no such case; a game added later that has one gives a
+    push back as bonus, not chips, and pays a part payment as it is.
+  - **No near-certain bet**: the stake turning into chips makes covering both sides nearly free money. So one spot, nothing next to it (not even my own chips), and the widest spot is 18 pockets of 37. Don't add a game where two bets can cover each other.
+  - Ledger game `bonusbet`, only for a win. Those chips are like any others from then on. Left out like the shares: `casino_house()`, the feed, biggest wins, the Diamond and room bonus, the prize windows, the jackpots, Grudge Match, promo clocks. Every bet is
+    a row in `casino_bonus_bets`.
+  - The page: a row in the lobby while there's something left, and in the two games a line with Bet them, which swaps my own bet box for the bonus one. It opens on a fifth of what's left.
+  - `tiers.sh off bonus`: no bonus bet goes in and nobody sees theirs. `off share` or `off tax` leave what somebody already has.
 - `tiers.sh on tax` puts everybody who's in a club right then on the pop-up list; `tiers.sh tax-show "TEAM NAME"` shows it once to somebody who may be under the line, in words that are true for them ("nothing is being taken").
 
 **The ladder** (`ladder.js`, `casino_ladder_rules`). One tougher rule a club, at your own blackjack table only, the same for everybody who plays there. On the felt before the bet, with the edge:
@@ -1690,7 +1704,7 @@ Hold'em, races and the sportsbook don't count (nobody can trade them back and fo
 - One read, `casino_prizes()`: at the start and once a minute (on the page's shared beat). It carries the tax pop-up and the ladder switch too.
 - Pictures: `tools/casino/prizes/*.py` (Blender, on the PC), a 72-frame turntable each.
 
-Tests: `tools/casino/run.sh tax tax_share ladder prizes`; `tax.test.mjs`; on a lite stack `tax.mjs`, `taxshare.mjs` (a fresh stack), `prizes.mjs` (run it without `--shots`: a screenshot hides the other page, which then misses the shout), `tenm.mjs`, `club100.mjs`. Live: `tiers-smoke.mjs prod`.
+Tests: `tools/casino/run.sh tax tax_share bonus ladder prizes`; `tax.test.mjs`; on a lite stack `tax.mjs`, `taxshare.mjs` (a fresh stack), `bonus.mjs local slots|roulette`, `prizes.mjs` (run it without `--shots`: a screenshot hides the other page, which then misses the shout), `tenm.mjs`, `club100.mjs`. Live: `tiers-smoke.mjs prod`.
 
 ## Story games: Fourth and Long Island, Creative Accounting (2026-12-27, migration 20261231040000, `js/casino/story*.js`)
 

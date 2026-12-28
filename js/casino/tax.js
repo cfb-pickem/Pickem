@@ -1,11 +1,12 @@
 // js/casino/tax.js: Tax the Rich (Charlie, 2026-12-26). docs/casino.md, "Tax the Rich".
 // Worth 10,000,000 or more: Picky takes 500,000 a day out of the wallet at 5 AM. 100,000,000 or more: 1,000,000 a day. Postgres does all
 // of it (casino_tax_*); this shows the pop-up on the way into the club, which is also the "you moved up a level" note (what's harder,
-// what you got), and "Picky collected" afterwards. Whoever is under 10,000,000 gets an equal share of it (Charlie, 2026-12-28) and a note
-// about it. All of it arrives with casino_prizes() (rank.js), so there's nothing extra to ask for.
+// what you got), and "Picky collected" afterwards. Picky keeps half; whoever is under 10,000,000 gets an equal share of the other half,
+// in bonus bets (Charlie, 2026-12-28; bonus.js), and a note about it. All of it arrives with casino_prizes() (rank.js), so there's nothing extra to ask for.
 import { ranks, midHand } from './rank.js';
 import { LADDER } from './ladder.js';
 import { afterReveal, till } from './hold.js';
+import { startBonus, useBonus, when } from './bonus.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || '&#39;'));
 const fmt = n => Number(n || 0).toLocaleString('en-US');
@@ -26,7 +27,7 @@ export function level(tier, { ladder = false, prizes = false } = {}) {
 /** Pure: everything the paper says. n: the notice (casino_tax_view), v: the whole answer, b: a bill that came before the paper did (tiers.sh tax-start). */
 export function words(n, v = {}, b = null) {
   const t = v.tax || {}, at = fmt(t.at?.[n.tier]), rate = fmt(n.rate), top = n.tier === 'club100', took = b && fmt(b.amount), since = b?.today && b.days === 1 ? ' today' : '';
-  const who = t.share ? `Everybody under ${fmt(t.at?.tenm)}, in equal shares` : 'Nobody. That\'s the equality';
+  const who = t.share ? `${100 - t.share}% me. ${t.share}% everybody under ${fmt(t.at?.tenm)}, in bonus bets` : 'Nobody. That\'s the equality';
   if (n.kind === 'under') return {
     kicker: `What the ${CLUB.tenm} costs now`, rate,
     body: `Anybody worth ${at} or more now pays Picky ${rate} a day, straight off their balance, for income equality.`,
@@ -40,10 +41,10 @@ export function words(n, v = {}, b = null) {
 /** Pure: the note afterwards. */
 export const billLine = b => (b.days > 1 ? `Picky collected ${fmt(b.amount)}: ${b.days} days of tax` : `Picky collected ${fmt(b.amount)}${b.today ? ' this morning' : ''}`);
 /** Pure: tap it for where it went. Nothing to say when it wasn't split (switched off, or everybody is rich). */
-export const billDetail = b => (b.heads ? `I split it between the ${b.heads > 1 ? `${b.heads} players` : 'one player'} under ten million, ${fmt(Math.floor(b.amount / b.heads))} each. You're a giver now.` : undefined);
+export const billDetail = b => (b.players ? `I kept ${fmt(b.amount - b.each * b.players)}. The other ${fmt(b.each * b.players)} went out as bonus bets to the ${b.players > 1 ? `${b.players} players` : 'one player'} under ten million${b.players > 1 ? `, ${fmt(b.each)} each` : ''}. That's how government works.` : undefined);
 /** Pure: the note for everybody who got a share. */
-export const cutLine = 'I taxed the rich. Your cut';
-export const cutDetail = (c, line) => `I took ${fmt(c.pot)} off the rich${c.days > 1 ? ` over ${c.days} days` : c.today ? ' this morning' : ''} and split it evenly between everybody under ${fmt(line)}. You did nothing for it. You're welcome.`;
+export const cutLine = 'Your bonus bets';
+export const cutDetail = (c, line, until) => `I took ${fmt(c.took)} off the rich${c.days > 1 ? ` over ${c.days} days` : c.today ? ' this morning' : ''}, kept ${fmt(c.kept)} and split the rest evenly between everybody under ${fmt(line)}, in bonus bets. That's how government works.\nBet yours on Picky's Loser Slots or one roulette spot a spin by ${when(until)}, or I take it back. Win and you keep the bonus and the winnings, in real chips.`;
 
 // Picky, on tax business: the visor, the little glasses, the pencil
 const TAXMAN = `<svg viewBox="0 -6 120 82" aria-hidden="true"><ellipse cx="60" cy="42" rx="52" ry="28" fill="#8B4A1C" stroke="#2b1709" stroke-width="2.500"/><path d="M12 36Q30 20 60 18" stroke="#b9743a" stroke-width="5" opacity=".45" fill="none" stroke-linecap="round"/>
@@ -106,22 +107,21 @@ export function taxPaper(n, v, { seen = () => {}, bill = null } = {}) {
 /** After every casino_prizes() answer. */
 function look(casino) {
   const t = ranks()?.tax;
-  if (!t || showing || !(t.notice || t.bill || t.cut)) return;
+  if (!t || showing || !(t.notice || t.bill || t.bonus?.fresh)) return;
   showing = true;
   afterReveal('tax', async () => {
     try {
       while (document.hidden || till.busy() || midHand() || document.querySelector(BUSY)) await wait(400);
-      const v = ranks(), n = v?.tax?.notice, b = v?.tax?.bill, c = v?.tax?.cut, said = what => casino.rpc('casino_tax_seen', { p_what: what }).catch(() => {});
+      const v = ranks(), n = v?.tax?.notice, b = v?.tax?.bill, g = v?.tax?.bonus, c = g?.fresh, said = what => casino.rpc('casino_tax_seen', { p_what: what }).catch(() => {});
       if (b) {
         delete v.tax.bill;
         casino.notify({ key: 'tax-bill', text: billLine(b), detail: billDetail(b), ttl: 7000, testid: 'tax-bill' });
         said('bill');
       }
       if (c) {
-        delete v.tax.cut;
-        casino.notify({ key: 'tax-cut', text: cutLine, amount: c.amount, detail: cutDetail(c, v.tax.at.tenm), ttl: 7000, testid: 'tax-cut' });
+        delete g.fresh;
+        casino.notify({ key: 'tax-cut', text: cutLine, amount: c.amount, detail: cutDetail(c, v.tax.at.tenm, g.until), testid: 'tax-cut', action: { label: 'Bet them', testid: 'tax-cut-go', run: () => useBonus(casino) } });
         said('cut');
-        casino.rpc('casino_status').then(s => casino.setBalance(s.balance, { bg: true })).catch(() => {});   // it may have come in while the page was open
       }
       const id = n && [n.kind, n.tier].join();
       if (n) delete v.tax.notice;
@@ -130,4 +130,4 @@ function look(casino) {
     } finally { showing = false; }
   }, { hand: true });
 }
-export function startTax(casino) { document.addEventListener('casino:ranks', () => look(casino)); }
+export function startTax(casino) { startBonus(casino); document.addEventListener('casino:ranks', () => look(casino)); }
