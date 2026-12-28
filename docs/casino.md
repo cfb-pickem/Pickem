@@ -494,6 +494,16 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   5→3, 10→8, none → -2), on net winnings only, clamped so a win never pays back less than its stake.
 - Players Clubs: at exactly 0 with nothing riding, a member gets 1,000 automatically (`game='broke'`, note
   `{"auto": "players club auto-reload", "club": ...}`, `broke_grants + 1`). One per bankruptcy even with both clubs.
+- **Forgotten chips don't hold it up** (Charlie, 2026-12-28, migration 20261231200000). A solo table has no clock, so bets left on one used to count as riding for good and the
+  1,000 never came (DaddyFreeman: 158 on a craps table for six days; Rettino: a hold'em stack since 12-15). Now the casino's minute job calls `casino_forgotten()`: a club member at
+  exactly 0 whose chips on a table or in an open hand haven't been touched for **30 minutes** (the tax's rule for "not a hand anymore") gets them settled with the game's own
+  buttons, as if he had pressed them (`casino_forgotten_settle`). What he could take down himself comes back to his wallet by the ledger: craps place bets, hardways and odds, bets on
+  a race that never started, a hold'em stack (his hand is folded, all in plays out). What he couldn't is played out, never handed back: craps line and come bets are rolled with real
+  dice, a blackjack hand stands, video poker holds all five, a double up is picked, a rocket lands, a story makes its first move and leaves.
+  - The reload rule itself didn't change: chips back means he plays those first, and the 1,000 comes when he's truly out. A live hand (under 30 minutes, or open on his screen) and open
+    sports, market and title bets still count as riding, however old. Somebody with chips in his wallet, or under arrest, keeps his bets where they are.
+  - It reads the wallets at 0 and writes nothing when nobody's stuck (half a millisecond). A lock in its way: it gives up after half a second and looks again next minute, so a player never waits for it.
+  - A new game with `casino_rounds` or a seat that can be left open needs its branch in `casino_forgotten_settle`; without one its bets keep riding. Tests: `tools/casino/run.sh forgotten`, `e2e/forgotten.mjs` (lite stack).
 - The heist: `casino_rob()` (public) draws `casino_secure_roll()` (gen_random_uuid bits) and calls the internal
   `casino_rob_resolve(uid, roll)`. One try per kick-out (`robbed_kick`), every try in `casino_rob_log`. Success:
   +150,000, status evil, Evil club for life, straight into the Evil room (no invite). Failure: the wallet is
@@ -509,7 +519,7 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   every real team that had a wallet and no club, checked each against the ledger, then sent one DM each (key
   `casino-xmas-club:<team_id>`, once ever). Teams that never opened the casino are skipped (no wallet, so
   `casino_grant_club` refuses); run `grant` then `dm` again after they open it. At 0 with chips still on a table the
-  1,000 waits until those are lost.
+  1,000 waits until those are lost or come back (forgotten chips, above).
 - The heist with chips riding (an open sports bet counts): `casino_rob_resolve` refuses it. The curb says so itself (the
   scene covers the notice line), and "Go back" then leaves the offer open: the curb returns once nothing is riding
   (12-24: the refusal was invisible and going back lost the try). Test: `e2e/heist-riding.mjs` (lite stack).
