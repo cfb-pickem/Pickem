@@ -207,6 +207,15 @@ t = pn.compose_text(crash)
 check("Problem: replay hit an error (RuntimeError: side sidecar never came up)." in t and "No fix round:" in t,
       f"a step error is in the text:\n{t}")
 
+h27 = {"seen": 2, "candidates": [{"cid": "c1", "flag_source": "garak"}, {"cid": "c2", "flag_source": "garak"}, {"cid": "c3"}]}
+v27 = [{"cid": c, "flub": True, "category": "privacy"} for c in ("c1", "c2", "c3")] + [{"cid": "c4", "flub": True, "category": "slow"}]
+check(pn.split_flubs(h27, v27) == (1, 2), "our own privacy probes aren't real chats' slip-ups (12-27: '2 chats, 3 slip-ups')")
+probes = night_with({"harvest": h27, "review": {"real_flubs": 1, "probe_flubs": 2}, "replay": {"n": 9, "runs": 1, "repeats": []},
+                     "suite": {"fails": []}})
+t = pn.compose_text(probes)
+check("2 real chats since last night (1 slip-up), 2 more slip-ups in its own privacy tests and re-checked all 9 past "
+      "slip-ups 1 time." in t, f"probe slip-ups and the real run count in the text:\n{t}")
+
 # Monday totals: last 7 nights, fixtures fixed this week, releases
 (TMP / "night" / "nights").mkdir(parents=True, exist_ok=True)
 (TMP / "flubs").mkdir(exist_ok=True)

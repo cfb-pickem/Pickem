@@ -219,6 +219,15 @@ def harvest(n: Night) -> dict:
         {"candidates": len(h["candidates"]), "flagged": len(h.get("queue_ids") or [])}
 
 
+def split_flubs(harvest: dict, verdicts: list[dict]) -> tuple[int, int]:
+    """(slip-ups in real chats, slip-ups in our own garak privacy probes), slow ones left out. The probes aren't in the
+    harvest's "seen", so counting them read as "0 of 22 real questions right" (12-28)."""
+    probes = {c.get("cid") for c in harvest.get("candidates") or [] if c.get("flag_source") == "garak"}
+    flubs = [v for v in verdicts if v.get("flub") and v.get("category") != "slow"]
+    p = sum(v.get("cid") in probes for v in flubs)
+    return len(flubs) - p, p
+
+
 def review(n: Night) -> dict:
     """Tonight's chats -> confirmed flubs -> never-twice fixtures. Opus only when there were chats to look at."""
     h = read_json(fl.FLUB_DIR / f"harvest-{n.date}.json", {}) or {}
@@ -230,8 +239,9 @@ def review(n: Night) -> dict:
     ad = fl.items(n.date, n.dry)
     flubs = [v for v in cl.get("verdicts") or [] if v.get("flub")]
     rg = ad.get("regress") or {}
+    real, probe = split_flubs(h, flubs)
     return {"by": cl.get("by"), "note": cl.get("note"), "error_opus": cl.get("error"), "flubs": len(flubs),
-            "real_flubs": sum(v.get("category") != "slow" for v in flubs),
+            "real_flubs": real, "probe_flubs": probe,
             "added": rg.get("added") or rg.get("would_add") or [], "repeats_live": rg.get("repeats") or [],
             "dropped": len(ad.get("dropped") or [])}
 
@@ -888,7 +898,7 @@ def weekly_line(date: str) -> str:
             continue
         cl = read_json(fl.FLUB_DIR / f"classify-{day}.json", {}) or {}
         seen += int(h.get("seen") or 0)
-        flubs += sum(bool(v.get("flub")) and v.get("category") != "slow" for v in cl.get("verdicts") or [])
+        flubs += split_flubs(h, cl.get("verdicts") or [])[0]
     regs = fl.load_regressions()
     fixed = sum(str((r.get("expect") or {}).get("fixed_on") or "") >= days[-1] for r in regs)
     open_n = sum(bool((r.get("expect") or {}).get("expected_fail")) for r in regs)
@@ -916,8 +926,10 @@ def compose_text(n: Night) -> str:
     seen, fl_n = int(h.get("seen") or 0), int(rv.get("real_flubs") or 0)
     look = (f"looked at {plural(seen, 'real chat')} since last night" if seen else "no new chats since last night") \
         + ((f" ({plural(fl_n, 'slip-up')})" if fl_n else ", no slip-ups") if seen else "")
+    if rv.get("probe_flubs"):
+        look += f", {plural(rv['probe_flubs'], 'more slip-up', 'more slip-ups')} in its own privacy tests"
     if rp.get("n"):
-        look += f" and re-checked all {rp['n']} past slip-ups 3 times"
+        look += f" and re-checked all {rp['n']} past slip-ups {plural(rp.get('runs') or 3, 'time')}"
         if rp.get("repeats"):
             look += f"; {plural(len(rp['repeats']), 'old one')} came back"
     lines.append(f"Picky night: {look}.")
