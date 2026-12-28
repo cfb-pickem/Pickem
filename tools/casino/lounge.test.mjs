@@ -69,7 +69,7 @@ test('a big size carries its own cost to the dollar, and cents never change a pr
 });
 test('merch gives nothing in the casino: no word on the store page says it does, nor at the lounge door, nor in the tool', () => {
   const code = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').replace(/ {2,}\/\/ .*$/gm, '');
-  const store = code('js/store.js').replace(/^import .*$/gm, '').replace("rpc('casino_store')", '');
+  const store = ['js/store.js', 'js/storeDeck.js', 'js/storeFeatured.js'].map(code).join('\n').replace(/^import .*$/gm, '').replace(/rpc\('casino_store(_shown|_tap)?'/g, '');
   assert.ok(!/lounge|casino|unlock|\bpass\b|bonus|perk|picky bucks|members|order number|play.money/i.test(store), store.match(/.{40}(lounge|casino|unlock|\bpass\b|bonus|perk|members).{40}/i)?.[0]);
   assert.ok(!/merch|store\.html|\bbuy|\border|shirt/i.test(code('js/casino/lounge.js').replace(/order:7/, '')));
   assert.ok(!/orders\.json|webhooks|playwright|casino_merch|printify\.me/i.test(code('tools/casino/store.mjs')), 'no made-up orders, no order messages, none of its pages');

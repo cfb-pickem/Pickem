@@ -1520,6 +1520,15 @@ Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just w
 
 - Charlie has had a preview pass since 12-27 (`lounge.sh preview "Chuck P"`), so https://cfb-pickem.github.io/Pickem/store.html opens for him, signed in, and for nobody else. `end` takes it back.
 
+**The Featured deck** (12-27, Charlie: "design it to be super addicting to buy from ... have it learn based on how much each item is interacted with"; `js/storeDeck.js` the cards, `js/storeFeatured.js` what's in them, migration 20261231110000, `tools/casino/featured.sh`). The top of All: swipe, tap a picture for a closer look and another line from Picky, Buy, and at the end "Show me five more" until everything has been shown. A shelf or a search puts it away.
+- **What's in it** (7): pins, then up to 3 that people like, the hand-picked starters (`STARTERS`), one item that came in the last 14 days ("New"), one off the shelves and the hat of the day. The last three change at midnight, so everything gets its turn whatever is popular; no more than two from one shelf among the liked and the starters. Nobody has touched anything, or the counting fails or takes over 0.4 s: the starters. A new row in `items.json` is in by itself.
+- **How it learns:** going to buy counts 3 (2 from the deck, where everybody sees it first), a closer look 1, a search that ends on three things or fewer 1 each. One person tops out at 4 an item, so two people who tapped once beat one who tapped fifty times. All of it halves every week. Under 1.5 it isn't "liked". "Popular" shows only when three or more people went for it lately. Swiping past counts for nothing.
+- **Never counted:** the commissioner, anybody with a preview pass, test players (`counts` false: kept so it can be checked, never added up).
+- **Kept:** one number per person per item (`casino_store_taps`), with a scramble instead of the person, a different one for every item. No list of what anybody did. The page gets an order, never numbers or names.
+- **By hand**, at once, no deploy: `featured.sh status`, `pin turf cap-30` (`pin` alone: none), `hide ID` / `show ID` (still for sale), `learn off` (just the starters), `forget TEAM`. To change the starters: `STARTERS`.
+- **Rules:** fun, not tricks: no countdowns, no "only 2 left", no made-up popularity, no pop-ups, nothing to spin or win. What Picky says is `SAYS`, 80 letters at most so a card never changes height.
+- Tests: `node --test tools/casino/featured.test.mjs`, `tools/casino/run.sh store_featured`, on a lite stack `e2e/featured.mjs local` (`--items` with the real rows).
+
 **Printify's own page**, https://pickys-store.printify.me: the API can change words, prices and which picture leads (12-27: yes, `mockup-selection.json`, main one first). It can't take our photos, or change the order, theme, welcome text or footer:
 republishing keeps a product's place. Those are Charlie's, in the app: https://printify.com/app/storefront/collections, "All products", drag (help.printify.com, "How do I rearrange products in my Pop-Up store?"). Don't unpublish to reorder: it could change an item's address (not tried).
 

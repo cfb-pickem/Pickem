@@ -53,7 +53,7 @@ const FITS = 80;   // three lines on a small phone: the card stays the same heig
 /** What he says on tap n of this item; 0 is before anybody tapped. It goes around, never the same line twice in a row. */
 export function says(i, n) {
   const own = [...SAYS[shelfOf(i)], ...SAYS.any], blurb = String(i.blurb ?? '').trim();
-  const joke = blurb.length > FITS ? blurb.replace(/^.*?[.!?] (?=\S)/, '') : blurb;   // a long one starts with what it's made of: that's on the shelf below
+  const joke = blurb.length > FITS || /^[^.!?]*\d/.test(blurb) ? blurb.replace(/^.*?[.!?] (?=\S)/, '') : blurb;   // most start with what it's made of (long, or with a number in it): that's on the shelf below
   if (!n && joke && joke.length <= FITS) return joke;
   let h = 0; for (const c of i.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;   // two hats next to each other don't get the same joke
   return own[(h + n) % own.length];
