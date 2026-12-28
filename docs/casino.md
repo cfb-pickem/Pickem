@@ -1434,6 +1434,7 @@ Charlie, 12-27: "when people go bankrupt or play for 30 mins we send them an ad 
 - **What it may say:** a joke, the name, the price, "plus shipping". Nothing in return, no luck, no hurry, no stock, nobody's name (`tools/casino/pitch.test.mjs`). It isn't kinder or meaner to somebody who's losing: at the sixth refill the joke is "Lost your shirt? I sell shirts."
 - **To look at it:** `casino.html?ad` signed in as somebody the store is open to (Charlie's preview counts); load it again for the next one, `?ad=broke` for the other joke, `?ad=turf` for one item. It doesn't use up anybody's real one.
 - Off, wife version back: `tools/casino/friends.sh off ad`. Neither: `off punish`. `friends.sh status` says which ad people saw last.
+- The big picture needs a sharp photo: `store.mjs pics` ("Sharp photos", in the store's chapter).
 - Tests: `tools/casino/run.sh store_ad`, `node --test tools/casino/pitch.test.mjs`, on a lite stack `pitch.mjs` (`--only closed|open|fit`), live `pitch-smoke.mjs prod` (works with the store open or closed; `punish-smoke.mjs` only while it's closed).
 
 
@@ -1537,6 +1538,7 @@ Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just w
   `store.js` says "Pick size" for exactly those links. `go` also makes each one open on a large (`opensOn`, `is_default` there): left alone, the shop picks (the hoodie was an M). Both reach new items by themselves.
 - The cart there is one cart: add something, come back, add another. Its shipping is a guess, up to about a dollar low until the address is in. Shipping to Chicago, 12-27: stickers $4.99, shirts $5.35, dad hat $5.49, mugs $7.69, caps $8.19, hoodie, crewneck and quarter-zip $9.19, rug $11.59.
 
+- **Sharp photos** (12-27): Printify shrinks an uploaded picture to 400 px after a while, too soft for a phone. Our own photos (`pic` in `items.json`) live in `img/store`, named after what's in them, and `store.mjs go` uses those when they're there. New or changed photo: `store.mjs pics`, commit and push, then `store.mjs pics use`. No call to Printify.
 - Charlie has had a preview pass since 12-27 (`lounge.sh preview "Chuck P"`), so https://cfb-pickem.github.io/Pickem/store.html opens for him, signed in, and for nobody else. `end` takes it back.
 
 **The Featured deck** (12-27, Charlie: "design it to be super addicting to buy from ... have it learn based on how much each item is interacted with"; `js/storeDeck.js` the cards, `js/storeFeatured.js` what's in them, migration 20261231110000, `tools/casino/featured.sh`). The top of All: swipe, tap a picture for a closer look and another line from Picky, Buy, and at the end "Show me five more" until everything has been shown. A shelf or a search puts it away.

@@ -6,6 +6,7 @@
 //   node tools/casino/store.mjs go [--hold]    makes what's missing, publishes what changed, reads it all back from the shop, then
 //                                              opens the store (--hold: all but opening). Safe to run again: it picks up where it
 //                                              stopped. Tells nobody.
+//   node tools/casino/store.mjs pics [use]     our own photos, sharp, into img/store; `use` after they're pushed: the store and its ads show them
 //   node tools/casino/store.mjs check          asks the shop whether every item is still for sale; the store closes itself if not
 // EASY ON PRINTIFY (Charlie, 12-27: "Don't do anything that'll get us banned"): its API only, one call at a time with a pause between them.
 // No made-up orders, no carts, no checkouts, and none of its pages opened by a program: their terms (H.9.14) forbid robots on the website.
@@ -17,7 +18,7 @@
 // STORE_DB, STORE_ITEMS, PRINTIFY_API, PRINTIFY_TOKEN point it at a made-up shop (e2e/store.mjs).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
 
@@ -84,10 +85,22 @@ export const opensOn = vs => { const large = sized(vs) ? vs.filter(v => v.title.
 /** An item's page, from our store: with sizes, at the sizes and not at the top, where a phone shows Add to cart and no sizes. A link there can't pick the size or skip a step (12-27). */
 export const pageOf = (url, vs) => sized(vs) ? `${url}#:~:text=Size%20guide` : url;
 
-/** Our own photo of it ("pic" in items.json), on the shop's public shelf of uploads: put there once, named after what's in it. */
+/** Our own photo of it ("pic" in items.json), named after what's in it: ours on the site (`pics`), or else on the shop's public shelf of uploads,
+    put there once. That shelf shrinks a picture to 400 pixels after a while, too soft for a phone (12-27), so run `pics` for a new one. */
+const picOf = it => { const b = readFileSync(join(dirname(itemsFile), it.pic)); return { b, name: `${it.id}-${createHash('sha256').update(b).digest('hex').slice(0, 10)}${extname(it.pic)}` }; };
+const PICS = join(root, 'img/store'), SITE = 'https://cfb-pickem.github.io/Pickem/img/store/';
 let shelf; async function photo(it) {
-  const b = readFileSync(join(dirname(itemsFile), it.pic)), name = `${it.id}-${createHash('sha256').update(b).digest('hex').slice(0, 10)}${extname(it.pic)}`;
+  const { b, name } = picOf(it); if (existsSync(join(PICS, name))) return SITE + name;
   return ((await (shelf ||= all('/uploads.json'))).find(u => u.file_name === name) || await api('POST', '/uploads/images.json', { file_name: name, contents: b.toString('base64') })).preview_url;
+}
+/** The sharp ones. First run: into img/store, to commit and push. `use`, once they're on the site: the store's page and its ads show them. */
+async function pics(use) {
+  mkdirSync(PICS, { recursive: true }); const l = items.filter(i => i.pic).map(i => ({ id: i.id, name: picOf(i).name }));
+  if (!use) { for (const i of items.filter(x => x.pic)) { const f = join(PICS, picOf(i).name); if (!existsSync(f)) execFileSync('sips', ['-Z', '1200', '-s', 'format', 'jpeg', '-s', 'formatOptions', '82', join(dirname(itemsFile), i.pic), '--out', f], { stdio: 'ignore' }); }
+    for (const f of readdirSync(PICS)) if (!l.some(p => p.name === f)) rmSync(join(PICS, f)); say(`${l.length} pictures in img/store. Commit and push them, then: store.mjs pics use`); return; }
+  const there = (await Promise.all(l.map(async p => (await fetch(SITE + p.name, { method: 'HEAD' })).ok && p))).filter(Boolean); if (!there.length) stop('none of them is on the site yet');
+  sql(`update public.casino_store_items i set img = p.img from (values ${there.map(p => `(${q(p.id)}, ${q(SITE + p.name)})`).join(', ')}) p(id, img) where i.id = p.id and i.img <> p.img returning i.id`);
+  say(`${there.length} of ${l.length} on the site and in the store`);
 }
 
 async function product(shop, it, have, draft) {
@@ -183,8 +196,9 @@ async function go(hold) {
 
 const [cmd, ...rest] = process.argv.slice(2);
 if (import.meta.url === `file://${process.argv[1]}`) try {
-  if (['plan', 'load', 'go'].includes(cmd)) ({ about, items } = JSON.parse(readFileSync(itemsFile, 'utf8')));
+  if (['plan', 'load', 'go', 'pics'].includes(cmd)) ({ about, items } = JSON.parse(readFileSync(itemsFile, 'utf8')));
   if (cmd === 'plan') for (const it of items) { const a = art(it); say(`${it.name}  $${it.price}  ${it.art} ${a.w}x${a.h}${a.clear ? '' : ' NOT TRANSPARENT'}`); }
+  else if (cmd === 'pics') await pics(rest[0] === 'use');
   else if (cmd === 'load') await load(rest);
   else if (cmd === 'go') await go(rest[0] === '--hold');
   else if (cmd === 'check') {
@@ -192,5 +206,5 @@ if (import.meta.url === `file://${process.argv[1]}`) try {
     if (worst.length) { sql('select public.casino_store_shut() as x'); stop(`store closed: ${worst.map(b => b.why).join('. ')}`); }
     if (bad.length) sql(`delete from public.casino_store_items where id in (${bad.map(b => q(b.id))}) returning id`);
     say(bad.length ? `Taken out of the store: ${bad.map(b => b.why).join('. ')}` : 'Everything is for sale');
-  } else say(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 17).join('\n'));
+  } else say(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 18).join('\n'));
 } catch (e) { console.error(`Stopped: ${e.message}`); process.exitCode = 1; }
