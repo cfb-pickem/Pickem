@@ -1527,7 +1527,7 @@ Charlie, 12-27: "Don't do anything that'll get us banned from the site. I just w
 - **Kept:** one number per person per item (`casino_store_taps`), with a scramble instead of the person, a different one for every item. No list of what anybody did. The page gets an order, never numbers or names.
 - **By hand**, at once, no deploy: `featured.sh status`, `pin turf cap-30` (`pin` alone: none), `hide ID` / `show ID` (still for sale), `learn off` (just the starters), `forget TEAM`. To change the starters: `STARTERS`.
 - **Rules:** fun, not tricks: no countdowns, no "only 2 left", no made-up popularity, no pop-ups, nothing to spin or win. What Picky says is `SAYS`, 80 letters at most so a card never changes height.
-- Tests: `node --test tools/casino/featured.test.mjs`, `tools/casino/run.sh store_featured`, on a lite stack `e2e/featured.mjs local` (`--items` with the real rows).
+- Tests: `node --test tools/casino/featured.test.mjs`, `tools/casino/run.sh store_featured`, on a lite stack `e2e/featured.mjs local` (`--items` with the real rows); live, `e2e/featured-smoke.mjs prod` (throwaway players, forgets its own taps).
 
 **Printify's own page**, https://pickys-store.printify.me: the API can change words, prices and which picture leads (12-27: yes, `mockup-selection.json`, main one first). It can't take our photos, or change the order, theme, welcome text or footer:
 republishing keeps a product's place. Those are Charlie's, in the app: https://printify.com/app/storefront/collections, "All products", drag (help.printify.com, "How do I rearrange products in my Pop-Up store?"). Don't unpublish to reorder: it could change an item's address (not tried).
