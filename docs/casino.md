@@ -1478,8 +1478,8 @@ unless both were at one table at one time. And a 1,000 refill can't be compared 
 
 Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
 
-**Where it stands (12-27).** Finished: both games, the pass, the store page (new look 12-27, checked with all 62 items), the order connection, the print files, the command that opens it all. The Printify account is
-verified and all 62 items get to the card form (`go --hold`, 12-27 evening); nobody has paid for one yet. Waiting on Charlie: his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
+**Where it stands (12-27).** Finished: both games, the pass, the store page (new look 12-27, checked with all 68 items), the order connection, the print files, the command that opens it all. The Printify account is
+verified and all 68 items get to the card form (`go --hold`, 12-27 evening); nobody has paid for one yet. Waiting on Charlie: his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
 anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
 Checked 12-27 on the live site with throwaway players (`lounge-smoke.mjs prod`): an ordinary one sees and reaches nothing, one with a preview pass plays both games and the money adds up. One small Picky
 change (never counting a rocket in the air as "riding") waits for his next release; it only matters while somebody has a pass.
@@ -1504,6 +1504,8 @@ Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_ho
 - Big photos, two across on a phone, buttons that stay on screen (Shirts, Hats, Mugs, Stickers, Bowl hats; `store.html#mugs` works as a link) and a search. The whole card is the link to the item's own page there.
 - An item finds its shelf by its name (`SHELVES`; anything new and unknown gets "Everything else"), so a new row in `items.json` needs no change here. An odd number on a shelf makes the first one bigger instead of leaving a hole.
 - 12-27, evening: a quarter-zip (Shirts shelf) and a printed fake turf rug ("Everything else") went in, 64 items. Any item can have a `pic`, not only the caps: both of these show a closer picture here than on Printify's page. Printify opens an item on its first size, so set the usual one (`is_default` through the API, then publish).
+- Later that evening: the CFB Genius line (cap, shirt, crewneck, mug, sticker; each on its own shelf, all five by typing "genius") went in and the Loser Hat came off, 68 items.
+- **Taking an item off sale without deleting it** (12-27, the Loser Hat): PUT `{ "visible": false }` on the product, publish it again, and its page on Printify answers 404 within seconds. Take its row out of `items.json`, then `go --hold`. `visible: true` and publish undoes it.
 - The search reads the name, the color and `find` in `items.json` (sent to `casino_store_items.find`, migration 20261231090000): what he's wearing, then the town. The hats' names still say no bowl or sponsor, so "ReliaQuest" finds nothing and "Tampa" does; typing any other real bowl's name puts its hat first or second.
 - `view` in `items.json` names the picture that leads, on Printify's page too (`left` for the mugs, whose first one is the blank middle, `hanging-1` for the shirts). `go` sets it.
 
