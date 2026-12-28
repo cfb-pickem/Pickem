@@ -54,10 +54,10 @@ const answer = async (q, path, b) => {
   }
   if (x = p.match(/^\/products\/(\w+)/)) {
     const o = shop.products.find(z => z.id === x[1]);
-    if (m === 'PATCH') { const keep = b.groups.flatMap(g => g.mockup_ids); for (const i of o.images) i.is_selected_for_publishing = keep.includes(i.mockup_id); return {}; }
+    if (m === 'PATCH') { const keep = b.groups.flatMap(g => g.mockup_ids); for (const i of o.images) i.is_selected_for_publishing = keep.includes(i.mockup_id), i.is_default = i.mockup_id === keep[0]; return {}; }
     if (m === 'PUT' && b.description) o.description = b.description;
     if (m === 'PUT') for (const v of b.variants || []) Object.assign(o.variants.find(z => z.id === v.id), v);
-    if (/publish/.test(p) && !how.stuck) o.shown = Math.min(...o.variants.map(v => v.price)) / 100, o.external = { id: o.id, handle: `https://shop.example.test/${o.id}` };
+    if (/publish/.test(p) && !how.stuck) o.shown = Math.min(...o.variants.map(v => v.price)) / 100, o.external = { id: o.id, handle: `https://shop.example.test/${o.id}` }, o.lead = o.images.find(i => i.is_default).src;
     return o;
   }
   if (p.startsWith('/webhooks')) {
@@ -91,7 +91,7 @@ for (let i = 0; i < 100 && !await fetch(hook).then(() => true, () => false); i++
 const head = (w, h) => { const b = Buffer.alloc(33); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };
 for (const [f, w, h] of [['tee.png', 3000, 3400], ['mug.png', 1100, 1000], ['sticker.png', 1000, 1000], ['small.png', 300, 300]]) writeFileSync(join(dir, f), head(w, h));
 const list = [{ id: 'shirt', name: 'Made-up Shirt', blurb: "It's a shirt.", blueprint: 12, only: { color: '^Forest$', size: '^(S|M|L|XL|2XL|3XL)$' }, area: '^front$', art: 'tee.png', fit: [0.82, 0.8, 0.5, 0.42], price: 22, ship: 3.99 },
-  { id: 'mug', name: 'Made-up Mug', blurb: 'A mug.', blueprint: 68, only: { size: '^11', color: 'White' }, area: '^front$', art: 'mug.png', fit: [0.38, 0.86, [0.24, 0.76], 0.5], price: 15, ship: 6.69 },
+  { id: 'mug', name: 'Made-up Mug', blurb: 'A mug.', blueprint: 68, only: { size: '^11', color: 'White' }, area: '^front$', art: 'mug.png', fit: [0.38, 0.86, [0.24, 0.76], 0.5], view: 'left', price: 15, ship: 6.69 },
   { id: 'sticker', name: 'Made-up Sticker', blurb: 'A sticker.', blueprint: 400, only: { size: '^3"', color: 'White' }, area: '^front$', art: 'sticker.png', fit: [1, 1, 0.5, 0.5], price: 4, ship: 4.29 }].map(i => ({ ...i, provider: 99 }));
 const items = (l = list) => { writeFileSync(join(dir, 'items.json'), JSON.stringify({ about: 'Made up.', items: l })); return join(dir, 'items.json'); };
 items();
@@ -122,6 +122,8 @@ try {
   r = await run(['go']); ok(r.code === 0 && isOpen() && shop.products.length === many && shop.hooks.length === 4, 'go: open, still nothing twice');
   if (!process.env.STORE_ITEMS) { r = await run(['go'], list.map(i => i.id === 'mug' ? { ...i, price: 16, blurb: 'Another mug.' } : i)); items(); ok(r.code === 0 && sql("select price from casino_store_items where id = 'mug'") === '$16' && shop.products.some(o => o.description.startsWith('Another mug.')) && shop.products.length === many, `a new price and new words: on the shop's page and ours ${r.code ? r.t : ''}`); }
   ok(sql("select string_agg(id || ' ' || split_part(img, '=', 2), ', ' order by id) from casino_store_items where id in ('mug', 'shirt')") === 'mug left, shirt front', 'the mug shows the side with the art on it');
+  if (!process.env.STORE_ITEMS) ok(/left/.test(shop.products.find(o => o.title === 'Made-up Mug').lead) && shop.products.find(o => o.title === 'Made-up Mug').images.every(i => i.is_selected_for_publishing), 'on the shop\'s own page too, with the other views still there');
+  ok(sql("select find from casino_store_items where id = 'shirt'") === 'Forest', 'a color can be searched for');
   const tee = shop.products[0], p = t => tee.variants.find(v => t.test(v.title)).price; ok(p(/ S$/) === 2200 && p(/ 3XL$/) === 2500, 'the big sizes carry what they cost');
   ok(tee.print_areas.length === 1 && tee.print_areas[0].variant_ids.length === 6 && shop.products[1].print_areas[0].placeholders[0].images.length === 2, 'six shirts share a print, the mug has it on both sides');
   ok(shop.products.filter(p => p.blueprint_id === 1447).every(p => p.print_areas.every(z => z.placeholders.every(h => h.decoration_method === 'embroidery'))), 'a hat is stitched, not a heat transfer');
@@ -151,10 +153,10 @@ try {
     how.dead = true; r = await run(['check']); ok(r.code === 1 && sql('select store from casino_lounge_cfg') === 'f' && await inside(B), 'the checkout breaks: the store closes itself, the lounge stays open for who paid');
   }
   if (!process.env.STORE_ITEMS) {   // the caps: many, and none of them can shut the store
-    const capRow = (n, c) => ({ id: `cap-${n}`, name: `Made-up Cap ${n}`, blurb: 'A cap.', blueprint: 6967, provider: 491, only: { color: `^${c}$`, size: '^One size$' }, area: '^front_embroidery$', art: 'tee.png', pic: 'sticker.png', fit: [4 / 6, 0.8, 0.5, 0.5], price: 42, ship: 7.79 });
+    const capRow = (n, c) => ({ id: `cap-${n}`, name: `Made-up Cap ${n}`, blurb: 'A cap.', blueprint: 6967, provider: 491, only: { color: `^${c}$`, size: '^One size$' }, area: '^front_embroidery$', art: 'tee.png', pic: 'sticker.png', fit: [4 / 6, 0.8, 0.5, 0.5], find: `town${n}`, price: 42, ship: 7.79 });
     const more = [...list, capRow('01', 'Forest'), capRow('02', 'Black'), capRow('03', 'White'), { ...capRow('04', 'Red'), art: 'small.png' }], sold = () => sql('select string_agg(id, \' \' order by sort) from casino_store_items');
     how.dead = false; how.dearCap = 'Made-up Cap 02'; how.deadPage = 'Made-up Cap 03'; r = await run(['go'], more); how.dearCap = how.deadPage = null;
-    ok(r.code === 0 && isOpen() && sold() === 'shirt mug sticker cap-01' && /Cap 02 would leave/.test(r.t) && /Cap 03: the checkout never/.test(r.t) && /Cap 04: small.png is too small/.test(r.t), `one cap costs too much, one can't be bought, one has bad art: the store opens without them and says so ${r.t.trim().split('\n').slice(-3).join(' | ')}`);
+    ok(r.code === 0 && isOpen() && sold() === 'shirt mug sticker cap-01' && sql("select find from casino_store_items where id = 'cap-01'") === 'town01 Forest' && /Cap 02 would leave/.test(r.t) && /Cap 03: the checkout never/.test(r.t) && /Cap 04: small.png is too small/.test(r.t), `one cap costs too much, one can't be bought, one has bad art: the store opens without them and says so ${r.t.trim().split('\n').slice(-3).join(' | ')}`);
     shop.products = shop.products.filter(o => o.title !== 'Made-up Cap 02');
     r = await run(['load'], more.slice(0, -1)); ok(r.code === 0 && shop.products.length === 6 && new Set(shop.products.map(o => o.title)).size === 6, `load again, over three pages of products: six, nothing twice ${r.code ? r.t : ''}`);
     r = await run(['go'], more.slice(0, -1)); how.deadPage = 'Made-up Cap 01'; const c = await run(['check'], more); how.deadPage = null;

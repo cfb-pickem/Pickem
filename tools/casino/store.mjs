@@ -64,8 +64,11 @@ export function place(a, [fw, fh, x, y], W, H) {
 /** Left for the seller, in dollars, counting everything against us: 10.25% tax on making and mailing it, 2.9% + 30c for the card. */
 export const profit = (price, cost, ship) => price - cost - 0.1025 * (cost + ship) - 0.029 * (price + ship) - 0.3;
 
-/** The picture on our page: the shop's own first one, but for art on two sides (a mug) that one is the blank middle, so its left side. */
-export const pic = (it, images) => ([it.fit[2]].flat().length > 1 && images.find(i => /camera_label=left/.test(i.src)) || images.find(i => i.is_default) || images[0]).src;
+/** The pictures shown for an item, best one first: `view` in items.json names it (a mug's own first one is the blank middle). Null: they already are. */
+export function views(it, images) {
+  const shown = images.filter(i => i.is_selected_for_publishing), best = it.view && shown.find(i => i.src.includes(`camera_label=${it.view}`) && !i.is_default);
+  return best ? [best, ...shown.filter(i => i !== best)] : null;
+}
 
 /** Our own photo of it ("pic" in items.json), on the shop's public shelf of uploads: put there once, named after what's in it. */
 let shelf; async function photo(it) {
@@ -94,6 +97,8 @@ async function product(shop, it, have, draft) {
   const said = p.description === words; if (!said) await api('PUT', `/shops/${shop}/products/${p.id}.json`, { description: words });
   const front = cap(it) && p.images.find(i => i.is_default);   // the shop draws the caps' other views with nothing on them: only the front is shown
   if (front && p.images.some(i => i !== front && i.is_selected_for_publishing)) await api('PATCH', `/shops/${shop}/products/${p.id}/mockup-selection.json`, { groups: [{ variant_ids: front.variant_ids, mockup_ids: [front.mockup_id] }] });
+  const order = !draft && views(it, p.images);
+  if (order) { await api('PATCH', `/shops/${shop}/products/${p.id}/mockup-selection.json`, { groups: [{ variant_ids: order[0].variant_ids, mockup_ids: order.map(i => i.mockup_id) }] }); p = await api('GET', `/shops/${shop}/products/${p.id}.json`); }
   // big sizes cost more to make: they carry their own difference, to the dollar
   const on = p.variants.filter(v => v.is_enabled), least = Math.min(...on.map(v => v.cost));
   const variants = on.map(v => ({ id: v.id, price: it.price * 100 + Math.ceil((v.cost - least) / 100) * 100, is_enabled: true, cost: v.cost, title: v.title }));
@@ -105,14 +110,14 @@ async function product(shop, it, have, draft) {
   const out = p.variants.some(v => v.is_enabled && v.is_available === false);
   if (out) say(`  ${it.name}: some sizes are out of stock right now`);
   if (draft) return { it };
-  if (!priced || !said || !live()) {   // a new price or new words are on its page only once it's published again
+  if (!priced || !said || order || !live()) {   // a new price, new words or another first picture is on its page only once it's published again
     await api('POST', `/shops/${shop}/products/${p.id}/publish.json`, { title: true, description: true, images: true, variants: true, tags: true, keyFeatures: true, shipping_template: true })
       .catch(e => say(`  ${it.name}: ${e.message}`));
     for (let i = 0; i < 20 && !live(); i++) { await wait(E.STORE_DB ? 50 : 3000); p = await api('GET', `/shops/${shop}/products/${p.id}.json`); }
     if (!live()) return { it, stuck: true };
   }
   const max = Math.max(...variants.map(v => v.price)) / 100;
-  return { it, url: p.external.handle, variant: variants[0].id, product: p.id, img: it.pic ? await photo(it) : pic(it, p.images), price: max > it.price ? `$${it.price} to $${max}` : `$${it.price}` };
+  return { it, url: p.external.handle, variant: variants[0].id, product: p.id, img: it.pic ? await photo(it) : (p.images.find(i => i.is_default) || p.images[0]).src, find: [it.find, it.only.color?.replace(/[\^$]/g, '')].filter(Boolean).join(' '), price: max > it.price ? `$${it.price} to $${max}` : `$${it.price}` };
 }
 
 /** A buyer's own steps on a phone, up to the card form, for each item. Types nothing and pays nothing. What's wrong, or null. */
@@ -203,7 +208,7 @@ async function go(hold) {
   out.push(...bad.map(b => b.why)); const good = made.filter(m => !bad.some(b => b.id === m.it.id));
   say(`${good.length} items get to the card form`);
   if (out.length) say(`Left out of the store, run this again once fixed: ${out.join('. ')}`);
-  sql(`select public.casino_store_put(${q(JSON.stringify(good.map((m, i) => ({ id: m.it.id, sort: i, name: m.it.name, blurb: m.it.blurb, price: m.price, url: m.url, img: m.img }))))}::jsonb, ${!hold}) as x`);
+  sql(`select public.casino_store_put(${q(JSON.stringify(good.map((m, i) => ({ id: m.it.id, sort: i, name: m.it.name, blurb: m.it.blurb, price: m.price, url: m.url, img: m.img, find: m.find }))))}::jsonb, ${!hold}) as x`);
   say(hold ? 'Ready. Nothing is open: tools/casino/lounge.sh open' : "Picky's Store and the Members' Lounge are open. Nobody was told.");
 }
 

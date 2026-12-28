@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as D from '../../js/casino/dropLogic.js';
 import * as R from '../../js/casino/rocketLogic.js';
-import { place, profit } from './store.mjs';
+import { place, profit, views } from './store.mjs';
+import { shelfOf, find } from '../../js/storeFind.js';
 
 test('The Drop: every risk gives back 96%, and the page says so', () => {
   for (const [r] of D.RISKS) assert.ok(Math.abs(D.rtp(r) - 0.96) < 0.0002, `${r} ${D.rtp(r)}`);
@@ -33,9 +34,25 @@ test('the art fits its print area, and what is left counts every fee', () => {
   assert.ok(p.scale <= 0.82 && p.scale * 4500 * (3420 / 3000) <= 0.8 * 5400 + 1 && p.sharp > 0.6);
   assert.equal(profit(15, 6.44, 6.69).toFixed(2), '6.29');
 });
+test('the best picture goes first, the others stay, and nothing is asked twice', () => {
+  const at = (c, d) => ({ src: `x.jpg?camera_label=${c}`, is_default: d, is_selected_for_publishing: c !== 'hidden' }), l = [at('front', true), at('left', false), at('hidden', false)];
+  assert.deepEqual(views({ view: 'left' }, l), [l[1], l[0]]);
+  for (const v of ['front', 'hidden', 'nope', undefined]) assert.equal(views({ view: v }, l), null);
+});
+test('every item has a shelf, new ones too', () => {
+  const on = (id, name) => shelfOf({ id, name });
+  assert.deepEqual([on('a', 'Lord Shirt'), on('b', 'A Hoodie'), on('c', 'Never Crewneck'), on('d', 'Loser Hat'), on('cap-casino', 'Casino Cap'), on('cap-07', 'Spud Cap'), on('e', 'A Mug'), on('f', 'A Sticker'), on('g', 'Beach Towel')],
+    ['shirts', 'shirts', 'shirts', 'hats', 'hats', 'bowl', 'mugs', 'stickers', 'more']);
+});
+test('a search finds the hat somebody means first', () => {
+  const l = [['Fruit Slice Cap', 'citrus orange White'], ['Juggler Cap', 'orange miami Olive'], ['Jester Cap', 'new orleans beads'], ['Sweet Tooth Cap', 'sugar new orleans Navy'], ['Pastry Cap', 'tart breakfast'], ['Taco Cap', 'sun el paso'], ['House Shirt', 'Black']].map(([name, find]) => ({ name, find }));
+  const first = s => find(l, s).map(i => i.name.split(' ')[0]).join(' ');
+  assert.equal(first('Orange Bowl'), 'Juggler Fruit'); assert.equal(first('new orleans'), 'Jester Sweet'); assert.equal(first('sugar'), 'Sweet'); assert.equal(first('ta'), 'Taco Pastry');
+  assert.equal(first('the sun bowl'), 'Taco'); assert.equal(first('tarts'), 'Pastry'); assert.equal(first('zebra taco'), 'Taco'); assert.equal(first('black shirt'), 'House'); assert.equal(first('zebra'), ''); assert.equal(first('taco b'), 'Taco'); assert.equal(first('salute to miami orange'), 'Juggler Fruit'); assert.equal(first("Hous'e"), 'House'); assert.equal(find(l, 'bowl').length, 7); assert.equal(find(l, '!').length, 0);
+});
 test('nothing on the public site gives the lounge or the store away', () => {
   const page = readFileSync(new URL('../../store.html', import.meta.url), 'utf8').replace(/<style>[\s\S]*?<\/style>/, '').replace(/<!--[\s\S]*?-->/g, '');
   assert.ok(!/merch|picky's store|lounge|\$\d/i.test(page.replace(/<script[\s\S]*?<\/script>/g, '')), 'the empty page says nothing');
-  for (const f of ['store.html', 'js/store.js', 'js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js', 'js/casino/dropLogic.js', 'js/casino/rocketLogic.js'])
+  for (const f of ['store.html', 'js/store.js', 'js/storeFind.js', 'js/casino/lounge.js', 'js/casino/drop.js', 'js/casino/rocket.js', 'js/casino/dropLogic.js', 'js/casino/rocketLogic.js'])
     assert.ok(!readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').includes('\u2014'), `${f}: no em dash`);
 });

@@ -1478,8 +1478,8 @@ unless both were at one table at one time. And a 1,000 refill can't be compared 
 
 Charlie: merch that gets you into a room with special games, with no work for him per order. **Hidden and shut until a shop exists.** Nobody is told, by the page or by Picky, until he says so.
 
-**Where it stands (12-27).** Finished: both games, the pass, the store page, the order connection, the print files, the command that opens it all. The Printify account is
-verified and all 61 items get to the card form (`go --hold`, 12-27 evening); nobody has paid for one yet. Waiting on Charlie: his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
+**Where it stands (12-27).** Finished: both games, the pass, the store page (new look 12-27, checked with all 62 items), the order connection, the print files, the command that opens it all. The Printify account is
+verified and all 62 items get to the card form (`go --hold`, 12-27 evening); nobody has paid for one yet. Waiting on Charlie: his answer on the rules question. Not proven, because it can't be without a shop: a real paid order from a Pop-Up Store reaching us. Unpaid test orders are checked by `store.mjs go` before
 anything opens, and if a message never comes the buyer's order number at the lounge door makes the casino ask the shop itself.
 Checked 12-27 on the live site with throwaway players (`lounge-smoke.mjs prod`): an ordinary one sees and reaches nothing, one with a preview pass plays both games and the money adds up. One small Picky
 change (never counting a rocket in the air as "riding") waits for his next release; it only matters while somebody has a pass.
@@ -1500,6 +1500,15 @@ read back from the shop's own API, because a message is only a hint. Paid means 
 (`casino_lounge_claim`, through the casino's own door, ten tries a day). If the shop names no buyer email at all, its own 24-character order id is enough by itself: once, league members only, and `lounge.sh gift`/`end` settles a mix-up. One order, one pass, once, however often the message comes; a refund or a cancellation ends it for good. The buyer's address isn't kept, only a hash of the email.
 Another print service is one adapter: `casino_merch_get`, `_take`, `_sync`, `_hook`.
 
+**The store page** (`store.html`, `js/store.js`, `js/storeFind.js`; new look 12-27, Charlie: "way better and easier to see items"). This is the page the league gets; Printify's own shop page is only where a card's Buy opens that one item.
+- Big photos, two across on a phone, buttons that stay on screen (Shirts, Hats, Mugs, Stickers, Bowl hats; `store.html#mugs` works as a link) and a search. The whole card is the link to the item's own page there.
+- An item finds its shelf by its name (`SHELVES`; anything new and unknown gets "Everything else"), so a new row in `items.json` needs no change here. An odd number on a shelf makes the first one bigger instead of leaving a hole.
+- The search reads the name, the color and `find` in `items.json` (sent to `casino_store_items.find`, migration 20261231090000): what he's wearing, then the town. The hats' names still say no bowl or sponsor, so "ReliaQuest" finds nothing and "Tampa" does; typing any other real bowl's name puts its hat first or second.
+- `view` in `items.json` names the picture that leads, on Printify's page too (`left` for the mugs, whose first one is the blank middle, `hanging-1` for the shirts). `go` sets it.
+
+**Printify's own page**, https://pickys-store.printify.me: the API can change words, prices and which picture leads (12-27: yes, `mockup-selection.json`, main one first). It can't take our photos, or change the order, theme, welcome text or footer:
+republishing keeps a product's place. Those are Charlie's, in the app: https://printify.com/app/storefront/collections, "All products", drag (help.printify.com, "How do I rearrange products in my Pop-Up store?"). Don't unpublish to reorder: it could change an item's address (not tried).
+
 **The store** is a Printify Pop-Up Store: no monthly fee, takes the cards at its own checkout, prints, ships, answers support, pays out monthly. `store.html` lists what `casino_store()` says, and goes home when it says nothing;
 the menu link shows only when `casino_status()` has `store`. Names, words and prices are in `~/picky-merch/print/items.json` (not here: this repo is public).
 
@@ -1511,7 +1520,7 @@ the menu link shows only when `casino_status()` has `store`. Names, words and pr
    the store and the lounge. Any step fails: it says which and everything stays shut. Run it again after fixing; nothing is made twice.
    Before there's a Pop-Up Store, `store.mjs load [ID ...]` makes the products and stops (Printify won't connect a Pop-Up Store until the account has one product). `go` finds them by name and makes no second one.
    **The caps** (ids `cap-...`, 48 of them on 12-27) are many and alike, so none of them can hold up the store: one that can't be made, priced or bought is left out by name, `check` takes a broken one out instead
-   of closing, and `store.html` gives them their own shelf at the end, two across on a phone. An item with a `pic` shows that photo on our page (put on the shop's public uploads by itself); Printify's own page shows its
+   of closing, and `store.html` gives the 46 bowl hats their own shelf at the end. An item with a `pic` shows that photo on our page (put on the shop's public uploads by itself); Printify's own page shows its
    drawing of the cap, front view only. New words in `items.json` reach products already made on the next `load` or `go`; new art doesn't.
 3. `node tools/casino/store.mjs check` any time: closes the store if something can't be bought. A few that fail get another try, one at a time, so a busy Mac doesn't close it. The key lasts a year.
 
