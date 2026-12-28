@@ -1658,7 +1658,7 @@ async def bowl_quiz_dm(handle: str, q: str, chat_id: str) -> dict | None:
 
 
 async def promo_optout_dm(handle: str, q: str, chat_id: str) -> dict | None:
-    """A mapped member's whole DM is "stop promos" / "no more offers" (or "start promos"): Picky's casino promo DMs
+    """A mapped member's whole DM is "stop" / "unsubscribe" / "stop promos" (or "start promos"): Picky's casino promo DMs
     (casino_promos.py) stop / start for them, answered in code before raw mode, the router or any model. Anything else
     / any error -> None (the normal DM pipeline)."""
     team = group_outbox.member_handles().get(group_outbox.norm_handle(handle))

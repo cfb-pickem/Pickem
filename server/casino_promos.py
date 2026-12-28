@@ -32,9 +32,9 @@ One run (LaunchAgent com.pickem.casino-promos: weekdays 18:30 CT, Sat/Sun 10:30 
   Dry run (config "dry_run", default true until `casino_promos.py live`): step 7 is casino_promo_preview (issue +
   validate, all rolled back) and post_dm(dry_run=True): nothing is written, nobody is texted.
 
-Opt-out: "stop promos" / "no more offers" DMed to Picky (group_chat.answer -> optout_reply, in code, before any
-model) writes the team to casino_promos_optout.json and the DB; "start promos" undoes it. The casino page has the
-same switch in the Offers box.
+Opt-out: "stop" / "unsubscribe" / "stop promos" / "no more offers", the whole DM to Picky (group_chat.answer ->
+optout_reply, in code, before any model) writes the team to casino_promos_optout.json and the DB; "start promos"
+undoes it. The casino page has the same switch in the Offers box.
 
 Private files (/Users/Agent/cfb-pickem-private): casino_promos_config.json, CASINO_PROMOS_PAUSE,
 casino_promos_state.json, casino_promos_optout.json, casino_promos.jsonl (one row per decision).
@@ -959,21 +959,22 @@ _OPT_IN = re.compile(r"(?:please\s+)?(?:start|resume|turn on|send me|opt in(?: t
                      r"(?: again)?(?: please)?", re.I)
 
 
-# the whole DM is just "unsubscribe" (TG 12-27, 83 min after an offer: the model said there's no such button)
-_UNSUB = re.compile(r"(?:please\s+)?(?:unsubscribe(?: me)?|opt(?: me)? out)(?: please)?", re.I)
+# the whole DM is just "unsubscribe" (TG 12-27, 83 min after an offer: the model said there's no such button) or "stop"
+# (Charlie 12-28); either word inside a longer sentence is banter and goes to the model
+_UNSUB = re.compile(r"(?:please,? )?(?:stop|unsubscribe(?: me)?|opt(?: me)? out)(?:,? please)?", re.I)
 
 
 def optout_reply(team: str | None, text: str, dry: bool = False) -> str | None:
-    """A member's whole DM is "stop promos" / "no more offers" / "unsubscribe" (or "start promos"): flip their opt-out
-    (`dry`: test traffic, the reply only), return Picky's reply. Anything else (or an unmapped sender) -> None, and the DM goes down the normal pipeline."""
+    """A member's whole DM is "stop promos" / "no more offers" / "unsubscribe" / "stop" (or "start promos"): flip their
+    opt-out (`dry`: test traffic, the reply only), return Picky's reply. Anything else (or an unmapped sender) -> None, and the DM goes down the normal pipeline."""
     if not team:
         return None
-    q = re.sub(r"[\s.!?,'\"]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
+    q = re.sub(r"^[\s'\"“‘]+|[\s.!?,'\"…”’]+$", "", re.sub(r"\s+", " ", text or ""))
     q = re.sub(r"^(?:picky[,:]?\s+)", "", q, flags=re.I)
     if _OPT_OUT.fullmatch(q) or _UNSUB.fullmatch(q):
         if not dry:
             set_optout(team, True)
-        return ("Done. No more casino offers from me. Text 'start promos' if you miss me."
+        return ("Done, no more casino offers from me. Text 'start promos' if you miss me."
                 + (" Anything past that is up to the commissioner." if _UNSUB.fullmatch(q) else ""))
     if _OPT_IN.fullmatch(q):
         if not dry:

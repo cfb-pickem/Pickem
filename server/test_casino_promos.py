@@ -629,10 +629,14 @@ def test_optout_parser():
             assert P.optout_reply("Team 1", q), q
             assert "Team 1" in P.optouts()
             P.set_optout("Team 1", False)
-        for q in ("stop", "stop it", "no more", "can you stop promos for brian", "what promos do I have", "offers?",
-                  "stop picking against me"):
+        for q in ("stop it", "no more", "can you stop promos for brian", "what promos do I have", "offers?",
+                  "stop picking against me", "stop roasting me", "don't stop", "please don't stop", "stop lol", "stop. you're killing me",
+                  "never stop", "full stop", "nonstop", "why did you stop?", "stop please I'm begging", "how do I unsubscribe",
+                  "unsubscribe from espn", "I'd unsubscribe from the Big Ten"):
             assert P.optout_reply("Team 1", q) is None, q
-        for q in ("Unsubscribe", "unsubscribe me please", "opt out"):  # TG 12-27: told there's no such button
+        for q in ("Unsubscribe", "unsubscribe me please", "opt out",  # TG 12-27: told there's no such button
+                  "stop", "Stop", "STOP!!", "stop.", "please stop", "Please, stop.", "stop, please", "Picky, stop", "\u201cStop\u201d",
+                  "stop\u2026", " stop ", "UNSUBSCRIBE.", "unsubscribe, please!", "'unsubscribe'"):  # Charlie 12-28: both work alone
             assert P.optout_reply("Team 1", q, dry=True) and "Team 1" not in P.optouts(), "a test request flips nothing"
             assert "commissioner" in P.optout_reply("Team 1", q) and "Team 1" in P.optouts(), q
             P.set_optout("Team 1", False)

@@ -615,7 +615,7 @@ Charlie, 2026-12-12: casino-style promos, picked by code, sent by Picky, automat
   rules in every room. Test: `tools/casino/run.sh wager_takeback`.
 - **Not spammy**: 2 per player per rolling week, 48 h apart, no open offer, not within 3 h of their last bet,
   only in their usual part of the day (unless lapsed), at most 5 DMs a run, group_outbox quiet hours, DMs only
-  (`PICKY_CASINO_GROUP_POSTS` stays off). "stop promos" / "no more offers" DMed to Picky opts out
+  (`PICKY_CASINO_GROUP_POSTS` stays off). A DM to Picky that is only "stop" or "unsubscribe" (or "stop promos" / "no more offers") opts out
   (`group_chat.promo_optout_dm`, in code before any model; "start promos" undoes it); the page's Offers box
   has the same switch (`casino_offer_optout`).
 - **No Claude**: no LLM in the loop; `post_dm` never runs the Opus coach (only `post()` does). `test_casino_promos.py`
