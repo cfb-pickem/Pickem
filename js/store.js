@@ -14,7 +14,7 @@ const item = (i, n) => { const on = shelfOf(i), bowl = on === 'bowl', sized = i.
       <span class="st-pic"><img src="${esc(i.img)}" alt="" width="800" height="800" decoding="async"${n < 4 ? '' : ' loading="lazy"'}></span>
       <span class="st-name">${esc(bowl ? i.name.replace(/ Performance Cap$/, '') : i.name)}</span>${bowl ? '' : `<span class="st-blurb">${esc(i.blurb)}</span>`}
       <span class="st-row"><span class="st-price">${esc(i.price)}</span><span class="st-buy">${buy}</span></span></a></li>`; };
-const NOTE = { shirts: 'They open on a large. Tap your size, then Add to cart.',
+const NOTE = { shirts: 'They open on a large. Tap your size, and your color if it comes in more than one, then Add to cart.',
   bowl: "One for every bowl: search the town or what he's wearing. All one Imperial cap, stitched on the front, with an adjustable strap. The page you buy it on shows a flat drawing, so go by the photo here." };
 const shelf = (key, title, list) => `<section aria-label="${title}"><h2 class="st-head">${title}</h2>${NOTE[key] ? `<p class="st-q">${NOTE[key]}</p>` : ''}<ul class="st-grid" data-testid="store-shelf-${key}">${list.map(item).join('')}</ul></section>`;
 
