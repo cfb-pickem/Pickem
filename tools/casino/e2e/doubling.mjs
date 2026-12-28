@@ -36,8 +36,8 @@ ok(/"live"/.test(put('o', { scene: 'double', minutes: 15, badge_hours: 0, told: 
 await spin(); await page.locator('.cv-cine[data-scene="eye"]').waitFor({ timeout: 20000 }); await page.waitForTimeout(700); await shot(page, 'out-eye-390');
 await T('backroom').waitFor({ timeout: 20000 }); await page.waitForTimeout(800); await shot(page, 'out-390');
 ok((await T('backroom-why').innerText()) === OUT.why && /^(14:5\d|15:00)$/.test(await T('backroom-clock').innerText()) && bal() === was, `out: why, ${await T('backroom-clock').innerText()}, no chips`);
-ok(await fits(page, 'backroom-out'), 'the way out is on the screen'); await T('backroom-out').tap(); await page.waitForTimeout(600); await shot(page, 'out-lobby-390');
-ok(/Back at the tables in 15 min/.test(await page.locator('body').innerText()), 'and when he can play again');
+ok(await fits(page, 'backroom-out'), 'the way out is on the screen'); await T('backroom-out').tap(); await page.waitForTimeout(400); const back = await page.locator('body').innerText(); await shot(page, 'out-lobby-390');
+ok(/Back at the tables in 15 min/.test(back), 'and when he can play again');
 ok((await rpcAs(cfg, s, 'casino_backroom')).watched.length === 0, 'no tag on the Leaderboard');
 sql(`select casino_case_undo(${col('o', 'id')})`); await spin(); await page.waitForTimeout(4500); ok(rounds() === 3, 'undone: he plays');
 // between bets it comes by itself; a small phone and a wide screen

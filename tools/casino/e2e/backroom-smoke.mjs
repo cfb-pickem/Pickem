@@ -35,8 +35,16 @@ try {
     ok((await page.getByTestId('backroom-why').innerText()) === told.why && /^(9:|10:)/.test(await page.getByTestId('backroom-clock').innerText()), 'the stool, why, and the clock');
     await page.getByTestId('backroom-out').click(); ok(/Back at the tables in 10 min/.test(await spin()), 'out in the lobby, still no bets');
     await sql(`select casino_case_undo(${c.id})`); ok((await spin()) === 'played', 'undone: he plays');
+    // the warning about doubling, when that switch is on: it waits at the next bet, and tapped away he plays on
+    if ((await sql('select doubling from casino_security_cfg'))[0].doubling) {
+      const w = (await sql(`select casino_case_open('${JSON.stringify({ key: `${key}-w`, uid: u.id, rule: 'double', want: 'auto', scene: 'warn', told: { why: 'Picky saw that.' }, evidence: { test: true }, test: true })}'::jsonb) c`))[0].c;
+      ok(w.status === 'live' && /Picky stopped that bet/.test(await spin()), 'a warning: the next bet waits');
+      await page.getByTestId('warning').waitFor({ timeout: 100000 }); await page.waitForTimeout(700); if (SHOTS) await page.screenshot({ path: `${SHOTS}/live-warning.png` });
+      await page.getByTestId('warning-ok').click(); await page.locator('.cv-cine').waitFor({ state: 'detached', timeout: 20000 });
+      ok((await spin()) === 'played', 'read: he plays on');
+    }
     ok(!page._errors.length, `page errors: ${page._errors.join(' | ')}`);
   }
 } catch (e) { ok(false, String(e?.message || e)); } finally { console.log(await cleanup(cfg)); await b.close(); }
-ok((await sql("select count(*)::int n from casino_cases where rule = 'smoke'"))[0].n === 0, 'nothing left behind');
+ok((await sql("select count(*)::int n from casino_cases where key like 'smoke-%'"))[0].n === 0, 'nothing left behind');
 process.exit(bad ? 1 : 0);
