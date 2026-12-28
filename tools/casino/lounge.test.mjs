@@ -49,8 +49,8 @@ test('something with sizes opens at them, on a large; one size opens as it is', 
 });
 test('every item has a shelf, new ones too', () => {
   const on = (id, name) => shelfOf({ id, name });
-  assert.deepEqual([on('a', 'Lord Shirt'), on('b', 'A Hoodie'), on('c', 'Never Crewneck'), on('d', 'Loser Hat'), on('cap-casino', 'Casino Cap'), on('cap-07', 'Spud Cap'), on('e', 'A Mug'), on('f', 'A Sticker'), on('g', 'Beach Towel'), on('h', 'Clubhouse Quarter-Zip')],
-    ['shirts', 'shirts', 'shirts', 'hats', 'hats', 'bowl', 'mugs', 'stickers', 'more', 'shirts']);
+  assert.deepEqual([on('a', 'Lord Shirt'), on('b', 'A Hoodie'), on('c', 'Never Crewneck'), on('d', 'Loser Hat'), on('cap-casino', 'Casino Cap'), on('cap-07', 'Spud Cap'), on('e', 'A Mug'), on('f', 'A Sticker'), on('g', 'Beach Towel'), on('h', 'Clubhouse Quarter-Zip'), on('tk-x', 'Bumper Sticker')],
+    ['shirts', 'shirts', 'shirts', 'hats', 'hats', 'bowl', 'mugs', 'stickers', 'more', 'shirts', 'trinkets']);
 });
 test('a search finds the hat somebody means first', () => {
   const l = [['Fruit Slice Cap', 'citrus orange White'], ['Juggler Cap', 'orange miami Olive'], ['Jester Cap', 'new orleans beads'], ['Sweet Tooth Cap', 'sugar new orleans Navy'], ['Pastry Cap', 'tart breakfast'], ['Taco Cap', 'sun el paso'], ['House Shirt', 'Black']].map(([name, find]) => ({ name, find }));

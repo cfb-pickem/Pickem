@@ -1,10 +1,12 @@
 // js/storeFind.js: which shelf an item is on and what a search finds. No page needed (tools/casino/lounge.test.mjs).
 
-/** Key, the word on its button, its heading, and what goes there: the first one that fits. The bowl hats go by id (cap-01 and up). */
+/** Key, the word on its button, its heading, and what goes there: the first one that fits. The bowl hats go by id (cap-01 and up),
+    and so do the trinkets (tk-...), or the bumper sticker would be over with the stickers. */
 export const SHELVES = [
   ['shirts', 'Shirts', 'Shirts and hoodies', i => /shirt|hoodie|crewneck|quarter-zip/i.test(i.name)],
   ['hats', 'Hats', 'Hats', i => !/^cap-\d/.test(i.id) && /\b(hat|cap)\b/i.test(i.name)],
   ['mugs', 'Mugs', 'Mugs', i => /\bmug\b/i.test(i.name)],
+  ['trinkets', 'Trinkets', 'Trinkets', i => /^tk-/.test(i.id)],
   ['stickers', 'Stickers', 'Stickers', i => /sticker/i.test(i.name)],
   ['more', 'More', 'Everything else', i => !/^cap-\d/.test(i.id)],
   ['bowl', 'Bowl hats', 'Bowl hats', () => true]];

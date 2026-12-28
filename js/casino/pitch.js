@@ -100,7 +100,7 @@ export function showPitch({ item: i, preview }, why, casino) {
     for (const [k, v] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-labelledby', 'cpt-h'], ['aria-describedby', 'cpt-w']]) el.setAttribute(k, v);
     el.innerHTML = `<p class="cpt-from">${preview ? "Picky's Store. A preview: only you see this." : "An ad from Picky's Store"}</p>
       ${document.body.classList.contains('cz-evil-lock') ? '<p class="cpt-evil" data-testid="casino-pitch-evil">Part of your punishment: an ad every 5 minutes.</p>' : ''}
-      <a class="cpt-pic${/^cap-/.test(i.id) ? ' cpt-cap' : ''}${/^(stickers|more)$/.test(shelfOf(i)) ? ' cpt-fit' : ''}" ${link} tabindex="-1" aria-hidden="true"><img src="${esc(i.img)}" alt=""></a>
+      <a class="cpt-pic${/^cap-/.test(i.id) ? ' cpt-cap' : ''}${/^(trinkets|stickers|more)$/.test(shelfOf(i)) ? ' cpt-fit' : ''}" ${link} tabindex="-1" aria-hidden="true"><img src="${esc(i.img)}" alt=""></a>
       <div class="cpt-say">${PICKY}<h2 id="cpt-h">${esc(line(i, why))}</h2></div>
       <p class="cpt-what" id="cpt-w"><span>${esc(i.name)}</span><b>${esc(i.price)}</b></p>
       <div class="cpt-do"><button type="button" data-testid="casino-pitch-skip">Nah, I'm good</button><a ${link} aria-label="Buy: ${esc(i.name)}, ${esc(i.price)}" data-testid="casino-pitch-buy">Buy</a></div>

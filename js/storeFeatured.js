@@ -44,6 +44,7 @@ const SAYS = {
   shirts: ['Slimming. On me, anyway.', "Wear it Saturday. By Sunday it's evidence.", 'It goes with everything except winning.', "I'd wear it, but I don't have shoulders."],
   hats: ['Covers the part of your head that made those picks.', "Pull it down low. Nobody has to know it's you.", 'It fits. Everything fits. I am mostly head.'],
   mugs: ['Holds coffee. Also holds tears, about eleven ounces.', "Two hands. You're shaky after last week.", 'Fill it, sit down, and think about what you did.'],
+  trinkets: ['Small, cheap and always underfoot. We get along.', "It's a knickknack. You've bought worse at three in the morning.", 'Every desk needs one thing that judges you.'],
   stickers: ['Put it on the laptop. Let the office find out.', "Cheapest thing here. I didn't say you were cheap.", 'It sticks to things. Unlike your lead.'],
   more: ["You don't need it. That was never the question.", "Ask at home first. Or don't, and act surprised when it comes."],
   bowl: ["That's me, dressed for work.", 'I sat for this portrait. Nineteen minutes. No snacks.', "One bowl, one hat. I don't make the rules. I do make the hats."],
