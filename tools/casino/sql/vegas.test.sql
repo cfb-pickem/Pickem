@@ -94,16 +94,16 @@ select pg_temp.check(public.casino_vip_seen(1)->'diamond'->'vip'->'kick' @> '{"u
 reset role;
 select pg_temp.check(pg_temp.jackpot('22222222-2222-2222-2222-222222222222') = -5000 + 25000, 'no boost after the kick');
 
--- RE-ENTRY: climbing back over 100,000 is a new invite and a new 50,000.
+-- RE-ENTRY: climbing back over 100,000 is a new invite, without a second 50,000 (vegas_gift.test.sql).
 update public.casino_wallets set balance = 120000 where user_id = '22222222-2222-2222-2222-222222222222';
 select pg_temp.check((pg_temp.vip('22222222-2222-2222-2222-222222222222')).status = 'invited'
                      and (pg_temp.vip('22222222-2222-2222-2222-222222222222')).invite_no = 2, 're-invited');
 set role authenticated;
 select casino_test.as_user('22222222-2222-2222-2222-222222222222');
-select pg_temp.check((public.casino_vip_accept()->>'balance')::bigint = 170000, 'another 50,000 on the second accept');
-select pg_temp.check(pg_temp.err('public.casino_vip_accept()') like '%no invitation%', 'second invite pays once too');
+select pg_temp.check((public.casino_vip_accept()->>'balance')::bigint = 120000, 'no 50,000 on the second accept');
+select pg_temp.check(pg_temp.err('public.casino_vip_accept()') like '%no invitation%', 'the second invite is used up too');
 reset role;
-select pg_temp.check((select count(*) from public.casino_ledger where note ? 'vegas_gift') = 2, 'two gifts, two invites');
+select pg_temp.check((select count(*) from public.casino_ledger where note ? 'vegas_gift') = 1, 'one gift, two invites');
 -- Not now: dipping under 100k while only invited quietly withdraws it (no kick).
 update public.casino_wallets set balance = 50000 where user_id = '44444444-4444-4444-4444-444444444444';
 update public.casino_wallets set balance = 100000 where user_id = '44444444-4444-4444-4444-444444444444';

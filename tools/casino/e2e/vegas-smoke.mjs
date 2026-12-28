@@ -4,7 +4,7 @@
 //
 // One fixture user: 120,000 (service key) -> invited -> accept (+50,000, Vegas room,
 // Players Club) -> 40,000 -> thrown out -> throw-out seen -> back to the regular
-// casino. No heist here (prod's roll is real). The user is removed afterwards.
+// casino -> 100,001 -> Las Vegas again, and no second 50,000 (once a player, ever). No heist here (prod's roll is real). The user is removed afterwards.
 import { config, makeUser, cleanup, session, rpcAs, log } from './lib.mjs';
 
 const argv = process.argv.slice(2);
@@ -44,6 +44,11 @@ try {
   must(!v.kick.unseen && v.kick.curb, 'throw-out seen, curb next');
   v = (await rpcAs(cfg, S, 'casino_vip_back')).diamond.vip;
   must(!v.kick.curb, 'back to the regular casino');
+  await setBalance(A.id, 100001);
+  v = (await rpcAs(cfg, S, 'casino_status')).diamond.vip;
+  must(v.status === 'invited' && v.paid === true, 'invited again, no gift promised: ' + JSON.stringify(v).slice(0, 160));
+  const two = await rpcAs(cfg, S, 'casino_vip_accept');
+  must(two.balance === 100001 && two.diamond.room === 'vegas' && two.diamond.vip.trips === 2, 'second trip, no gift: ' + JSON.stringify(two).slice(0, 200));
   let rig = ''; try { await rpcAs(cfg, S, 'casino_rob_resolve', { p_uid: A.id, p_roll: 0 }); } catch (e) { rig = String(e); }
   must(/permission denied|not find|42501|PGRST202/i.test(rig), 'no rigged roll from a session: ' + rig);
   ok = true;

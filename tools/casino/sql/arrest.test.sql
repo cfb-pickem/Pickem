@@ -119,7 +119,7 @@ update public.casino_arrests set evil_only = false where key = 'k-evil';
 select public.casino_apply(:B, 'test', -60000, null); select public.casino_vip_sync(:B);
 select public.casino_apply(:B, 'test', 60000, null); select public.casino_vip_sync(:B);
 set role authenticated;
-select pg_temp.check(public.casino_vip_accept() @> '{"balance": 170000}', 'Las Vegas and the gift again');
+select pg_temp.check(public.casino_vip_accept() @> '{"balance": 170000}', 'Las Vegas, and the gift he never had');
 select pg_temp.check((select v->>'status' = 'vegas' and not (v->>'evil_only')::boolean from (select public.casino_status()->'diamond'->'vip' v) x), 'back in Vegas');
 reset role;
 

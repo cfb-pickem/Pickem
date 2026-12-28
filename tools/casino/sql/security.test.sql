@@ -134,21 +134,6 @@ begin
   perform pg_temp.check(not public.casino_security_shuffle(t.id), 'once');
 end $$;
 
--- THE VEGAS GIFT, once in so many days, off as shipped
-select pg_temp.check((select gift_days from public.casino_security_cfg) is null, 'off');
-update public.casino_wallets set balance = 200000 where user_id = :B;
-select casino_test.as_user(:B);
-select public.casino_vip_accept(); select pg_temp.check(pg_temp.bal(:B) = 250000, 'the gift');
-update public.casino_wallets set balance = 5000 where user_id = :B; update public.casino_wallets set balance = 100000 where user_id = :B;
-select public.casino_vip_accept(); select pg_temp.check(pg_temp.bal(:B) = 150000, 'and again: as always while it is off');
-update public.casino_security_cfg set gift_days = 7;
-update public.casino_wallets set balance = 5000 where user_id = :B; update public.casino_wallets set balance = 100000 where user_id = :B;
-select pg_temp.check((select status = 'invited' and paid_invite = invite_no from public.casino_vip where user_id = :B), 'on: the invitation says no gift');
-select public.casino_vip_accept(); select pg_temp.check(pg_temp.bal(:B) = 100000 and (select status from public.casino_vip where user_id = :B) = 'vegas', 'in, without one');
-update public.casino_ledger set created_at = created_at - interval '8 days' where user_id = :B and game = 'vegas';
-update public.casino_wallets set balance = 5000 where user_id = :B; update public.casino_wallets set balance = 100000 where user_id = :B;
-select public.casino_vip_accept(); select pg_temp.check(pg_temp.bal(:B) = 150000, 'a week later: a gift again');
-
 -- THE SWITCH FOR THE WHOLE THING, and who may call what
 update public.casino_security_cfg set detect = false;
 select pg_temp.check(pg_temp.open('off', :L) ? 'off' and not public.casino_security_feed('{}') ? 'results', 'off: nothing read, nothing written');

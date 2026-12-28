@@ -2,7 +2,7 @@
 // EVIL PICKY'S CASINO (Charlie, 2026-12-12).
 //
 // The server owns every rule (migration 20261212130000_casino_vegas.sql): the
-// invite when a wallet crosses 100,000, the 50,000 gift (once per invite), the
+// invite when a wallet crosses 100,000, the 50,000 gift (once a player, ever), the
 // Vegas room (+2% on wins, Evil -2%), the kick-out under 100,000, the Players
 // Clubs' automatic 1,000 reloads, and the heist's roll (drawn in Postgres; the
 // odds are a house secret and never reach the page). This module is the show:
@@ -35,8 +35,8 @@ export const VEGAS_ROOMS = ['vegas', 'evil'];
 export const INVITE_TEXT = (gift, pct) => `You have been invited on an all-inclusive trip to Picky's Casino in Las Vegas. `
   + `As a token of our gratitude for your loyalty, we would like to offer you ${fmt(gift)} Picky Bucks `
   + `and a ${pct}% boost on every casino game while you are our guest. Would you like to accept?`;
-// The gift already paid for this invitation (Picky's apology tops the wallet up
-// instead): the same card without the money it won't pay.
+// They already had the gift (it's once a player, ever), or Picky's apology topped the
+// wallet up instead: the same card without the money it won't pay.
 export const INVITE_TEXT_PAID = pct => `You have been invited on an all-inclusive trip to Picky's Casino in Las Vegas. `
   + `As our guest you get a ${pct}% boost on every casino game. Would you like to accept?`;
 export const KICK_TEXT = "Security has informed us that you are no longer welcome at Picky's Casino Las Vegas.";

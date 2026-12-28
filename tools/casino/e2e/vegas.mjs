@@ -199,16 +199,18 @@ try {
     must(!(await page.getByTestId('casino-broke').isVisible()), 'no statement for a member');
   });
 
-  await step('back over 100,000: a new invite and another 50,000', async () => {
+  await step('back over 100,000: a new invite and the trip, no second 50,000 and none promised', async () => {
     bal(130000);
     await settle();
     await page.getByTestId('casino-vip-invite').waitFor({ timeout: 45000 });
+    must(!/50,000/.test(await page.getByTestId('casino-vip-invite').textContent()), 'the card promises no gift');
+    await wait(700); await shot(page, 'vegas-18b-invite-again');
     await page.getByTestId('casino-vip-accept').click();
     await page.getByTestId('casino-cine-skip').waitFor({ state: 'visible', timeout: 45000 });   // seen before: skippable
     await page.getByTestId('casino-cine-skip').click();
     await page.getByTestId('casino-cine-picker').getByRole('button', { name: 'Slots' }).click();
     await page.locator('body.cz-vegas').waitFor({ timeout: 45000 });
-    must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 180000, 'second gift');
+    must(Number(psql(`select balance from casino_wallets where user_id = '${A.id}'`)) === 130000, 'no second gift');
   });
 
   await step('the heist wins: getaway, then straight into Evil Picky\'s Casino', async () => {

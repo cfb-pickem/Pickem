@@ -483,8 +483,13 @@ All knobs live in `casino_vip_cfg()` (create or replace it to change one): `at` 
   out; losing it does once the hand settles. `casino_vip_sync(uid)` runs from deferred constraint triggers on
   `casino_wallets`, `casino_seats` and `casino_rounds` (end of each transaction) and moves `casino_vip.status`:
   none/out → invited at 100,000; invited → none below it; vegas/evil → out below it (kick_no + 1, room back to main). It never raises (a warning instead), so a VIP hiccup can't break a bet.
-- `casino_vip_accept()` pays the gift once per invitation (`paid_invite`), opens the Vegas room, and makes the
-  player a Players Club member for life. Re-crossing after a kick-out is a new invitation and a new gift.
+- `casino_vip_accept()` opens the Vegas room, makes the player a Players Club member for life, and pays the gift **once a
+  player, ever** (`casino_vip.gift_at`; Charlie, 2026-12-27, migration 20261231130000). Re-crossing after a kick-out is a new
+  invitation, the trip and the room, without the gift: the trigger `casino_vip_gift_limit` marks that invitation as paid
+  (`paid_invite`), and the card then doesn't mention the money. It used to pay every time, which could be farmed by dipping
+  just under 100,000 and climbing back. Everybody with a gift in the ledger was marked when it went live. Test: `tools/casino/run.sh vegas_gift`.
+  Nothing else pays for crossing a line: the $10 Million and $100 Million Clubs pay no chips for getting in, the margin hand and
+  the bailout only come at true zero, and a heist risks everything in the wallet.
 - Room odds fold into the Diamond bonus (`casino_diamond_bonus`): tier pct + room pct (Vegas 5→7, 10→12; Evil
   5→3, 10→8, none → -2), on net winnings only, clamped so a win never pays back less than its stake.
 - Players Clubs: at exactly 0 with nothing riding, a member gets 1,000 automatically (`game='broke'`, note
@@ -1677,9 +1682,8 @@ again; a rule that sees three players in a day stops itself. Test players ("zz")
 **Switches:** `tools/casino/security.sh detect-off` (nothing is looked at, and nothing from meanwhile is judged later), `punish-off` (cases are only written
 down, every time-out and tag ends at once), `status`, `show <case>`.
 
-**The Vegas gift, waiting on Charlie.** The trip's 50,000 is paid on every new trip, so going broke in Vegas and climbing back over 100,000 collects it
-again; some players do it dozens of times a day. The posted rules allow it, so nobody is in trouble. `security.sh gift 7` makes it once a week (the
-invitation then comes without the gift and says so); `security.sh gift off` is how it is now.
+**The Vegas gift** used to be paid on every new trip and was collected over and over. Since 12-27 it's once a player (Las Vegas, above), so there's
+nothing left to limit: `security.sh gift` is gone and `casino_security_cfg.gift_days` isn't read any more.
 
 **Tests:** `tools/casino/run.sh security`, `e2e/backroom.mjs` (local), and in the private folder `test_rules.py` (a staged cheat and an honest lookalike per rule),
 `test_desk.sh <stack port>` (the whole round on a local copy), `dryrun.py` (all of history, and the desk started cold at 59 moments of it), `replay_live.py` (the live
@@ -1780,7 +1784,7 @@ noisy (one or two of Supabase's own bursts of 800 to 1,900 fall in each), so tak
 **Not finished, or worth knowing**
 - Nobody has tried the new race on a real iPhone or listened to the sounds by ear. The real page holds 55 to 60 frames a second on a PC's built-in graphics chip, and one frame takes under 2 ms to draw in Safari's engine on a Mac.
 - No footage of a post parade, the bugler, an odds board or the roses could be watched; those parts are from written descriptions.
-- Old things seen on the way and left alone: Picky Vegas's 50,000 gift comes again each time somebody climbs back over 100,000; the racing "leave" and bet type buttons are a little small for thumbs.
+- Old things seen on the way and left alone (the Vegas gift that came again on every climb is fixed, 12-27): the racing "leave" and bet type buttons are a little small for thumbs.
 - Football's database was already using its disk faster than it refills before tonight (about 2.5 million uses of its savings left at midnight, down from 4.4 at 2 PM); the uptime watchdog texts if it runs low.
 - Nothing was announced to the group.
 

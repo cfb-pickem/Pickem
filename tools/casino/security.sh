@@ -6,7 +6,6 @@
 #   tools/casino/security.sh undo <case>             the time-out and the badge end now, and any chips it took come back
 #   tools/casino/security.sh detect-on | detect-off  looking for cheats at all
 #   tools/casino/security.sh punish-on | punish-off  punishing by itself. Off: cases are only written down, and every time-out and badge ends at once
-#   tools/casino/security.sh gift <days> | gift off  the Vegas trip's 50,000 at most once in so many days (off: every trip, as always)
 # SECURITY_DB=postgres://... runs it on another database (tests).
 set -euo pipefail
 HOME_REF=$(jq -r .ref ~/cfb-pickem-private/casino_home.json 2> /dev/null || true)   # the casino's own database, when it lives there (home.sh)
@@ -18,8 +17,8 @@ run() {
     supabase db query --remote${HOME_REF:+=$HOME_REF} --yes -o table -f "$f" < /dev/null
   rm -f "$f"
 }
-num() { [[ "${1:-}" =~ ^[0-9]+$ ]] || { sed -n '2,10p' "$0"; exit 1; }; }
-cfg() { run "update public.casino_security_cfg set $1, updated_at = now() where id returning detect, punish, punish_since, gift_days"; }
+num() { [[ "${1:-}" =~ ^[0-9]+$ ]] || { sed -n '2,9p' "$0"; exit 1; }; }
+cfg() { run "update public.casino_security_cfg set $1, updated_at = now() where id returning detect, punish, punish_since"; }
 case "${1:-status}" in
   yes) num "${2:-}"; run "select public.casino_case_decide($2, true)" ;;
   no) num "${2:-}"; run "select public.casino_case_decide($2, false)" ;;
@@ -30,9 +29,8 @@ case "${1:-status}" in
   # only for what happens from now on: nobody is ever punished for something from before
   punish-on) cfg "punish_since = case when punish then punish_since else now() end, punish = true" ;;
   punish-off) cfg "punish = false" ;;
-  gift) [[ "${2:-}" == off ]] && { cfg "gift_days = null"; exit 0; }; num "${2:-}"; cfg "gift_days = $2" ;;
-  status) run "select detect, punish, punish_since at time zone 'America/Chicago' as punish_since, coalesce(gift_days::text || ' days', 'every trip') as vegas_gift from public.casino_security_cfg"
+  status) run "select detect, punish, punish_since at time zone 'America/Chicago' as punish_since from public.casino_security_cfg"
     run "select id, name, rule, status, to_char(created_at at time zone 'America/Chicago', 'Mon DD HH12:MI AM') as at, minutes, take, taken from public.casino_cases order by id desc limit 20"
     [[ -n "${SECURITY_DB:-}" ]] || python3 -I -c "import os,time; print('the desk last looked', round((time.time() - os.path.getmtime(os.path.expanduser('~/cfb-pickem-private/casino-security/state/state.json'))) / 60), 'min ago')" 2> /dev/null || echo "the desk has not looked yet" ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
 esac
