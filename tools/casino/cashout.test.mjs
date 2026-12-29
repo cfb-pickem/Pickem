@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ladder, between, worth } from './sportslive/cashlogic.mjs';
-import { price, near, held_ } from './sportslive/cash.mjs';
+import { cash, price, near, held_ } from './sportslive/cash.mjs';
 
 const T = 1e12, q = (bid, ask, at = T) => ({ bid, ask, at }), O = { wide: 0.05, err: 0.02 };
 const S = (line, bid, ask, at) => ({ kind: 'spread', line, q: q(bid, ask, at) }), M = (bid, ask, at) => ({ kind: 'ml', line: null, q: q(bid, ask, at) }), U = (line, bid, ask, at) => ({ kind: 'total', line, q: q(bid, ask, at) });
@@ -97,4 +97,17 @@ test('only the lines that matter are read', () => {
   assert.deepEqual(near(lad, want({ m: 'spread', p: 'away', l: 7.5 }), false).map(m => m.line), [-7.5, -3.5, null]);
   assert.deepEqual(near(lad, want({ m: 'spread', p: 'away', l: -7.5 }), true).map(m => m.line), [-7.5, -3.5, null]);
   assert.deepEqual(near(lad, want({ m: 'total', p: 'over', l: 44 }), false).map(m => m.kind), ['total']);
+});
+test('the loop prices an open ticket, round after round, somebody on the tab or not', async t => {
+  t.mock.method(globalThis, 'setTimeout', f => setImmediate(f));
+  for (const here of [true, false]) {
+    const pushes = [], logs = [], line = want({ start: new Date(Date.now() + 3600000).toISOString() });
+    await cash({
+      get: async (u, { body }) => body.map(b => ({ asset_id: b.token_id, timestamp: String(Date.now()), bids: [{ price: '0.60', size: '5000' }], asks: [{ price: '0.61', size: '5000' }] })),
+      quiet: (k, p) => p, log: (...a) => logs.push(a), games: new Map(), states: new Map(), found: new Map([['1', { home_id: 'H', markets: mk }]]), held: { games: [] }, pmScores: new Map(),
+      push: async p => { pushes.push(p.rows); return { want: [line], asks: 0, near: here }; }, rounds: 3,
+    });
+    assert.deepEqual(logs, []);
+    assert.deepEqual(pushes.map(r => r.map(x => x.win)), [[], [0.6], [0.6]]);
+  }
 });

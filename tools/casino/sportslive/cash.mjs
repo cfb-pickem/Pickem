@@ -74,7 +74,7 @@ export async function cash({ get, quiet, log, games, states, found, held, pmScor
       }
     } catch (e) { log('cash out', e.message); }
     // nobody on the Sports tab: often enough that a cash out asked for the moment somebody opens it still makes its 45 seconds
-    const near = held.near !== false, fast = busy && (asks > 0 ? ASKED_MS : near && LIVE_MS);
-    await new Promise(r => setTimeout(r, fast ? nextRound(fast, t) : toMark(!near ? AWAY_MS : want.length ? PRE_MS : NONE_MS)));
+    const here = held.near !== false, fast = busy && (asks > 0 ? ASKED_MS : here && LIVE_MS);
+    await new Promise(r => setTimeout(r, fast ? nextRound(fast, t) : toMark(!here ? AWAY_MS : want.length ? PRE_MS : NONE_MS)));
   }
 }
