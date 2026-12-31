@@ -9,8 +9,10 @@ Checks, in order:
   2. Picky's GUI session exists (a loginwindow owned by `picky`). macOS
      auto-logs in only Agent, so after a reboot picky's session is gone. First
      fix (lock_login, since 2026-12-05): lockscreen/login.sh, run inside
-     Terminal.app (Agent's Accessibility grant), fast-user-switches from Agent's
-     locked console to picky: AX-press "show all users" -> "User: Picky", then
+     Terminal.app (Agent's Accessibility grant), locks the screen if a restart
+     left it unlocked and nobody has touched the Mac for 5 min (someone using it
+     = wait for the next pass, doesn't count as a try), then fast-user-switches
+     from Agent's locked console to picky: AX-press "show all users" -> "User: Picky", then
      types the keychain password. Every pass, capped at LOGIN_MAX per outage.
      Fallback: once `picky` is in the
      com.apple.access_screensharing ACL (a one-time setting: enable Screen
@@ -84,6 +86,7 @@ TELL_CHARLIE = 6 * 3600   # session still down this long with no automated recov
 FIX_COOLDOWN = 1800    # s between automated session-fix jobs (don't spawn opus every pass)
 FIX_MAX_JOBS = 3       # cap automated fix jobs per outage; after that wait for the Charlie text
 LOGIN_MAX = 6          # lock-screen fast-user-switch login attempts per outage (one per pass)
+LOGIN_IN_USE = 17      # login.sh: the screen is unlocked and someone is at it
 LOGIN_SCRIPT = Path(__file__).resolve().parent / "lockscreen" / "login.sh"
 LOGIN_DIR = Path.home() / "Library/Caches/picky-lockscreen"
 # claude -p fix job: a full agent that logs picky in (Screen Sharing loopback virtual session, which needs
@@ -365,9 +368,14 @@ def spawn_fix_job(state: dict) -> None:
     log(f"spawned claude -p session fix job pid={proc.pid} (log {FIX_LOG})")
 
 
-def lock_login() -> None:
+def lock_login() -> bool:
     """Run lockscreen/login.sh inside Terminal.app (the only process holding Agent's Accessibility grant) and
-    wait for it. Its exit code + last line land in the watchdog log."""
+    wait for it. Its exit code + last line land in the watchdog log. False = someone is using the Mac, so nothing
+    was tried: that's asked here first, because opening Terminal would already take the keyboard from them."""
+    pre = sh("/bin/zsh", str(LOGIN_SCRIPT), "--dry-run")
+    if pre.returncode == LOGIN_IN_USE:
+        log(f"lock_login waiting: {pre.stdout.strip()}")
+        return False
     LOGIN_DIR.mkdir(parents=True, exist_ok=True)
     done, out, cmd = LOGIN_DIR / "login.done", LOGIN_DIR / "login.out", LOGIN_DIR / "login.command"
     done.unlink(missing_ok=True)
@@ -383,6 +391,7 @@ def lock_login() -> None:
     rc = done.read_text().strip() if done.exists() else "timeout"
     last = (out.read_text(errors="replace").strip().splitlines() or [""])[-1] if out.exists() else ""
     log(f"lock_login rc={rc} {last}")
+    return rc != str(LOGIN_IN_USE)
 
 
 def kick_agent(label: str) -> None:
@@ -436,7 +445,8 @@ def main(argv: list[str]) -> int:
         elif a == "kick_watcher":
             kick_watcher()
         elif a == "lock_login":
-            lock_login()
+            if not lock_login():
+                new["logins"] -= 1  # nobody's session was touched, so it doesn't use up a try
         elif a == "fix_delegate":
             spawn_fix_job(new)
         elif a.startswith("alert:"):
