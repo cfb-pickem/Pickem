@@ -399,6 +399,25 @@ def test_canary_pauses_and_alerts_once():
         P.rpc = real
 
 
+def test_alert_loads_the_real_senders_shape():
+    """uptime.py has dataclasses, which need the module in sys.modules while it loads (12-31: the alert crashed the run)."""
+    setup_private()
+    fake = Path(TMP) / "fake_uptime.py"
+    fake.write_text("from __future__ import annotations\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Svc:\n"
+                    "    name: str\n\n\nSENT = []\n\n\ndef send_text(text):\n    SENT.append(text)\n    return True\n")
+    real, quiet = P.UPTIME, os.environ.pop("PICKY_PROMO_NO_ALERT")
+    P.UPTIME = fake
+    try:
+        st = {}
+        assert P.alert("hi", "k", st) and "k" in st["alerts"]
+        assert not P.alert("hi", "k", st)
+        assert sys.modules["uptime_for_promos"].SENT == ["hi"]
+    finally:
+        P.UPTIME = real
+        os.environ["PICKY_PROMO_NO_ALERT"] = quiet
+        sys.modules.pop("uptime_for_promos", None)
+
+
 # ------------------------------------------------------------------------------------------- big loss -> bounce-back
 def ledger(balances, end, uid="u1", start_id=1000, step_min=2, game="blackjack"):
     """casino_ledger rows walking a wallet through `balances` (the first is the starting balance), the last row at `end`."""

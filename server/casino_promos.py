@@ -616,6 +616,7 @@ def alert(text: str, key: str, st: dict, dry: bool = False) -> bool:
     import importlib.util
     spec = importlib.util.spec_from_file_location("uptime_for_promos", str(UPTIME))
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod   # its dataclasses look themselves up there
     spec.loader.exec_module(mod)
     ok = bool(mod.send_text(text))
     log("alert", key=key, text=text, ok=ok)
