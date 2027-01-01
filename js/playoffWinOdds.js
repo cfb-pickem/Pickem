@@ -40,7 +40,7 @@
 // refresh does not wobble the %.
 
 import { isLive, makeCoverOdds } from './coverOdds.js';
-import { kickoffMs } from './kickoff.js';
+import { kickoffMs, waitingForRealKick } from './kickoff.js';
 import { sameTeam, escapeHtml } from './utils.js';
 import { measureAgreement } from './playoffOdds.js';
 
@@ -82,7 +82,7 @@ function hashSeed(parts) {
 /** Has the site revealed this game's picks? Playoff and tiebreaker picks show at their own kickoff; no kickoff on file = hidden. */
 export function picksRevealed(game, now = Date.now()) {
   const ts = kickoffMs(game);
-  return ts != null && now >= ts;
+  return ts != null && now >= ts && !waitingForRealKick(game, now);
 }
 
 /** P(home covers the league line): settled, live, or from the betting line. */

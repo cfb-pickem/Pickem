@@ -809,7 +809,7 @@
     import { initMascots } from './js/mascots.js';
     import { supabase } from './js/supabaseClient.js';
     import { escapeHtml, getTeamColor } from './js/utils.js';
-    import { ctToEpochMs, isWeekLocked, isGameLocked as gameLocked } from './js/kickoff.js';
+    import { ctToEpochMs, isWeekLocked, isGameLocked as gameLocked, REAL_KICK_GAMES } from './js/kickoff.js';
     import { loadTrainingData, modelFor, fieldRead } from './js/scoutData.js';
     import { pickTally, onSlate, plural } from './js/pickSave.js';
 
@@ -990,7 +990,29 @@
     // Per-game lock. Playoff games and regular-season tiebreakers each lock at
     // their own kickoff (picks_open_for_game); regular picks follow the week gate.
     function isGameLocked(g){
-      return gameLocked(g);
+      return gameLocked(g) && !heldOpen.has(Number(g.game_id));
+    }
+
+    // A game that locks at its real kickoff (REAL_KICK_GAMES): from a minute
+    // before its scheduled start, ask the database whether picks are still open. No
+    // answer = locked, and the database refuses a late save either way.
+    const heldOpen = new Set();
+    async function checkRealKick(){
+      for (const g of getAllGames()) {
+        const id = Number(g.game_id);
+        if (!REAL_KICK_GAMES.has(id) || !gameLocked(g, Date.now() + 60_000) || g.winner) continue;
+        const was = heldOpen.has(id);
+        let open = false;
+        try {
+          const { data } = await supabase.rpc('picks_open_for_game', { p_game_id: id });
+          open = data === true;
+        } catch (_) { /* locked */ }
+        if (open === was) continue;
+        if (open) heldOpen.add(id); else heldOpen.delete(id);
+        applyPerGameLocks();
+        refreshSaveState();
+        paintPickClock();
+      }
     }
 
     // Regular season: is any tiebreaker still before its own kickoff?
@@ -1098,6 +1120,8 @@
           text = `Next game locks in ${untilWords(kickOf(next) - now)}: ${next.away} @ ${next.home}`
                + ` · You've picked ${n}/${open.length} open game${open.length === 1 ? '' : 's'}`;
         }
+        const held = getAllGames().find(g => heldOpen.has(Number(g.game_id)));
+        if (held) text = `${held.away} @ ${held.home} is still open: it locks when it kicks off`;
       } else if (selectedTeamId != null && !isPlayoffMode && regularGames.length) {
         if (!isLocked && earliestKickoff != null && earliestKickoff > now) {
           const n = regularGames.filter(hasSavedPick).length;
@@ -1568,6 +1592,7 @@
         await logosReady;
         await loadPlayoffGames();
         await loadExistingPicksForVisibleGames();
+        await checkRealKick();
         overlayDraft();
         paintSlotsState();
         applyPerGameLocks();
@@ -1578,6 +1603,7 @@
           applyPerGameLocks();
           refreshSaveState();
         }, 60_000);
+        setInterval(checkRealKick, 10_000);
         startPickClock();
 
         return;
