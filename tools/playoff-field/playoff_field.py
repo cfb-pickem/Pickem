@@ -29,7 +29,6 @@ import datetime as dt
 import itertools
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -285,7 +284,7 @@ def alert_charlie(st: dict, key: str, text: str) -> None:
 
 
 def unload() -> None:
-    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+    pl.unload_agent(LABEL)
 
 
 def compose(f: dict) -> tuple[dict, str | None]:

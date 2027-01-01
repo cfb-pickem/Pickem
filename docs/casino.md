@@ -1824,6 +1824,9 @@ grows with the number of API calls, whatever they do. So:
 - **Any live connection from a casino page (Realtime: who's here, a shared table) costs it too**: Supabase then holds three database connections
   and asks the database for something every 2 seconds until the last page leaves. That's the `floor` switch below.
 - Watchdog: uptime service `database-disk`.
+- **A restart of the Mac can bring finished jobs back** (found 12-31): `launchctl bootout` only lasts until the next restart. The three playoff text jobs, done since Dec 5, came back on 12-30
+  at 8:25 PM and read every game, team and pick each minute, day and night. A job that's done now also turns itself off (`unload_agent()` in `tools/playoff-lines/playoff_lines.py`). To see who
+  asks: the Management API's `analytics/endpoints/logs` (`source = 'edge_logs'`, by path and user agent).
 
 ## Switches for each part (2026-12-25, migration 20261225200000, `tools/casino/games.sh`)
 

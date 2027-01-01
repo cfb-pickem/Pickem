@@ -31,7 +31,6 @@ import math
 import os
 import re
 import statistics
-import subprocess
 import sys
 from pathlib import Path
 
@@ -155,7 +154,7 @@ def log(msg: str) -> None:
 
 def unload(why: str) -> None:
     log(f"{why}; unloading the LaunchAgent")
-    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+    pl.unload_agent(LABEL)
 
 
 def parse_fake(argv: list[str]) -> dict | None:

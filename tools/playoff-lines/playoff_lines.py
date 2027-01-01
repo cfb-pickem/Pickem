@@ -659,6 +659,15 @@ def send(png: Path, text: str, st: dict, dry: bool, to_group: bool = True) -> di
     return res | {"files": files}
 
 
+def unload_agent(label: str) -> None:
+    """Stop a finished LaunchAgent for good. bootout alone lasts until the next restart: on 2026-12-30 the Mac restarted
+    and three jobs done since Dec 5 came back and read the league's database every minute.
+    Next season: launchctl enable gui/$UID/<label>, then launchctl bootstrap gui/$UID <plist>."""
+    service = f"gui/{os.getuid()}/{label}"
+    subprocess.run(["launchctl", "disable", service], capture_output=True)
+    subprocess.run(["launchctl", "bootout", service], capture_output=True)  # last: it ends this process
+
+
 def run(dry: bool = False, now: dt.datetime | None = None) -> int:
     now = now or dt.datetime.now(CT)
     db = DB()
@@ -675,7 +684,7 @@ def run(dry: bool = False, now: dt.datetime | None = None) -> int:
     last_kick = max(dt.datetime.fromisoformat(g["kick"]) for g in d["games"])
     if now > last_kick + dt.timedelta(hours=18):  # a postponed or never-graded game must not keep this running
         log(f"week {d['week']} still not settled 18 h after the last kickoff; unloading the LaunchAgent")
-        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+        unload_agent(LABEL)
         return 0
     finals = [g for g in d["games"] if g["final"]]
     if "posted" not in st:  # first run of the week: no retro posts for games already final
@@ -719,7 +728,7 @@ def run(dry: bool = False, now: dt.datetime | None = None) -> int:
     save_state(sp, st)
     if st.get("done"):
         log("every pool game posted; unloading the LaunchAgent")
-        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+        unload_agent(LABEL)
     return 0
 
 

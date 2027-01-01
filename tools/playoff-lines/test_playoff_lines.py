@@ -83,3 +83,10 @@ def test_group_only_no_dm_copy():  # Charlie 2026-12-05: no DM copies
     assert set(both) == {"group", "text"} and set(dm_only) == {"text"}
     assert "401869534" in pl.GROUP_SKIP  # UCLA at Indiana, the 12-05 night game: no group post
     assert not {"401858318", "401869545"} & pl.GROUP_SKIP  # Miami and Georgia finals still post to the group
+
+
+def test_a_finished_job_stays_off_after_a_restart(monkeypatch):
+    calls = []
+    monkeypatch.setattr(pl.subprocess, "run", lambda cmd, **k: calls.append(cmd[1]))
+    pl.unload_agent("com.pickem.test")
+    assert calls == ["disable", "bootout"]
