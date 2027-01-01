@@ -3,12 +3,18 @@
 -- included, even when nothing had changed: 0.45 s a call and 80% of everything the database logged to disk.
 -- Now one checksum per table says whether anything changed, and only a changed table is compared and written.
 -- Same tables, same moments: nothing reaches the casino later than before.
+-- And the schools' names and logos go along, before the picks: a pick has to name a school in logos, the casino's copy of it
+-- was empty, and from 12-30 7:03 PM CT it turned away every message because of one new pick. Football sent everything again each time.
+-- Run on BOTH databases, the casino's first.
 -- Undo: tools/casino/mirror-undo.sql (the function as it was; the extra column stays, unused).
 
 begin;
 set local lock_timeout = '5s';
 alter table public.casino_mirror_state add column if not exists digest text;
 update public.casino_mirror_state set digest = null where digest is not null;
+
+create or replace function public.casino_mirror_tables() returns text[] language sql immutable as
+$$ select array['logos', 'teams', 'all_games', 'playoffs', 'playoff_autopilot', 'reveal_overrides', 'bowlmania_games', 'casino_bowl_now', 'picks'] $$;
 
 create or replace function public.casino_mirror_tick() returns text
 language plpgsql security definer set search_path = public as $$

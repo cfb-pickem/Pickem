@@ -1,4 +1,5 @@
 -- Undoes supabase/migrations/20270101010000_casino_mirror_light.sql: casino_mirror_tick() exactly as in 20261225210000.
+-- casino_mirror_tables() keeps logos on purpose: without them the casino turns every new pick away.
 create or replace function public.casino_mirror_tick() returns text
 language plpgsql security definer set search_path = public as $$
 declare h casino_home; t text; pk text; now_sums jsonb; was jsonb; ch jsonb; gone jsonb; msg jsonb := '{}'; last text;
