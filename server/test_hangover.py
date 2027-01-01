@@ -126,7 +126,12 @@ t = humanize.texts(["Bowl trivia: who won the 1985 Rose Bowl?", "A) UCLA B) Iowa
 check("outbox post: only the first text touched", t[1] == "A) UCLA B) Iowa" and t[0] != "Bowl trivia: who won the 1985 Rose Bowl?", t)
 check("outbox holiday post untouched", humanize.texts(["morning."], "outbox:holiday") == ["morning."])
 H.FLAG_FILE.unlink()
-check("humanize.reply unchanged off the day", humanize.reply("Georgia is -6.5.", "dm") == "Georgia is -6.5.")
+real_active = H.active
+for day, same in ((dt.datetime(2026, 12, 20, 12, tzinfo=CT), True), (NYD, False)):  # not today's date
+    H.active = lambda now=None, day=day: real_active(now or day)
+    check(f"humanize.reply on {day:%b %d}: {'unchanged' if same else 'hungover'}",
+          (humanize.reply("Georgia is -6.5.", "dm") == "Georgia is -6.5.") is same)
+H.active = real_active
 
 # --- holiday posts ------------------------------------------------------------------------------------------------
 nye, nyd = HP.POSTS

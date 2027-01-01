@@ -356,9 +356,10 @@ def _group(text, team="TG", dm=False, test=False, chat_id="league-guid", extra=N
 
     async def brain(draft, **k):
         return "Clemson -3.5, I like Clemson.", None
-    tok = gc.TEST_REQ.set(test)
-    try:
-        with patch.object(gc.VIEWER, "session", nothing), patch.object(gc.VIEWER, "member_session", jwt), \
+    tok, season = gc.TEST_REQ.set(test), B.season_bowls
+    try:  # the day before the Pop-Tarts Bowl, whatever today is
+        with patch.object(B, "season_bowls", lambda now=None, games=None: season(now or at("2026-12-28 12:00"), games)), \
+                patch.object(gc.VIEWER, "session", nothing), patch.object(gc.VIEWER, "member_session", jwt), \
                 patch.object(gc.VIEWER, "sender", return_value=gc.Sender(handle="+1", team=team, user_id="u")), \
                 patch.object(gc, "save_turn", nothing), patch.object(gc, "load_history", return_value=[]), \
                 patch.object(gc, "THREAD_RULES", False), patch.object(gc, "coach_on", lambda *a: False), \
