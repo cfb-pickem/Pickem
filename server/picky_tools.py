@@ -25,6 +25,7 @@ import time
 import bowlmania
 import casino
 import close_cover
+import real_kick
 
 TB_ORDER = ("1) conference championship game wins (tiebreaker picks right), 2) Army v Navy, 3) chips in The Pit, "
             "4) Celebration Bowl, 5) win % over last 8 decided picks, 6) coin flip")
@@ -123,12 +124,19 @@ def _cover(line, ap, hp, away, home) -> dict | None:
 
 
 def _kicked(D, g) -> bool:
+    if _waiting(D, g):
+        return False
     if (g.get("status") or "").lower() not in ("", "scheduled", "pre"):
         return True
     try:
         return dt.datetime.fromisoformat(str(g.get("start")).replace("Z", "")) <= _now(D)
     except ValueError:
         return False
+
+
+def _waiting(D, g) -> bool:
+    """A game that locks at its real kickoff, past its scheduled start and not locked yet (real_kick.py)."""
+    return real_kick.waiting(g.get("id"), g.get("start"), "final" if g.get("winner") else g.get("status"), _now(D))
 
 
 def _revealed(D) -> dict[str, list[dict]]:
@@ -1167,7 +1175,8 @@ def _board_line(D, g: dict) -> str:
         s += (" | picks: " + "; ".join(f"{p}: {_names(ts)} ({len(ts)})" for p, ts in sides.items())) if sides else \
             " | no picks visible"
     else:
-        s += " | picks hidden until kickoff"
+        s += " | picks hidden until kickoff" + (", which hasn't been confirmed yet: don't say this game is locked"
+                                                if _waiting(D, g) else "")
     return s
 
 

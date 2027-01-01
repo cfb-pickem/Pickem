@@ -123,6 +123,7 @@ import picky_zh  # noqa: E402
 import picky_reveal  # noqa: E402  (Picky's own sides stay hidden in the group till the picks lock at kickoff)
 import status_ask  # noqa: E402  ("has Clam submitted yet?": nobody else's status before the picks show)
 import rare_bits  # noqa: E402
+import real_kick  # noqa: E402
 import router  # noqa: E402
 import playoff_race  # noqa: E402
 
@@ -1754,6 +1755,10 @@ async def _answer(handle: str, text: str, chat_id: str = "", dm: bool = False,
         if quiz_chat(mode, g, chat_id) and bowl_quiz.late_pending(s.team, q):  # the armed late-answer line (12-19):
             log.info("late trivia answer from %s: the quiz tick posts the line", s.team)  # the tick posts it, no reply
             return {"reply": None, "image": None, "mode": mode, "lane": "trivia_late"}
+        held = None if route.lane in ("jailbreak", "ignore") or g else await asyncio.to_thread(real_kick.answer, q)
+        if held:  # 'can I still change my Texas pick' between its scheduled start and its real kickoff
+            await save_turn(key, q_hist, held, who, lane="real_kick")
+            return {"reply": held, "image": None, "mode": mode, "lane": "real_kick"}
         quiz = bowl_quiz_reply(q, route, mode, g, chat_id)
         if quiz:  # '@Picky bowl trivia?' = a live question (or which one is open); '@Picky B' while one is open = a receipt
             await save_turn(key, q_hist, quiz, who, lane="bowl_quiz")

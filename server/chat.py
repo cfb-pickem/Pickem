@@ -62,6 +62,7 @@ import season  # offseason rider in _system_tail (zero maintenance)
 import matchup_guard
 import news
 import rare_bits
+import real_kick
 import pick_strategy
 import slate_cards
 import units
@@ -1021,6 +1022,9 @@ def _now_ct_naive() -> dt.datetime:
 def _game_is_locked(game: dict, now_ct_naive: dt.datetime) -> bool:
     """A game is 'locked' once kickoff has passed or the game has ended.
     Matches the SQL picks_open_for_game() semantics, flipped."""
+    if real_kick.waiting(game.get("GameId"), game.get("Start (CT)"), "final" if game.get("winner") else game.get("Status"),
+                         now_ct_naive):
+        return False  # a game that locks at its real kickoff: the database says it's still open (or doesn't answer)
     if game.get("Status") in ("final", "in_progress", "in", "live"):
         return True
     start = game.get("Start (CT)")
@@ -1055,7 +1059,7 @@ def week_locked(ctx: dict) -> bool:
     if not week_locks_together(ctx.get("current_week")):
         return False
     now = _now_ct_naive()
-    return any(g.get("winner") or _game_is_locked({"Status": g.get("status"), "Start (CT)": g.get("start")}, now)
+    return any(g.get("winner") or _game_is_locked({"GameId": g.get("id"), "Status": g.get("status"), "Start (CT)": g.get("start")}, now)
                for g in ctx.get("games_this_week") or [])
 
 
@@ -2119,6 +2123,8 @@ def render_context(ctx: dict, parts: bool = False):
         L.append("PICKS ARE LOCKED for this week" + (f" (they locked at the first kickoff, {_kickoff(min(starts))})"
                                                     if starts else "")
                  + ". Nobody can change or flip a pick now.")
+    if held := real_kick.note(games, _now_ct_naive()):
+        L.append(held)
     cf = _cfbd_index()
     for i, g in enumerate(games, 1):
         away, home = g["away"], g["home"]
@@ -2481,7 +2487,7 @@ def summarize_picky_player(data: dict, current_week, now_ct: dt.datetime) -> dic
     RPC, so the kickoff filter is applied here regardless of who asks."""
     picks = data.get("picks") or []
     shown = [p for p in picks
-             if _game_is_locked({"Status": p.get("status"), "Start (CT)": p.get("start")}, now_ct)]
+             if _game_is_locked({"GameId": p.get("game_id"), "Status": p.get("status"), "Start (CT)": p.get("start")}, now_ct)]
     graded = [p for p in shown if p.get("winner") and not p.get("tiebreaker")
               and int(p.get("week") or 0) <= 15]
 
@@ -4771,7 +4777,7 @@ def analysis_games(ctx: dict, question: str) -> list[dict]:
         return []  # picks are locked: no 'take this side' advice (the locked-week note covers it)
     now = _now_ct_naive()
     games = [g for g in ctx.get("games_this_week") or [] if not g.get("winner") and not g.get("tiebreaker")
-             and not _game_is_locked({"Start (CT)": g.get("start"), "Status": g.get("status")}, now)]
+             and not _game_is_locked({"GameId": g.get("id"), "Start (CT)": g.get("start"), "Status": g.get("status")}, now)]
     named = games_named(q, [{"Away": g["away"], "Home": g["home"], "id": g["id"]} for g in games])
     if named:
         games = [g for g in games if g["id"] in {n["id"] for n in named}]
@@ -4941,7 +4947,7 @@ def take_games(ctx: dict, question: str) -> list[dict]:
         return []
     now = _now_ct_naive()
     games = [g for g in ctx.get("games_this_week") or [] if not g.get("winner") and not g.get("tiebreaker")
-             and not _game_is_locked({"Start (CT)": g.get("start"), "Status": g.get("status")}, now)]
+             and not _game_is_locked({"GameId": g.get("id"), "Start (CT)": g.get("start"), "Status": g.get("status")}, now)]
     ids = [n["id"] for n in games_named(q, [{"Away": g["away"], "Home": g["home"], "id": g["id"]} for g in games],
                                         cap=2)]
     if not ids and slate_ask(q):
@@ -5236,7 +5242,7 @@ def member_nicknames() -> dict[str, str]:
 def week_started(ctx: dict) -> bool:
     """Any pool game this week kicked off or decided (regular season: the week is locked)."""
     now = _now_ct_naive()
-    return any(g.get("winner") or _game_is_locked({"Status": g.get("status"), "Start (CT)": g.get("start")}, now)
+    return any(g.get("winner") or _game_is_locked({"GameId": g.get("id"), "Status": g.get("status"), "Start (CT)": g.get("start")}, now)
                for g in ctx.get("games_this_week") or [])
 
 
@@ -5739,6 +5745,8 @@ def _user_turn(ctx: dict, question: str) -> str:
             lock = (f"\nTHIS WEEK: the first game (pool or tiebreaker) kicks off {_kickoff(first)}, so this "
                     f"week's pool picks {'are already locked' if done else 'lock then'}"
                     + ("; each tiebreaker pick locks at its own game's kickoff." if ctx.get("tiebreaker_games") else "."))
+        if held := real_kick.note(ctx.get("games_this_week"), _now_ct_naive()):
+            lock = "\n" + held
         money = ("\n" + payout_text(len(ctx.get("teams") or [])) if _MONEY_ASK.search(question or "")
                  and ctx.get("teams") else "")
         ans = league_rules.answer(question, n_teams=len(ctx.get("teams") or []) or None)

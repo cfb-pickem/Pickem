@@ -101,6 +101,7 @@ import casino  # noqa: E402  (the Losers Casino's new Lord: one crowning post)
 import group_outbox as ob  # noqa: E402
 import playoff_race as pr  # noqa: E402
 import rare_bits  # noqa: E402
+import real_kick  # noqa: E402
 import straggler_nudges  # noqa: E402
 import week_breakdown  # noqa: E402
 
@@ -215,7 +216,8 @@ class League:
             ids = ",".join(str(g["GameId"]) for g in self.week_games(w))
             self._picks[w] = self.db.get_all(
                 f"picks?select=team_id,game_id,pick,by_slots,jackpot&game_id=in.({ids})&order=id.asc") if ids else []
-        return self._picks[w]
+        held = {g["GameId"] for g in self.week_games(w) if self.waiting(g)}
+        return [p for p in self._picks[w] if p["game_id"] not in held]
 
     def picky_picks(self) -> list[dict]:
         try:
@@ -249,8 +251,14 @@ class League:
 
     def game_locked(self, g: dict, w: int) -> bool:
         """Has game g's pick locked? No known lock = not locked (Picky's side stays hidden: fail closed)."""
+        if self.waiting(g):
+            return False
         lk = self.game_lock(g, w)
         return is_final(g) or (lk is not None and lk <= self.now)
+
+    def waiting(self, g: dict) -> bool:
+        """A game that locks at its real kickoff and hasn't yet, as far as the database says (real_kick.py)."""
+        return real_kick.waiting(g.get("GameId"), g.get("Start (CT)"), "final" if is_final(g) else g.get("Status"), self.now)
 
     def picky_revealed(self, w: int) -> bool:
         """May the group see Picky's sides for every pool game of week w? Only once each has locked

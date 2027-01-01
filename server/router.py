@@ -4052,6 +4052,8 @@ def lock_text(ctx: dict, q: str) -> str | None:
         return None
     if not chat.week_locks_together(ctx.get("current_week")):
         nxt = next((x for x, _ in starts if x > now), None)
+        if held := chat.real_kick.plain(games, now):
+            return held
         return ("In the playoffs every game locks at its own kickoff"
                 + (f", next one {chat._kickoff(nxt.isoformat())}." if nxt else ". They've all kicked off."))
     first = starts[0][0]
@@ -4273,7 +4275,7 @@ def slate_text(ctx: dict, q: str) -> str | None:
         return pick_text(ctx, q)  # 'should I take Boise this week?' names a game: that game's call
     now = chat._now_ct_naive()
     games = [g for g in ctx.get("games_this_week") or [] if not g.get("winner") and not g.get("tiebreaker")
-             and not chat._game_is_locked({"Start (CT)": g.get("start"), "Status": g.get("status")}, now)]
+             and not chat._game_is_locked({"GameId": g.get("id"), "Start (CT)": g.get("start"), "Status": g.get("status")}, now)]
     if not games or chat.week_locked(ctx):
         return None
     labels, whys, cards = [], [], []
