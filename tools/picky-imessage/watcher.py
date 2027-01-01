@@ -40,7 +40,8 @@ up in chat.db. There = it went. Not there = a harmless question to Messages; no 
 timed out too) = Messages and its background services are restarted, at most once in RESTART_GAP and RESTARTS_PER_DAY
 a day. Only then, with the stuck request dead and still nothing in chat.db, is the text tried once more. Otherwise it's
 reported failed and never sent again. The tally goes along with each /outbox poll (Agent's uptime watchdog reads it).
-  watcher.py --restart-messages     restart Messages now, by hand, outside the limit (sends nothing)
+By hand, outside the limit (sends nothing): as picky, touch ~/.picky-imessage/restart_messages. This watcher does it on
+its next poll. Never from an `su` shell: `open` and osascript there reach Agent's Messages, not picky's (2027-01-01).
 
 Standard library only, so it runs on the system python3.
 """
@@ -499,6 +500,15 @@ def restart_messages(force: bool = False) -> bool:
     return False
 
 
+def restart_if_asked() -> None:
+    """Somebody touched restart_messages: restart Messages now."""
+    flag = STATE_DIR / "restart_messages"
+    if flag.exists():
+        flag.unlink()
+        if restart_messages(force=True):
+            sent_ok()  # a clean slate for the uptime watchdog; sends that still hang count again
+
+
 def timed_out(to: str, what: str, base: int | None, file: bool) -> bool:
     """A send Messages never answered. True = chat.db shows it went; else SendStuck (see the module doc)."""
     end = time.time() + LAND_WAIT
@@ -844,12 +854,6 @@ def main() -> int:
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=str(LOG_FILE), level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
-    if "--restart-messages" in sys.argv[1:]:
-        ok = restart_messages(force=True)
-        if ok:
-            sent_ok()  # a clean slate for the uptime watchdog; sends that still hang count again
-        print("Messages restarted, it answers" if ok else f"Messages still doesn't answer, see {LOG_FILE}")
-        return 0 if ok else 1
     secret = SECRET_FILE.read_text().strip() if SECRET_FILE.exists() else ""
     if not secret:
         log.error("no secret at %s", SECRET_FILE)
@@ -871,6 +875,7 @@ def main() -> int:
     log.info("watcher up, last_rowid=%s", state.get("last_rowid"))
     while True:
         try:
+            restart_if_asked()
             if db is None:
                 db = connect()
                 if "last_rowid" not in state:  # first run: never answer the backlog

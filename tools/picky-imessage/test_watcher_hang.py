@@ -2,7 +2,6 @@
 AppleScript, no process is touched, nothing is sent.
 Run:  /usr/bin/python3 -I tools/picky-imessage/test_watcher_hang.py
 """
-import os
 import sqlite3
 import subprocess
 import sys
@@ -263,12 +262,11 @@ def test_never_restarts_agents_messages():
 def test_restart_by_hand():
     m = Messages("ok")
     w.save_health(timeouts=5, restarts=[m.clock - 60] * 3)
-    w.LOG_FILE, argv, sys.argv = m.tmp / "log", sys.argv, ["watcher.py", "--restart-messages"]
-    user, os.environ["USER"] = os.environ.get("USER", ""), "picky"
-    try:
-        assert w.main() == 0
-    finally:
-        sys.argv, os.environ["USER"] = argv, user
+    w.restart_if_asked()
+    assert m.restarts() == 0, "only when asked"
+    (m.tmp / "restart_messages").touch()
+    w.restart_if_asked()
+    w.restart_if_asked()
     assert m.restarts() == 1 and w.load_health()["timeouts"] == 0 and m.tries == []
 
 
