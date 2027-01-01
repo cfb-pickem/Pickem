@@ -1403,6 +1403,10 @@ an allowance of its own. Football stays in "CFB Pickem" (`vopdioszofwdkwnujtiq`)
 - **Football tells the casino** what changed in teams, games, playoffs, picks and the bowls, each minute and right after live scores (`casino_mirror_tick`, inside the minute tick, only
   changed rows). Players can't read any of that there. **The casino tells football** the balances every 5 minutes, for the Bowl Mania tiebreak (`casino_balance_of`).
   Both carry a random word (Vault `casino_link_token`, keychain `CFB_PICKEM__CASINO_LINK_TOKEN`); neither side holds the other's admin key.
+- **When the casino refuses a message, football sends everything again** each time, 10 s apart in a game. 12-30 7 PM to 12-31 10:25 PM: the casino's `logos` was empty, a new pick
+  names a school in it, so every message got a 409. Since `20270101010000` the schools go along before the picks, and a checksum per table skips what didn't change. Is it fine: the
+  answers in football's `net._http_response`, `tools/casino/mirror-check.sql` on both sides, uptime service `casino-copy`. A new table `picks` or `teams` points at has to be in
+  `casino_mirror_tables()` too. Undo of the lighter copy: `tools/casino/mirror-undo.sql`.
 - **Programs on the Mac** (Picky's answers, promos, big losses, bug desk, sports readers, `games.sh` and the other tools here) read `~/cfb-pickem-private/casino_home.json`; no file means football. `home.sh` writes it.
 - **Room** (12-25, uses a second, 250 is free on each side, the casino also has 20.8 million saved up): ten test players nonstop for 18 minutes, 465 hands and 1,100 spins, no errors, calls answered in 0.09 s
   (slowest 5% 0.6 s): casino 94 to 260, football 143 to 268. Bursts from Supabase's own box are in both. So the whole league can play at once, and what they do no longer shows on football's side.
