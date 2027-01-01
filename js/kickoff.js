@@ -119,6 +119,21 @@ export function isWeekLocked(games, now = Date.now()) {
   return false;
 }
 
+/**
+ * Games that lock when they really kick off, not at the scheduled minute
+ * (20270101210000_rose_bowl_locks_at_real_kick.sql). The database decides;
+ * picks.html asks it. This is the boards' half: past its scheduled start and
+ * not under way yet, the picks are still open, so they're still hidden.
+ */
+export const REAL_KICK_GAMES = new Set([401874321]); // Texas-Wake Forest, Rose Bowl
+
+export function waitingForRealKick(game, now = Date.now()) {
+  if (!game || !REAL_KICK_GAMES.has(Number(game.GameId)) || game.winner) return false;
+  const ts = kickoffMs(game);
+  const status = String(game.Status ?? 'scheduled').toLowerCase();
+  return ts != null && now >= ts && now < ts + 60 * 60 * 1000 && status === 'scheduled';
+}
+
 /** Format a kickoff (epoch ms or raw CT string) for display, always in CT. */
 export function formatCT(value, opts = {}) {
   const ms = typeof value === 'number' ? value : ctToEpochMs(value);
