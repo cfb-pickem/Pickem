@@ -2322,6 +2322,8 @@ async def outbox(req: Request):
     if isinstance(body, dict) and isinstance(body.get("groups"), list):
         group_outbox.update_group(body["groups"])
     ok = isinstance(body, dict)
+    if ok:
+        group_outbox.note_send_health(body.get("send_health"))
     if ok and body.get("img_ok") is True:
         try:  # group_outbox.img_ready(): the bracket goes as a picture only to a watcher that sends them
             group_outbox.IMG_OK_FILE.touch()
@@ -2330,7 +2332,7 @@ async def outbox(req: Request):
     item = group_outbox.next_item(dm_ok=ok and body.get("dm_ok") is True, img_ok=ok and body.get("img_ok") is True,
                                   audio_ok=ok and body.get("audio_ok") is True,
                                   video_ok=ok and body.get("video_ok") is True)
-    if item and item.get("texts"):
+    if item and item.get("texts") and not item.get("verbatim"):  # word for word = exactly what was queued
         item["texts"] = humanize.texts(item["texts"], "outbox:" + str(item.get("kind") or "-"))
         if item.get("kind") not in group_outbox.QUIZ_KINDS + ("dm",):  # a group post can't give the open answer away
             held = [t for t in (bowl_quiz.hold(x, fallback=False) for x in item["texts"]) if t]

@@ -100,7 +100,7 @@ def test_watcher_sends_picture_items():
     sent, acks = [], []
     item = {"id": "abc123", "kind": "picture", "texts": [], "chat": "any;-;+15550001111", "image": "aGVsbG8=",
             "reply": True}
-    w.OUT_DIR = TMP / "out"
+    w.OUT_DIR = w.STATE_DIR = TMP / "out"
 
     def _post(url, payload, secret, timeout=10):
         if url.endswith("/ack"):

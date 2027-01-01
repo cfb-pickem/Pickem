@@ -36,6 +36,10 @@ Every proactive post has to get past, in order:
      hidden side; anything else (Claude down, timeout, bad JSON) = the post as is. coach/checks.jsonl, side "post".
 Every attempt, skip, dry run, queue and delivery goes to the send log.
 
+Word for word (Charlie's own words, 2027-01-01): post(..., verbatim=True) and post_picture(..., verbatim=True) go out
+exactly as given: no trim, length cut, coach, voice note, humanize scrub, New Year's hangover or trivia hold. The
+switches, keys, caps and expiry still count.
+
 Private files (never in the public repo), /Users/Agent/cfb-pickem-private/:
   picky_group_config.json   group guid, dry_run, name_stragglers, caps
   PICKY_GROUP_PAUSE         exists = paused
@@ -65,6 +69,7 @@ CONFIG_FILE = PRIVATE / "picky_group_config.json"
 PAUSE_FILE = PRIVATE / "PICKY_GROUP_PAUSE"
 OUTBOX = PRIVATE / "picky_outbox"
 SEND_LOG = PRIVATE / "picky_group_sends.jsonl"
+SEND_HEALTH = PRIVATE / "picky_send_health.json"  # the watcher's tally of hung sends; /Users/Agent/uptime reads it
 STATE_FILE = PRIVATE / "picky_group_posts_state.json"
 MEMBERS_FILE = PRIVATE / "picky_group_members.json"
 PICKY_CHAT_DB = Path(os.environ.get("PICKY_CHAT_DB", "/Users/picky/Library/Messages/chat.db"))
@@ -155,6 +160,15 @@ def log_event(event: str, **fields) -> None:
     fd = os.open(SEND_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "a") as f:
         f.write(json.dumps(rec) + "\n")
+
+
+def note_send_health(h) -> None:
+    """The watcher's {"timeouts" (in a row), "last_timeout", "last_ok"}, sent with each poll."""
+    keys = ("timeouts", "last_timeout", "last_ok")
+    if isinstance(h, dict) and all(isinstance(h.get(k), (int, float)) for k in keys):
+        new = {k: h[k] for k in keys}
+        if new != _read_json(SEND_HEALTH, None):
+            _write_private(SEND_HEALTH, json.dumps(new))
 
 
 def recent_posts(n: int = 12) -> list[str]:
@@ -388,20 +402,20 @@ _clip_texts = clip  # post() takes a `clip` keyword (holiday videos) that shadow
 
 def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet: bool = False,
          dry_run: bool | None = None, now: dt.datetime | None = None, echo=print, manual: bool = False,
-         clip: dict | None = None) -> str:
+         clip: dict | None = None, verbatim: bool = False) -> str:
     """Queue one proactive post (one short text; LONG_KINDS up to 2) for the group, cut to its
     length limit if it's over. Returns what happened: paused | no-group | dup | quiet | capped | dry-run |
     queued. `clip`: a pre-rendered {"audio", "video" (base64), "voice_engine", "video_engine", "video_why"}
-    used as is instead of voice.maybe_clip (holiday videos)."""
+    used as is instead of voice.maybe_clip (holiday videos). `verbatim`: word for word (module doc)."""
     now = now or dt.datetime.now(CT)
     cfg = config()
-    texts = [t.strip() for t in texts if t and t.strip()]
+    texts = [t if verbatim else t.strip() for t in texts if t and t.strip()]
     if not texts:
         log_event("skipped", kind=kind, key=key, why="empty")
         return "empty"
     lim, n_texts = limits(kind, cfg)
     full = texts
-    if not fits(texts, lim, n_texts):  # the last line of defense: never the long one
+    if not verbatim and not fits(texts, lim, n_texts):  # the last line of defense: never the long one
         short = _clip_texts(texts, lim, n_texts)
         log_event("clipped", kind=kind, key=key, before=sum(len(t) for t in texts), texts_before=len(texts),
                   after=sum(len(t) for t in short))
@@ -435,11 +449,12 @@ def post(kind: str, texts: list[str], key: str, expires_s: int = 6 * 3600, quiet
         log_event("skipped", why="daily-cap", **base)
         mark(key, "capped")  # skipped for good: no backlog posting it hours late
         return "capped"
-    texts = _coach_post(kind, key, texts, full, lim)
+    if not verbatim:
+        texts = _coach_post(kind, key, texts, full, lim)
     base["texts"] = texts
     item = {"id": uuid.uuid4().hex[:12], "kind": kind, "key": key, "texts": texts,
-            "created": now.timestamp(), "expires": now.timestamp() + expires_s}
-    vclip = dict(clip) if clip else voice.maybe_clip(kind, texts, deadline=item["expires"])  # None unless
+            "created": now.timestamp(), "expires": now.timestamp() + expires_s, **({"verbatim": True} if verbatim else {})}
+    vclip = dict(clip) if clip else None if verbatim else voice.maybe_clip(kind, texts, deadline=item["expires"])  # None unless
     # PICKY_VOICE=1 (rationed, voice.py); a pre-rendered clip (holiday video) skips it
     if vclip:
         engine, why = vclip.pop("video_engine", None), vclip.pop("video_why", "")
@@ -604,13 +619,14 @@ def post_dm(team: str, handle: str, texts: list[str], key: str, expires_s: int =
 
 
 def post_picture(chat_guid: str, text: str, image_b64: str | None, expires_s: int = 1800,
-                 now: dt.datetime | None = None, fallback: str | None = None) -> str:
+                 now: dt.datetime | None = None, fallback: str | None = None, verbatim: bool = False) -> str:
     """A finished picture (or a short 'the brush slipped' line) back to the chat that asked: the group or a
     DM (review R2: pictures are async). Not a proactive post: no once-only key, no daily cap, no quiet hours;
     the kill switch still holds it. Only a watcher that says img_ok gets it. Returns queued | paused | empty.
-    `fallback`: text queued to the same chat if the picture fails to send or expires unsent (the text bracket)."""
+    `fallback`: text queued to the same chat if the picture fails to send or expires unsent (the text bracket).
+    `verbatim`: the text goes word for word (module doc)."""
     now = now or dt.datetime.now(CT)
-    texts = [text.strip()] if text and text.strip() else []
+    texts = [text if verbatim else text.strip()] if text and text.strip() else []
     if not chat_guid or not (texts or image_b64):
         return "empty"
     if paused():
@@ -618,7 +634,7 @@ def post_picture(chat_guid: str, text: str, image_b64: str | None, expires_s: in
         return "paused"
     item = {"id": uuid.uuid4().hex[:12], "kind": "picture", "key": f"picture:{uuid.uuid4().hex[:8]}",
             "texts": texts, "chat": chat_guid, "image": image_b64, "reply": True,
-            "created": now.timestamp(), "expires": now.timestamp() + expires_s}
+            "created": now.timestamp(), "expires": now.timestamp() + expires_s, **({"verbatim": True} if verbatim else {})}
     if image_b64 and fallback and fallback.strip():
         item["fallback"] = fallback.strip()
     _write_private(OUTBOX / f"{int(now.timestamp())}-{item['id']}.json", json.dumps(item))
@@ -651,7 +667,8 @@ def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = Fals
             p.unlink(missing_ok=True)
             continue
         if item.get("expires", 0) < now:
-            log_event("expired", id=item.get("id"), kind=item.get("kind"), key=item.get("key"))
+            log_event("expired", id=item.get("id"), kind=item.get("kind"), key=item.get("key"),
+                      tried=bool(item.get("claimed_at")))  # handed to the watcher, which never said how it went
             p.unlink(missing_ok=True)
             _picture_fallback(item, "expired")
             continue
@@ -663,15 +680,16 @@ def next_item(now: float | None = None, dm_ok: bool = False, img_ok: bool = Fals
             continue  # the watcher has it; give it 10 min to ack
         item["claimed_at"] = now
         _write_private(p, json.dumps(item))
+        out = {"id": item["id"], "texts": item["texts"], "kind": item["kind"], "expires": item["expires"],
+               **({"verbatim": True} if item.get("verbatim") else {})}
         if item.get("to"):
-            out = {"id": item["id"], "texts": item["texts"], "to": item["to"], "kind": item["kind"]}
+            out["to"] = item["to"]
             if audio_ok and video_ok and item.get("video"):  # a bit preview's .mp4 (auto_bits.py), after the texts
                 out["video"] = item["video"]
             return out
         if item.get("reply"):
-            return {"id": item["id"], "texts": item["texts"], "chat": item["chat"], "image": item.get("image"),
-                    "reply": True, "kind": item["kind"]}
-        out = {"id": item["id"], "texts": item["texts"], "chat": cfg["group_guid"], "kind": item["kind"]}
+            return out | {"chat": item["chat"], "image": item.get("image"), "reply": True}
+        out["chat"] = cfg["group_guid"]
         if audio_ok and item.get("audio"):  # a voice note after the texts; an older watcher gets the texts only
             out["audio"] = item["audio"]
         if audio_ok and video_ok and item.get("video"):  # the talking-Picky .mp4 goes instead, the .m4a if it fails
