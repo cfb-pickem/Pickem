@@ -67,6 +67,19 @@ end $$;
 
 -- football again: a changed row and a gone row travel alone; a lost message sends everything again
 update casino_home set part = 'football' where id;
+-- right after a score only the games and the bowl line are compared; the minute tick takes the rest; nothing changed = nothing written
+do $$
+begin
+  update all_games set "HomePts" = 3 where "GameId" = 9011; update picks set pick = pick || ' ' where team_id = 901;
+  perform casino_bowl_now_put('[]');
+  assert (select array_agg(k) from jsonb_object_keys((select body->'p' from net.sent order by id desc limit 1)) k) = array['all_games'], (select body::text from net.sent order by id desc limit 1);
+  insert into net._http_response values ((select sent_id from casino_home), 200);
+  perform set_config('casino.after_score', '', true);
+  assert casino_mirror_tick() like 'sent picks %', 'the minute tick takes the picks';
+  insert into net._http_response values ((select sent_id from casino_home), 200);
+end $$;
+create table quiet as select tbl, ctid c from casino_mirror_state;
+do $$ begin assert casino_mirror_tick() = 'same'; assert not exists (select 1 from casino_mirror_state s join quiet q using (tbl) where s.ctid <> q.c), 'an unchanged fingerprint was rewritten'; end $$;
 do $$
 declare m jsonb;
 begin
