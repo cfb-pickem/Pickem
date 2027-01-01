@@ -265,6 +265,7 @@ def test_watcher_drains_only_to_groups():
             return {"ok": True}
         polls.append(payload)
         return {"item": ITEM}
+    watcher.STATE_DIR = Path(_CTMP) / "watcher"
     old_post, old_send = watcher._post, watcher.send
     watcher._post, watcher.send = fake_post, (lambda chat, text, *a: sent.append((chat, text)) or True)
     try:
@@ -272,7 +273,8 @@ def test_watcher_drains_only_to_groups():
         ITEM = {"id": "a1", "chat": "any;+;league", "texts": ["one", "two"], "kind": "recap"}
         watcher.drain_outbox(db, "s", rate, [{"guid": "g"}])
         assert sent == [("any;+;league", "one"), ("any;+;league", "two")]
-        assert acks[-1] == {"id": "a1", "sent": 2, "ok": True, "error": ""} and polls[0] == {"groups": [{"guid": "g"}], "dm_ok": True, "img_ok": True, "audio_ok": True, "video_ok": True}
+        assert acks[-1] == {"id": "a1", "sent": 2, "ok": True, "error": ""} and polls[0] == {"groups": [{"guid": "g"}], "dm_ok": True, "img_ok": True, "audio_ok": True, "video_ok": True,
+                                       "send_health": {"timeouts": 0, "last_timeout": 0, "last_ok": 0}}
         assert len(rate.sent) == 2  # proactive sends count against the limiter they're given (the post budget)
         sent.clear()
         ITEM = {"id": "a2", "chat": "any;-;+12195550100", "texts": ["dm?"], "kind": "recap"}
@@ -283,6 +285,59 @@ def test_watcher_drains_only_to_groups():
         assert sent == []
     finally:
         watcher._post, watcher.send = old_post, old_send
+
+
+def test_word_for_word_through_the_sidecar():
+    """Charlie's own words (2027-01-01: "Never again. Anyway." got glued in front of them): what the watcher is handed is
+    what was queued, with the hangover forced on. A normal post still gets its touch."""
+    import asyncio
+    import group_chat as gc
+    fresh()
+    ob.save_config(group_guid="any;+;league", dry_run=False)
+
+    class Req:
+        headers = {"x-picky-group-secret": "s"}
+
+        def __init__(self, **body):
+            self.body = body
+
+        async def json(self):
+            return {"dm_ok": True, "img_ok": True, "audio_ok": True, "video_ok": True} | self.body
+
+    def served(**body):
+        item = asyncio.run(gc.outbox(Req(**body)))["item"]
+        asyncio.run(gc.outbox_ack(Req(id=item["id"], sent=1, ok=True)))
+        return item
+
+    mine = "  It\u2019s over \u2014 we're gonna lose!! Delve into that, boys!\n" + "We were so close. " * 30 + "\n"
+    old = gc.SECRET, os.environ.get("PICKY_HANGOVER"), ob._coach_post, ob.voice.maybe_clip
+    gc.SECRET, os.environ["PICKY_HANGOVER"] = "s", "on"
+    ob._coach_post = ob.voice.maybe_clip = lambda *a, **k: (_ for _ in ()).throw(AssertionError("not for Charlie's words"))
+    try:
+        assert ob.post_picture("any;+;league", mine, None, verbatim=True) == "queued"
+        item = served()
+        assert item["texts"] == [mine] and item["verbatim"] is True and item["expires"] > 0, item
+        assert ob.post("charlie", [mine], "charlie:1", verbatim=True, manual=True) == "queued"
+        assert served()["texts"] == [mine]
+        assert ob.post_picture("any;+;league", "Utah is +7. Enjoy!", None) == "queued"
+        item = served(send_health={"timeouts": 3, "last_timeout": 5.0, "last_ok": 1, "junk": "x"})
+        assert item["texts"] != ["Utah is +7. Enjoy!"] and "Utah is +7. Enjoy." in item["texts"][0], item
+        assert "verbatim" not in item
+        assert json.loads(ob.SEND_HEALTH.read_text()) == {"timeouts": 3, "last_timeout": 5.0, "last_ok": 1}
+    finally:
+        gc.SECRET, hang, ob._coach_post, ob.voice.maybe_clip = old
+        os.environ.pop("PICKY_HANGOVER") if hang is None else os.environ.update(PICKY_HANGOVER=hang)
+
+
+def test_expired_says_if_the_watcher_had_it():
+    fresh()
+    ob.save_config(group_guid="any;+;league", dry_run=False)
+    ob.post_picture("any;+;league", "one", None, expires_s=60)
+    assert ob.next_item(img_ok=True)["texts"] == ["one"]
+    ob.post_picture("any;+;league", "two", None, expires_s=60)
+    assert ob.next_item(now=ob.time.time() + 900, img_ok=True) is None
+    rows = [json.loads(x) for x in ob.SEND_LOG.read_text().splitlines()]
+    assert sorted(r["tried"] for r in rows if r["event"] == "expired") == [False, True], rows
 
 
 def test_sidecar_race_answers():

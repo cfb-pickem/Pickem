@@ -13,6 +13,7 @@ import watcher as w  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp())
 w.OUT_DIR = TMP / "out"
+w.STATE_DIR = TMP
 GROUP = "any;+;league"
 CLIP = base64.b64encode(b"\x00\x00\x00\x1cftypM4A " + b"\0" * 32).decode()
 

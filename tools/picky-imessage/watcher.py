@@ -35,6 +35,13 @@ find the league group), sends it under the SAME rate limiter as replies, only
 to a chat that is a group in this chat.db, and acks it. The sidecar returns
 nothing while the kill switch is on, in dry run, or before the group is found.
 
+Messages hangs (2026-12-30 to 01-01: osascript never came back, nothing was acked): a send that times out is looked
+up in chat.db. There = it went. Not there = a harmless question to Messages; no answer to that either (or the last send
+timed out too) = Messages and its background services are restarted, at most once in RESTART_GAP and RESTARTS_PER_DAY
+a day. Only then, with the stuck request dead and still nothing in chat.db, is the text tried once more. Otherwise it's
+reported failed and never sent again. The tally goes along with each /outbox poll (Agent's uptime watchdog reads it).
+  watcher.py --restart-messages     restart Messages now, by hand, outside the limit (sends nothing)
+
 Standard library only, so it runs on the system python3.
 """
 
@@ -79,6 +86,12 @@ MAX_AGE = 600           # ignore messages older than this (watcher was down)
 DELIVERY_EVERY = 60.0   # seconds between failed-send checks
 EMPTY_WAIT = 10.0       # re-read a row with no text yet for this long before skipping it
 PREVIEW = 40
+SEND_TIMEOUT = 30       # seconds for Messages to take one send
+LAND_WAIT = 15.0        # after a timeout: how long to look for the text in chat.db
+PROBE_TIMEOUT = 15      # a question that sends nothing ("count chats")
+STUCK_RESTART = 2       # timeouts in a row before Messages is restarted
+RESTART_GAP = 1800.0    # seconds between restarts
+RESTARTS_PER_DAY = 3
 
 
 def _config() -> dict:
@@ -349,20 +362,199 @@ SEND_FILE_SCRIPT = [
 ]
 
 
+PROBE_SCRIPT = ['tell application "Messages" to count chats']
+
+
+class SendStuck(Exception):
+    """Messages never answered this send and chat.db doesn't show it going out. `safe`: Messages was restarted since, so
+    the stuck request is gone and the same text may be tried again. Not safe = sending it again could double it."""
+
+    def __init__(self, why: str, safe: bool = False):
+        super().__init__(why)
+        self.safe = safe
+
+
+def osa(script: list[str], *argv: str, timeout: float = SEND_TIMEOUT) -> tuple[int | None, str]:
+    """(exit code, stderr) of an AppleScript; None = Messages never answered (-1712 is AppleScript's own timeout)."""
+    args = ["osascript"] + sum((["-e", ln] for ln in script), []) + list(argv)
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, f"no answer in {timeout:.0f}s"
+    err = r.stderr.strip()[:200]
+    return (None if r.returncode and "-1712" in err else r.returncode), err
+
+
+def load_health() -> dict:
+    """send_health.json: timeouts in a row, last_timeout, last_ok, restarts (times), outbox (id -> how it ended)."""
+    try:
+        h = json.loads((STATE_DIR / "send_health.json").read_text())
+    except (OSError, ValueError):
+        h = {}
+    return {"timeouts": 0, "last_timeout": 0, "last_ok": 0, "restarts": [], "outbox": {}} | h
+
+
+def save_health(**updates) -> None:
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = STATE_DIR / "send_health.tmp"
+    tmp.write_text(json.dumps(load_health() | updates))
+    os.replace(tmp, STATE_DIR / "send_health.json")
+
+
+def sent_ok() -> bool:
+    save_health(timeouts=0, last_ok=time.time())
+    return True
+
+
+SENT_SINCE = """
+SELECT m.text, m.attributedBody, m.is_sent, m.error,
+       (SELECT group_concat(a.transfer_name, '/') FROM message_attachment_join j JOIN attachment a
+        ON a.ROWID = j.attachment_id WHERE j.message_id = m.ROWID)
+FROM message m
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE m.is_from_me = 1 AND m.ROWID > ? AND (c.guid = ? OR c.guid LIKE '%;' || ?)
+"""
+
+
+def newest_rowid() -> int | None:
+    """The newest message before a send: whatever it adds to chat.db comes after this. None = can't read it."""
+    db = None
+    try:
+        db = connect()
+        return max_rowid(db)
+    except sqlite3.Error:
+        return None
+    finally:
+        if db:
+            db.close()
+
+
+def same_text(a: str, b: str) -> bool:
+    """The same message, whatever Messages did to its quotes, spaces or links."""
+    x, y = (re.sub(r"\W+", "", t).lower() for t in (a, b))
+    if not x or not y:  # only emoji or punctuation
+        return a.strip() == b.strip()
+    return x == y or (min(len(x), len(y)) >= 12 and (x in y or y in x))
+
+
+def landed(to: str, what: str, base: int | None, file: bool = False) -> str:
+    """Where a send is, by chat.db rows newer than `base`: sent | pending (Messages has it) | error | none | unknown."""
+    if base is None:
+        return "unknown"
+    db = None
+    try:
+        db = connect()
+        rows = db.execute(SENT_SINCE, (base, to, to.rsplit(";", 1)[-1])).fetchall()
+    except sqlite3.Error as e:
+        log.warning("can't look up a send in chat.db: %s", e)
+        return "unknown"
+    finally:
+        if db:
+            db.close()
+    found = [(is_sent, error) for text, body, is_sent, error, files in rows
+             if (Path(what).name in (files or "").split("/") if file
+                 else same_text(text or decode_attributed_body(body) or "", what))]
+    if not found:
+        return "none"
+    return "sent" if any(s and not e for s, e in found) else "error" if any(e for _, e in found) else "pending"
+
+
+def restart_messages(force: bool = False) -> bool:
+    """Restart Messages and its background services in this (picky) user's session, within the limits. True = it
+    answers again."""
+    if HOME.name == "Agent":
+        log.error("refusing to restart Messages as Agent")
+        return False
+    now = time.time()
+    recent = [t for t in load_health()["restarts"] if now - t < 86400]
+    if not force and (len(recent) >= RESTARTS_PER_DAY or (recent and now - recent[-1] < RESTART_GAP)):
+        log.error("Messages is stuck, NOT restarting it: %d restarts in 24 h, last %.0f min ago", len(recent),
+                  (now - recent[-1]) / 60)
+        return False
+    save_health(restarts=recent + [now])  # counted even if this dies halfway
+    me = str(os.getuid())
+
+    def kill(name: str, *sig: str) -> None:
+        subprocess.run(["/usr/bin/pkill", *sig, "-x", "-U", me, name], capture_output=True, timeout=10)
+
+    kill("Messages")
+    for _ in range(10):
+        if subprocess.run(["/usr/bin/pgrep", "-x", "-U", me, "Messages"], capture_output=True, timeout=10).returncode:
+            break
+        time.sleep(1)
+    else:
+        kill("Messages", "-9")
+    kill("imagent")  # launchd brings these two back
+    kill("identityservicesd")
+    time.sleep(2)
+    subprocess.run(["/usr/bin/open", "-g", "-a", "Messages"], capture_output=True, timeout=30)
+    for _ in range(3):
+        time.sleep(5)
+        rc, err = osa(PROBE_SCRIPT, timeout=PROBE_TIMEOUT)
+        if rc == 0:
+            log.warning("Messages restarted, it answers again")
+            return True
+    log.error("Messages restarted but it still doesn't answer: %s", err)
+    return False
+
+
+def timed_out(to: str, what: str, base: int | None, file: bool) -> bool:
+    """A send Messages never answered. True = chat.db shows it went; else SendStuck (see the module doc)."""
+    end = time.time() + LAND_WAIT
+    while (where := landed(to, what, base, file)) in ("none", "pending") and time.time() < end:
+        time.sleep(1)
+    if where == "sent":
+        log.warning("send timed out to=...%s but chat.db shows it went", to[-6:])
+        return sent_ok()
+    n = load_health()["timeouts"] + 1
+    save_health(timeouts=n, last_timeout=time.time())
+    log.error("send timed out to=...%s, in chat.db: %s (%d in a row)", to[-6:], where, n)
+    if n < STUCK_RESTART and osa(PROBE_SCRIPT, timeout=PROBE_TIMEOUT)[0] is None:
+        n += 1
+        save_health(timeouts=n, last_timeout=time.time())
+        log.error("Messages doesn't answer a plain question either")
+    if n >= STUCK_RESTART and restart_messages():
+        where = landed(to, what, base, file)
+        if where == "sent":
+            log.warning("chat.db shows it went after all")
+            return sent_ok()
+        raise SendStuck(f"send timed out, in chat.db: {where}", safe=where == "none")
+    raise SendStuck(f"send timed out, in chat.db: {where}")
+
+
+def send_event(script: list[str], what: str, to: str) -> bool:
+    """One send. Text (or file path) and recipient go in argv, never spliced into the script."""
+    base = newest_rowid()
+    rc, err = osa(script, what, to)
+    if rc is None:
+        return timed_out(to, what, base, script is SEND_FILE_SCRIPT)
+    if rc == 0:
+        return sent_ok()
+    log.warning("send failed guid=...%s rc=%s err=%s", to[-6:], rc, err)
+    return False
+
+
 def send(chat_guid: str, text: str, script: list[str] = SEND_SCRIPT) -> bool:
-    """AppleScript in this (picky) user's session. Text (or file path) and guid
-    go in argv, never spliced into the script. Newer macOS sometimes wants the
-    'iMessage;' form of an 'any;' guid, so that's tried second."""
+    """AppleScript in this (picky) user's session. Newer macOS sometimes wants the 'iMessage;' form of an 'any;' guid,
+    so that's tried second. Raises SendStuck when Messages hangs."""
     guids = [chat_guid]
     if chat_guid.startswith("any;"):
         guids.append("iMessage;" + chat_guid[4:])
-    for g in guids:
-        args = ["osascript"] + sum((["-e", ln] for ln in script), []) + [text, g]
-        r = subprocess.run(args, capture_output=True, text=True, timeout=30)
-        if r.returncode == 0:
-            return True
-        log.warning("send failed guid=...%s rc=%s err=%s", g[-6:], r.returncode, r.stderr.strip()[:200])
-    return False
+    return any(send_event(script, text, g) for g in guids)
+
+
+def deliver(fn, *args, until: float | None = None) -> bool:
+    """fn(*args), and once more if Messages hung on it and a restart made that safe (never past `until`)."""
+    try:
+        return fn(*args)
+    except SendStuck as e:
+        if not e.safe:
+            raise
+        if until and time.time() >= until:
+            raise SendStuck(f"{e}; expired meanwhile") from None
+        log.info("trying the stuck send once more")
+        return fn(*args)
 
 
 # ---------------------------------------------------------------------------
@@ -420,11 +612,7 @@ def send_dm(handle: str, text: str) -> bool:
         return False
     if send(f"any;-;{handle}", text):
         return True
-    args = ["osascript"] + sum((["-e", ln] for ln in SEND_DM_SCRIPT), []) + [text, handle]
-    r = subprocess.run(args, capture_output=True, text=True, timeout=30)
-    if r.returncode != 0:
-        log.warning("dm send failed to=...%s rc=%s err=%s", handle[-4:], r.returncode, r.stderr.strip()[:200])
-    return r.returncode == 0
+    return send_event(SEND_DM_SCRIPT, text, handle)
 
 
 def drain_outbox(db: sqlite3.Connection, secret: str, rate: RateLimit, groups: list[dict] | None) -> None:
@@ -435,6 +623,8 @@ def drain_outbox(db: sqlite3.Connection, secret: str, rate: RateLimit, groups: l
     payload["img_ok"] = True  # async picture replies (review R2)
     payload["audio_ok"] = True  # voice notes on group posts (server/voice.py, off unless PICKY_VOICE=1)
     payload["video_ok"] = True  # ... as a talking-Picky .mp4 (server/voice_video.py), the .m4a if that fails
+    health = load_health()
+    payload["send_health"] = {k: health[k] for k in ("timeouts", "last_timeout", "last_ok")}
     try:
         res = _post(OUTBOX_URL, payload, secret)
     except (urllib.error.URLError, TimeoutError, ValueError) as e:
@@ -448,8 +638,21 @@ def drain_outbox(db: sqlite3.Connection, secret: str, rate: RateLimit, groups: l
     item = res.get("item")
     if not item:
         return
+    iid, now = str(item.get("id") or ""), time.time()
+    settled = {k: v for k, v in health["outbox"].items() if now - v["ts"] < 86400}
+    if iid in settled:  # its ack got lost, or this watcher died on it: answer again, never send again
+        log.warning("outbox %s was already handled, not sending it again", iid)
+        ack_outbox(iid, settled[iid], secret)
+        return
+
+    def settle(sent: int, ok: bool, err: str) -> dict:
+        settled[iid] = {"ts": now, "sent": sent, "ok": ok, "error": err}
+        save_health(outbox=settled)
+        return settled[iid]
+
+    settle(0, False, "watcher stopped in the middle of it")
     chat, texts = item.get("chat") or "", [t for t in item.get("texts") or [] if t]
-    to = item.get("to") or ""
+    to, until = item.get("to") or "", item.get("expires")
     sent, ok, err = 0, True, ""
     if item.get("reply"):  # a picture back to the chat that asked (group or DM): it must exist in chat.db
         if not is_chat(db, chat):
@@ -463,23 +666,41 @@ def drain_outbox(db: sqlite3.Connection, secret: str, rate: RateLimit, groups: l
             break
         if wait:
             time.sleep(wait)
-        if not (send_dm(to, t) if to else send(chat, t)):
-            ok, err = False, "send failed"
+        if until and time.time() >= until:
+            ok, err = False, "expired before it could go"
+            break
+        try:
+            ok = deliver(send_dm, to, t, until=until) if to else deliver(send, chat, t, until=until)
+            err = "" if ok else "send failed"
+        except SendStuck as e:
+            ok, err = False, str(e)
+        if not ok:
             break
         rate.mark()
         sent += 1
     if ok and item.get("reply") and item.get("image"):
-        ok = send_image({"ROWID": item.get("id"), "chat_guid": chat}, item["image"])
-        err = "" if ok else "image send failed"
+        try:
+            ok = deliver(send_image, {"ROWID": item.get("id"), "chat_guid": chat}, item["image"], until=until)
+            err = "" if ok else "image send failed"
+        except SendStuck as e:
+            ok, err = False, f"image: {e}"
     if ok and (item.get("video") or item.get("audio")):  # the texts went: a clip that fails to attach is only logged
         fchat = chat or (f"any;-;{to}" if to else "")  # a DM's file (a bit preview) goes to the DM chat
-        if not (item.get("video") and send_audio(item.get("id") or "x", fchat, item["video"], "mp4")) and item.get("audio"):
-            send_audio(item.get("id") or "x", fchat, item["audio"])
+        try:
+            if not (item.get("video") and deliver(send_audio, item.get("id") or "x", fchat, item["video"], "mp4",
+                                                  until=until)) and item.get("audio"):
+                deliver(send_audio, item.get("id") or "x", fchat, item["audio"], until=until)
+        except SendStuck as e:
+            log.error("outbox %s: its clip didn't go: %s", item.get("id"), e)
     log.info("outbox %s kind=%s sent=%d/%d %s", item.get("id"), item.get("kind"), sent, len(texts), err)
+    ack_outbox(iid, settle(sent, ok, err), secret)
+
+
+def ack_outbox(iid: str, r: dict, secret: str) -> None:
     try:
-        _post(OUTBOX_URL + "/ack", {"id": item.get("id"), "sent": sent, "ok": ok, "error": err}, secret)
+        _post(OUTBOX_URL + "/ack", {"id": iid, "sent": r["sent"], "ok": r["ok"], "error": r["error"]}, secret)
     except (urllib.error.URLError, TimeoutError, ValueError) as e:
-        log.warning("outbox ack failed for %s: %s", item.get("id"), e)
+        log.warning("outbox ack failed for %s: %s", iid, e)
 
 
 # ---------------------------------------------------------------------------
@@ -623,15 +844,22 @@ def main() -> int:
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=str(LOG_FILE), level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
+    if "--restart-messages" in sys.argv[1:]:
+        ok = restart_messages(force=True)
+        if ok:
+            sent_ok()  # a clean slate for the uptime watchdog; sends that still hang count again
+        print("Messages restarted, it answers" if ok else f"Messages still doesn't answer, see {LOG_FILE}")
+        return 0 if ok else 1
     secret = SECRET_FILE.read_text().strip() if SECRET_FILE.exists() else ""
     if not secret:
         log.error("no secret at %s", SECRET_FILE)
         return 1
     # first Apple event to Messages: raises the Automation prompt at setup time,
     # not on the first real @Picky
-    r = subprocess.run(["osascript", "-e", 'tell application "Messages" to count chats'],
-                       capture_output=True, text=True, timeout=60)
-    log.info("messages automation check rc=%s %s", r.returncode, r.stderr.strip()[:120])
+    rc, err = osa(PROBE_SCRIPT, timeout=60)
+    if rc is None and restart_messages():
+        rc, err = 0, ""
+    log.info("messages automation check rc=%s %s", 124 if rc is None else rc, err[:120])
     state = load_state()
     rate, post_rate = RateLimit(), RateLimit(per_hour=POST_PER_HOUR)
     db = None
@@ -695,14 +923,18 @@ def send_canned(row: dict, rate: RateLimit, state: dict) -> None:
         return
     if wait:
         time.sleep(wait)
-    if send(row["chat_guid"], CANNED):
-        rate.mark()
+    try:
+        if deliver(send, row["chat_guid"], CANNED):
+            rate.mark()
+    except SendStuck as e:
+        log.error("gave up on rowid=%s, no canned line: %s", row["ROWID"], e)
+        return
     log.warning("gave up on rowid=%s: canned line sent", row["ROWID"])
 
 
 def handle_one(row: dict, secret: str, rate: RateLimit, db: sqlite3.Connection | None = None,
                rt: dict | None = None, state: dict | None = None) -> str:
-    """'sent' | 'none' (no reply due, or skipped on purpose) | 'fail' (sidecar unreachable / 5xx / send
+    """'sent' | 'stuck' (Messages hung on the reply: reported, never sent twice) | 'none' (no reply due, or skipped on purpose) | 'fail' (sidecar unreachable / 5xx / send
     failed: the caller retries with backoff) | 'timeout' (no retry: the canned line). `rt` carries the retry state; a reply the sidecar already
     wrote is kept there so a failed send is retried without asking the brain again."""
     rt = rt if rt is not None else {}
@@ -746,8 +978,12 @@ def handle_one(row: dict, secret: str, rate: RateLimit, db: sqlite3.Connection |
     if wait:
         time.sleep(wait)
     if reply:
-        if not send(row["chat_guid"], reply):
-            return "fail"
+        try:
+            if not deliver(send, row["chat_guid"], reply):
+                return "fail"
+        except SendStuck as e:
+            log.error("reply to rowid=%s not delivered: %s", row["ROWID"], e)
+            return "stuck"
         rate.mark()
         sent = time.time()
         remember_chat(state, row["chat_guid"])
@@ -756,8 +992,11 @@ def handle_one(row: dict, secret: str, rate: RateLimit, db: sqlite3.Connection |
         log.info("replied rowid=%s preview=%r latency arrival_to_send=%.1fs bot=%.1fs tries=%d lane=%s",
                  row["ROWID"], preview(reply), e2e, rt.get("bot", 0.0), rt.get("tries", 0) + 1, out.get("lane") or "-")
         rt["out"] = {**out, "reply": None}  # sent: a retry for the image never re-sends the text
-    if image and not send_image(row, image) and out.get("image_alt"):
-        send(row["chat_guid"], out["image_alt"])  # a meme that didn't attach goes as its quote + link
+    try:
+        if image and not deliver(send_image, row, image) and out.get("image_alt"):
+            deliver(send, row["chat_guid"], out["image_alt"])  # a meme that didn't attach goes as its quote + link
+    except SendStuck as e:
+        log.error("image for rowid=%s not delivered: %s", row["ROWID"], e)
     return "sent"
 
 
