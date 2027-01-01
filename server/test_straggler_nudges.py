@@ -192,6 +192,7 @@ def test_watcher_dm_path():
     spec = importlib.util.spec_from_file_location("watcher", HERE.parent / "tools" / "picky-imessage" / "watcher.py")
     w = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(w)
+    w.STATE_DIR = Path(tempfile.mkdtemp())
     sent, acks = [], []
     w.send = lambda chat, text, script=None: sent.append(("chat", chat, text)) or True
     w.send_dm = lambda h, text: sent.append(("dm", h, text)) or True
